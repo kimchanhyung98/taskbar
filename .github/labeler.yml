@@ -1,0 +1,33 @@
+tracking:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Platform/AppTracking/**"
+          - "Platform/Accessibility/**"
+          - "Core/Identity/**"
+          - "Core/Lifecycle/**"
+          - "Platform/Permissions/**"
+          - "Platform/CoreGraphics/Fullscreen*"
+          - "App/Entry/PanelCoordinator+Fullscreen.swift"
+
+ui:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "App/Scenes/**"
+          - "UI/**"
+          - "Resources/*.xcstrings"
+          - "Resources/Assets.xcassets/**"
+          - "Resources/AppIcon.icon/**"
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: "Tests/**"
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "docs/**"
+          - "*.md"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ".github/**"
