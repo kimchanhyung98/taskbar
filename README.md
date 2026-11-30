@@ -6,8 +6,6 @@
 
 **A per-window taskbar for macOS — switch to any window in one click, Windows-style clarity without the clutter.**
 
-English · [中文](README.zh-CN.md)
-
 ### [⬇ Download for macOS](https://tungstenedge.app)
 
 Ready-to-run builds live on the [official website](https://tungstenedge.app). This repository holds the source.
@@ -161,7 +159,7 @@ Two more settings under **System Settings → Desktop & Dock** pair well with a 
 ## Status
 
 - Current version: see [Releases](https://github.com/moonbai-studio/tungsten-edge/releases) — signed and notarized by Apple since v0.9.0.
-- The interface ships in ten languages (see the note under Features) and follows your system language; a Chinese version of this README is at [README.zh-CN.md](README.zh-CN.md).
+- The interface ships in ten languages (see the note under Features) and follows your system language.
 - Feedback and issues are very welcome.
 
 ## Community
@@ -213,8 +211,6 @@ The names "Tungsten Edge" and "钨极" and the logo are trademarks and are not c
 ---
 
 ## Developers
-
-Release notes for every version are archived under [`Docs/Archive/Releases/`](Docs/Archive/Releases).
 
 **Build & run** (kills any running instance, builds Debug, re-signs, launches — never run a bare `xcodebuild` + `open`, the app's Accessibility grant follows the signing identity):
 
