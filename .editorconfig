@@ -29,3 +29,11 @@ indent_size = 2
 # Markdown files
 [*.md]
 trim_trailing_whitespace = false
+
+# Xcode project files keep Xcode's own formatting
+[*.pbxproj]
+indent_style = tab
+
+[*.xcstrings]
+indent_style = space
+indent_size = 2
