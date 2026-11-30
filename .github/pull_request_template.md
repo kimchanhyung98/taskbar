@@ -1,16 +1,22 @@
 <!--
-Before opening a pull request, please read CONTRIBUTING.md. Read the CLA in it, then tick the box below — we cannot merge a pull request without it.
-提 PR 之前请先读 CONTRIBUTING.md。读完其中的 CLA 再勾选下面的框——没勾的 PR 无法合并。
+## PR Title Format
+Please ensure your PR title follows this repository's Conventional Commits-based format:
+<type>: <description>
+<type>(<scope>): <description>
+
+Example types (recommendations only; any lowercase type is accepted): feat, fix, docs, refactor, test, chore, perf, ci, build, style, revert
+Example scopes (recommendations only; names are not limited to this list): user, product, order, payment, auth, api, database, middleware, service, controller, model, docker, deps, config, github
+
+Examples:
+- feat(user): add social login support
+- fix(payment): resolve duplicate transaction issue
+- refactor(user): extract service layer from controllers
 -->
 
-## What this changes / 改了什么
+## Summary
 
+<!-- What changed and why? -->
 
+## Verification
 
-## Related issue or discussion / 相关 issue 或讨论
-
-
-
-## CLA
-
-- [ ] I have read the Contributor License Agreement (version 1.0) in CONTRIBUTING.md and I agree to it for this and all my future contributions to this repository.
+<!-- List the commands or checks you ran, or explain why verification was not needed. -->

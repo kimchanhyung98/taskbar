@@ -1,0 +1,12 @@
+{
+  "name": "taskbar",
+  "version": "1.0.0",
+  "description": "taskbar development hooks",
+  "author": "kimchanhyung98",
+  "scripts": {
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

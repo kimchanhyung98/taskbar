@@ -1,9 +1,5 @@
-# Continuous integration for the public repo (added 2026-09-05).
-#
-# Runs on every push and pull request: the localization catalog check (a missing zh-Hans
-# key is invisible to the compiler and silently shows English to Chinese users) and the
-# full unit-test suite. No signing, no notarization, no artifacts - release packaging is
-# Scripts/package_release.sh on the maintainer's machine (Docs/29).
+# CI: main push·PR에서 현지화·디버그 스위치 검사, 단위 테스트, 가용성 경고 검사.
+# 서명·공증·배포 없음.
 #
 # Runner: macos-26 (arm64). The code targets the macOS 26 SDK (Liquid Glass path uses
 # NSGlassEffectView behind #available(macOS 26.0, *)), so the macos-15 image's Xcode 16
@@ -12,9 +8,9 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
-    branches: [master]
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
