@@ -1,0 +1,272 @@
+---
+type: Reference
+title: 설정과 메뉴 막대
+description: 메뉴 막대와 설정 창의 항목, 기본값, 적용 시점과 시스템 설정 변경 조건.
+tags: [settings, menu-bar]
+sources:
+  - id: settings-store
+    resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift
+    title: 앱 설정과 기본값
+  - id: settings-ui
+    resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift, App/Entry/SettingsWindowController.swift 및 Core/Support/AccessoryWindowPresentation.swift
+    title: 설정 창과 탭
+  - id: status-menu
+    resource: taskbar 저장소의 App/Entry/StatusMenuController.swift
+    title: 메뉴 막대와 작업표시줄 메뉴
+  - id: system-settings
+    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, LaunchAtLoginService.swift, LegacyLoginItemBackend.swift, NativeDockPreferencesService.swift 및 AutoHideToggleMenuModel.swift
+    title: 시스템 설정 적용
+  - id: language
+    resource: taskbar 저장소의 Core/Support/AppLanguageOption.swift
+    title: 언어 선택과 지역 변형
+  - id: geometry
+    resource: taskbar 저장소의 App/Composition/PanelGeometry.swift
+    title: 크기와 제목 폭 범위
+  - id: license
+    resource: taskbar 저장소의 App/Composition/LicenseStore.swift
+    title: 라이선스 상태와 발급 기능 플래그
+  - id: setting-tests
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, SettingsCoordinatorTests.swift, LaunchAtLoginServiceTests.swift 및 AccessoryWindowPresentationTests.swift
+    title: 설정 저장과 시스템 상태 처리 테스트
+---
+
+# 설정과 메뉴 막대
+
+메뉴 막대는 작업표시줄·시스템 Dock·로그인 시 실행을 조절하는 입구.
+설정 창은 언어, 입력, 진단, 피드백과 업데이트 관리 담당.[^status-menu][^settings-ui]
+현재 표시 이름과 라이선스 안내에는 Tungsten Edge 명칭 사용.
+taskbar의 제품 범위와 릴리스 결정은 [제품 범위](/docs/product/overview.md) 참조.
+
+## 메뉴 막대
+
+작업표시줄에서 여는 메뉴와 메뉴 막대 아이콘은 같은 메뉴 인스턴스 사용.[^status-menu]
+
+| 항목 | 동작 |
+|---|---|
+| 로그인 시 실행 | macOS 로그인 항목 등록·해제 |
+| 작업표시줄 깨우기 지연 | 항상 표시, 0.1–3.0초, 깨우지 않음 중 선택 |
+| 작업표시줄 크기 | 높이 32–120pt 조절, 기본 54pt |
+| 시스템 Dock 깨우기 지연 | 변경 초안 작성 후 적용 버튼으로 확정 |
+| 화면 배치 | 화면이 둘 이상이거나 화면 고정·모든 화면 모드 사용 중일 때 표시 |
+| 표시 옵션 | Shelf, 휴지통, 마우스를 올릴 때 앱 이름, 최대화 창 겹침 방지 |
+| 설정 | 앱 설정 창 열기 |
+| Dock 설정 | macOS의 Dock 설정 페이지 열기 |
+| 업데이트 항목 | 대기 중인 업데이트가 있을 때 설치·재실행 경로 표시 |
+
+메뉴 항목은 `StatusMenuController`, 크기 범위는 `PanelGeometry` 기준.[^status-menu][^geometry]
+화면별 작업 목록과 최대화 창 조정 조건은 [화면 배치](/docs/windows/displays.md) 참조.
+
+시스템 Dock 지연은 적용 전까지 영구 저장하지 않음.
+적용 시 Dock 환경설정 변경과 Dock 재시작 수행.
+Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 실행.[^status-menu][^system-settings]
+
+작업표시줄 지연은 즉시 저장.
+작업표시줄에 붙어 열린 메뉴에서는 메뉴를 닫은 뒤 숨김 동작 적용.[^status-menu]
+
+## 주요 기본값
+
+저장값이 있으면 기존 선택 유지.
+아래 값은 설정 미저장 상태 기준.[^settings-store]
+
+| 설정 | 기본값·조건 |
+|---|---|
+| 로그인 시 실행 | 끄기, 실제 상태는 macOS에서 다시 조회 |
+| 작업표시줄 숨김 | 항상 표시 |
+| 숨김으로 전환할 때 사용할 지연 | 이전 선택이 없으면 0.1초 |
+| Shelf·휴지통 표시 | 켜기 |
+| 마우스를 올릴 때 앱 이름 표시 | 끄기 |
+| 포커스 창 표시선 | 끄기 |
+| 전체 화면 전환 예측 | 켜기 |
+| 마우스 휠 방향 반전 | 끄기 |
+| 화면 모양 | 시스템 설정 따르기 |
+| 최대화 창 겹침 방지 | 새 설치에서만 켜기, 기존 사용자의 저장값 유지 |
+| 창 제목 폭 | 140pt, 조절 범위 40–240pt |
+| 창 제목 고정 폭 | 끄기 |
+
+기본값과 새 설치 판정은 `AppSettingsStore`, 제목 폭은 `PanelGeometry` 기준.[^settings-store][^geometry]
+
+## 설정 창
+
+현재 탭은 여섯 개.[^settings-ui]
+
+| 탭 | 구성 |
+|---|---|
+| General | 언어, 화면 모양, 마우스 휠 반전, 포커스 창 표시선, 전역 단축키, 초기 안내 다시 열기 |
+| Advanced | 전체 화면 전환 예측, 창 제목 폭, 고정 폭 |
+| License | 라이선스 상태와 이메일 등록 |
+| Feedback | 유형·본문·연락처·파일·선택적 진단 첨부 |
+| Diagnostics | 진단 수집·복사, 창 제목 포함 여부, 최근 문제 목록 |
+| About | 버전, 수동 업데이트 확인, 자동 확인·다운로드 설정 |
+
+설정 탭 선택은 실행 중에만 기억.
+진단 보고서는 설정 창을 닫으면 폐기하며 창 제목 포함 선택도 해제.[^settings-ui]
+진단 수집 범위는 [진단과 로그](/docs/system/diagnostics.md), 피드백 전송 조건은 [외부 연동](/docs/system/integrations.md) 참조.
+
+### 설정 창의 수명
+
+SettingsWindowController가 실행 중 탭 상태와 피드백 초안을 보유.
+최초 선택은 General이며 같은 앱 실행 중에는 마지막 탭 유지.
+본문·연락처·유형·첨부·진단 첨부 선택은 창을 닫아도 초안에 유지.
+탭·초안·닫기 전 창 위치는 디스크 저장하지 않으므로 앱 재시작 시 초기화.[^settings-ui]
+
+present마다 새 SwiftUI host 생성과 탭 제목·선택 상태 동기화.
+라이선스·등록 완료·최근 문제 펼침·진단 첨부 선택 변경의 세션 구독 연결.
+닫을 때 레이아웃 편집 종료, 현재 frame 기억, 진단 세션 close·제거.
+그다음 세션 구독과 SwiftUI host 제거.
+NSWindow 자체·탭 상태·초안은 컨트롤러에 유지.[^settings-ui]
+
+창 비활성화와 탭 변경에서도 진행 중 레이아웃 편집 종료.
+비활성화 당시 단축키 녹화 영역이 first responder이면 해제.
+동일 탭 재선택은 탭 재설정 없이 종료.[^settings-ui]
+
+### 다시 표시할 위치
+
+선호 화면은 마우스가 있는 화면, 기존 창의 화면, main 화면 순.
+최초 표시는 선호 화면의 visibleFrame 중앙에 배치.
+다시 열 때 닫기 전 frame을 복원한 뒤 현재 화면 배열로 접근 가능 여부 확인.[^settings-ui]
+
+위치 복구 대상 화면은 창과 겹치는 면적이 가장 큰 화면 우선.
+겹치는 화면이 없으면 선호 화면, 그마저 없으면 첫 화면 사용.
+제목 막대의 최소 `min(titlebarHeight, 16pt)` 높이가 화면에 있고 창이 어떤 화면과 겹치며 대상 화면에 들어가는 크기이면 위치 유지.
+그 밖에는 창 크기를 visibleFrame 이내로 줄이고 위치를 해당 범위로 제한.
+화면 목록이 비어 있으면 위치 복구 생략.[^settings-ui]
+
+내용 변경 후 높이를 다시 계산할 때 기존 위쪽 위치 유지.
+화면 변경으로 이전 위치가 사라진 경우에도 다시 열 수 있도록 같은 복구 적용.
+위치 판정 테스트는 유효 frame 유지·화면 밖 복귀·음수 좌표·큰 창 축소를 확인.[^setting-tests]
+
+## 적용과 실패 처리
+
+앱 내부 설정은 `AppSettingsStore`가 저장하고 화면에 변경을 알림.
+메뉴와 설정 창은 같은 스토어와 `SettingsCoordinator` 사용.
+`UserDefaults`의 키와 이전 저장값 해석은 [로컬 저장](/docs/system/storage.md) 참조.[^settings-store][^system-settings]
+
+시스템 Dock·로그인 항목은 로컬 저장값만으로 현재 상태를 확정하지 않음.
+메뉴 열기 시 로그인·시스템 Dock 상태를 비동기로 다시 조회.
+앱 활성화 시에는 로그인 상태를 다시 조회.
+늦게 끝난 이전 조회는 더 최근의 변경을 덮어쓰지 않음.[^system-settings]
+
+Dock 적용은 쓰기 직전 상태 조회, 변경, 결과 재조회 순서.
+여러 시스템 설정 쓰기는 하나의 트랜잭션이 아니므로 오류가 나도 일부 설정은 반영될 수 있음.
+결과를 읽을 수 있으면 실제 읽은 값으로 화면 갱신.
+결과를 읽지 못하면 성공 시 요청값, 실패 시 직전 상태 사용.[^system-settings]
+시스템 Dock 쓰기가 불가능한 샌드박스 환경에서는 변경 요청을 거부하고 오류 반환.
+Dock 설정 페이지를 여는 기능은 이 쓰기 제한과 별개.[^system-settings]
+
+단축키 변경은 조합 검사, 시스템 등록, 저장 순서.
+허용되지 않는 조합은 등록 전에 거부하며 등록 실패 시 저장값 유지.
+기본값 복원도 기본 단축키 등록 성공 후 저장된 사용자 조합 제거.[^system-settings]
+
+### 시스템 Dock 명령과 실제 상태
+
+| 요청 | `com.apple.dock` 쓰기 |
+|---|---|
+| 항상 표시 | `autohide=false`, 기존 `autohide-delay` 유지 |
+| 유한 깨우기 지연 | `autohide=true`, `autohide-delay`에 0.1–3.0초를 소수 한 자리로 저장 |
+| 깨우지 않음 | `autohide=true`, `autohide-delay=999.0` |
+| 축소 효과 선택 | `mineffect="scale"` |
+| 앱 아이콘으로 최소화 선택 | `minimize-to-application=true` |
+
+쓰기 명령은 `/usr/bin/defaults`를 실행 파일과 인자 배열로 호출.
+순서는 autohide, delay, mineffect, minimize-to-application 중 선택된 항목 순.
+선택 항목이 있으면 끝에 `/usr/bin/killall Dock` 한 번 실행.
+첫 명령 실패에서 중단하며 앞서 성공한 쓰기 복원은 없음.
+프로세스 시작 오류 또는 0이 아닌 종료 코드는 사용자 오류로 반환.[^system-settings]
+
+| 시스템 읽기 조건 | 해석 |
+|---|---|
+| 샌드박스이거나 CFPreferences 동기화 실패 | 상태 읽기 불가 |
+| `autohide` 누락 | 끄기 |
+| `autohide`가 실제 CFBoolean이 아님 | 상태 읽기 불가 |
+| 끄기, delay 누락·잘못된 타입 | 끄기 상태는 유지 |
+| 켜기, delay 누락 | 시스템 기본값 0.5초로 로컬 표시 |
+| 켜기, delay 잘못된 타입·비유한 값 | 상태 읽기 불가 |
+| 켜기, delay 유한 음수·0 | 0.1초로 표시 |
+| 켜기, 그 밖의 유한 delay | 앱의 지연 범위·간격으로 정규화 |
+
+읽기는 전용 백그라운드 큐에서 먼저 `CFPreferencesAppSynchronize` 후 수행.
+화면 갱신을 위한 읽기 자체는 Dock 재시작을 하지 않음.[^system-settings]
+
+| 쓰기 결과 | 읽기 결과 | 로컬 delay |
+|---|---|---|
+| 성공 | 읽기 가능 | 실제 시스템 상태의 정규화 값 |
+| 성공 | 읽기 불가 | 요청값 |
+| 실패 | 읽기 가능 | 부분 성공을 포함한 실제 상태 |
+| 실패 | 읽기 불가 | 쓰기 직전 로컬값 |
+
+최소화 옵션만 선택한 요청은 autohide 조회와 delay 캐시 변경 모두 생략.
+Dock 쓰기 중 상태 갱신 조회를 시작하지 않으며 이미 시작된 이전 세대 결과도 폐기.
+Dock 설정 열기는 deep link 우선, 실패 시 `/System/Library/PreferencePanes/Dock.prefPane` 열기 시도.[^system-settings]
+
+## 언어와 단축키
+
+언어를 고르기 전에는 macOS가 선택한 지원 언어 사용.
+명시적 선택은 앱의 `AppleLanguages`에 단일 언어 ID 배열로 저장하며 다음 실행부터 적용.
+현재 표시된 언어를 다시 골라도 명시적 선택값 저장.
+현재 메뉴에 표시된 선택지와 다른 언어를 고를 때만 재실행 안내 표시.
+현재 언어 선택 화면에는 시스템 따르기로 되돌리는 별도 항목 없음.[^language][^settings-ui]
+
+언어 안내에서 재실행을 선택하면 `/bin/sh` 자식 프로세스로 0.5초 뒤 같은 번들 URL을 `/usr/bin/open`하도록 예약한 뒤 현재 앱 종료.
+번들 경로는 셸 명령 문자열에 직접 삽입하지 않고 별도 인자로 전달.
+자식 프로세스 시작 오류는 `try?`로 무시하고 종료하므로 이 경로는 자동 재실행 성공을 보장하지 않음.[^settings-ui]
+언어 메뉴는 중국어 간체·번체, 영어, 일본어, 독일어, 프랑스어, 스페인어 두 지역, 포르투갈어 두 지역, 이탈리아어, 한국어, 러시아어, 튀르키예어, 힌디어, 베트남어의 16개 선택지 제공.[^language]
+
+작업표시줄의 항상 표시·숨김 전환 기본 단축키는 `⌥⇧⌘D`.
+General에서 변경 가능하며 새 조합 등록 실패 시 저장값 유지와 이전 조합 재등록 시도.[^settings-store][^system-settings]
+이전 조합의 재등록 성공까지 보장하지 않음.
+등록 세대·반복 입력·조합 검증은 [입력과 초기 안내](/docs/system/input.md) 참조.
+시스템 Dock의 `⌥⌘D`는 macOS 단축키.[^status-menu]
+
+## 로그인과 라이선스
+
+macOS 13 이상은 `SMAppService.mainApp`, macOS 12는 로그인 항목 목록 사용.
+승인 대기 상태에서는 메뉴에 상태와 시스템 설정 입구 표시.
+등록 대상은 현재 실행 중인 앱 번들.[^system-settings]
+
+| 조회 상태 | 메뉴 상태 | 선택 시 요청 |
+|---|---|---|
+| `unsupported` | 비활성, 체크 해제 | 없음 |
+| `off` | 활성, 체크 해제 | 등록 |
+| `on` | 활성, 체크 표시 | 해제 |
+| `requiresApproval` | 활성, 체크 해제, 설정 열기 표시 | 등록 재요청 |
+
+macOS 13 이상 상태 enabled는 on, requiresApproval은 승인 대기.
+notRegistered·notFound·알 수 없는 새 상태는 off로 해석.
+등록 호출 성공 직후 on으로 낙관 표시하더라도 비동기 재조회 결과가 승인 대기로 바꿀 수 있음.[^system-settings]
+
+macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 현재 앱 경로와 비교.
+이미 등록되어 있으면 추가하지 않으며 해제 시 일치하는 항목 모두 제거.
+목록을 열 수 없으면 unsupported, 삽입·삭제 실패면 writeFailed 반환.
+목록 항목 해석 중 사용자 상호작용과 볼륨 마운트는 요청하지 않음.[^system-settings]
+
+로그인 상태 초기 화면은 `launchAtLogin` 저장값에서 on/off를 생성.
+시스템 재조회 결과는 표시 상태를 바꾸며 저장된 Bool을 직접 갱신하지 않음.
+등록·해제 쓰기에 성공했을 때만 로컬 Bool과 낙관 상태 갱신.
+실패 시 저장값 유지, 오류 반환, 실제 상태 재조회 예약.
+각 조회·쓰기마다 세대 번호를 올리며 취소·이전 세대 조회는 무시.[^system-settings]
+
+현재 라이선스 발급 플래그는 `false`.
+미활성 상태에서 라이선스 입력란과 활성화 버튼은 표시하지 않음.[^license][^settings-ui]
+저장된 유효 라이선스는 로컬에서 확인해 표시.
+코드에 포함된 발급 예정 안내는 taskbar의 확정된 과금·릴리스 정책을 뜻하지 않음.[^license]
+
+## 구성 요소와 테스트 계약
+
+| 구성 요소 | 책임 | 관련 테스트의 확인 항목 |
+|---|---|---|
+| `AppSettingsStore` | 앱 설정 저장·기본값·이전 값 해석 | 잘못된 제목 폭 보정, 새 설치 숨김 기본값, 기존 사용자의 창 조정 선택 보존 |
+| `SettingsCoordinator` | 시스템 설정 적용과 비동기 결과 조정 | 로그인 쓰기 실패 시 저장값 유지, Dock 부분 실패 결과 재조회, 이전 조회 무효화 |
+| `LaunchAtLoginService` | OS별 로그인 항목 연결 | 현재 앱 경로 일치, 중복 등록 방지, 같은 앱의 중복 항목 해제 |
+| `SettingsCoordinator.applyEdgeToggleShortcut` | 단축키 검증·등록·저장 | 거부된 조합은 등록하지 않음, 등록 성공 후 저장, 복원 시 사용자 키 제거 |
+
+테스트는 주입한 서비스와 별도 `UserDefaults`로 위 계약 확인.[^setting-tests]
+실제 시스템 권한·단축키 충돌·Dock 재시작 확인 범위는 [개발 검증](/docs/development/verification.md) 참조.
+
+[^settings-store]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
+[^settings-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift), [AccessoryWindowPresentation](/Core/Support/AccessoryWindowPresentation.swift).
+[^status-menu]: [StatusMenuController](/App/Entry/StatusMenuController.swift).
+[^system-settings]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [LaunchAtLoginService](/App/Composition/LaunchAtLoginService.swift), [NativeDockPreferencesService](/App/Composition/NativeDockPreferencesService.swift), [LegacyLoginItemBackend](/App/Composition/LegacyLoginItemBackend.swift), [AutoHideToggleMenuModel](/App/Composition/AutoHideToggleMenuModel.swift).
+[^language]: [AppLanguageOption](/Core/Support/AppLanguageOption.swift).
+[^geometry]: [PanelGeometry](/App/Composition/PanelGeometry.swift).
+[^license]: [LicenseStore](/App/Composition/LicenseStore.swift).
+[^setting-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift), [LaunchAtLoginServiceTests](/Tests/Unit/LaunchAtLoginServiceTests.swift), [AccessoryWindowPresentationTests](/Tests/Unit/AccessoryWindowPresentationTests.swift).

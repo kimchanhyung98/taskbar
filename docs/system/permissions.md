@@ -1,0 +1,245 @@
+---
+type: Reference
+title: 권한과 복구
+description: 손쉬운 사용 권한, 설치 위치, Finder 자동화와 입력 관찰의 적용 조건 및 복구 흐름.
+tags: [permissions, accessibility, recovery]
+sources:
+  - id: project-rules
+    resource: 오너가 지정한 taskbar 프로젝트 방침
+    title: 실행과 서명 제약
+  - id: permission-decision
+    resource: taskbar 저장소의 Platform/Permissions/AccessibilityPermissionDecision.swift
+    title: 설치 위치와 권한 상실 판정
+  - id: permission-model
+    resource: taskbar 저장소의 Platform/Permissions/AccessibilityPermissionModel.swift 및 PermissionService.swift
+    title: 권한 조회와 초기 안내
+  - id: permission-recovery
+    resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift 및 PermissionRecoveryCoordinator.swift
+    title: 실행 중 권한 복구
+  - id: finder-permission
+    resource: taskbar 저장소의 Platform/Finder/FinderAutomationPermission.swift, FinderWindowContentsReader.swift, FinderTrashClient.swift 및 Core/Support/FinderTrash.swift
+    title: Finder 자동화 요청
+  - id: event-monitors
+    resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift 및 ScrollReverserMonitor.swift
+    title: 전체 화면 예측과 스크롤 이벤트 처리
+  - id: app-entry
+    resource: taskbar 저장소의 App/Entry/AppDelegate.swift
+    title: 권한과 앱 실행 연결
+  - id: permission-tests
+    resource: taskbar 저장소의 Tests/Unit/PermissionOnboardingTests.swift
+    title: 설치 위치, 권한 상실과 복구 순서 테스트
+---
+
+# 권한과 복구
+
+다른 앱의 창을 읽고 조작하는 데 손쉬운 사용 권한 필요.
+권한 확인 결과와 설치 위치에 따라 작업표시줄 시작 또는 안내 창 표시.[^permission-model][^permission-recovery]
+
+현재 체크아웃의 실행은 [개발·검증](/docs/development/verification.md)의 번들 ID·서명 조건 충족이 전제.
+`com.caye.macosdockcc.v2`인 동안 앱 실행 금지.[^project-rules]
+
+## 권한별 사용 범위
+
+| 권한·시스템 기능 | 사용 범위 | 진입 조건 |
+|---|---|---|
+| 손쉬운 사용 | 창 목록·상태 조회와 창 전환·최소화·위치 조정 | 작업표시줄 런타임 시작 전 확인 |
+| Finder 자동화 | Apple Events로 Finder 창 폴더 조회, 휴지통 상태·작업 | Apple Events 경로에서 자동화 허용 여부 확인 |
+| 전역 입력 이벤트 관찰 | 전체 화면 전환 의도 파악 | 전체 화면 전환 예측 활성화 |
+| 전역 스크롤 이벤트 변경 | 불연속 마우스 휠 방향 반전 | 마우스 휠 반전 활성화 |
+
+손쉬운 사용과 Finder 자동화는 서로 다른 확인 경로.[^permission-model][^finder-permission]
+이벤트 관찰의 범위와 스크롤 수정은 별도 모니터로 구성.[^event-monitors]
+
+## 설치 위치
+
+설치 위치는 표준화한 번들 URL로 판정.
+경로 요소에 `AppTranslocation`이 있으면 가장 먼저 임시 실행 위치로 판정.
+그다음 `/Applications`·`~/Applications` 내부를 설치 위치로 인정.
+그 밖의 위치에서 볼륨 읽기 전용 값이 true이면 임시 실행 위치로 판정.
+해당 상태에서는 Applications로 이동하는 안내만 표시.[^permission-decision][^permission-recovery]
+프로세스 진입점의 최초 신뢰 조회와 시작 로그는 임시 위치에서도 실행.[^app-entry]
+
+- 손쉬운 사용 권한 요청과 폴링 생략.
+- 다른 인스턴스 종료·전역 단축키 등록·자동 업데이트 시작 생략.[^app-entry]
+- 이동 후 안정된 위치의 앱을 다시 실행해야 정상 시작 가능.[^permission-decision]
+
+`/Applications`와 사용자 `~/Applications`를 설치 위치로 인식.
+그 밖의 쓰기 가능한 위치도 권한 요청 허용 대상.
+볼륨 정보를 읽지 못해 nil이면 `other`로 허용하며 읽기 전용으로 추정하지 않음.[^permission-decision]
+개발 산출물 실행은 별도로 프로젝트의 서명 규칙 적용.[^project-rules]
+
+## 최초 권한 부여
+
+정상 설치 위치에서 권한이 없으면 안내 창과 시스템 권한 요청 표시.
+한 번의 안내 과정에서 시스템 요청은 한 번만 실행.[^permission-model]
+
+1. 안내 창에서 손쉬운 사용 설정 열기.
+2. 시스템 설정에서 실행할 앱의 권한 켜기.
+3. 앱으로 돌아와 권한 확인 결과 확인.
+
+권한 대기는 1초 주기로 확인하며 앱 활성화 시에도 다시 확인.
+8초 이상 기다리면 추가 문제 해결 안내 표시.
+폴링은 main run loop common mode, 타이머 tolerance 0.1초.
+시작 즉시 한 번 확인하며 최초 폴링 기준 시각은 유지.
+허용 확인 시 타이머 중단과 한 번의 성공 콜백 후 콜백 제거.
+같은 모델에서 시스템 요청과 성공 알림은 각각 최대 한 번.[^permission-model]
+이 대기 시간은 기존 권한 기록이 손상됐다는 판정이 아님.[^permission-decision]
+최초 권한 부여 성공 시 현재 프로세스에서 바로 작업표시줄 시작.[^permission-recovery]
+
+## 실행 중 권한 상실
+
+한 번의 실패 판정으로 작업표시줄을 즉시 종료하지 않음.
+연속 두 번 이상 권한 없음이 관측되고 첫 관측 이후 5초 이상이면 상실 확정.[^permission-decision]
+
+1. 첫 실패 관측 시 최대화 창 조정용 스냅샷 동결.
+2. 상실 확정 시 패널·스토어 중단과 복구 안내 표시.
+3. 권한 회복 후 조정했던 창의 복원 시도.
+4. 전역 단축키 해제 후 새 앱 인스턴스 실행.
+5. 새 인스턴스 실행 성공 시 기존 프로세스 종료.[^permission-recovery]
+
+새 인스턴스 실행 실패 시 기존 프로세스 유지와 재시도 안내 표시.
+이전 복구 과정에서 늦게 도착한 결과는 현재 복구 단계에 반영하지 않음.[^permission-recovery]
+
+런타임 감시는 5초 주기, tolerance 1초, main run loop common mode 타이머 사용.
+실제 신뢰 조회는 별도 `permissionProbeQueue`에서 수행하며 결과만 main queue에 전달.
+앱 활성화 시 즉시 확인은 현재 대기 모델에 전달하며 런타임 감시의 추가 조회는 아님.
+이전 조회가 진행 중이면 새 요청은 대기열에 넣지 않고 생략.
+따라서 5초마다 결과가 반드시 도착하거나 상실 후 정확히 5초에 중단된다는 보장은 없음.[^app-entry]
+
+신뢰 판정에는 벽시계 대신 `systemUptime` 사용.
+정상 결과를 받으면 실패 횟수와 최초 실패 시각 모두 초기화.
+실패 시 첫 시각은 유지하고 누적 횟수만 증가.
+시간 역행 입력의 경과 시간은 0 이상으로 제한.[^permission-decision]
+
+## Finder 자동화
+
+Finder 폴더 조회는 AX 권한·실제 Finder PID·CG 창 ID를 먼저 확인.
+AX inventory 조회 timeout은 0.35초.
+일치하는 창의 AXDocument, AXURL 순으로 유효한 폴더 URL을 얻으면 자동화 확인 없이 반환.
+둘 다 없을 때 Finder 자동화 허용을 확인한 후 Apple Events 대체 경로 사용.
+해당 경로에서 상태가 noErr가 아니면 automationPermissionRequired 오류 반환.[^finder-permission]
+권한 상태 조회는 `askUserIfNeeded: false`, 명시적 요청은 `true`로 구분.
+Finder 자동화 거부는 손쉬운 사용 재승인만으로 해결되지 않음.[^finder-permission]
+
+자동화 대상은 번들 ID `com.apple.finder`, event class·event ID는 wildcard.
+AE descriptor 생성 실패면 해당 OSStatus를 그대로 반환.
+진단 수집에서는 ask=false로 원시 OSStatus만 기록.[^finder-permission]
+
+| 휴지통 자동화 OSStatus | 상태 |
+|---|---|
+| 0 | granted |
+| -1743 | denied |
+| -1744 | notDetermined |
+| 그 외 | unavailable |
+
+휴지통은 notDetermined일 때 ownDrop·emptyCommand·panelOpened만 요청 허용.
+launch·shown·appActivated·inAppTrash 상태 갱신 자체는 자동화 요청을 띄우지 않음.
+거부·미정·사용 불가를 같은 권한 오류로 합치지 않음.
+파일 작업과 휴지통 명령 실패는 [파일과 폴더](/docs/files/folders.md) 참조.[^finder-permission]
+
+## 입력 관찰과 한계
+
+전체 화면 전환 예측은 왼쪽 클릭, 키 누름과 제스처 이벤트에서 관련 전환 의도만 판별.
+설정 해제 시 해당 모니터 중단.[^event-monitors][^app-entry]
+대상 전환과 관찰 조건은 [전체 화면](/docs/windows/fullscreen.md) 참조.
+
+마우스 휠 반전은 불연속 스크롤의 방향 값만 변경.
+연속 스크롤 이벤트는 그대로 전달.[^event-monitors]
+반전 설정을 끄면 스크롤 모니터 제거.[^app-entry]
+
+이벤트 탭 생성 실패나 반복 비활성화는 오류 로그에 기록.
+반복 비활성화의 재시작 한도를 넘으면 해당 탭은 중단 상태 유지.[^event-monitors]
+이 경로는 별도 사용자 경고 창을 보장하지 않으므로 설정의 켜짐 상태만으로 실제 관찰 성공을 판단할 수 없음.[^event-monitors]
+
+## 구성 요소와 상태 전이
+
+| 구성 요소 | 역할 |
+|---|---|
+| `PermissionService` | AX 신뢰 상태 조회, 시스템 요청, 볼륨 읽기 전용 여부 조회 |
+| `AccessibilityPermissionModel` | 한 번의 권한 대기 과정과 안내 단계 관리 |
+| `PermissionLossDetector` | 일시적 조회 실패와 지속된 권한 상실 구분 |
+| `PermissionWatchdogGate` | 겹친 조회 차단과 중단된 감시 세대의 결과 폐기 |
+| `PermissionRecoveryMachine` | 현재 상태에서 허용할 작업 순서 결정 |
+| `PermissionRecoveryCoordinator` | 상태 전이 결과를 앱의 실제 작업으로 연결 |
+
+각 구성 요소는 시스템 경계와 상태 판단을 분리.[^permission-model][^permission-decision][^permission-recovery]
+권한 대기 과정마다 새 모델과 세대 번호 생성.
+일회성 요청·성공 콜백 상태가 다음 복구 요청을 막지 않도록 이전 모델 재사용 금지.[^permission-recovery]
+
+### 상태와 허용 이벤트
+
+`idle`에서 시작하며 대기 과정 번호 `episodeCounter`는 0부터 증가.
+아래 전이에 해당하지 않는 상태·이벤트 조합은 부수효과 없이 무시.[^permission-recovery]
+
+| 현재 상태 | 입력·조건 | 다음 상태 | 순서가 있는 주요 부수효과 |
+|---|---|---|---|
+| `idle` | launched, 임시 위치 | `transientShell(location)` | regular 활성화 정책→안내 |
+| `idle` | launched, 정상 위치·허용 | `running` | accessory→앱 시작→감시 시작 |
+| `idle` | launched, 정상 위치·미허용 | `onboarding(new episode)` | regular→안내→최초 권한 모델→시스템 요청 |
+| `running` | uncertain | `uncertain` | 창 조정 스냅샷 동결 |
+| `uncertain` | stable | `running` | 스냅샷 동결 해제 |
+| `running`·`uncertain` | lost | `suspended(new episode)` | 감시 중단→동결→런타임 중단→regular→안내→복구 권한 모델→시스템 요청 |
+| `onboarding` | 같은 episode의 grantObserved | `running` | 권한 모델 중단→안내 닫기→accessory→앱 시작→감시 시작 |
+| `suspended` | 같은 episode의 grantObserved | `restoringWindows` | 권한 모델 중단→안내 갱신→창 복원 |
+| `restoringWindows` | 같은 episode의 windowsRestored | `relaunching` | 안내 갱신→단축키 해제→새 인스턴스 실행 |
+| `relaunching` | 같은 episode의 relaunchSucceeded | 유지 | 현재 프로세스 종료 요청 |
+| `relaunching` | 같은 episode의 relaunchFailed | `relaunchFailed(message)` | 단축키 재등록 시도→오류 안내 |
+| `relaunchFailed` | retryRequested | `relaunching`, 같은 episode | 안내 갱신→단축키 해제→새 인스턴스 실행 |
+| `onboarding`·`suspended` | recheckRequested | 유지 | 현재 모델 즉시 권한 확인 |
+| 모든 비종료 상태 | quitRequested | `terminating` | 감시 중단→복구 작업 취소→권한 모델 중단→프로세스 종료 요청 |
+| 모든 비종료 상태 | terminationRequested | `terminating` | 감시 중단→복구 작업 취소→권한 모델 중단 |
+| `terminating` | 모든 이벤트 | 유지 | 모두 무시 |
+
+`transientShell`은 종료 외에는 정상 런타임으로 이동하지 않는 상태.
+재실행 성공의 의미는 `NSWorkspace.openApplication` 완료에 오류가 없다는 뜻.
+새 프로세스의 패널 표시·권한 재확인 성공까지 응답으로 검증하지 않음.[^app-entry][^permission-recovery]
+
+### 비동기 결과의 수명
+
+- 감시 start와 stop마다 별도 generation 증가와 진행 중 표시 초기화.
+- beginProbe는 겹친 요청을 거부하고 현재 generation 반환.
+- completeProbe는 generation 일치와 진행 중 상태를 모두 요구.
+- 오래된 완료는 새 조회의 진행 중 표시도 해제하지 않음.
+- 권한 episode를 시작할 때 이전 구독·모델·성공 콜백 해제 후 새 모델 생성.
+- 복원·재실행 작업 시작 시 이전 `Task` 취소.
+- await 완료 후 Task 취소 여부 확인과 episode 일치 확인을 모두 적용.
+- 폴링 시작 중 동기 성공 콜백은 pendingEvents에 넣어 현재 부수효과 묶음 다음 처리.[^permission-recovery]
+
+### 런타임 중단과 복구 대상
+
+상실 확정 시 설정 창과 초기 안내 창 닫기.
+휴지통·메신저 자동 등록·배지 문맥·스크롤 반전의 구독 해제.
+스크롤 이벤트 탭·문서 사용 감시·패널·배지·런타임·실행 앱 스토어 중단.
+창 조정 컨트롤러는 복원용 상태를 남기고 권한 회복까지 대기.[^app-entry]
+
+권한 회복 후 `restoreAndStopForPermissionRecovery()`를 기다린 다음 컨트롤러 제거.
+복원 완료 이벤트에는 창별 성공 여부가 별도 전달되지 않으므로 모든 창의 원래 크기 복원을 뜻하지 않음.
+새 실행은 같은 `Bundle.main.bundleURL`, `createsNewApplicationInstance=true`, `activates=true` 사용.
+실패 시 런타임 재개 대신 실패 안내에 머물며 사용자 재시도 대기.[^app-entry][^permission-recovery]
+
+재실행 실패 시 단축키 등록 결과는 복구 상태기에 다시 전달하지 않음.
+따라서 실패 안내 상태에서 전역 단축키가 반드시 동작한다는 보장은 없음.
+단축키 등록 수명과 이벤트 탭 실패 처리 상세는 [입력과 초기 안내](/docs/system/input.md) 참조.[^app-entry]
+
+## 테스트가 확인하는 계약
+
+- 읽기 전용 위치·App Translocation에서는 반복 폴링·시스템 권한 요청·앱 시작 생략.
+- 최초 성공 시 자동 재실행 없이 한 번만 앱 시작.
+- 단일 실패는 오랜 시간이 지나도 상실로 확정하지 않음.
+- 정상 판정 후 실패 횟수와 기준 시각 초기화.
+- 복구는 창 복원 다음 단축키 해제·재실행 순서.
+- 실패한 재실행은 기존 인스턴스를 종료하지 않음.
+- 이전 세대·중복 완료와 종료 이후 결과는 무시.[^permission-tests]
+
+위 항목은 주입한 권한 조회와 순수 상태 전이 테스트의 범위.
+실제 macOS 권한 데이터베이스·서명 변경·창 복원 성공의 보장은 별도 실행 확인 필요.
+실행 조건은 [개발 검증](/docs/development/verification.md) 참조.
+
+[^project-rules]: 오너가 지정한 taskbar 프로젝트 방침.
+[^permission-decision]: [AccessibilityPermissionDecision](/Platform/Permissions/AccessibilityPermissionDecision.swift).
+[^permission-model]: [AccessibilityPermissionModel](/Platform/Permissions/AccessibilityPermissionModel.swift), [PermissionService](/Platform/Permissions/PermissionService.swift).
+[^permission-recovery]: [PermissionRecoveryMachine](/Platform/Permissions/PermissionRecoveryMachine.swift), [PermissionRecoveryCoordinator](/Platform/Permissions/PermissionRecoveryCoordinator.swift).
+[^finder-permission]: [FinderAutomationPermission](/Platform/Finder/FinderAutomationPermission.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift), [FinderTrashClient](/Platform/Finder/FinderTrashClient.swift), [FinderTrash](/Core/Support/FinderTrash.swift).
+[^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift), [ScrollReverserMonitor](/Platform/CoreGraphics/ScrollReverserMonitor.swift).
+[^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
+[^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).

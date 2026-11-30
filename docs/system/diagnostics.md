@@ -1,0 +1,292 @@
+---
+type: Reference
+title: 진단과 로그
+description: 진단 보고서 수집·복사·첨부, 최근 문제 목록과 로컬 로그의 범위 및 개인정보 경계.
+tags: [diagnostics, logging, privacy]
+sources:
+  - id: diagnostic-ui
+    resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift 및 App/Entry/SettingsWindowController.swift
+    title: 진단과 피드백 화면의 상태 수명
+  - id: diagnostic-collector
+    resource: taskbar 저장소의 App/Composition/DiagnosticSnapshotCollector.swift 및 PanelVisibilityState.swift
+    title: 실행 상태와 창 목록 수집
+  - id: diagnostic-report
+    resource: taskbar 저장소의 App/Composition/DiagnosticReport.swift
+    title: 보고서 형식과 개인정보 제한
+  - id: issue-log
+    resource: taskbar 저장소의 Platform/AppTracking/IssueLog.swift 및 Core/Support/DebugSwitch.swift
+    title: 문제 분류·집계·저장
+  - id: inventory-log
+    resource: taskbar 저장소의 Platform/AppTracking/WindowInventoryAnomalyLog.swift
+    title: 상세 창 추적 로그
+  - id: messaging-log
+    resource: taskbar 저장소의 App/Scenes/StripProjection.swift, DockStripView+Projection.swift 및 Platform/Finder/FinderWindowContentsReader.swift
+    title: 메신저 및 Finder 사용자 데이터 로그
+  - id: diagnostic-tests
+    resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift 및 FeedbackSubmitterTests.swift
+    title: 진단 수명·크기 제한·문제 로그 테스트
+---
+
+# 진단과 로그
+
+Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 복사하는 기능.
+최근 문제 목록은 실행 중 기록한 문제를 별도로 조회.[^diagnostic-ui][^diagnostic-collector][^issue-log]
+보고서 생성·복사 자체는 서버 전송을 실행하지 않음.
+선택적 피드백 첨부의 전송 조건은 [외부 연동](/docs/system/integrations.md) 참조.
+
+## 사용자 흐름
+
+1. 설정 창에서 Diagnostics 탭 열기.
+2. 창 제목 포함 여부 선택.
+3. 수집된 보고서 확인.
+4. 상태가 바뀌었으면 `Collect Again`으로 다시 수집.
+5. 복사 버튼으로 현재 보고서 복사.[^diagnostic-ui]
+
+Feedback에서 `Attach Diagnostics`를 켜면 같은 진단 세션에 보고서 수집 요청.
+두 탭의 창 제목 포함 설정과 현재 보고서는 같은 상태 사용.
+Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
+첨부 토글은 켜기·끄기 모두 이전 보고서를 무효화하며 켤 때 다시 수집.
+제목 포함 토글도 이전 보고서 무효화 후 즉시 재수집.[^diagnostic-ui]
+수집 중에는 중복 수집을 시작하지 않음.
+진단을 첨부하는 피드백은 유효한 보고서가 준비될 때까지 전송 불가.[^diagnostic-ui]
+
+## 보고서 구성
+
+| 영역 | 포함 항목 |
+|---|---|
+| Basic | 앱·macOS 버전, 하드웨어, 언어, 화면 모양과 표시 상태 진단 |
+| Permissions | 손쉬운 사용과 Finder 자동화 조회 결과 |
+| Settings | 화면 배치·숨김·크기·주요 토글과 고정 목록 개수 |
+| Taskbar state | 디스플레이·패널 상태와 최근 표시 변화 |
+| Strip entries | 화면에 투영한 작업·앱 항목과 식별 정보 |
+| Window inventory | 추적 중인 창 상태와 새로 읽은 AX·CG 상태 |
+| Differences | 수집 전후 식별 정보와 표시 결과 사이의 차이 |
+| Recent issues | 최근 문제·관찰 기록 최대 50개 |
+
+원문 보고서의 항목 이름과 데이터 라벨은 영어 유지.[^diagnostic-report]
+앱 목록은 현재 추적 목록에 더해 아직 추적되지 않은 일반 실행 앱도 포함.
+Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-collector]
+
+### 필드 사전
+
+| 영역·기록 | 필드·형식 |
+|---|---|
+| Basic | `app`, `macOS`, hardware model, `language`, `appearance` |
+| 접근성 표시 진단 | `reduceTransparency`, `increaseContrast`의 0/1 |
+| 렌더링 상태 진단 | `glass path`, `composite`, `refresh`, `tint`, `variants`, `panels`, `panels at first activation` |
+| Permissions | `accessibility` Bool, `finderAutomation` OSStatus와 read-only 표시 |
+| Settings | `placement`, `autoHide`, `wakeDelay`, `height`, `shelf`, `trash`, `hover` |
+| 추가 Settings | `windowLift`, `fullscreenIntent`, `frontWindow`, `scrollReverse`, `language`, `selection` |
+| 소속 개수 | `kept`, `drawer`, `pinnedFolders` |
+| display | 전체 UUID, 화면 폭×높이, `scale`, `builtIn`, `main`, `visibleInsetBottom` |
+| unit | 작업표시줄 surface ID, 화면 UUID·크기, `visible`, 숨김 `reasons`, `fullscreen`, 판정 `source` |
+| 표시 이력 | epoch 초 `at`, `unit`, `screen`, `visible`, `reasons`, `source` |
+| Strip entry | `unit`, 4자리 `position`, `kind`, `bundle`, `token`, `cgID`, `min` |
+| 앱 header | 앱 이름·번들 ID·PID, 활성화 policy, hidden·messaging·finder·kept Bool |
+| 앱 admission | verdict, source, epoch 초 at 또는 `not recorded` |
+| F1 identity | `token`, active CG ID, former ID 개수, 최소화 여부 |
+| F1 retention | `everSeenVisible`, `minAbsentAge`, `absentProbe`, 화면 UUID 앞 8자, `age`, `CGpresent`, `onScreen`, `shadowPool` |
+| F1 placement | `E=` 뒤 surface와 위치 또는 제외 사유, 미확정 시 unknown |
+| F2 reread | epoch 초 at, cgID, role, subrole, 크기, onScreen, layer, min |
+| F2 판단 | `currentWindowEligibility`, 매칭한 seats token 목록 |
+| 제목 판단 | `messagingMainTitle`, `finderGeneric`, `filtered`, F1의 `messagingAbsorbed` |
+
+실제 값은 문자열 보고서이며 JSON 스키마가 아님.
+일반 Bool은 Swift 문자열 true/false, `DiagnosticText.flag`를 거친 값은 1/0/? 사용.
+`?`는 확인되지 않은 상태이며 false와 구분.[^diagnostic-collector][^diagnostic-report]
+
+Strip entry 종류는 window, messagingApp, keptApp, pinnedFolder, shelf, trash.
+divider와 externalDropGhost는 기록 제외.
+앱과 연결할 수 없는 항목·폴더·Shelf·휴지통은 추가 항목으로 기록.
+같은 surface 안에서 같은 PID·CG ID가 반복되면 중복 후보.
+다른 화면에 같은 창이 표시된 것만으로 중복으로 분류하지 않음.[^diagnostic-collector]
+
+표시 이력은 최대 40개 메모리 기록.
+같은 unit의 visible이 달라질 때만 기록하며 reasons·source만 바뀐 경우는 추가하지 않음.
+기록은 진단 수집 당시의 최근 이력이며 영구 사용자 동작 이력이 아님.[^diagnostic-collector]
+
+렌더링 읽기 결과는 active·inactive·unmatched·undecidable로 분류 가능.
+활성·비활성 참조의 비교 서명에서 `R`로 시작하는 값은 제외.
+두 참조 서명이 같으면 어느 상태인지 확정하지 않음.
+미수집·읽기 불가·참조 없음은 별도 표시하며 렌더링 값으로 권한 상태를 추정하지 않음.[^diagnostic-report]
+
+## 수집과 상태 해석
+
+main actor에서 최초 앱·admission·CG 진단 목록·투영·표시 이력·기본 설정 수집.
+추적하지 않은 실행 앱은 regular policy이고 자신의 번들 ID가 아닌 경우에만 추가.
+추가 앱의 동일 PID 중복은 제외.
+`AppRuntime.actionQueue`에서 최근 문제·권한을 읽고 각 앱의 AX 목록을 순차 재조회.
+앱별 AX messaging timeout은 0.1초.
+main queue에서 두 번째 추적 상태를 읽고 대조 결과 구성.
+다시 action queue에서 크기 제한을 적용해 문자열 생성 후 main queue로 완료 전달.[^diagnostic-collector]
+AX 재조회 이후 추적 상태를 다시 비교하므로 모든 데이터가 정확히 같은 순간의 스냅샷은 아님.[^diagnostic-collector]
+수집 도중 창 생성·닫힘·탭 변경이 일어나면 차이로 표시될 수 있음.
+차이가 있다는 사실만으로 닫힌 창이나 중복 작업의 결함을 확정하지 않음.[^diagnostic-report]
+
+AX를 읽지 못한 상태는 빈 창 목록과 구분.
+CoreGraphics 조회 실패는 창 없음으로 바꾸지 않고 알 수 없음으로 표현.
+추적 원리와 식별 계약은 [창 추적](/docs/windows/tracking.md) 참조.[^diagnostic-report][^diagnostic-collector]
+
+F1은 기억한 창, F2는 이번에 다시 읽은 AX 창.
+F2의 CG ID가 F1 active ID 또는 former ID 집합에 있으면 같은 seat 후보로 연결.
+F1의 token·active ID·former ID 집합·minimized 중 하나라도 재조회 후 달라지면 unstable 표시.
+제목·위치만 바뀐 경우에는 이 unstable 비교에 포함하지 않음.[^diagnostic-report]
+
+- F2를 읽을 수 있는데 F1 ID가 없으면 `F1 absent from F2` 기록.
+- F2 한 창에 F1 seat가 둘 이상 연결되면 `F2 multiple seats` 기록.
+- 같은 화면의 투영 CG ID 반복은 `E duplicate` 기록.
+- CG layer-0 목록 중 AX에 없는 ID를 별도로 나열.
+- AX 실패 시 CG 차이는 `? (AX unread)`, CG 실패 시 `? (CG unread)` 표시.
+- 상태가 바뀐 수집 결과의 차이 줄에도 unstable 표시.[^diagnostic-report]
+
+## 세션과 오류
+
+`DiagnosticsSession`은 수집마다 세대 번호와 창 제목 포함 조건을 기록.
+현재 세대와 조건이 일치하는 완료 결과만 보고서로 채택.[^diagnostic-ui]
+
+| 상황 | 처리 |
+|---|---|
+| 이미 수집 중 | 추가 시작 요청 무시 |
+| 제목 포함 선택 변경 | 이전 보고서 무효화 후 새 조건으로 수집 |
+| 이전 수집이 늦게 완료 | 결과 무시 |
+| 빈 문자열 결과 | 수집 실패 표시와 첨부 전송 차단 |
+| 설정 창 닫기 | 보고서·수집 시각·제목 포함 선택 폐기 |
+| 창 다시 열기 | 새 진단 세션 생성, 제목 포함 기본 해제 |
+
+피드백의 진단 첨부 선택은 실행 중 초안에 남을 수 있음.
+창을 다시 열어도 이전의 비공개 보고서를 재사용하지 않으며 새 보고서 필요.[^diagnostic-ui]
+복사 성공 표시는 2초간 유지하며 다시 복사하면 표시 시간 갱신.
+복사 표시는 별도 token을 비교하여 이전 타이머가 새 표시를 끄지 못하도록 처리.[^diagnostic-ui]
+
+세션 기본값은 includesTitles=false, isCollecting=false, collectionFailed=false, report=nil, collectedAt=nil.
+begin은 열린 세션이면서 미수집 상태일 때만 generation을 올리고 보고서·시간·복사·실패 상태 초기화.
+complete는 열린 상태·수집 중·generation·제목 조건 모두 일치할 때만 수락.
+빈 문자열은 실패, 비어 있지 않은 문자열은 report와 현재 완료 시각 저장.
+공백만 있는 결과를 별도로 실패 판정하지는 않음.
+invalidate는 generation·복사 token을 올려 대기 결과를 폐기하며 실제 수집 작업 자체를 취소하지 않음.[^diagnostic-ui]
+
+최근 문제는 Diagnostics 선택·설정 창 재표시 때 로딩.
+화면 목록은 집계된 최근 20행까지 표시.
+보고서의 최대 50개 원시 집계 항목과 화면의 일별 집계 행 수는 서로 다른 단위.[^diagnostic-ui][^issue-log]
+
+## 개인정보와 크기 제한
+
+창 제목 포함은 기본 해제.
+해제 상태에서는 제목 길이·비어 있음·읽지 못함만 구분.
+포함 상태에서는 제목을 최대 120자로 제한.[^diagnostic-report]
+
+홈 디렉토리 문자열은 `~`로 치환하고 제어 문자·줄바꿈을 정리.
+파일명·다른 경로·창 내용의 민감성을 판단하는 전면 익명화는 아님.[^diagnostic-report]
+보고서에 앱 이름·번들 ID·프로세스 ID·창 식별자·화면 UUID 등이 포함될 수 있음.[^diagnostic-collector]
+
+최종 보고서는 UTF-8 기준 60KiB 이하로 제한.
+크기를 넘으면 큰 앱 블록의 상세 내용, 추가 항목, 앱 블록을 줄이고 생략 표시.
+기본 상태와 최근 문제 영역은 가능한 범위에서 유지.[^diagnostic-report]
+
+1. 현재 바이트 수가 가장 큰 앱 블록 선택.
+2. 해당 블록의 Differences 뒤쪽, inventory 뒤쪽, entries 뒤쪽 순으로 한 줄 제거.
+3. 남은 앱 상세 줄이 없으면 stripExtras 뒤쪽 제거.
+4. 추가 항목도 없으면 seat·strip이 없는 앱을 우선해 앱 header까지 생략.
+5. 그래도 초과하면 A–D와 G 영역을 문자열 단위로 잘라 마지막 생략 표식 포함.[^diagnostic-report]
+
+각 단계마다 재렌더링 후 UTF-8 크기 다시 계산.
+앱 블록 생략 개수와 제거된 strip 항목 수는 보고서에 표시.
+최종 문자열 자르기는 grapheme 경계에서 수행하므로 다중 바이트 문자를 중간에서 자르지 않음.
+최후 축약 시 G를 60KiB-24바이트 이내로 우선 확보한 후 남은 예산을 A–D에 배정.[^diagnostic-report]
+
+## 최근 문제와 관찰 기록
+
+| 분류 | 화면상 의미 |
+|---|---|
+| `phantomHealed` | 추가 작업이 나타났다가 자동 정리된 문제 |
+| `appUnreadable` | 앱 창을 한동안 읽지 못한 문제 |
+| `fullscreenFlapping` | 전체 화면 전후 작업표시줄 표시 반복 |
+| `windowLiftStopped` | 최대화 창 조정 중단 |
+| `tabFoldSplit`·`seatReleasedEarly`·`seatCreatedBySweep` | 추적 판단을 위한 관찰 기록 |
+
+처음 네 분류는 최근 문제 목록에 표시.
+관찰 기록은 보고서에 포함될 수 있지만 사용자 문제 목록에는 표시하지 않음.[^issue-log]
+문제 목록은 날짜·분류·앱별로 묶고 최근 발생 시각과 횟수 표시.
+자동 정리된 문제와 단순 기록 상태를 구분.[^issue-log]
+
+### 문제 발생 조건과 저장 스키마
+
+| 분류 | 기록 조건 |
+|---|---|
+| phantomHealed | 자동 복구 결과 didHeal=true |
+| appUnreadable | timed periodicReconcile의 연속 unread 횟수가 정확히 3 |
+| fullscreenFlapping | 10초 이동 구간에 전체 화면 숨김·그 뒤 표시가 4회 이상, 해당 burst에서 미보고 |
+| windowLiftStopped | didNotApply 또는 reverted 이유로 창 조정 중단 |
+| tabFoldSplit | 최소화 창, 이미 배치한 seat 존재, 새 seat 생성이 모두 참 |
+| seatReleasedEarly | 생성 후 0초 이상 10초 미만에 해제, processGone 제외 |
+| seatCreatedBySweep | 이미 추적하는 앱의 periodicReconcile에서 새 seat 생성 |
+
+unread 횟수는 다른 종류의 실패 읽기에서 증가하지 않으며 성공 읽기에서 0으로 초기화.
+전체 화면 burst는 10초보다 오래되거나 미래인 시각 제거.
+기록 대상 전환 수가 4 미만으로 줄면 다음 burst 재보고 허용.[^issue-log]
+
+문제 JSONL 한 줄의 필드는 `ts`, `kind`, `bundleID`, `count`, `detail`.
+ts는 ISO 8601, bundleID가 없으면 `unknown`, 초기 count는 1.
+detail의 선택 필드는 releaseReason, hasDestroyEvidence, ageSeconds, consecutiveReads, toggles.
+창 조정에는 liftStopReason, screenWidth, screenHeight, screenScale, builtInScreen 추가.
+hasDestroyEvidence는 leftCGList로 일찍 해제한 기록에서만 포함.[^issue-log]
+
+## 로그 저장
+
+문제 로그는 기본 활성화이며 `~/Library/Logs/com.caye.macosdockcc.v2/issues.jsonl`에 저장.
+같은 kind·bundleID·scope를 첫 이벤트부터 10분 동안 집계.
+창 조정 scope는 중단 이유와 화면 폭×높이·scale·builtIn 조합, 다른 분류는 빈 scope.
+추가 이벤트마다 count 증가, ts는 두 시각 중 최신값, detail은 마지막 이벤트로 교체.
+집계 구간은 마지막 이벤트 시각이 아닌 최초 openedAt 기준.
+열린 구간도 메모리에서 보고서·문제 목록 조회에 포함.
+10분 만료 타이머·다음 기록·명시적 flush에서 닫힌 구간을 파일에 기록.
+보관 기간 14일, 파일 크기 상한 256KiB.
+상한 초과 시 오래된 기록부터 줄여 상한의 80% 수준으로 정리.[^issue-log]
+
+로그 디렉토리 권한은 `0700`, 문제 파일은 `0600` 사용.
+문제 세부 정보는 열거형·숫자·불리언 필드로 제한하며 창 제목·파일 경로 원문을 저장하지 않음.[^issue-log]
+쓰기 오류 발생 시 오류 로그를 남기고 해당 인스턴스의 문제 로그 기록·조회 중단.
+읽을 수 없는 파일은 빈 목록, 해석할 수 없는 줄은 제외.
+시작 시 만료·손상된 줄 정리와 크기 제한 적용.
+기록 파일 열기에는 O_NOFOLLOW 사용하며 부분 write와 EINTR 재시도 처리.
+`DOCK_ISSUE_LOG=0`이면 비활성화, XCTestCase가 로드된 shared 인스턴스도 비활성화.[^issue-log]
+
+상세 창 추적 로그는 기본 비활성화이며 별도 설정을 켠 경우 기록.
+같은 디렉토리의 `window-inventory.jsonl`과 보관 파일 사용.
+회전 기준은 1MiB이며 현재 파일 1개와 보관 파일 최대 4개 유지.
+단일 이벤트가 1MiB를 넘으면 별도 절단 없이 기록하므로 파일 크기의 엄격한 상한은 아님.
+문제 로그 활성화와 독립.[^inventory-log][^issue-log]
+
+상세 로그 활성화는 `DOCK_INVENTORY_LOG=1`·`0`을 우선하고 그 외는 UserDefaults `InventoryLog` Bool 사용.
+JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO 8601 timestamp, event, payload.
+순차 큐·프로세스 NSLock·`window-inventory.lock`의 파일 잠금으로 쓰기 직렬화.
+마지막 줄이 개행으로 끝나지 않으면 마지막 완성 줄까지만 남긴 뒤 기록.
+새 줄을 더하면 기준을 넘는 비어 있지 않은 파일은 기록 전에 회전.
+디렉토리 0700, 로그·잠금 파일 0600, 오류 후 한 번 보고하고 해당 인스턴스 기록 중단.[^inventory-log]
+
+메신저 주 창을 정하지 못하거나 실제 창이 여러 개인 경우에는 별도 `MessagingZone` 시스템 로그 사용.
+이 경로는 원문 창 제목을 `privacy: .public`으로 기록.
+FinderContents도 폴더 경로·원문 URL·대체 경로의 창 제목을 `privacy: .public`으로 기록.
+이는 진단 보고서의 Include Window Titles 옵션과 별개인 시스템 로그 경로.
+따라서 현재 구현의 모든 창 제목·파일 경로 로그가 비공개라는 보장은 없음.[^messaging-log]
+
+## 구성 요소와 테스트 계약
+
+| 구성 요소·테스트 | 확인 항목 |
+|---|---|
+| `DiagnosticsSession`·`DiagnosticsTests` | 세대 변경·중복·닫힌 세션의 늦은 결과 폐기 |
+| `DiagnosticSnapshotReport`·`DiagnosticsTests` | 읽기 실패와 없음 구분, 다국어 텍스트의 60KiB 제한 |
+| `DiagnosticReportTests` | 필드별 표시, 누락값과 비교 불가 상태 표현 |
+| `IssueLogTests` | 집계·보관 기간·크기 정리·파일 권한·제목 원문 제외 |
+| `FeedbackSubmitterTests` | 첨부 선택과 보고서 수명 분리, 수집 실패의 전송 차단 |
+
+단위 테스트는 보고서·세션·파일 저장 계약을 확인.[^diagnostic-tests]
+실제 다른 앱이 AX 정보를 제공하는지와 수집 시점의 표시 상태는 [개발 검증](/docs/development/verification.md)의 실행 확인 범위.
+
+[^diagnostic-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift).
+[^diagnostic-collector]: [DiagnosticSnapshotCollector](/App/Composition/DiagnosticSnapshotCollector.swift), [PanelVisibilityState](/App/Composition/PanelVisibilityState.swift).
+[^diagnostic-report]: [DiagnosticReport](/App/Composition/DiagnosticReport.swift).
+[^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).
+[^inventory-log]: [WindowInventoryAnomalyLog](/Platform/AppTracking/WindowInventoryAnomalyLog.swift).
+[^messaging-log]: [StripProjection](/App/Scenes/StripProjection.swift), [DockStripView+Projection](/App/Scenes/DockStripView+Projection.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift).
+[^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift), [FeedbackSubmitterTests](/Tests/Unit/FeedbackSubmitterTests.swift).
