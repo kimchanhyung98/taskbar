@@ -139,6 +139,7 @@ OS 실행 결과와 이후 스냅샷을 받아 다시 조정.[^runtime][^feedbac
 | 항목 | 대상과 의미 |
 |---|---|
 | New Window | 실제 창 카드에서 해당 앱의 새 창 요청 |
+| New Tab / New Private Window | Safari·Chrome·Firefox의 새 탭 또는 비공개 창 요청 |
 | Minimize / Restore | 현재 유효 상태에 따라 최소화 또는 복원 |
 | Hide App / Show | 해당 앱 전체 숨기기 또는 표시 |
 | Close Window | 카드가 대표하는 창 닫기 |
@@ -155,8 +156,10 @@ Finder에는 최근 폴더와 Finder 전용 명령 제공.
 앱 보존 메뉴은 [앱 구성](/docs/apps/membership.md)에서 정의.[^chip-menu]
 
 오른쪽 클릭과 Control+왼쪽 클릭은 같은 네이티브 메뉴 경로 사용.[^chip-menu]
-창 카드 메뉴의 순서는 앱 대표 진입점의 창 목록, 최근 항목, Finder 전용 항목, 새 창, 최소화·복원, 숨김·표시, 소속, 창 닫기, 앱 종료.[^chip-menu]
-앱 단위 대체 카드에서는 새 창·최소화·창 닫기 부분을 생략하되 Finder 전용 명령은 유지.[^chip-menu]
+창 카드 메뉴의 순서는 앱 대표 진입점의 창 목록, 최근 항목, Finder 전용 항목, 새 창, 브라우저 전용 항목, 최소화·복원, 숨김·표시, 소속, 창 닫기, 앱 종료.[^chip-menu]
+앱 단위 대체 카드에서는 새 창·최소화·창 닫기 부분을 생략하되 Finder·브라우저 전용 명령은 유지.[^chip-menu]
+브라우저 명령은 카드의 PID를 전달해 해당 프로세스에만 요청. 대상이 이미 종료됐으면 다른 인스턴스로 전환하지 않음.
+지원 앱과 메뉴 탐색·권한·실패 조건은 [브라우저 메뉴 명령](/docs/windows/accessibility.md#브라우저-메뉴-명령) 참조.
 보통 종료 항목은 `Quit App`이며 메뉴가 열린 상태에서 Option을 누르면 `Force Quit`으로 대체.[^chip-menu]
 번들 ID가 없거나 Taskbar 자신의 번들 ID이면 강제 종료 대체 항목 없음.[^chip-menu]
 작업 카드의 강제 종료 기본 경로는 같은 번들 ID로 찾은 첫 실행 프로세스에 직접 `forceTerminate` 요청.[^chip-menu]

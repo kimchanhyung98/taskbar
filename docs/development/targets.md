@@ -19,9 +19,9 @@ sources:
 
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 앱 | 91 | 77 | 34 | 1 | 0 | 0 | 203 |
-| 검사 | 38 | 73 | 29 | 1 | 100 | 2 | 243 |
-| WindowLab | 0 | 17 | 11 | 0 | 0 | 4 | 32 |
+| 앱 | 91 | 77 | 35 | 1 | 0 | 0 | 204 |
+| 검사 | 38 | 73 | 30 | 1 | 101 | 2 | 245 |
+| WindowLab | 0 | 19 | 11 | 0 | 0 | 4 | 34 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
 디렉토리별 Swift 패키지나 공통 framework로 자동 분리되는 구조는 아님.
@@ -31,13 +31,13 @@ sources:
 
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
-헤더·리소스·테스트·WindowLab 소스는 이 203개 목록에 포함하지 않음.
+헤더·리소스·테스트·WindowLab 소스는 이 204개 목록에 포함하지 않음.
 미연결 `ContentView`나 WindowLab에서도 쓰는 순수 엔진이 컴파일된다는 사실만으로 실제 UI 실행 경로에 연결되었다고 해석하지 않는 계약.
 
 ## 검사 타깃
 
 1. 앱 소스 집합을 기준으로 아래 제외 목록 제거.
-2. `Tests/`의 모든 `.swift` 파일 100개 추가.
+2. `Tests/`의 모든 `.swift` 파일 101개 추가.
 3. 아래 WindowLab 지원 파일 2개 추가.
 
 추가 지원 파일:
@@ -120,12 +120,13 @@ OS 작업의 대역·주입 경계는 각 테스트에서 결정.
 
 ## WindowLab 타깃
 
-다음 32개 파일만 포함.[^project]
+다음 34개 파일만 포함.[^project]
 CLI 전용 `main.swift` 사용.
 
 ```text
 Core/Identity/Rules/IdentityRuleEngine.swift
 Core/Identity/WindowIdentityEngine.swift
+Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift
 Core/Lifecycle/Transitions/AppFallbackRetentionPolicy.swift
 Core/Lifecycle/Transitions/LifecycleTransitionEngine.swift
 Core/Model/Decisions.swift
@@ -136,6 +137,7 @@ Core/Model/SystemBoundaryModels.swift
 Core/Model/WindowFrameMatchPolicy.swift
 Core/Model/WindowModels.swift
 Core/Placement/PlacementEngine.swift
+Core/Support/AppLaunchTargetDecision.swift
 Core/Support/ClickLatencyTrace.swift
 Core/Support/DebugSwitch.swift
 Core/Support/FinderNewWindowTarget.swift
