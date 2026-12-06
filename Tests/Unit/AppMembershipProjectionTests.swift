@@ -57,29 +57,6 @@ final class AppMembershipProjectionTests: XCTestCase {
         XCTAssertEqual(result, ["b", "c"])
     }
 
-    // MARK: - visibleMessagingIDs = (messaging − drawer) ∩ (running ∪ kept)
-
-    func testVisibleMessagingIDsExcludesDrawerAndRequiresRunningOrKept() {
-        let result = AppMembershipProjection.visibleMessagingIDs(
-            messagingIDs: ["running", "kept", "stashed", "gone"],
-            drawerIDs: ["stashed"],
-            keptIDs: ["kept"],
-            runningIDs: ["running"]
-        )
-        // stashed → 抽屉里隐藏；gone → 既不 running 也不 kept，隐藏。
-        XCTAssertEqual(result, ["running", "kept"])
-    }
-
-    func testVisibleMessagingIDsPreservesOrderAndDeduplicates() {
-        let result = AppMembershipProjection.visibleMessagingIDs(
-            messagingIDs: ["c", "a", "c", "b"],
-            drawerIDs: [],
-            keptIDs: ["a", "b", "c"],
-            runningIDs: []
-        )
-        XCTAssertEqual(result, ["c", "a", "b"])
-    }
-
     // MARK: - badgeEligibleIDs = 身份 ∩ 在跑 − 抽屉（2026-08-23 角标与消息区解绑）
 
     func testBadgeEligibleIDsUsesIdentityNotZone() {

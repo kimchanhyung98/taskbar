@@ -72,7 +72,7 @@ extension PanelCoordinator {
                 onAppGapPresenceChange: { [weak self] in
                     DispatchQueue.main.async { self?.relayout(animated: true) }
                 }
-            ).environmentObject(runtime).environmentObject(drawerStore).environmentObject(messagingStore)
+            ).environmentObject(runtime).environmentObject(drawerStore)
                 .environmentObject(badgeStore).environmentObject(stripOrderStore).environmentObject(pinnedFolderStore)
                 .environmentObject(folderCoverStore).environmentObject(shelfStore).environmentObject(dragController)
                 .environmentObject(keptAppStore).environmentObject(runningApplicationStore).environmentObject(
@@ -256,7 +256,7 @@ extension PanelCoordinator {
                 )
                 .environmentObject(runtime)
                 .environmentObject(drawerStore)
-                .environmentObject(messagingStore)
+
                 .environmentObject(keptAppStore)
                 .environmentObject(runningApplicationStore)
                 .environmentObject(drawerOrderStore)

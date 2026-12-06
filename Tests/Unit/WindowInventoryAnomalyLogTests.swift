@@ -458,8 +458,6 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
                 .init(
                     previousLiveIDs: [],
                     currentLiveIDs: ["chip"],
-                    absorbedMessagingMainIDs: [],
-                    visibleMessagingBundleIDs: [],
                     drawerBundleIDs: [],
                     appKeyByChipID: ["chip": "com.example"]
                 )

@@ -779,24 +779,21 @@ final class StripDropRoutingTests: XCTestCase {
         XCTAssertTrue(
             StripDropRouting.appDropMayWidenOnHover(
                 isRunning: false,
-                isMessaging: false,
                 isFinder: false,
                 hasEntryOnStrip: false
             )
         )
-        let blockers: [(Bool, Bool, Bool, Bool)] = [
-            (true, false, false, false),
-            (false, true, false, false),
-            (false, false, true, false),
-            (false, false, false, true),
+        let blockers: [(Bool, Bool, Bool)] = [
+            (true, false, false),
+            (false, true, false),
+            (false, false, true),
         ]
         for b in blockers {
             XCTAssertFalse(
                 StripDropRouting.appDropMayWidenOnHover(
                     isRunning: b.0,
-                    isMessaging: b.1,
-                    isFinder: b.2,
-                    hasEntryOnStrip: b.3
+                    isFinder: b.1,
+                    hasEntryOnStrip: b.2
                 ),
                 "\(b)"
             )

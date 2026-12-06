@@ -7,7 +7,6 @@ struct DockStripView: View {
     @Environment(\.isTaskbarLayoutChanging) var isTaskbarLayoutChanging
     @EnvironmentObject var runtime: AppRuntime
     @EnvironmentObject var drawerStore: DrawerStore
-    @EnvironmentObject var messagingStore: MessagingAppStore
     @EnvironmentObject var badgeStore: BadgeStore
     @EnvironmentObject var stripOrderStore: StripOrderStore
     @EnvironmentObject var pinnedFolderStore: PinnedFolderStore
@@ -96,7 +95,7 @@ struct DockStripView: View {
     /// 读 isOverDropZone 在进投放区时停掉条内重排。载体面板/监视器/收尾都在它里面，本视图不碰。
     @EnvironmentObject var dragController: DragController
 
-    /// All reported geometry — chip / hover / folder / messaging frames, shelf, trash, the content
+    /// All reported geometry — chip / hover / folder frames, shelf, trash, the content
     /// area's screen rect — in one **reference box**. Writing it never re-evaluates the body; the
     /// accessors below keep every read site unchanged. Rationale on `StripFrameBox`.
     @State var frames = StripFrameBox()
@@ -111,11 +110,6 @@ struct DockStripView: View {
     /// 那是 live 窗口区拖拽重排与抽屉拖回落点的输入,混入会让窗口拖动命中文件夹区、落点 no-op（评审 P1）。
     var folderChipFrames: [String: CGRect] { frames.folderChipFrames }
 
-    /// 消息区 chip 帧（bundleID → "strip" 空间 frame）。**独立字典,同文件夹 chip 的理由绝不混入
-    /// chipFrames**——喂消息区内重排 hit-test + 抽屉拖出的"消息区范围"释放判定。
-    var messagingChipFrames: [String: CGRect] { frames.messagingChipFrames }
-    /// 载体此刻画的是哪张消息区图标（释放回消息区那条路的换图去重）。见 `syncReleasedMessagingCarrier`。
-    @State private var carriedMessagingChipID: String?
     // 上一轮 body 见到的 `stripSlotCollapsed` 住在 `frames.renderedCollapsed`（`.onChange` 里晚一轮更新）。
     // body 里两者不等 = 这次 `layoutKeys` 变化就是空位合拢 / 重开，条内动画要和面板窗口动画**同一条曲线
     // 同一时长**——弹簧（0.28s）叠在 AppKit easeInEaseOut（0.22s）上，图标相对底板忽前忽后，就是 owner
@@ -390,8 +384,7 @@ struct DockStripView: View {
         .overlay(StripDropBadgeOverlay())
         // 与 "strip" 命名空间同一视图 → 屏幕 frame 即 "strip" 空间原点，供抽屉拖回任务条做坐标映射 + 进出判定。
         // **面板自己挪了也要重报落点锚点**：所有锚点都是 `stripFrameToScreen` 拿这个 rect 换算的。
-        // 松手时 `teardown` 清掉 `conversion` → 条宽解冻 → 整条重新居中，消息区（在最左端）
-        // 整体左移 0.22s；不接这一条，归位飞行就一直朝面板挪走**之前**那个位置飞。
+        // 드래그 해제로 패널 폭과 위치가 바뀌면 복귀 애니메이션의 목적지도 갱신.
         .background(
             ScreenRectReader { rect in
                 HoverTrace.stripInput("stripRect", surface: stripSurfaceID, changed: rect != frames.stripRootScreenRect)
@@ -440,22 +433,17 @@ struct DockStripView: View {
         )
         .padding(PanelCoordinator.shadowPadding)
         // 抽屉图标拖到任务条上：进任务条区即转正成窗口卡、跟光标整块实时让位（镜像 DrawerView 的全局鼠标驱动）。
-        // 消息区的重排/释放同样由全局鼠标驱动——重排会挪动被拖 chip,SwiftUI 会取消原手势,
-        // 不能依赖 chip 自己的 .onChanged（同抽屉教训,owner 2026-06-22 / Codex 评审 P1-4）。
         // **`onReceive` 而不是 `onChange(of: globalLocation)`**：后者要求那个值是 `@Published`，
         // 而那正是「动一下鼠标就打翻整条任务条」的来源（实测 1.2 秒拖动 46 次整条重算）。
         // `onReceive` 照跑闭包，但不给本视图建立依赖——只有下面这些副作用真的改了什么才重画。
         .onReceive(dragController.pointerMoves) { _ in
             updateStripPresence()  // 进出条：让位复原 / 合拢，认领换手——要在门控之前判
             guard ownsActiveDrag else { return }  // 别的屏上那条正拖着：本条不写回任何东西
-            updateDrawerToMessagingRelease(projection: projection)
             updateDrawerToStripConvert(projection: projection)
             updateStripBlockReorder(projection: projection)
             updateLiveReorder(projection: projection)
-            updateMessagingReorder(messagingIDs: projection.messagingIDs)
             updateFolderReorder()
             syncConvertedCarrier(projection: projection)
-            syncReleasedMessagingCarrier(projection: projection)
             updateFolderDragZone()
             updateLandingAnchor()
         }
@@ -472,11 +460,6 @@ struct DockStripView: View {
             guard ownsActiveDrag else { return }
             syncConvertedCarrier(projection: freshProjection())
         }
-        // 同上，消息区那一侧：释放那一刻手里的 projection 里还没有这张 chip。
-        .onChange(of: projection.messagingIDs) { _ in
-            guard ownsActiveDrag else { return }
-            syncReleasedMessagingCarrier(projection: freshProjection())
-        }
         // 悬停压制的开关翻转时重判一次：起拖藏卡那一刻清掉旧悬停；落地按住期结束（指针动了）
         // 那一刻按当前指针位置补上悬停。**不再在「手里空了」那一刻重判**——那正是落地一停稳
         // 就往上长一截的来源（见 `refreshHoveredEntry`）。
@@ -487,13 +470,6 @@ struct DockStripView: View {
         }
         .onChange(of: isTaskbarLayoutChanging) { _ in
             refreshHoveredEntry(frames: stripHoverFrames, origin: stripRootScreenRect)
-        }
-        // 拖动中消息 chip 的 app 从消息区消失（退出/外部 unmark/快照丢）→ 取消拖动，免得空位卡死。
-        // 收纳预览（messagingToDrawer）不误判：转换后载荷来源已是 .drawer（Codex 评审 P2-5）。
-        .onChange(of: projection.messagingIDs) { ids in
-            if let p = dragController.draggingPayload, p.source == .messaging, !ids.contains(p.bundleID) {
-                dragController.cancelDrag()
-            }
         }
         // Converge the remembered live order with the current snapshot (drop closed, append
         // new) as a side-effect — never during body eval. The `.onAppear` seed mirrors the old
@@ -517,7 +493,6 @@ struct DockStripView: View {
         }
         .onChange(of: projection.liveOrderIDs) { _ in reconcileLiveOrder(freshProjection()) }
         .onChange(of: keptAppStore.bundleIDs) { _ in reconcileLiveOrder(freshProjection()) }
-        .onChange(of: messagingStore.bundleIDs) { _ in reconcileLiveOrder(freshProjection()) }
         .onAppear { reconcileLiveOrder(projection) }
         // 卡帧变了就重报落点锚点。**光靠 `globalLocation` 驱动不够**：松手之后指针不再有事件，
         // 而让位弹簧还在跑，卡槽要再过一两百毫秒才停。归位飞行的中途纠偏就靠这条。
@@ -536,7 +511,7 @@ struct DockStripView: View {
             self.frames.stripHoverFrames = frames
             refreshHoveredEntry(frames: frames, origin: stripRootScreenRect)
         }
-        // 这两处的帧同样是落点锚点的输入源（`.folder` / `.messaging` 载荷各取一份），
+        // 这两处的帧同样是落点锚点的输入源（`.folder` 载荷），
         // 变了就得回报——理由同上面的 `ChipFramePreferenceKey`。
         .onPreferenceChange(FolderChipFramePreferenceKey.self) { frames in
             HoverTrace.stripInput(
@@ -545,15 +520,6 @@ struct DockStripView: View {
                 changed: frames != self.frames.folderChipFrames
             )
             self.frames.folderChipFrames = frames
-            updateLandingAnchor()
-        }
-        .onPreferenceChange(MessagingChipFramePreferenceKey.self) { frames in
-            HoverTrace.stripInput(
-                "messagingFrames",
-                surface: stripSurfaceID,
-                changed: frames != self.frames.messagingChipFrames
-            )
-            self.frames.messagingChipFrames = frames
             updateLandingAnchor()
         }
         .onPreferenceChange(ShelfFramePreferenceKey.self) {
@@ -654,14 +620,6 @@ struct DockStripView: View {
             stripOrderStore.isInventoryLogEnabled
             ? InventoryOrderProjectionSample(
                 currentLiveIDs: current,
-                absorbedMessagingMainIDs: projection.messaging.compactMap { entry in
-                    guard case let .messagingApp(_, mainWindow) = entry else { return nil }
-                    return mainWindow?.id
-                },
-                visibleMessagingBundleIDs: projection.messaging.compactMap { entry in
-                    guard case let .messagingApp(bundleID, _) = entry else { return nil }
-                    return bundleID
-                },
                 drawerBundleIDs: drawerStore.bundleIDs,
                 appKeyByChipID: appKeys
             )
@@ -676,7 +634,6 @@ struct DockStripView: View {
         stripOrderStore.sync(
             current: current,
             appKeyOf: appKeys,
-            headPreferred: Set(messagingStore.bundleIDs),
             projectionSample: sample
         )
         // 拖动中被拖窗口消失 → 取消拖动，免得空位卡死。(松手无回调那条由 DragController 的轮询兜底。)
@@ -704,7 +661,7 @@ struct DockStripView: View {
     }
 
     /// live 区（窗口卡 / 保留占位）重排的**唯一**驱动：指针位置，不是 chip 自己的手势
-    ///（2026-08-19 起与消息区 / 抽屉 / 转正块同一条规矩）。归位飞行中被重新抓住的拖动
+    ///（2026-08-19 起与抽屉 / 转正块同一条规矩）。归位飞行中被重新抓住的拖动
     /// 没有 SwiftUI 手势（`DragController.regrabLanding`），只有这条路能让它重排。
     /// 悬在投放区（胶囊 / 抽屉）时不重排——手指抬向胶囊时 y 已离开条内行，
     /// `contains` 也不会命中（Codex 二审第 4 条的两道闸都保留）。
@@ -731,10 +688,7 @@ struct DockStripView: View {
     private func currentDrawerDragOutMode(_ bid: String, projection: StripProjection) -> DrawerDragOutMode {
         DragConversionPlan.drawerDragOutMode(
             bundleID: bid,
-            isMessagingMember: messagingStore.contains(bid),
             isInSnapshot: projection.snapshotBundleIDs.contains(bid),
-            // 与消息区可见性同源（NSWorkspace 进程投影），**不是**窗口清单——理由见 `drawerDragOutMode`。
-            isRunningProcess: runningApplicationStore.isRunning(bid),
             hasRealWindow: projection.hasRealWindow(bundleID: bid),
             isKept: keptAppStore.contains(bid)
         )
@@ -770,7 +724,7 @@ struct DockStripView: View {
     }
 
     /// 飞行途中被点了一下的那张卡该干什么：和它在条上被点一下**完全一样**。
-    /// 窗口卡 → 切换那个窗口；保留应用 / 无主窗的消息应用 → 运行中唤主窗、未运行启动、启动中不动。
+    /// 窗口卡 → 切换那个窗口；保留应用 → 运行中唤主窗、未运行启动、启动中不动。
     /// 文件夹 chip 不做（弹窗锚在还空着的格上，图标半秒后才到）；找不到 entry（已经不在条上）不做。
     private func performCarrierClick(_ payload: DragPayload, projection: StripProjection) {
         guard let entryID = carriedStripEntryID(for: payload),
@@ -779,14 +733,8 @@ struct DockStripView: View {
         switch entry {
         case let .window(item):
             runtime.toggle(windowID: item.actionWindowID)
-        case let .messagingApp(bid, main):
-            if let main {
-                runtime.toggle(windowID: main.actionWindowID)
-            } else {
-                launcherTap(bid, hasRealWindow: projection.hasRealWindow(bundleID: bid))
-            }
         case let .keptApp(bid):
-            launcherTap(bid, hasRealWindow: false)  // 保留占位只在没有真窗口时存在
+            launcherTap(bid)  // 保留占位只在没有真窗口时存在
         case .pinnedFolder, .shelf, .trash, .divider, .externalDropGhost:
             return  // 空档不可拖，也就不会有飞行中的载荷指向它
         }
@@ -806,16 +754,15 @@ struct DockStripView: View {
     static func stripEntryID(for payload: DragPayload) -> String? {
         switch payload.source {
         case .strip: return payload.id  // 窗口卡 = chip token；保留占位 = "app-<bid>"
-        case .messaging: return "msg-app-\(payload.bundleID)"
         case .drawer, .folder: return nil
         }
     }
 
     /// `LauncherChip` 在条上的两条 tap 路径（`onTap: reopen` / `onLaunch`），加上它自己的「启动中不动」闸。
-    private func launcherTap(_ bid: String, hasRealWindow: Bool) {
+    private func launcherTap(_ bid: String) {
         guard !runtime.launchingBundleIDs.contains(bid) else { return }
         if runningApplicationStore.isRunning(bid) {
-            Self.messagingFallbackTap(bundleID: bid, hasRealWindow: hasRealWindow)
+            Self.reopenMainWindow(bundleID: bid)
         } else {
             _ = runtime.beginLaunch(bid)
         }
@@ -825,7 +772,7 @@ struct DockStripView: View {
     /// 抽屉侧也在写它自己那一份，靠 owner 标签互不覆盖；不写 nil 的话，抽屉图标转正进任务条之后，
     /// 抽屉留下的旧锚点会让图标往已经关掉的抽屉里飞（见 `DragController.setLandingAnchor`）。
     ///
-    /// 条内重排 / 消息区重排能给出准确落点：让位在拖动过程中就实时发生了，松手那一刻
+    /// 条内重排能给出准确落点：让位在拖动过程中就实时发生了，松手那一刻
     /// 这张卡的帧**就是**它的最终槽位。转正进任务条那一支给 nil——松手会解冻条宽、
     /// 整条重新居中，落点在飞行途中还会漂。
     private func updateLandingAnchor() {
@@ -846,7 +793,6 @@ struct DockStripView: View {
             switch p.source {
             case .strip: return chipFrames[p.id].map(stripFrameToScreen)
             case .folder: return folderChipFrames[p.id].map(stripFrameToScreen)
-            case .messaging: return messagingChipFrames[p.bundleID].map(stripFrameToScreen)
             case .drawer: return nil  // 还没转正 → 落点在抽屉里，抽屉侧自己写
             }
         }()
@@ -864,7 +810,7 @@ struct DockStripView: View {
             of: stripEntryContent(entry, projection: projection, hovered: false, entrance: false)
                 .environmentObject(runtime)
                 .environmentObject(drawerStore)
-                .environmentObject(messagingStore)
+
                 .environmentObject(keptAppStore)
                 .environmentObject(runningApplicationStore)
                 .environmentObject(appMembershipController)
@@ -884,7 +830,7 @@ struct DockStripView: View {
         let hovered = hoveredEntryID == entry.id
         let height = slot?.height ?? ChipPillMetrics.chipHeight * dockScale
         switch entry {
-        case .window, .messagingApp, .keptApp:
+        case .window, .keptApp:
             let width = slot?.width ?? ChipPillMetrics.cardWidth * dockScale
             let hoverScale: CGFloat? =
                 hoverStyle.showsQuietHoverFeedback(isHovering: hovered)
@@ -947,7 +893,7 @@ struct DockStripView: View {
         )
     }
 
-    /// 条上起拖的载荷（窗口卡 / 占位 / 消息 chip / 文件夹 chip）进出本条判定框 → 告诉控制器：
+    /// 条上起拖的载荷（窗口卡 / 占位 / 文件夹 chip）进出本条判定框 → 告诉控制器：
     /// 进 = 让位复原（`.strip` 顺带认领换手——跨屏拖窗 ③④：空槽在这儿开、重排落这儿、落点锚点由这儿报）；
     /// 清楚出 = 空位合拢、条缩短（owner 2026-09-03，对齐原生 Dock）。判定框与抽屉转正同一个
     /// （`StripPointerBox`）。跑在 owner 门控之前：换手和「离开」都得由不认领的那条也能判。
@@ -1017,7 +963,7 @@ struct DockStripView: View {
         if !dc.isConvertedToStrip {
             guard enter else { return }
             let mode = currentDrawerDragOutMode(bid, projection: projection)
-            // reject 留在抽屉；releaseToMessaging 由 updateDrawerToMessagingRelease 按消息区范围处理。
+            // 실행 중인 창이나 보존한 앱만 작업 영역으로 이동.
             guard mode == .unstash || mode == .keepPlacement else { return }
             // 此刻本组窗口卡还没出现在 live 区，命中目标只在**已有**卡里找（exclude 空集即可）。
             let target = stripPoint(from: g).flatMap { blockTarget(atX: $0.x, excluding: []) }
@@ -1029,146 +975,6 @@ struct DockStripView: View {
             stripOrderStore.cancelExternalBlock()
             dc.revertDrawerToStrip()
         }
-    }
-
-    // MARK: - 消息区拖拽（区内重排 + 抽屉消息应用的释放/回滚，全局鼠标驱动）
-
-    /// 正在拖动的消息区 chip 的 bundleID（nil = 没有）。起拖后原位 opacity 隐藏、布局空位保留
-    /// （空位即落点反馈）。收纳预览期载荷来源翻成 .drawer,此值自动归 nil——chip 那时已从区里消失。
-    private var draggingMessagingBundleID: String? {
-        guard ownsActiveDrag else { return nil }
-        if let p = dragController.hiddenSlotPayload, p.source == .messaging { return p.bundleID }
-        return nil
-    }
-
-    /// 当前消息区可见 chip 的 bundleID（区内显示序）。喂重排遍历 + 拖动中消失清理。
-    /// 消息区范围（"strip" 空间）：现有消息 chip 帧的并集；区空时退化为条头一小段
-    /// （释放后消息区在条头物化）。抽屉消息应用的释放判定用它,不认"离开抽屉体"（Codex 评审 P1-3）。
-    private func messagingReleaseZone(messagingIDs: [String]) -> CGRect? {
-        let frames = messagingIDs.compactMap { messagingChipFrames[$0] }
-        if let first = frames.first {
-            return frames.dropFirst().reduce(first) { $0.union($1) }
-        }
-        guard stripRootScreenRect != .zero else { return nil }
-        return CGRect(x: 0, y: 0, width: 56, height: stripRootScreenRect.height)
-    }
-
-    /// 消息区内重排：命中其他消息 chip 帧（外扩 6pt 盖住格间空隙）,按左/右半落位。
-    /// 按区内显示序遍历取最左（dict 顺序不定,外扩后相邻帧会重叠——同抽屉）。悬在投放区（胶囊/抽屉）时不重排。
-    private func updateMessagingReorder(messagingIDs: [String]) {
-        let dc = dragController
-        guard let p = dc.draggingPayload, p.source == .messaging,
-            !dc.isOverDropZone,
-            let pt = stripPoint(from: dc.globalLocation)
-        else { return }
-        for bid in messagingIDs where bid != p.bundleID {
-            guard let f = messagingChipFrames[bid], f.insetBy(dx: -6, dy: -6).contains(pt) else { continue }
-            messagingStore.reorder(draggedID: p.bundleID, relativeTo: bid, after: pt.x > f.midX)
-            return
-        }
-    }
-
-    /// 抽屉里的**运行中消息应用**拖到消息区范围 → 临时释放回消息区；离开范围（或进胶囊/抽屉投放区）→
-    /// 回滚回抽屉。进 8pt / 出 24pt 迟滞防边界抖。释放后载荷来源是 .messaging,区内重排自动接管精确落位;
-    /// 松手即落定（endDrag 决策见 DragConversionPlan.endAction）。桌面/文件夹区/live 区都不触发释放。
-    private func updateDrawerToMessagingRelease(projection: StripProjection) {
-        let dc = dragController
-        if dc.isReleasedToMessaging {
-            guard let pt = stripPoint(from: dc.globalLocation),
-                let zone = messagingReleaseZone(messagingIDs: projection.messagingIDs),
-                zone.insetBy(dx: -24, dy: -24).contains(pt),
-                !dc.isOverDropZone
-            else {
-                dc.revertDrawerToMessaging()
-                return
-            }
-            return
-        }
-        // 这条路径以前一条日志都没有，所以「拖过去完全没反应」无从定因（对照：unstash 那条
-        // 每 tick 都记 `d2s`，上一轮正是靠它一次定因）。逐条 guard 记下卡在哪里。
-        guard let p = dc.draggingPayload, p.source == .drawer, p.canExternalDrop else { return }
-        // 只有消息成员才记：普通应用每 tick 都记会把日志淹掉（它们本来就该走 unstash，有 `d2s`）。
-        let isMessagingMember = messagingStore.contains(p.bundleID)
-        func trace(
-            _ stop: String,
-            pt: CGPoint? = nil,
-            zone: CGRect? = nil,
-            fallback: Bool = false,
-            mode: String = "-",
-            inZone: Bool = false
-        ) {
-            HoverTrace.drawerToMessaging(
-                bid: p.bundleID,
-                x: pt?.x ?? -1,
-                y: pt?.y ?? -1,
-                zone: zone,
-                fallback: fallback,
-                mode: mode,
-                inSnapshot: projection.snapshotBundleIDs.contains(p.bundleID),
-                running: runningApplicationStore.isRunning(p.bundleID),
-                inZone: inZone,
-                released: false,
-                stop: stop
-            )
-        }
-        guard !dc.isConvertedToStrip else {
-            if isMessagingMember { trace("convertedToStrip") }
-            return
-        }
-        let mode = currentDrawerDragOutMode(p.bundleID, projection: projection)
-        guard mode == .releaseToMessaging else {
-            if isMessagingMember { trace("mode", mode: "\(mode)") }
-            return
-        }
-        guard let pt = stripPoint(from: dc.globalLocation) else { return trace("noStripRect", mode: "\(mode)") }
-        let fallback = projection.messagingIDs.compactMap { messagingChipFrames[$0] }.isEmpty
-        guard let zone = messagingReleaseZone(messagingIDs: projection.messagingIDs) else {
-            return trace("noZone", pt: pt, mode: "\(mode)")
-        }
-        let inZone = zone.insetBy(dx: -8, dy: -8).contains(pt)
-        guard inZone else {
-            return trace("outsideZone", pt: pt, zone: zone, fallback: fallback, mode: "\(mode)")
-        }
-        HoverTrace.drawerToMessaging(
-            bid: p.bundleID,
-            x: pt.x,
-            y: pt.y,
-            zone: zone,
-            fallback: fallback,
-            mode: "\(mode)",
-            inSnapshot: projection.snapshotBundleIDs.contains(p.bundleID),
-            running: runningApplicationStore.isRunning(p.bundleID),
-            inZone: true,
-            released: true,
-            stop: "ok"
-        )
-        // 释放到本条消息区后本条独占写回，直到落地 / 撤销释放（`revertDrawerToMessaging` 放手）。
-        // 与 `updateDrawerToStripConvert` 同一句：③④ 下两条 strip 都跑这段，不认领的话另一条
-        // 每 tick 按自己的消息区判「已释放但不在区内」→ 撤销，两条互相翻转，松手落谁看订阅顺序。
-        dc.claimStripSurface(stripSurfaceID)
-        dc.convertDrawerToMessaging()
-    }
-
-    /// 释放回消息区之后，把载体从抽屉小图标换成**消息区那张图标**，与转正进任务条那条同款。
-    ///
-    /// 漏了这一步的症状：全程拎着 30.8pt 的抽屉小图标，松手交接那一刻条上冒出 44pt 的消息区图标，
-    /// 中间没有任何过渡 ——「从很小突然变大，大小过渡生硬」（owner 2026-08-20 报，微信）。
-    ///
-    /// **不能在 `convertDrawerToMessaging()` 当轮换**：那一刻 chip 还没物化进投影（手里是上一帧的），
-    /// 所以和 `syncConvertedCarrier` 一样挂两处驱动（指针 + `messagingIDs` 变化）。
-    private func syncReleasedMessagingCarrier(projection: StripProjection) {
-        let dc = dragController
-        let entry: StripEntry? = {
-            guard dc.isReleasedToMessaging, let p = dc.draggingPayload, p.source == .messaging else { return nil }
-            return projection.messaging.first { $0.id == "msg-app-\(p.bundleID)" }
-        }()
-        guard entry?.id != carriedMessagingChipID else { return }
-        carriedMessagingChipID = entry?.id
-        // entry 变回 nil = 回滚回抽屉，传 nil 让载体换回起拖时那张抽屉图。
-        dc.setCarrierSnapshot(
-            entry.flatMap { carrierSnapshot(for: $0, projection: projection) },
-            reanchor: true
-        )
     }
 
     /// 转正后整块连续重排：本组窗口卡都进了 live 区（已实体化）才动；初次落点由暂存在 sync 内完成。
@@ -1195,7 +1001,6 @@ struct DockStripView: View {
     }
 
     /// Wraps a chip with in-app drag-reorder for the **live zone only** (路线 A 自绘拖动).
-    /// Pinned messaging chips don't participate (no gesture → can't land in that zone, 拖动分区内进行).
     ///
     /// Native-Dock feel: while dragging, the in-place chip is hidden (`opacity 0`) so its slot
     /// becomes the landing **gap**; what you carry is the self-rendered `floatingDragCopy` (fully
@@ -1225,7 +1030,7 @@ struct DockStripView: View {
                 // minimumDistance: 8 → a click never starts a drag (no misfire).
                 // 起拖交给 DragController（载体面板 + 监视器全程接管跟手/落点/收尾）；本手势只负责
                 // **起拖一次**（算 grabOffset，取屏幕坐标起点）。条内重排自 2026-08-19 起也由指针驱动
-                //（`updateLiveReorder`，同消息区 / 抽屉 / 转正块）：归位飞行中被重新抓住的拖动没有手势。
+                //（`updateLiveReorder`，同抽屉 / 转正块）：归位飞行中被重新抓住的拖动没有手势。
                 // onEnded 是监视器 mouseUp 之外的幂等兜底。
                 // **按下即预备**（`DragController.prepareCandidate`）：mouse-down 那一刻就把这张卡的位图
                 // 挂上载体图层预热纹理，起拖当轮才能「点亮 + 藏卡」同帧。松手没起拖就撤掉。
@@ -1268,62 +1073,6 @@ struct DockStripView: View {
                             }
                             // 条内重排**不在这里**：由 `updateLiveReorder`（指针驱动）统一做——
                             // 归位飞行中被重新抓住的拖动没有这个手势（见 `DragController.regrabLanding`）。
-                        }
-                        .onEnded { _ in dragController.endDrag() }
-                )
-        case let .messagingApp(bid, _):
-            // 消息区 chip 可拖：区内重排 + 拖进抽屉收纳（owner 2026-07-11）。帧上报进**独立**的
-            // MessagingChipFramePreferenceKey（绝不混 chipFrames,同文件夹 chip 的隔离理由）。
-            // 手势**只负责起拖一次**：重排会挪动本 chip、SwiftUI 随即取消手势 → 区内重排由
-            // updateMessagingReorder() 按全局鼠标驱动（同抽屉教训,Codex 评审 P1-4）。
-            stripEntryView(entry, projection: projection)
-                .opacity(draggingMessagingBundleID == bid ? 0 : 1)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: MessagingChipFramePreferenceKey.self,
-                            value: [bid: geo.frame(in: .named("strip"))]
-                        )
-                    }
-                )
-                // **按下即预备**（`DragController.prepareCandidate`）：mouse-down 那一刻就把这张卡的位图
-                // 挂上载体图层预热纹理，起拖当轮才能「点亮 + 藏卡」同帧。松手没起拖就撤掉。
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .named("strip"))
-                        .onChanged { _ in
-                            prepareDragCandidate(entry, id: bid, slot: messagingChipFrames[bid], projection: projection)
-                        }
-                        .onEnded { _ in dragController.clearCandidate(payloadID: bid) }
-                )
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 8, coordinateSpace: .named("strip"))
-                        .onChanged { value in
-                            guard dragController.draggingPayload == nil else { return }
-                            let slot = messagingChipFrames[bid]
-                            let grab: CGSize =
-                                slot.map {
-                                    CGSize(
-                                        width: $0.midX - value.startLocation.x,
-                                        height: $0.midY - value.startLocation.y
-                                    )
-                                } ?? .zero
-                            let payload = DragPayload(
-                                source: .messaging,
-                                id: bid,
-                                bundleID: bid,
-                                item: nil,
-                                visualKind: .messagingIcon,
-                                canExternalDrop: true
-                            )
-                            dragController.beginDrag(
-                                payload: payload,
-                                stripSurfaceID: stripSurfaceID,
-                                startScreenLocation: NSEvent.mouseLocation,
-                                grabOffset: grab,
-                                sourceScreenRect: slot.map(stripFrameToScreen) ?? .zero,
-                                pose: pickUpPose(for: entry, slot: slot),
-                                snapshot: carrierSnapshot(for: entry, projection: projection)
-                            )
                         }
                         .onEnded { _ in dragController.endDrag() }
                 )
@@ -1618,75 +1367,6 @@ struct DockStripView: View {
                 delay: 0,
                 animatedEntryIDs: $animatedEntryIDs
             )
-        case let .messagingApp(bid, main):
-            // 未读角标交给 chip 自己画（`badgeText:`），不再由这里套一层 ZStack 叠上去。
-            // 叠在外面时它落在 chip 的缩放**之外**：悬停放大 / 按下回缩，红点纹丝不动
-            // （owner 2026-08-17 实测两帧都是 16×15pt）。见 `ChipBadgeView`。
-            let badge = badgeStore.badgesByBundleID[bid]
-            Group {
-                if let main {
-                    // 运行中有主窗 → app chip 即主窗卡：标准 toggle + 完整窗口菜单。iconOnly 保持消息区
-                    // 定宽图标行，运行点标记它是 app 入口。
-                    // 消息区这张永远 `iconOnly`、不显示文字，标签给原始标题即可（`.help` 仍走 `fullTitle`）。
-                    ChipView(
-                        item: main,
-                        labelTitle: main.title,
-                        scale: dockScale,
-                        labelSizing: settingsStore.chipLabelSizing,
-                        hoverStyle: hoverStyle,
-                        isHovered: hovered,
-                        // 消息区图标恒代表整个应用（主窗开着也一样），列出全部窗口。
-                        showsWindowListInMenu: true,
-                        isFrontWindow: projection.frontWindowChipIDs.contains(main.id),
-                        iconOnly: true,
-                        showRunningDot: true,
-                        badgeText: badge,
-                        slotHidden: draggingMessagingBundleID == bid
-                    )
-                } else {
-                    // 无主窗两态：运行中（关窗/常驻）→ 点击 reopen 主窗；未运行（图标下方无运行点）→ 点击启动。
-                    // 统一模型下消息应用也有「在程序坞中保留」勾选（与「取消标记」并存），由纯投影决定。
-                    let running = runningApplicationStore.isRunning(bid)
-                    LauncherChip(
-                        bundleID: bid,
-                        isRunning: running,
-                        isHidden: running && projection.hiddenBundleIDs.contains(bid),
-                        finderHasRealWindow: false,  // 访达进不了消息区
-
-                        isLaunching: runtime.launchingBundleIDs.contains(bid),
-                        scale: dockScale,
-                        layout: .bar,
-                        hoverStyle: hoverStyle,
-                        hoverInput: .resolved(hovered),
-                        windowEntriesProvider: {
-                            WindowListMenuPlan.entries(
-                                snapshot: runtime.snapshot,
-                                bundleID: bid,
-                                fallbackTitle: AppDisplayNameResolver.displayName(for: bid)
-                            )
-                        },
-                        onActivateWindow: { runtime.activate(windowID: $0) },
-                        membershipItems: LauncherMembershipItem.items(
-                            surface: .strip,
-                            bundleID: bid,
-                            isKept: keptAppStore.contains(bid),
-                            isMessaging: true,
-                            controller: appMembershipController
-                        ),
-                        badgeText: badge,
-                        slotHidden: draggingMessagingBundleID == bid,
-                        onTap: running
-                            ? {
-                                Self.messagingFallbackTap(
-                                    bundleID: bid,
-                                    hasRealWindow: projection.hasRealWindow(bundleID: bid)
-                                )
-                            }
-                            : nil,
-                        onLaunch: { runtime.beginLaunch(bid) }
-                    )
-                }
-            }
         case let .keptApp(bid):
             let isRunning = runningApplicationStore.isRunning(bid)
             let hasRealWindow = projection.hasRealWindow(bundleID: bid)

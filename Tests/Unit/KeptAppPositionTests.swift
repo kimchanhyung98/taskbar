@@ -263,14 +263,14 @@ final class KeptAppPositionTests: XCTestCase {
         XCTAssertEqual(store.liveOrder, ["tabgrp-new-b1", "tabgrp-new-b2", "tabgrp-new-a", "tabgrp-temp"])
     }
 
-    func testColdStartKeepsMessagingPopoutAheadOfStableKeptBlocks() {
+    func testColdStartUsesKeptOrderForFormerMessagingApps() {
         let suite = "test-kept-message-head-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        defaults.set(["com.kept"], forKey: "stripKeptAppOrderV1")
+        defaults.set(["com.kept", "com.message"], forKey: "stripKeptAppOrderV1")
         let store = StripOrderStore(
             defaults: defaults,
             keptIDsProvider: { ["com.kept", "com.message"] },
-            stableKeptOrderProvider: { ["com.kept"] },
+            stableKeptOrderProvider: { ["com.kept", "com.message"] },
             bootTimeProvider: { 2 }
         )
         let current = ["tabgrp-temp", "tabgrp-kept", "tabgrp-message"]
@@ -280,8 +280,8 @@ final class KeptAppPositionTests: XCTestCase {
             "tabgrp-message": "com.message",
         ]
         XCTAssertEqual(
-            store.reconciled(current: current, appKeyOf: keys, headPreferred: ["com.message"]),
-            ["tabgrp-message", "tabgrp-kept", "tabgrp-temp"]
+            store.reconciled(current: current, appKeyOf: keys),
+            ["tabgrp-kept", "tabgrp-message", "tabgrp-temp"]
         )
     }
 
@@ -403,10 +403,10 @@ final class KeptAppPositionTests: XCTestCase {
             remembered: ["a1"],
             current: ["a1", "a2", "message", "tail"],
             appKeyOf: ["a1": "a", "a2": "a", "message": "msg", "tail": "tail"],
-            headPreferredKeys: ["msg"]
+            stableKeptRanks: ["msg": 0]
         )
         XCTAssertEqual(result.order, ["message", "a1", "a2", "tail"])
-        XCTAssertEqual(result.placements.map(\.reason), [.sameAppSibling, .headPreferred, .tail])
+        XCTAssertEqual(result.placements.map(\.reason), [.sameAppSibling, .stableKeptRank, .tail])
     }
 
     // MARK: - g. pre-sync 首帧一致（影子滑动修复）

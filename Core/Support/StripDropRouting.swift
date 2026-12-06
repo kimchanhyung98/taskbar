@@ -211,17 +211,16 @@ extension StripDropRouting {
 
     /// Whether an app drag may widen the bar while it hovers (the native Dock grows and re-centres).
     /// Conservative: true only when the landing is sure to add a launcher placeholder, which every
-    /// strip shows. Anything already on the bar or in the messaging zone would make the bar grow
+    /// strip shows. Anything already on the bar would make the bar grow
     /// while hovering and shrink back on landing; a running app usually has a card already (maybe on
     /// another screen). A stopped app in the drawer does widen: the drop moves it out onto the bar.
     /// `false` does not mean nothing is added — only that the bar keeps its width until the landing.
     static func appDropMayWidenOnHover(
         isRunning: Bool,
-        isMessaging: Bool,
         isFinder: Bool,
         hasEntryOnStrip: Bool
     ) -> Bool {
-        !(isRunning || isMessaging || isFinder || hasEntryOnStrip)
+        !(isRunning || isFinder || hasEntryOnStrip)
     }
 
     /// Whether an app drag's make-way gap closes because the pointer is over the pinned folders or

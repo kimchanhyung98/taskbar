@@ -22,15 +22,6 @@ struct FolderChipFramePreferenceKey: PreferenceKey {
     }
 }
 
-/// 消息区 chip 帧（bundleID → frame）。独立于 ChipFramePreferenceKey——理由同文件夹 chip：
-/// 混进 live 重排/落点命中的输入会让窗口拖动命中消息区、落点 no-op。
-struct MessagingChipFramePreferenceKey: PreferenceKey {
-    static var defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}
-
 /// 中转格 frame（单值）。独立于 FolderChipFramePreferenceKey（评审：文件夹帧字典不混 sentinel）。
 struct ShelfFramePreferenceKey: PreferenceKey {
     static var defaultValue: CGRect = .zero
@@ -72,8 +63,6 @@ final class StripFrameBox {
     /// Pinned-folder chip frames — popup anchors, external pin routing, in-zone reorder. Never merged
     /// into `chipFrames` (a folder id there becomes a landing target).
     var folderChipFrames: [String: CGRect] = [:]
-    /// Messaging chip frames by bundle id — in-zone reorder and the drawer→messaging release range.
-    var messagingChipFrames: [String: CGRect] = [:]
     var shelfFrame: CGRect = .zero
     var trashFrame: CGRect = .zero
     /// The content area's frame in screen coordinates (bottom-left); `.zero` until first reported.

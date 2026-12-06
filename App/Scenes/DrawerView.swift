@@ -54,7 +54,6 @@ struct DrawerView: View {
 
     @EnvironmentObject var runtime: AppRuntime
     @EnvironmentObject var drawerStore: DrawerStore
-    @EnvironmentObject var messagingStore: MessagingAppStore
     @EnvironmentObject var drawerOrderStore: DrawerOrderStore
     @EnvironmentObject var dragController: DragController
     @EnvironmentObject var keptAppStore: KeptAppStore
@@ -411,10 +410,8 @@ struct DrawerView: View {
 
     private func membershipItems(for id: String) -> [LauncherMembershipItem] {
         LauncherMembershipItem.items(
-            surface: .drawer,
             bundleID: id,
             isKept: keptAppStore.contains(id),
-            isMessaging: messagingStore.contains(id),
             controller: appMembershipController
         )
     }
@@ -633,15 +630,12 @@ struct DrawerView: View {
         if let p = dc.draggingPayload, p.canExternalDrop, enterBody {
             switch p.source {
             case .strip: dc.convertStripToDrawer()  // 进抽屉体 → 临时转正(挤开别人=预览)
-            case .messaging: dc.convertMessagingToDrawer()  // 消息 chip 同一套收纳预览手感
             case .drawer, .folder: break
             }
             syncConvertedCarrier()
         } else if clearlyOut {
             if dc.isConvertedFromStrip {
                 dc.revertStripFromDrawer()  // 拖出抽屉体 → 撤销还原(抽屉缩回最初样子)
-            } else if dc.isConvertedFromMessaging {
-                dc.revertMessagingFromDrawer()  // 消息 chip 拖出 → 还原回消息区原位
             }
             syncConvertedCarrier()
         }
@@ -655,7 +649,7 @@ struct DrawerView: View {
     @State private var convertedCarrierID: String?
     private func syncConvertedCarrier() {
         let dc = dragController
-        let converted = dc.isConvertedFromStrip || dc.isConvertedFromMessaging
+        let converted = dc.isConvertedFromStrip
         if converted, let p = dc.draggingPayload, p.source == .drawer {
             guard convertedCarrierID != p.id else { return }
             convertedCarrierID = p.id
@@ -753,7 +747,6 @@ struct DrawerRootView: View {
     let onDropApplicationIDs: ([String], DrawerAppDrop.Placement) -> Void
     let runtime: AppRuntime
     let drawerStore: DrawerStore
-    let messagingStore: MessagingAppStore
     let drawerOrderStore: DrawerOrderStore
     let dragController: DragController
     let keptAppStore: KeptAppStore
@@ -773,7 +766,7 @@ struct DrawerRootView: View {
             onDropApplications: onDropApplications,
             onDropApplicationIDs: onDropApplicationIDs
         )
-        .environmentObject(runtime).environmentObject(drawerStore).environmentObject(messagingStore)
+        .environmentObject(runtime).environmentObject(drawerStore)
         .environmentObject(drawerOrderStore).environmentObject(dragController)
         .environmentObject(keptAppStore).environmentObject(runningApplicationStore)
         .environmentObject(appMembershipController)

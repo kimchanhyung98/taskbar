@@ -6,19 +6,7 @@ import UniformTypeIdentifiers
 // DockStripView · 投影构建：一次 body 求值只建一份 StripProjection（性能规则），标签去重、appKey。
 // 2026-09-05 从 DockStripView.swift 按 extension 拆出，只搬不改。
 extension DockStripView {
-    /// Pinned messaging zone (leftmost, in store order) + live window zone, in **natural**
-    /// snapshot order. Messaging apps show only while running (quit → chip gone; the future
-    /// drawer 待启动区 takes over the not-running role). Drawer membership hides a messaging
-    /// app from the strip without clearing its messaging flag.
-    ///
-    /// 方案 B: each messaging app pins exactly ONE app-level chip. Its main window
-    /// (title matches the app name) is absorbed into that chip; pop-out windows
-    /// (chat windows etc.) flow through the live zone as normal window chips so the
-    /// pinned zone keeps a stable width (muscle memory).
-    ///
-    /// Split out so the live zone can be reordered by `stripOrderStore` (任务条拖动重排
-    /// A 路线) while the pinned messaging zone keeps its own `MessagingAppStore` order —
-    /// the two zones never cross (拖动分区内进行).
+    /// 서랍 밖의 창과 고정 앱을 일반 작업 영역에 표시.
     func makeProjection() -> StripProjection {
         // This is the only snapshot-to-strip conversion in one body evaluation. Everything below,
         // including drag callbacks captured by that body, consumes the same immutable projection.
@@ -43,15 +31,6 @@ extension DockStripView {
         )
         let keptIDs = keptAppStore.bundleIDs
         let runningIDs = runningApplicationStore.runningBundleIDs
-        // 统一模型：消息区可见 = (messaging − drawer) ∩ (running ∪ kept)。消息身份不再独立保活，
-        // 由 kept 决定退出后留不留（首次标记即补 kept，默认观感不变）；抽屉例外仍隐藏（抽屉优先级更高）。
-        let msg = AppMembershipProjection.visibleMessagingIDs(
-            messagingIDs: messagingStore.bundleIDs,
-            drawerIDs: drawerStore.bundleIDs,
-            keptIDs: keptIDs,
-            runningIDs: runningIDs
-        )
-        let msgSet = Set(msg)
         // 访达的应用级入口（无窗口时那张卡）只在勾了「在程序坞中保留」时显示（owner 2026-08-20）。
         // 跟踪层照旧永远跟着访达，所以取消勾选后一开窗口，窗口卡瞬时回来。
         let showsFinderEntry = FinderTaskbarPolicy.showsAppLevelEntry(
@@ -64,43 +43,7 @@ extension DockStripView {
             return true
         }
 
-        var messaging: [StripEntry] = []
-        var absorbedWindowIDs = Set<String>()
-        for bid in msg {
-            let appWindows = items.filter { $0.bundleIdentifier == bid && !$0.isAppLevelFallback }
-            // 认主窗口的三条规则在纯 `MessagingMainWindowDecision` 里（标题匹配 → 排除后唯一 → 认不出）；
-            // 这里只把窗口事实喂进去。
-            let mainID = MessagingMainWindowDecision.mainWindowID(
-                bundleID: bid,
-                windows: appWindows.map {
-                    .init(
-                        id: $0.id,
-                        title: $0.title,
-                        isMinimized: $0.status == WindowStatus.minimized.rawValue,
-                        area: ($0.bounds?.width ?? 0) * ($0.bounds?.height ?? 0)
-                    )
-                },
-                titleMatchesAppName: { AppDisplayNameResolver.titleMatchesAppName($0, bundleID: bid) }
-            )
-            let main = appWindows.first { $0.id == mainID }
-            if let main { absorbedWindowIDs.insert(main.id) }
-            if main == nil || appWindows.count > 1 {
-                MessagingZoneDiagnostics.record(bundleID: bid, windows: appWindows, mainID: main?.id)
-            }
-            messaging.append(.messagingApp(bundleID: bid, mainWindow: main))
-        }
-
-        // Live zone: real windows (including kept app windows) + kept app placeholders
-        var liveNatural: [StripEntry] = []
-        for item in items {
-            guard !msgSet.contains(item.bundleIdentifier ?? "") else {
-                if item.isAppLevelFallback { continue }  // app chip replaces the app-* fallback
-                if absorbedWindowIDs.contains(item.id) { continue }
-                liveNatural.append(.window(item))
-                continue
-            }
-            liveNatural.append(.window(item))
-        }
+        var liveNatural = items.map(StripEntry.window)
 
         // Kept app placeholders (D1 two sources):
         // a. Unrunning: not in snapshot → inject placeholder
@@ -110,9 +53,7 @@ extension DockStripView {
         let snapshotByBundle = Dictionary(grouping: snapshotItems, by: { $0.bundleIdentifier ?? "" })
         var keptPlaceholders: [StripEntry] = []
         for bid in keptIDs {
-            guard !drawerStore.contains(bid),
-                !msgSet.contains(bid)
-            else { continue }
+            guard !drawerStore.contains(bid) else { continue }
             // 访达有意留在 `.window` 兜底卡这条路径上：它带着专属菜单（最近使用的文件夹 /
             // 新建窗口）和「点击开主目录」，换成 .keptApp 的 LauncherChip 会把这些全丢掉。
             // kept 对访达只是上面那道可见性闸门。
@@ -137,8 +78,7 @@ extension DockStripView {
         let appKeys = Self.appKeys(of: projectedLive)
         let order = stripOrderStore.reconciled(
             current: liveOrderIDs,
-            appKeyOf: appKeys,
-            headPreferred: Set(messagingStore.bundleIDs)
+            appKeyOf: appKeys
         )
         let byID = Dictionary(projectedLive.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let orderedLive = order.compactMap { byID[$0] }
@@ -148,7 +88,7 @@ extension DockStripView {
         // 多屏 ④：按屏过滤**只在这里、只在顺序层之后**。上面喂给 `reconciled` 的 `liveOrderIDs` 和
         // `reconcileLiveOrder` 喂给 `sync` 的都是全集——各屏一致，共享顺序层才不会把别的屏的卡
         // 打成缺席（5s 后踢出记忆）、拖动重排也不会当帧截断。启动器类（保留占位、`app-*` 兜底卡、
-        // 消息区、文件夹、中转站）每屏都在；归属未知 / 所在屏已拔 → 只落主屏。
+        // 文件夹、中转站）每屏都在；归属未知 / 所在屏已拔 → 只落主屏。
         let displayFilter: StripDisplayFilter = {
             guard settingsStore.taskbarScreenPlacement == .allScreensPerDisplay, let displayUUID else {
                 return .unfiltered
@@ -230,8 +170,8 @@ extension DockStripView {
         }
         // 拖出即合拢（owner 2026-09-03）：条上起拖的那张卡离开了条 → 从渲染里去掉（不是透明），
         // HStack 弹簧合拢、面板缩短（`PanelCoordinator` 订阅 `stripSlotCollapsed`）。**只在渲染数组里剔**：
-        // `liveOrderIDs` / `messagingIDs` 喂顺序层与区内判定的仍是全集——顺序层子集不同会把它打成缺席
-        // （5s 宽限后丢排名），消息区的「成员消失即取消拖动」监听也不能被它误触。只有认领的那条剔。
+        // `liveOrderIDs` 喂顺序层与区内判定的仍是全集——顺序层子集不同会把它打成缺席
+        // （5s 宽限后丢排名）。只有认领的那条剔。
         let collapsedEntryID: String? = {
             guard ownsActiveDrag, dragController.stripSlotCollapsed,
                 let p = dragController.hiddenSlotPayload
@@ -239,10 +179,10 @@ extension DockStripView {
             if p.source == .folder { return StripEntry.pinnedFolder(path: p.id).id }
             return Self.stripEntryID(for: p)
         }()
-        // The shelf is the last cell of the pinned-app (messaging) zone and shares its divider.
+        // 중간 보관함, 일반 작업, 파일 관리 영역 사이에 구분선 표시.
         // Folders sit at the bar's tail in one zone with the Trash, as on the native Dock: no
         // divider between them.
-        let headEntries = messaging + (settingsStore.showShelf ? [StripEntry.shelf] : [])
+        let headEntries = settingsStore.showShelf ? [StripEntry.shelf] : []
         let tailEntries = pinnedEntries + (settingsStore.showTrash ? [StripEntry.trash] : [])
         var zones = [headEntries, liveWithGhost, tailEntries]
             .map { zone in zone.filter { $0.id != collapsedEntryID } }
@@ -256,20 +196,14 @@ extension DockStripView {
                 entries += zone
             }
         }
-        let messagingIDs = messaging.compactMap { entry -> String? in
-            guard case let .messagingApp(bundleID, _) = entry else { return nil }
-            return bundleID
-        }
-        // 角标落点：常规区里每个 app 显示序最左的那张窗口卡 / 占位卡。消息区成员跳过——
-        // 它的红点在区里那枚图标上，独立聊天窗的卡不能再画一个。
+        // 앱마다 가장 왼쪽 카드 한 곳에만 배지 표시.
         var badgeEntryIDByBundle: [String: String] = [:]
         for entry in entries {
             switch entry {
             case let .window(item):
-                guard let bid = item.bundleIdentifier, !msgSet.contains(bid) else { continue }
+                guard let bid = item.bundleIdentifier else { continue }
                 if badgeEntryIDByBundle[bid] == nil { badgeEntryIDByBundle[bid] = item.id }
             case let .keptApp(bid):
-                guard !msgSet.contains(bid) else { continue }
                 if badgeEntryIDByBundle[bid] == nil { badgeEntryIDByBundle[bid] = entry.id }
             default:
                 continue
@@ -320,20 +254,17 @@ extension DockStripView {
             : []
         return StripProjection(
             drawerBundleIDs: drawerStore.bundleIDs,
-            messagingAbsorbedIDs: absorbedWindowIDs,
             trashAbsorbedIDs: trashAbsorbed,
             otherDisplayIDs: otherDisplayIDs,
             snapshotItems: snapshotItems,
             snapshotBundleIDs: snapshotBundleIDs,
             hiddenBundleIDs: hiddenBundleIDs,
-            messaging: messaging,
             liveNatural: projectedLive,
             liveOrderIDs: liveOrderIDs,
             appKeyByChipID: appKeys,
             labelTitleByChipID: labelTitleByChipID,
             entries: entries,
             layoutKeys: entries.map(StripLayoutKey.init),
-            messagingIDs: messagingIDs,
             draggingID: draggingID,
             badgeEntryIDByBundle: badgeEntryIDByBundle,
             frontWindowChipIDs: frontWindowChipIDs

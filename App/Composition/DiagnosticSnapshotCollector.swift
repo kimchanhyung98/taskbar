@@ -10,7 +10,6 @@ enum DiagnosticSnapshotCollector {
         store: AppSettingsStore,
         kept: KeptAppStore,
         drawer: DrawerStore,
-        messaging: MessagingAppStore,
         folders: PinnedFolderStore,
         appVersion: String?,
         includeTitles: Bool,
@@ -77,7 +76,6 @@ enum DiagnosticSnapshotCollector {
             "  at=\($0.at.timeIntervalSince1970) unit=\($0.unit) screen=\($0.screen) visible=\($0.visible) reasons=\($0.reasons) source=\($0.source)"
         }
         let keptIDs = Set(kept.bundleIDs)
-        let messagingIDs = Set(messaging.bundleIDs)
         let capturedApps = apps
         let capturedPanels = panelLines
         AppRuntime.actionQueue.async {
@@ -110,10 +108,6 @@ enum DiagnosticSnapshotCollector {
                             item = window
                             kind = "window"
                             bid = window.bundleIdentifier
-                        case .messagingApp(let bundleID, let main):
-                            item = main
-                            kind = "messagingApp"
-                            bid = bundleID
                         case .keptApp(let bundleID):
                             item = nil
                             kind = "keptApp"
@@ -159,7 +153,7 @@ enum DiagnosticSnapshotCollector {
                             "\($0.verdict) source=\($0.source) at=\($0.at.timeIntervalSince1970)"
                         } ?? "not recorded"
                     let header =
-                        "app=\(DiagnosticText.clean(app.appName)) bundle=\(DiagnosticText.clean(bid ?? "?")) pid=\(app.pid) policy=\(policyName(app.activationPolicy)) hidden=\(app.isHidden) messaging=\(bid.map(messagingIDs.contains) ?? false) finder=\(FinderWindowRules.isFinder(bundleIdentifier: bid)) kept=\(bid.map(keptIDs.contains) ?? false) admission: \(admission) F1 sampledAt=\(at.timeIntervalSince1970)"
+                        "app=\(DiagnosticText.clean(app.appName)) bundle=\(DiagnosticText.clean(bid ?? "?")) pid=\(app.pid) policy=\(policyName(app.activationPolicy)) hidden=\(app.isHidden) finder=\(FinderWindowRules.isFinder(bundleIdentifier: bid)) kept=\(bid.map(keptIDs.contains) ?? false) admission: \(admission) F1 sampledAt=\(at.timeIntervalSince1970)"
                     let seats = app.windowOrder.compactMap { app.windowsByID[$0] }.map { seat in
                         let location =
                             representedByPID[app.pid]?[seat.token]?.joined(separator: ",")
@@ -179,8 +173,7 @@ enum DiagnosticSnapshotCollector {
                             retention:
                                 "everSeenVisible=\(seat.everSeenVisible) minAbsentAge=\(seat.minAbsentSince.map { String(at.timeIntervalSince($0)) } ?? "none") absentProbe=\(seat.absentProbe != nil) display=\(seat.displayUUID.map { String($0.prefix(8)) } ?? "?") age=\(at.timeIntervalSince(seat.createdAt)) CGpresent=\(DiagnosticText.flag(presence)) onScreen=\(DiagnosticText.flag(cg.captureFailed ? nil : cg.diagnosticOnScreenWindowIDs.contains(seat.cgWindowID))) shadowPool=\(app.shadowTabCgIDs.contains(seat.cgWindowID))",
                             placement: location.isEmpty ? "unknown" : location,
-                            titleRules: titleRules(seat.title, bid: bid, messagingIDs: messagingIDs)
-                                + " messagingAbsorbed=\(projections.values.contains { $0.projection.messagingAbsorbedIDs.contains(seat.token) })"
+                            titleRules: titleRules(seat.title)
                         )
                     }
                     let eligibilityApp = AppTrackerWindowEligibility.Application(
@@ -211,7 +204,7 @@ enum DiagnosticSnapshotCollector {
                                     ?? false,
                                 application: eligibilityApp
                             ).rawValue,
-                            titleRules: titleRules(window.title, bid: bid, messagingIDs: messagingIDs)
+                            titleRules: titleRules(window.title)
                         )
                     }
                     let error: Int32?
@@ -270,9 +263,9 @@ enum DiagnosticSnapshotCollector {
         }
     }
 
-    private static func titleRules(_ title: String?, bid: String?, messagingIDs: Set<String>) -> String {
-        guard let title else { return "titleRules messagingMainTitle=? finderGeneric=? filtered=?" }
+    private static func titleRules(_ title: String?) -> String {
+        guard let title else { return "titleRules finderGeneric=? filtered=?" }
         return
-            "titleRules messagingMainTitle=\(bid.map { messagingIDs.contains($0) && AppDisplayNameResolver.titleMatchesAppName(title, bundleID: $0) } ?? false) finderGeneric=\(FinderWindowRules.matchesGenericTitle(title)) filtered=\(DockWindowEligibilityPolicy.matchesFilteredTitle(title))"
+            "titleRules finderGeneric=\(FinderWindowRules.matchesGenericTitle(title)) filtered=\(DockWindowEligibilityPolicy.matchesFilteredTitle(title))"
     }
 }

@@ -9,7 +9,6 @@ struct ChipView: View {
     @ObservedObject private var iconRevision = AppIconRevision.shared
     @EnvironmentObject var runtime: AppRuntime
     @EnvironmentObject var drawerStore: DrawerStore
-    @EnvironmentObject var messagingStore: MessagingAppStore
     @EnvironmentObject var keptAppStore: KeptAppStore
     @EnvironmentObject var appMembershipController: AppMembershipController
     @Environment(\.colorScheme) private var colorScheme
@@ -30,9 +29,7 @@ struct ChipView: View {
     /// 指针在不在这张卡上。**由任务条整条那块跟踪区算好后传进来**，卡片自己不再挂 `.onHover`
     /// （漏格 + 边界带方向，成因与实测见 `StripHoverResolution`）。同样故意不给默认值。
     let isHovered: Bool
-    /// 右键菜单顶部要不要列 Dock 式窗口列表。只有「一个图标代表整个应用」的入口才 true
-    ///（live 区 = `item.isAppLevelFallback`，消息区主窗卡 = 恒 true）；普通窗口卡自己就是
-    /// 那个窗口，恒 false。**故意不给默认值**——漏传必须是编译错误（同 `scale` 那条铁律）。
+    /// 앱 단위 대체 카드에만 창 목록 메뉴 표시. 누락을 컴파일 오류로 잡도록 기본값은 두지 않음.
     let showsWindowListInMenu: Bool
     /// This chip stands for the window that is in front right now (`StripProjection.frontWindowChipIDs`):
     /// the running dot stretches into a short bar. **No default on purpose** — an omission must be a
@@ -50,7 +47,7 @@ struct ChipView: View {
     /// 外部手势（重击/中键预览）触发的脉冲信号：nonce 变化即触发一次 fireTapPulse，
     /// 给活访达窗口预览那 ~200ms 反查延迟一个"点到了"的即时确认。默认 0 = 不脉冲。
     var pulseNonce: Int = 0
-    /// 未读角标文本（消息应用的卡：消息区那枚图标，或常规区最左那张），`nil` = 不画。默认 `nil` 是**正确**的省略语义
+    /// 未读角标文本（消息应用在常规区最左那张卡），`nil` = 不画。默认 `nil` 是**正确**的省略语义
     /// （绝大多数 chip 本来就没有角标），所以这一个可以有默认值——和 `scale` /
     /// `hoverStyle` 那种"漏传即静默渲染错"的性质不同。
     /// 画在 chip 内部而不是由调用方叠 ZStack，理由见 `ChipBadgeView`。
@@ -74,7 +71,7 @@ struct ChipView: View {
         hoverStyle.showsQuietHoverFeedback(isHovering: isHovered)
     }
     private var animationTraceKind: String {
-        !iconOnly && (item.showsTitle || isMessagingAppWindow) ? "window" : "icon"
+        !iconOnly && item.showsTitle ? "window" : "icon"
     }
 
     /// 按压状态的诊断出口。状态机本身在 `ChipPressFeedback` 里，这里只补 trace。
@@ -111,14 +108,9 @@ struct ChipView: View {
         return optimistic.status == .active
     }
 
-    private var isMessagingAppWindow: Bool {
-        guard let bid = item.bundleIdentifier else { return false }
-        return !item.isAppLevelFallback && messagingStore.contains(bid)
-    }
-
     var body: some View {
         Group {
-            if !iconOnly && (item.showsTitle || isMessagingAppWindow) {
+            if !iconOnly && item.showsTitle {
                 multiWindowChip
             } else {
                 bareIconChip
@@ -465,16 +457,12 @@ struct ChipView: View {
         return menu
     }
 
-    /// Kept membership conversions go through the controller. Messaging remains
-    /// mutually exclusive with kept membership. 收纳（进抽屉）不给菜单入口——
-    /// 唯一路径是拖拽到胶囊/抽屉（owner 2026-07-10：右键只留「在程序坞中保留」与消息标记）。
+    /// 메뉴는 앱 보존만 변경하며, 서랍 이동은 드래그로 처리.
     private func appendMembershipItems(to menu: NSMenu) {
         guard let bid = item.bundleIdentifier else { return }
         let items = LauncherMembershipItem.items(
-            surface: .strip,
             bundleID: bid,
             isKept: keptAppStore.contains(bid),
-            isMessaging: messagingStore.contains(bid),
             controller: appMembershipController
         )
         guard !items.isEmpty else { return }

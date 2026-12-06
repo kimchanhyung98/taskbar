@@ -293,34 +293,6 @@ enum HoverTrace {
         )
     }
 
-    /// 抽屉里的消息应用往消息区拖：**每 tick 记一条**，对照 `d2s`。
-    /// `stop` 是卡在了哪一条 guard（`ok` = 这一 tick 真的释放了），`zone` 是算出来的消息区范围
-    /// （`fallback` 表示消息区当时是空的、退回了条头 56pt 那个兜底框）。
-    /// `inSnapshot` / `running` **必须同时记**：授权释放看的是窗口清单（`runtime.snapshot`），
-    /// 而消息区可见性和图标下面那个运行点看的是 `RunningApplicationStore`（NSWorkspace 进程投影）。
-    /// 两者不是同一个真相源，分歧正是「图标明明有运行点、却拖不进消息区」的嫌疑所在。
-    static func drawerToMessaging(
-        bid: String,
-        x: CGFloat,
-        y: CGFloat,
-        zone: CGRect?,
-        fallback: Bool,
-        mode: String,
-        inSnapshot: Bool,
-        running: Bool,
-        inZone: Bool,
-        released: Bool,
-        stop: String
-    ) {
-        guard isEnabled else { return }
-        let z = zone.map { "[\(r1($0.minX)),\(r1($0.minY)),\(r1($0.width)),\(r1($0.height))]" } ?? "null"
-        Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"d2m\",\"bid\":\"\(bid)\",\"x\":\(r1(x)),\"y\":\(r1(y)),\"zone\":\(z),"
-                + "\"fallback\":\(fallback),\"mode\":\"\(mode)\",\"snap\":\(inSnapshot),\"run\":\(running),"
-                + "\"inZone\":\(inZone),\"released\":\(released),\"stop\":\"\(stop)\"}"
-        )
-    }
-
     /// 飞行途中的**改终点**。落点锚点在飞行期间还会继续更新（卡槽/网格的让位动画没跑完），
     /// `retargetLandingIfNeeded` 会跟着改终点重发动画。改得太远，用户看到的就是一条折线
     /// （owner 2026-08-20：「先飘到目标位置偏右，再去到目标位置」）。

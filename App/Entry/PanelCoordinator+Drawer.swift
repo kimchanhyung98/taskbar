@@ -173,7 +173,6 @@ extension PanelCoordinator {
             },
             runtime: runtime,
             drawerStore: drawerStore,
-            messagingStore: messagingStore,
             drawerOrderStore: drawerOrderStore,
             dragController: dragController,
             keptAppStore: keptAppStore,
@@ -369,7 +368,7 @@ extension PanelCoordinator {
         // 读**目标** frame：动画中 live frame 是中途值,会和视觉/落点短暂错位（Codex 二审 P2）。目标未初始化时退回 live。
         func target(_ stored: NSRect, _ live: NSRect?) -> NSRect? { stored != .zero ? stored : live }
         switch source {
-        case .strip, .messaging:
+        case .strip:
             var zones: [CGRect] = []
             if let c = target(lastCapsuleTargetFrame, capsulePanel?.frame) {
                 let inset = Self.shadowPadding - DrawerAppDrop.capsuleTolerance
@@ -442,7 +441,7 @@ extension PanelCoordinator {
     private func updateSpringLoad(location: CGPoint, payload: DragPayload?) {
         // 整段拖动只要从任务条发起就享受弹簧（转正成 .drawer 后仍认这个标记）。消息区 chip 同享：
         // 悬胶囊自动弹开抽屉才有精确收纳落点。
-        if let p = payload, p.source == .strip || p.source == .messaging {
+        if let p = payload, p.source == .strip {
             dragOriginatedFromStrip = true
             springDragBundleID = p.bundleID
         }

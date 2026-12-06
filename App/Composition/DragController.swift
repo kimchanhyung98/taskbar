@@ -28,7 +28,7 @@ private final class CarrierContainerView: NSView {
 }
 
 /// 载体（飘浮副本）画成什么样。
-enum DragVisualKind { case stripChip, drawerIcon, folderChip, keptAppIcon, messagingIcon }
+enum DragVisualKind { case stripChip, drawerIcon, folderChip, keptAppIcon }
 
 /// 通用拖动载荷。任务条卡片有 `StripItem`；抽屉很多图标（无窗口运行项 / 未运行收纳项 / 纯固定项）
 /// 只有 bundleID、没有 `StripItem`，故 `item` 可空，主键统一用 `bundleID`。`id` 给来源面板自己
@@ -74,7 +74,7 @@ final class DragController: ObservableObject {
     ///（`DockStripView` / `DrawerView` 的 `.onReceive`）——控制器不知道每种卡点下去该干什么。
     let carrierClicks: AnyPublisher<DragPayload, Never>
     private let carrierClickSubject = PassthroughSubject<DragPayload, Never>()
-    /// A bar card / messaging chip released on the capsule. Each capsule turns to its first page,
+    /// A bar card released on the capsule. Each capsule turns to its first page,
     /// where the stashed app now sits (it goes to the front of the drawer order).
     let capsuleStashes: AnyPublisher<String, Never>
     private let capsuleStashSubject = PassthroughSubject<String, Never>()
@@ -224,7 +224,7 @@ final class DragController: ObservableObject {
     /// 缩到 `dropZoneScale` 表达的是「松手就会被收进抽屉」，所以**只对从条上拿走的来源生效**。
     /// 抽屉来源不缩（owner 2026-08-20）：它的「投放区」就是整条任务条，缩了等于一进条就变小，
     /// 而条内拖动从不会在条上缩；普通情况下还会在同一轮里先缩到 0.82 再被转正弹回 1.0，
-    /// 两个 0.12s 动画打架；`.reject` / `.releaseToMessaging` 两种模式下更是一直缩着。
+    /// 两个 0.12s 动画打架；`.reject` 模式下更是一直缩着。
     var carriedScale: CGFloat {
         guard let source = draggingPayload?.source, source != .drawer else {
             return DragLandingPlan.carriedScale
@@ -247,7 +247,7 @@ final class DragController: ObservableObject {
     }
 
     /// 落点锚点（屏幕坐标）。**两个视图各写各的、每次光标更新都写**，带 owner 标签：
-    /// 任务条侧管 `.strip` / `.messaging` 载荷，抽屉侧管 `.drawer` 载荷。
+    /// 任务条侧管 `.strip` 载荷，抽屉侧管 `.drawer` 载荷。
     /// 不owner 标签的话，抽屉图标转正进任务条之后，抽屉那边写下的旧锚点会留着，
     /// 图标就会往已经关掉的抽屉里飞。
     enum LandingAnchorOwner { case strip, drawer }
@@ -694,11 +694,11 @@ final class DragController: ObservableObject {
         retireCarrier()
     }
 
-    /// 胶囊高亮只在「任务条卡/消息 chip 正悬在收纳区」时亮。
+    /// 胶囊高亮只在「任务条卡正悬在收纳区」时亮。
     /// 反方向**没有**对称的整条高亮：抽屉图标拖回任务条靠卡片让位表达（owner 2026-08-20 对齐原生）。
     var isOverStashZone: Bool {
         guard isOverDropZone, let s = draggingPayload?.source else { return false }
-        return s == .strip || s == .messaging
+        return s == .strip
     }
 
     /// 跨面板**临时转换**状态——显式"原始来源 + 回滚快照"，同一时刻至多一个转换在进行
@@ -710,10 +710,6 @@ final class DragController: ObservableObject {
         case stripToDrawer(original: DragPayload)
         /// 抽屉图标已临时转正进任务条（unstash / keepPlacement）。回滚 = drawer.add。
         case drawerToStrip(bundleID: String)
-        /// 消息区 chip 已临时收进抽屉。回滚 = drawer.remove + 还原 `.messaging` 载荷。
-        case messagingToDrawer(original: DragPayload)
-        /// 抽屉里运行中的消息应用已临时释放回消息区。回滚 = drawer.add + 还原 `.drawer` 载荷。
-        case drawerToMessaging(original: DragPayload)
 
     }
     @Published private(set) var conversion: CrossPanelConversion?
@@ -728,22 +724,12 @@ final class DragController: ObservableObject {
         if case .stripToDrawer = conversion { return true }
         return false
     }
-    var isConvertedFromMessaging: Bool {
-        if case .messagingToDrawer = conversion { return true }
-        return false
-    }
-    var isReleasedToMessaging: Bool {
-        if case .drawerToMessaging = conversion { return true }
-        return false
-    }
-
     /// The drawer member the conversion in flight added (`convertedInID`) or removed
     /// (`convertedOutID`); the drawer shapes its grid with that undone (`DrawerGridShape`).
     var drawerConversionDelta: (convertedInID: String?, convertedOutID: String?) {
         switch conversion {
-        case .stripToDrawer, .messagingToDrawer: return (draggingPayload?.bundleID, nil)
+        case .stripToDrawer: return (draggingPayload?.bundleID, nil)
         case let .drawerToStrip(bundleID): return (nil, bundleID)
-        case let .drawerToMessaging(original): return (nil, original.bundleID)
         case nil: return (nil, nil)
         }
     }
@@ -796,7 +782,7 @@ final class DragController: ObservableObject {
     }
 
     /// **拖出即合拢**（owner 2026-09-03，对齐原生 Dock；反转 2026-08-20「从条上拿走的方向钳住条宽」）：
-    /// 条上起拖的那张卡（窗口卡 / 占位 / 消息 chip / 文件夹 chip）离开了任务条——指针清楚出了当前认领
+    /// 条上起拖的那张卡（窗口卡 / 占位 / 文件夹 chip）离开了任务条——指针清楚出了当前认领
     /// 那条的判定框，或已进抽屉体转换——条上就不再给它留空位、面板缩短；指针再进任一条的判定框就复原。
     /// 之前空位全程留着、条宽不变，owner 报「不直觉」。`@Published`：投影层按它决定画不画那张卡
     /// （`DockStripView.makeProjection`），`PanelCoordinator` 按它重排面板宽度。
@@ -807,7 +793,7 @@ final class DragController: ObservableObject {
 
     /// 指针进了某条 strip 的判定框（`DockStripView.updateStripPresence`，跑在 owner 门控之前）。
     /// 只认当前认领那条的框：认领本身由指针所在的屏决定（`.strip` 载荷跨屏，`claimStripSurface`），
-    /// 消息 / 文件夹 chip 不跨条、认领一直是起拖那条。
+    /// 文件夹 chip 不跨条、认领一直是起拖那条。
     func noteStripEntered(surfaceID: String, displayUUID: String?) {
         guard let p = draggingPayload, p.source != .drawer, conversion == nil,
             activeStripSurfaceID == surfaceID
@@ -869,9 +855,7 @@ final class DragController: ObservableObject {
     private var originSource: DragSource? {
         guard let payload = draggingPayload else { return nil }
         switch conversion {
-        case let .stripToDrawer(original),
-            let .messagingToDrawer(original),
-            let .drawerToMessaging(original):
+        case let .stripToDrawer(original):
             return original.source
         case .drawerToStrip:
             return .drawer
@@ -881,14 +865,13 @@ final class DragController: ObservableObject {
     }
 
     private let drawerStore: DrawerStore
-    private let messagingStore: MessagingAppStore
     /// kept 的唯一写入口：收纳落定后的补勾走它，`DragController` 自己不持有 `KeptAppStore`。
     private let membershipController: AppMembershipController
-    /// 按来源给投放候选区（屏幕坐标，已 inset+容错）：strip/messaging→胶囊(+抽屉)；drawer→任务条 dock 面板。
+    /// 按来源给投放候选区（屏幕坐标，已 inset+容错）：strip→胶囊(+抽屉)；drawer→任务条 dock 面板。
     private let dropZonesProvider: (DragSource) -> [CGRect]
     /// **全部**屏幕。一块屏一套载体面板（见 `CarrierSurface`），按指针所在屏切换。
     private let screensProvider: () -> [NSScreen]
-    /// 胶囊可视帧（屏幕坐标）：任务条卡 / 消息 chip 松在胶囊上收纳时，图标吸进这里。`nil` = 不飞。
+    /// 胶囊可视帧（屏幕坐标）：任务条卡松在胶囊上收纳时，图标吸进这里。`nil` = 不飞。
     private let stashTargetProvider: () -> CGRect?
 
     /// 一块屏一套（面板 + 容器视图 + 位图图层）。**为什么不是一块面板跟着指针挪**：把窗口 `setFrame`
@@ -952,7 +935,6 @@ final class DragController: ObservableObject {
 
     init(
         drawerStore: DrawerStore,
-        messagingStore: MessagingAppStore,
         membershipController: AppMembershipController,
         dropZonesProvider: @escaping (DragSource) -> [CGRect],
         screensProvider: @escaping () -> [NSScreen],
@@ -962,7 +944,6 @@ final class DragController: ObservableObject {
         self.carrierClicks = carrierClickSubject.eraseToAnyPublisher()
         self.capsuleStashes = capsuleStashSubject.eraseToAnyPublisher()
         self.drawerStore = drawerStore
-        self.messagingStore = messagingStore
         self.membershipController = membershipController
         self.dropZonesProvider = dropZonesProvider
         self.screensProvider = screensProvider
@@ -1191,36 +1172,6 @@ final class DragController: ObservableObject {
         refreshDropZone()
     }
 
-    // MARK: - 消息区 chip 进抽屉体 → 收纳预览 / 拖出还原（与任务条卡同一套手感）
-
-    /// 消息区 chip 拖进**打开的抽屉体** → 临时收纳成抽屉成员、来源翻成 `.drawer`（此后抽屉内重排
-    /// 全套复用）。**不动消息 flag**——收进抽屉只是投影隐藏，与既有收纳语义一致。
-    /// 先置转换态、先翻载荷再 `drawer.add`：消息区监听按来源豁免，不误判"chip 从区里消失"（评审 P1-2/P2-5）。
-    func convertMessagingToDrawer() {
-        guard let p = draggingPayload, p.source == .messaging, p.canExternalDrop, conversion == nil else { return }
-        conversion = .messagingToDrawer(original: p)
-        draggingPayload = DragPayload(
-            source: .drawer,
-            id: p.bundleID,
-            bundleID: p.bundleID,
-            item: nil,
-            visualKind: .drawerIcon,
-            canExternalDrop: true
-        )
-        setStripSlotCollapsed(true)  // 同 convertStripToDrawer
-        drawerStore.add(p.bundleID)
-        refreshDropZone()
-    }
-
-    /// 撤销收纳预览：拖出抽屉体 → 移出抽屉成员、载荷还原 `.messaging`（chip 回消息区原位）。
-    func revertMessagingFromDrawer() {
-        guard case let .messagingToDrawer(original) = conversion, draggingPayload?.source == .drawer else { return }
-        conversion = nil
-        draggingPayload = original
-        drawerStore.remove(original.bundleID)
-        refreshDropZone()
-    }
-
     // MARK: - 抽屉图标拖进任务条区 → 转正成任务条窗口卡 / 拖出还原（抽屉拖回任务条·精确落点，2026-06-22）
 
     /// 抽屉图标拖进**任务条面板区** → 即时"转正"：`drawerStore.remove(bid)`，该 app 的窗口卡随即进 live 区。
@@ -1243,36 +1194,6 @@ final class DragController: ObservableObject {
         convertedChipID = nil  // 条上不再有卡需要让位
         activeStripSurfaceID = nil  // 放手认领：拖回抽屉区后换哪条 strip 转正都行
         applyCarrierVisualState(animated: true)
-    }
-
-    // MARK: - 抽屉里的消息应用拖进消息区范围 → 临时释放回消息区 / 离区还原（评审 P1-3）
-
-    /// 抽屉起拖的**运行中消息应用**进入消息区范围 → 临时释放：载荷翻成 `.messaging`（区内重排、
-    /// 再进抽屉的收纳预览全部复用通用逻辑），再 `drawer.remove`（投影立即让 chip 回到消息区原顺序位）。
-    /// 触发范围由 DockStripView 按消息区帧判定——**不是**"离开抽屉体就释放"。
-    func convertDrawerToMessaging() {
-        guard let p = draggingPayload, p.source == .drawer, p.canExternalDrop, conversion == nil else { return }
-        conversion = .drawerToMessaging(original: p)
-        draggingPayload = DragPayload(
-            source: .messaging,
-            id: p.bundleID,
-            bundleID: p.bundleID,
-            item: nil,
-            visualKind: .messagingIcon,
-            canExternalDrop: true
-        )
-        drawerStore.remove(p.bundleID)
-        refreshDropZone()
-    }
-
-    /// 撤销释放：离开消息区范围（或进投放区）→ 收回抽屉、载荷还原 `.drawer`。
-    func revertDrawerToMessaging() {
-        guard case let .drawerToMessaging(original) = conversion, draggingPayload?.source == .messaging else { return }
-        conversion = nil
-        draggingPayload = original
-        drawerStore.add(original.bundleID)
-        activeStripSurfaceID = nil  // 放手认领（同 revertDrawerToStrip）：再进哪条的消息区都能重新释放
-        refreshDropZone()
     }
 
     // MARK: - 跟手 / 落点
@@ -1339,7 +1260,7 @@ final class DragController: ObservableObject {
     // MARK: - 收尾（幂等，先清后提交）
 
     /// 正常松手：在投放区 → 按来源收纳/移回；否则什么都不做（区内排序已在拖动中实时提交）。
-    /// `.messaging`/`.drawer` 的收尾决策走纯逻辑 `DragConversionPlan.endAction`（单测覆盖）。
+    /// `.drawer` 的收尾决策走纯逻辑 `DragConversionPlan.endAction`（单测覆盖）。
     func endDrag() {
         guard let p = draggingPayload else { return }
         let spanStart = HoverTrace.now()
@@ -1364,8 +1285,7 @@ final class DragController: ObservableObject {
         let action = DragConversionPlan.endAction(
             source: p.source,
             isConvertedToStrip: converted,
-            isOverDropZone: external,
-            isMessagingMember: messagingStore.contains(p.bundleID)
+            isOverDropZone: external
         )
         // 跨屏投放（多屏 ③④）：松手时认领在**别的** strip 上（那条早在指针悬上去时就接管了：
         // 空槽、重排、落点锚点都是它的）→ 飞行照常飞向它报的槽位，窗口搬到那块屏。
@@ -1391,12 +1311,6 @@ final class DragController: ObservableObject {
             if external {
                 stashOntoCapsule(p.bundleID)
             }
-        case .messaging:
-            // 消息区起拖未转换（转换后来源已是 .drawer），或抽屉起拖已释放回消息区（drawer.remove
-            // 已发生，松手即落定）。投放区（胶囊）→ 收纳；其余任意位置 → 原地不动（区内重排已实时提交）。
-            if action == .stashMessagingChip {
-                stashOntoCapsule(p.bundleID)
-            }
         case .drawer:
             switch action {
             case .commitDrawerToStrip:
@@ -1406,17 +1320,16 @@ final class DragController: ObservableObject {
                 onDrawerToStripCommitted?(bid)
                 onDrawerToStripCompleted?(bid)
             case .fallbackUnstash:
-                // 没转正（没运行 / app-fallback）：落任务条 → 移回。消息成员永不走这支——
-                // 它回任务条的唯一路径是消息区范围的临时释放（评审 P1-3），其他位置松手留在抽屉。
+                // 아직 일반 카드로 변환하지 않았으면 작업표시줄 착지 때 서랍 배치 해제.
                 drawerStore.remove(p.bundleID)
                 onDrawerToStripCompleted?(p.bundleID)
-            case .none, .stashMessagingChip:
+            case .none:
                 break
             }
         }
 
         // 收纳落定 → 打开「在程序坞中保留」（owner 2026-08-06）。放在 switch **之后**：
-        // 此刻 drawerStore 已是最终成员关系，四条入口路径（任务条/消息 chip × 抽屉体/胶囊）
+        // 此刻 drawerStore 已是最终成员关系，任务条卡进入抽屉体或胶囊的两条路径
         // 共用一个判据，也天然排除了抽屉内重排、转正进任务条、降级移出这些不该开启的情形。
         // 语义（只进不出、每次拖入都重新打开）见 DragConversionPlan.enablesKeptOnDrop；
         // 执行点在 AppMembershipController.applyDragLanding（kept 的单一变更边界）。
@@ -1443,10 +1356,6 @@ final class DragController: ObservableObject {
         case .drawerToStrip:
             onDrawerToStripCancelled?()
             revertDrawerToStrip()
-        case .messagingToDrawer:
-            revertMessagingFromDrawer()
-        case .drawerToMessaging:
-            revertDrawerToMessaging()
         case nil:
             break
         }
@@ -1492,7 +1401,7 @@ final class DragController: ObservableObject {
         // 按住期 / 起飞后由纠偏接到真实位置。只有条上起拖的载荷才有这份记忆。
         let slotAnchor =
             landingAnchor?.rect
-            ?? ((payload.source == .strip || payload.source == .messaging) ? lastKnownSlotAnchor : nil)
+            ?? ((payload.source == .strip) ? lastKnownSlotAnchor : nil)
         // 卡槽在另一块屏上（跨屏拖回）：面板先挪到卡槽那块屏，飞行才在同一块面板里算。
         if let rect = slotAnchor {
             followScreenIfNeeded(CGPoint(x: rect.midX, y: rect.midY))
@@ -1511,7 +1420,7 @@ final class DragController: ObservableObject {
         )
         // 一个锚点都没有、但空槽刚重开（条上起拖的载荷）：原地按住等它——按住期里纠偏会整段换成
         // 真正的飞行；到点还没来就直接落定（`launchLanding`）。理由见 `DragLandingPlan.holdingFlight`。
-        if flight == nil, slotAnchor == nil, payload.source == .strip || payload.source == .messaging,
+        if flight == nil, slotAnchor == nil, payload.source == .strip,
             carrierScreenFrame.width > 0
         {
             flight = DragLandingPlan.holdingFlight(at: from, scale: carriedScale)
@@ -1545,19 +1454,11 @@ final class DragController: ObservableObject {
         return activeStripDisplayUUID
     }
 
-    /// 这次松手会不会收进抽屉（= `endDrag` 里 `.strip` 的 `external` 支 / `.messaging` 的 `.stashMessagingChip` 支）。
+    /// 这次松手会不会收进抽屉（= `endDrag` 里 `.strip` 的 `external` 支）。
     private func willStash(_ payload: DragPayload) -> Bool {
         switch payload.source {
         case .strip:
             return isOverDropZone
-        case .messaging:
-            return DragConversionPlan.endAction(
-                source: .messaging,
-                isConvertedToStrip: isConvertedToStrip,
-                isOverDropZone: isOverDropZone,
-                isMessagingMember: messagingStore.contains(payload.bundleID)
-            )
-                == .stashMessagingChip
         case .drawer, .folder:
             return false
         }

@@ -121,8 +121,7 @@ final class StripOrderStore: ObservableObject {
     /// anchor 只用于把新 id 定位到同 app 同伴旁，算完即从可见输出滤除（用户只看到真实 current）。
     func reconciled(
         current: [String],
-        appKeyOf: [String: String] = [:],
-        headPreferred: Set<String> = []
+        appKeyOf: [String: String] = [:]
     ) -> [String] {
         var merged = stickyAppKeys
         merged.merge(appKeyOf) { _, new in new }
@@ -134,7 +133,6 @@ final class StripOrderStore: ObservableObject {
             remembered: liveOrder,
             current: effectiveCurrent,
             appKeyOf: merged,
-            headPreferredKeys: headPreferred,
             stableKeptRanks: stableKeptRanks
         )
         let anchorSet = Set(anchors)
@@ -168,7 +166,6 @@ final class StripOrderStore: ObservableObject {
     func sync(
         current: [String],
         appKeyOf: [String: String] = [:],
-        headPreferred: Set<String> = [],
         projectionSample: InventoryOrderProjectionSample? = nil
     ) {
         let now = self.now()
@@ -205,7 +202,6 @@ final class StripOrderStore: ObservableObject {
             remembered: liveOrder,
             current: effectiveCurrent,
             appKeyOf: stickyAppKeys,
-            headPreferredKeys: headPreferred,
             stableKeptRanks: stableKeptRanks
         )
         var next = reconcileResult.order
