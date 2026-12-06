@@ -22,8 +22,12 @@ enum FolderChipDropZone: Equatable {
     /// always "not measured": once the only pinned folder leaves the bar its slot collapses and
     /// its frame is gone, and treating that as unmeasured turns the drag-out into a no-op. The
     /// zone is then the Trash alone, or nothing at all — the bar's right edge.
-    static func zoneMinX(folderMinX: CGFloat?, draggedSlotCollapsed: Bool,
-                         trashMinX: CGFloat?, stripWidth: CGFloat) -> CGFloat? {
+    static func zoneMinX(
+        folderMinX: CGFloat?,
+        draggedSlotCollapsed: Bool,
+        trashMinX: CGFloat?,
+        stripWidth: CGFloat
+    ) -> CGFloat? {
         if let folderMinX { return folderMinX }
         guard draggedSlotCollapsed else { return nil }
         return trashMinX ?? stripWidth

@@ -19,7 +19,7 @@ struct GestureMonitorInstaller: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        context.coordinator.onGesture = onGesture   // 刷新闭包，捕获最新 chip 帧
+        context.coordinator.onGesture = onGesture  // 刷新闭包，捕获最新 chip 帧
     }
 
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {

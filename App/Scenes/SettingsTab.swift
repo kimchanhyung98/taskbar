@@ -88,7 +88,9 @@ final class DiagnosticsSession: ObservableObject {
 
     @discardableResult
     func complete(_ request: Request, text: String) -> Bool {
-        guard isOpen, isCollecting, request.generation == generation, request.includesTitles == includesTitles else { return false }
+        guard isOpen, isCollecting, request.generation == generation, request.includesTitles == includesTitles else {
+            return false
+        }
         isCollecting = false
         guard !text.isEmpty else {
             collectionFailed = true

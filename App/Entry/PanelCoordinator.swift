@@ -96,7 +96,9 @@ final class PanelCoordinator: NSObject {
     /// 实验开关：`DOCK_PANEL_LEVEL=<raw>` 覆盖三块任务条面板的窗口层级（默认 .floating=3）。
     /// 用途：验证「层级足够高的窗口（系统 Dock=20、菜单栏更高）是否免于被 WindowServer
     /// 烤进桌面滑动的过渡快照」——2026-08-30 连拍实锤了灰罩 = 条被烤进两侧快照后叠加滑动。
-    static let panelLevelOverride: NSWindow.Level? = DebugSwitch.panelLevel.value().flatMap(Int.init).map { NSWindow.Level(rawValue: $0) }
+    static let panelLevelOverride: NSWindow.Level? = DebugSwitch.panelLevel.value().flatMap(Int.init).map {
+        NSWindow.Level(rawValue: $0)
+    }
 
     var taskbarPlateCornerRadius: CGFloat {
         DockShape.panelCornerRadius * settingsStore.dockPanelHeight.scale
@@ -342,8 +344,13 @@ final class PanelCoordinator: NSObject {
     /// 卡增减那条 0.22s 的窗口动画打断成一步到位）。
     var animatedFramesUntil: CFTimeInterval = 0
     var lastDrawerSize: CGSize = StackPopupMetrics.panelSize(
-        forPlate: StackPlateMetrics.drawer.plateSize(columns: StackGridLayout.noteMinColumns, rows: 1, hasNote: false,
-                                                     scrolls: false))
+        forPlate: StackPlateMetrics.drawer.plateSize(
+            columns: StackGridLayout.noteMinColumns,
+            rows: 1,
+            hasNote: false,
+            scrolls: false
+        )
+    )
     /// 目标 frame 驱动布局：每次 layoutPanels 算齐三个目标并存这里。drop zone 命中、开抽屉定位都读**目标**
     /// 而非 live frame——动画中 live frame 是中途值,会和视觉/逻辑短暂不一致（Codex 二审 P2）。
     /// `setFrames` 上一次真正提交过的目标 frame 序列。用来堵掉「目标没变还重启一遍动画」——
@@ -426,23 +433,25 @@ final class PanelCoordinator: NSObject {
         return nil
     }
 
-    init(placement: TaskbarUnitPlacement,
-         dragController: DragController,
-         overlaySpaceHost: OverlaySpaceHost?,
-         runtime: AppRuntime,
-         drawerStore: DrawerStore,
-         messagingStore: MessagingAppStore,
-         badgeStore: BadgeStore,
-         stripOrderStore: StripOrderStore,
-         drawerOrderStore: DrawerOrderStore,
-         settingsStore: AppSettingsStore,
-         pinnedFolderStore: PinnedFolderStore,
-         folderCoverStore: PinnedFolderCoverStore,
-         shelfStore: ShelfStore,
-         keptAppStore: KeptAppStore,
-         runningApplicationStore: RunningApplicationStore,
-         appMembershipController: AppMembershipController,
-         displayTopologyStore: DisplayTopologyStore) {
+    init(
+        placement: TaskbarUnitPlacement,
+        dragController: DragController,
+        overlaySpaceHost: OverlaySpaceHost?,
+        runtime: AppRuntime,
+        drawerStore: DrawerStore,
+        messagingStore: MessagingAppStore,
+        badgeStore: BadgeStore,
+        stripOrderStore: StripOrderStore,
+        drawerOrderStore: DrawerOrderStore,
+        settingsStore: AppSettingsStore,
+        pinnedFolderStore: PinnedFolderStore,
+        folderCoverStore: PinnedFolderCoverStore,
+        shelfStore: ShelfStore,
+        keptAppStore: KeptAppStore,
+        runningApplicationStore: RunningApplicationStore,
+        appMembershipController: AppMembershipController,
+        displayTopologyStore: DisplayTopologyStore
+    ) {
         self.unitPlacement = placement
         self.dragController = dragController
         self.overlaySpaceHost = overlaySpaceHost
@@ -502,7 +511,7 @@ final class PanelCoordinator: NSObject {
         springOpenTimer?.invalidate()
         springCloseTimer?.invalidate()
         folderPopupFrameTimer?.invalidate()
-        workspaceObserverTokens.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        for token in workspaceObserverTokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
     }
@@ -594,9 +603,10 @@ final class PanelCoordinator: NSObject {
     /// 最大化避让只在钨极常驻且真正可见时取得上下文；一次性返回完整几何，避免切屏时撕裂读取。
     func windowLiftAvoidanceContext() -> WindowLiftAvoidanceContext? {
         guard !settingsStore.edgeAutoHideEnabled,
-              visibilityState.isVisible,
-              panelsAreVisible,
-              let panel = dockPanel else {
+            visibilityState.isVisible,
+            panelsAreVisible,
+            let panel = dockPanel
+        else {
             return nil
         }
 
@@ -700,7 +710,7 @@ final class PanelCoordinator: NSObject {
 
     let hoverLogger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "HoverSwitch")
     static let hoverHotZone: CGFloat = 4.0
-    static let hoverSwitchDwell: TimeInterval = 0.35   // 光标驻留热区 ≥ 350ms 才切换，路过不算
+    static let hoverSwitchDwell: TimeInterval = 0.35  // 光标驻留热区 ≥ 350ms 才切换，路过不算
     static let hoverVerboseLogging = false
     /// 底边唤醒/自动隐藏的复现诊断（owner 2026-07-16 issue #2 排查）。默认关闭；这里用纯 print()
     /// 而不是 Logger/os_log——沙箱环境读不了 `log show`/`log stream`，只有落到重定向文件里的

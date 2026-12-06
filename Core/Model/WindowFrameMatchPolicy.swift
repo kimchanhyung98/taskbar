@@ -26,6 +26,7 @@ struct WindowFrameMatchPolicy {
 
     static func signature(for bounds: CGRect?) -> String {
         guard let bounds else { return "no-frame" }
-        return "\(Int(bounds.origin.x.rounded())):\(Int(bounds.origin.y.rounded())):\(Int(bounds.width.rounded())):\(Int(bounds.height.rounded()))"
+        return
+            "\(Int(bounds.origin.x.rounded())):\(Int(bounds.origin.y.rounded())):\(Int(bounds.width.rounded())):\(Int(bounds.height.rounded()))"
     }
 }

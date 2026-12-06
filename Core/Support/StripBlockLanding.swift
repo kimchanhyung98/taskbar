@@ -26,7 +26,10 @@ enum StripBlockLanding {
             guard frame.width > 0, frame.height > 0 else { continue }
             let distance = abs(pointerX - frame.midX)
             let after = pointerX > frame.midX
-            guard let current = best else { best = (id, distance, after); continue }
+            guard let current = best else {
+                best = (id, distance, after)
+                continue
+            }
             // 距离相同时按 id 定序，保证判定是确定的（字典遍历顺序不定）。
             if distance < current.distance || (distance == current.distance && id < current.id) {
                 best = (id, distance, after)

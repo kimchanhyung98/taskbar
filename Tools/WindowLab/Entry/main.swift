@@ -38,7 +38,8 @@ func loadScenarioURL(named scenarioName: String) -> URL {
     let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     let preferred = currentDirectory.appendingPathComponent("Tools/WindowLab/Scenarios/\(scenarioName).json")
     let executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
-    let fallbackRoot = executableURL
+    let fallbackRoot =
+        executableURL
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
@@ -74,9 +75,13 @@ func printObservation(_ analyzed: AnalyzedObservation, label: String) {
     let identity = analyzed.identity
     let title = observation.title ?? ""
     let frame = frameString(for: observation)
-    print("[\(formatter.string(from: Date()))] [\(label):\(observation.kind.rawValue.uppercased())] identity=\(identity.windowID.rawValue) confidence=\(identity.confidence.rawValue.uppercased())")
+    print(
+        "[\(formatter.string(from: Date()))] [\(label):\(observation.kind.rawValue.uppercased())] identity=\(identity.windowID.rawValue) confidence=\(identity.confidence.rawValue.uppercased())"
+    )
     print("  signals: pid=\(observation.pid) cg_id=\(observation.cgWindowID ?? 0) title=\"\(title)\" frame=\(frame)")
-    print("  source: \(observation.source.rawValue) minimized=\(observation.isMinimized) focused=\(observation.isFocusedWindow)")
+    print(
+        "  source: \(observation.source.rawValue) minimized=\(observation.isMinimized) focused=\(observation.isFocusedWindow)"
+    )
     print("  decision: \(identity.kind.rawValue.uppercased()) (\(identity.reason))")
     print("  prev_state: <unknown> -> new_state: ACTIVE")
 }
@@ -162,8 +167,9 @@ func selectCandidate(from candidates: [AnalyzedObservation], preferredKeyword: S
 
     print("# type a candidate index, then press Return")
     guard let raw = readLine()?.trimmingCharacters(in: .whitespacesAndNewlines),
-          let index = Int(raw),
-          candidates.indices.contains(index - 1) else {
+        let index = Int(raw),
+        candidates.indices.contains(index - 1)
+    else {
         fputs("invalid candidate selection\n", stderr)
         return nil
     }
@@ -224,18 +230,21 @@ func targetRelatedObservations(in analyzed: [AnalyzedObservation], target: LabTa
         guard observation.pid == target.pid else { return false }
 
         if let baselineCGWindowID = target.baselineCGWindowID,
-           observation.cgWindowID == baselineCGWindowID {
+            observation.cgWindowID == baselineCGWindowID
+        {
             return true
         }
 
         if let title = target.title,
-           observation.title == title {
+            observation.title == title
+        {
             return true
         }
 
         if let targetBounds = target.bounds,
-           let bounds = observation.bounds,
-           areClose(bounds, targetBounds) {
+            let bounds = observation.bounds,
+            areClose(bounds, targetBounds)
+        {
             return true
         }
 
@@ -247,7 +256,8 @@ func currentVisibleCGWindowIDs(in analyzed: [AnalyzedObservation]) -> Set<UInt32
     Set(
         analyzed.compactMap { candidate in
             guard candidate.observation.source == .coreGraphics,
-                  candidate.observation.kind != .disappeared else {
+                candidate.observation.kind != .disappeared
+            else {
                 return nil
             }
             return candidate.observation.cgWindowID
@@ -317,7 +327,9 @@ func runMinimizeRestoreMode() {
     let preferredKeyword = modeArguments.first
 
     print("# minimize-restore acceptance")
-    print("# goal: the tracked window must disappear from the CG list after minimize and restore with the same identity")
+    print(
+        "# goal: the tracked window must disappear from the CG list after minimize and restore with the same identity"
+    )
     print("# step 1: collect baseline windows")
     let baseline = collectAnalyzedRealObservations()
     printPhaseObservations(baseline, phase: "BASE")
@@ -606,17 +618,20 @@ func runReplayMode() {
             let observation = systemObservation(from: replayObservation)
             let identity = printObservation(observation, label: "REPLAY")
             if let expectedDecision = replayObservation.expectedDecision,
-               identity.kind.rawValue != expectedDecision {
+                identity.kind.rawValue != expectedDecision
+            {
                 fputs("unexpected decision kind\\n", stderr)
                 exit(1)
             }
             if let expectedReason = replayObservation.expectedReason,
-               identity.reason != expectedReason {
+                identity.reason != expectedReason
+            {
                 fputs("unexpected decision reason\\n", stderr)
                 exit(1)
             }
             if let expectedConfidence = replayObservation.expectedConfidence,
-               identity.confidence.rawValue != expectedConfidence {
+                identity.confidence.rawValue != expectedConfidence
+            {
                 fputs("unexpected decision confidence\\n", stderr)
                 exit(1)
             }

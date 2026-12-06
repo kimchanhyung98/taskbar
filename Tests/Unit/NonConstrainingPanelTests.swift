@@ -4,9 +4,12 @@ import XCTest
 @MainActor
 final class NonConstrainingPanelTests: XCTestCase {
     private func makePanel() -> NonConstrainingPanel {
-        let panel = NonConstrainingPanel(contentRect: NSRect(x: 300, y: 200, width: 500, height: 60),
-                                         styleMask: [.borderless, .nonactivatingPanel],
-                                         backing: .buffered, defer: false)
+        let panel = NonConstrainingPanel(
+            contentRect: NSRect(x: 300, y: 200, width: 500, height: 60),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         panel.isReleasedWhenClosed = false
         panel.isMovable = false
         return panel

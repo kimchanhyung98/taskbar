@@ -43,7 +43,11 @@ final class ScheduledUpdatePresentationTests: XCTestCase {
     /// Downloaded and already shown: a background check would only re-open the same window.
     func testBackgroundCheckRefusedOnceReadyUpdateWasShown() {
         XCTAssertFalse(
-            ScheduledUpdatePresentation.allowsCheck(userInitiated: false, readyVersion: "0.9.2", announcedVersion: "0.9.2")
+            ScheduledUpdatePresentation.allowsCheck(
+                userInitiated: false,
+                readyVersion: "0.9.2",
+                announcedVersion: "0.9.2"
+            )
         )
     }
 
@@ -53,7 +57,11 @@ final class ScheduledUpdatePresentationTests: XCTestCase {
             ScheduledUpdatePresentation.allowsCheck(userInitiated: false, readyVersion: "0.9.2", announcedVersion: nil)
         )
         XCTAssertTrue(
-            ScheduledUpdatePresentation.allowsCheck(userInitiated: false, readyVersion: "0.9.3", announcedVersion: "0.9.2")
+            ScheduledUpdatePresentation.allowsCheck(
+                userInitiated: false,
+                readyVersion: "0.9.3",
+                announcedVersion: "0.9.2"
+            )
         )
     }
 
@@ -63,7 +71,11 @@ final class ScheduledUpdatePresentationTests: XCTestCase {
             ScheduledUpdatePresentation.allowsCheck(userInitiated: false, readyVersion: nil, announcedVersion: "0.9.2")
         )
         XCTAssertTrue(
-            ScheduledUpdatePresentation.allowsCheck(userInitiated: true, readyVersion: "0.9.2", announcedVersion: "0.9.2")
+            ScheduledUpdatePresentation.allowsCheck(
+                userInitiated: true,
+                readyVersion: "0.9.2",
+                announcedVersion: "0.9.2"
+            )
         )
     }
 }

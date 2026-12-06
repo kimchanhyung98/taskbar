@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 首次启动时间戳。

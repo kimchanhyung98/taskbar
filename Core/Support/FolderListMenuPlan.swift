@@ -20,8 +20,10 @@ enum FolderListMenuPlan {
         case timedOut
     }
 
-    static func listing(entries: [FolderContentsLoader.Entry]?,
-                        isSubfolder: (FolderContentsLoader.Entry) -> Bool) -> Listing {
+    static func listing(
+        entries: [FolderContentsLoader.Entry]?,
+        isSubfolder: (FolderContentsLoader.Entry) -> Bool
+    ) -> Listing {
         guard let entries else { return .timedOut }
         var rows = entries.prefix(itemLimit).map { isSubfolder($0) ? Row.subfolder($0) : Row.file($0) }
         if entries.count > itemLimit { rows.append(.more) }
@@ -30,8 +32,10 @@ enum FolderListMenuPlan {
 
     /// A directory that is not a package, or an alias / symlink whose target is one. Resolving
     /// the alias is the caller's (file system) job.
-    static func isSubfolder(_ entry: FolderContentsLoader.Entry,
-                            aliasTargetIsFolder: (URL) -> Bool) -> Bool {
+    static func isSubfolder(
+        _ entry: FolderContentsLoader.Entry,
+        aliasTargetIsFolder: (URL) -> Bool
+    ) -> Bool {
         if entry.isAlias { return aliasTargetIsFolder(entry.url) }
         return entry.isDirectory && !entry.isPackage
     }

@@ -20,7 +20,7 @@ enum FinderNewWindowOpener {
     private static let procNotFound = -600
     /// `kAEDoNotPromptForUserConsent`. The reopen event needs no Automation consent (measured), but a
     /// click must never raise a consent dialog if some macOS version starts asking — it falls back instead.
-    private static let noConsentPrompt: UInt = 0x00020000
+    private static let noConsentPrompt: UInt = 0x0002_0000
     private static let directoryProbe = BoundedDirectoryProbe(timeout: 0.5)
 
     static func openNewWindow() {
@@ -37,7 +37,9 @@ enum FinderNewWindowOpener {
                 launched = launchFinder()
                 if launched { outcome = sendReopenEvent() }
             }
-            logger.info("访达新窗口 重新打开事件 结果=\(String(describing: outcome), privacy: .public) 先启动访达=\(launched) 耗时ms=\(Int(Date().timeIntervalSince(startedAt) * 1000))")
+            logger.info(
+                "访达新窗口 重新打开事件 结果=\(String(describing: outcome), privacy: .public) 先启动访达=\(launched) 耗时ms=\(Int(Date().timeIntervalSince(startedAt) * 1000))"
+            )
             guard case .failed = outcome else { return }
         }
         openFromPreference()
@@ -47,10 +49,14 @@ enum FinderNewWindowOpener {
     /// (`-600`). Launched this way Finder comes up with no window and then takes the event like a
     /// running Finder, as with the Dock; falling straight back would lose non-folder settings.
     private static func launchFinder() -> Bool {
-        guard let finderURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: finderBundleID) else { return false }
+        guard let finderURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: finderBundleID) else {
+            return false
+        }
         let done = DispatchSemaphore(value: 0)
         let result = LaunchResult()
-        NSWorkspace.shared.openApplication(at: finderURL, configuration: NSWorkspace.OpenConfiguration()) { app, error in
+        NSWorkspace.shared.openApplication(at: finderURL, configuration: NSWorkspace.OpenConfiguration()) {
+            app,
+            error in
             result.succeeded = app != nil && error == nil
             done.signal()
         }
@@ -73,7 +79,9 @@ enum FinderNewWindowOpener {
             returnID: AEReturnID(kAutoGenerateReturnID),
             transactionID: AETransactionID(kAnyTransactionID)
         )
-        let options: NSAppleEventDescriptor.SendOptions = [.waitForReply, .neverInteract, .init(rawValue: noConsentPrompt)]
+        let options: NSAppleEventDescriptor.SendOptions = [
+            .waitForReply, .neverInteract, .init(rawValue: noConsentPrompt),
+        ]
         do {
             let reply = try event.sendEvent(options: options, timeout: reopenTimeout)
             let replyError = reply.paramDescriptor(forKeyword: keyErrorNumber).map { Int($0.int32Value) }
@@ -92,7 +100,9 @@ enum FinderNewWindowOpener {
         switch FinderNewWindowTarget.resolve(target: target, path: path, home: home) {
         case .folder(let url):
             let answer = directoryProbe.check(url)
-            logger.info("访达新窗口 按偏好开 设置=\(target ?? "无", privacy: .public) 目录检查=\(String(describing: answer), privacy: .public)")
+            logger.info(
+                "访达新窗口 按偏好开 设置=\(target ?? "无", privacy: .public) 目录检查=\(String(describing: answer), privacy: .public)"
+            )
             if answer == .directory {
                 open(url, fallback: home)
             } else {
@@ -111,7 +121,9 @@ enum FinderNewWindowOpener {
             NSWorkspace.shared.open(url)
             return
         }
-        NSWorkspace.shared.open([url], withApplicationAt: finderURL, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        NSWorkspace.shared.open([url], withApplicationAt: finderURL, configuration: NSWorkspace.OpenConfiguration()) {
+            _,
+            error in
             guard let error else { return }
             logger.error("访达新窗口 打开失败 error=\(String(describing: error), privacy: .public)")
             if let fallback { open(fallback, fallback: nil) }

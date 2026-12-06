@@ -97,9 +97,12 @@ final class PanelHeightResizePresentation: ObservableObject {
     func nonInteractiveHeightChanges(
         from heights: Published<DockPanelHeight>.Publisher
     ) -> AnyPublisher<DockPanelHeight, Never> {
-        deferredChanges(from: heights
-            .removeDuplicates()
-            .dropFirst())
+        deferredChanges(
+            from:
+                heights
+                .removeDuplicates()
+                .dropFirst()
+        )
     }
 }
 
@@ -157,7 +160,8 @@ final class ManualPanelHost {
     init(contentView: NSView, in panel: NSPanel) {
         self.contentView = contentView
 
-        let initialSize = panel.contentView?.bounds.size
+        let initialSize =
+            panel.contentView?.bounds.size
             ?? panel.contentRect(forFrameRect: panel.frame).size
         let container = NSView(frame: NSRect(origin: .zero, size: initialSize))
         panel.contentView = container

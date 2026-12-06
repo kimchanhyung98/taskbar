@@ -20,13 +20,14 @@ enum HoverTrace {
     static let isEnabled = DebugSwitch.hoverTrace.isEnabled(in: ProcessInfo.processInfo.environment)
     /// 宽度探针（`width` / `relayout` / `action`）单独可开：`DOCK_LABEL_PROBE=1` 不带 hover trace 的
     /// 8ms 卡顿采样和指针轮询——那两样会让主循环一直醒着，量动画时本身就是干扰。
-    static let widthProbesEnabled = isEnabled || DebugSwitch.labelProbe.isEnabled(in: ProcessInfo.processInfo.environment)
+    static let widthProbesEnabled =
+        isEnabled || DebugSwitch.labelProbe.isEnabled(in: ProcessInfo.processInfo.environment)
 
     static func barArrowCursor(surface: String, decision: String) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"barArrowCursor\",\"surface\":\(quote(surface))," +
-            "\"decision\":\(quote(decision))}"
+            "{\"t\":\(stamp()),\"kind\":\"barArrowCursor\",\"surface\":\(quote(surface)),"
+                + "\"decision\":\(quote(decision))}"
         )
     }
 
@@ -40,8 +41,8 @@ enum HoverTrace {
     static func present(chipID: String, cold: Bool, elapsed: CFTimeInterval) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"present\",\"chip\":\(quote(chipID))," +
-            "\"cold\":\(cold),\"ms\":\(round(elapsed * 10000) / 10)}"
+            "{\"t\":\(stamp()),\"kind\":\"present\",\"chip\":\(quote(chipID)),"
+                + "\"cold\":\(cold),\"ms\":\(round(elapsed * 10000) / 10)}"
         )
     }
 
@@ -53,8 +54,8 @@ enum HoverTrace {
     static func pointer(x: CGFloat, chip: String?) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"pointer\",\"x\":\(round(x * 10) / 10)," +
-            "\"chip\":\(chip.map(quote) ?? "null")}"
+            "{\"t\":\(stamp()),\"kind\":\"pointer\",\"x\":\(round(x * 10) / 10),"
+                + "\"chip\":\(chip.map(quote) ?? "null")}"
         )
     }
 
@@ -62,18 +63,25 @@ enum HoverTrace {
     /// 光标上的加号一直闪」，而闪烁只可能来自 `dropUpdated` 返回的落点操作在交替。这一行把
     /// 「会话进出 / 剪贴板判定 / 两个落点 / 返回的操作 / 空档序号」摆在同一条时间线上，
     /// 让「是我们在振荡还是系统角标自己在动」变成可判定的。查清后删掉。
-    static func externalDrop(phase: String, x: CGFloat, isApp: Bool,
-                             target: String, fileTarget: String,
-                             operation: String, ghostIndex: Int?,
-                             frozenWidth: CGFloat?, stripRect: CGRect) {
+    static func externalDrop(
+        phase: String,
+        x: CGFloat,
+        isApp: Bool,
+        target: String,
+        fileTarget: String,
+        operation: String,
+        ghostIndex: Int?,
+        frozenWidth: CGFloat?,
+        stripRect: CGRect
+    ) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"extdrop\",\"phase\":\(quote(phase))," +
-            "\"x\":\(round(x * 10) / 10),\"isApp\":\(isApp)," +
-            "\"target\":\(quote(target)),\"fileTarget\":\(quote(fileTarget))," +
-            "\"op\":\(quote(operation)),\"ghost\":\(ghostIndex.map(String.init) ?? "null")," +
-            "\"frozen\":\(frozenWidth.map { String(r1($0)) } ?? "null")," +
-            "\"rectX\":\(r1(stripRect.minX)),\"rectW\":\(r1(stripRect.width))}"
+            "{\"t\":\(stamp()),\"kind\":\"extdrop\",\"phase\":\(quote(phase)),"
+                + "\"x\":\(round(x * 10) / 10),\"isApp\":\(isApp),"
+                + "\"target\":\(quote(target)),\"fileTarget\":\(quote(fileTarget)),"
+                + "\"op\":\(quote(operation)),\"ghost\":\(ghostIndex.map(String.init) ?? "null"),"
+                + "\"frozen\":\(frozenWidth.map { String(r1($0)) } ?? "null"),"
+                + "\"rectX\":\(r1(stripRect.minX)),\"rectW\":\(r1(stripRect.width))}"
         )
     }
 
@@ -100,10 +108,10 @@ enum HoverTrace {
     /// Read next to `stripBody`: it is the only way to tell which input a body evaluation followed —
     /// but several inputs can fold into one refresh, so the pairing is a correlation, not a cause.
     static func stripInput(_ name: String, surface: String, changed: @autoclosure () -> Bool) {
-        guard isEnabled else { return }   // the comparison behind `changed` runs only when tracing
+        guard isEnabled else { return }  // the comparison behind `changed` runs only when tracing
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"stripInput\",\"name\":\(quote(name))," +
-            "\"surface\":\(quote(surface)),\"changed\":\(changed())}"
+            "{\"t\":\(stamp()),\"kind\":\"stripInput\",\"name\":\(quote(name)),"
+                + "\"surface\":\(quote(surface)),\"changed\":\(changed())}"
         )
     }
 
@@ -115,7 +123,9 @@ enum HoverTrace {
         guard isEnabled else { return }
         let ms = (CACurrentMediaTime() - start) * 1000
         guard ms >= 1 else { return }
-        Writer.shared.append("{\"t\":\(stamp()),\"kind\":\"span\",\"name\":\(quote(name)),\"ms\":\(round(ms * 10) / 10)}")
+        Writer.shared.append(
+            "{\"t\":\(stamp()),\"kind\":\"span\",\"name\":\(quote(name)),\"ms\":\(round(ms * 10) / 10)}"
+        )
     }
 
     /// `DragController` actually published `landing` (its token changed: a flight began or ended).
@@ -129,13 +139,18 @@ enum HoverTrace {
     ///
     /// **`changed:false` 且 `animated:true` 就是纯浪费**——宽度没变还要跑一遍窗口尺寸动画，
     /// 而那动画的每一帧都要重画玻璃底板和描边。这是本轮头号嫌疑。
-    static func relayout(measureMs: CFTimeInterval, width: CGFloat, changed: Bool, animated: Bool,
-                         timing: String = "standard") {
+    static func relayout(
+        measureMs: CFTimeInterval,
+        width: CGFloat,
+        changed: Bool,
+        animated: Bool,
+        timing: String = "standard"
+    ) {
         guard widthProbesEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"relayout\",\"measureMs\":\(round(measureMs * 10000) / 10)," +
-            "\"width\":\(round(width * 10) / 10),\"changed\":\(changed),\"animated\":\(animated)," +
-            "\"timing\":\(quote(timing))}"
+            "{\"t\":\(stamp()),\"kind\":\"relayout\",\"measureMs\":\(round(measureMs * 10000) / 10),"
+                + "\"width\":\(round(width * 10) / 10),\"changed\":\(changed),\"animated\":\(animated),"
+                + "\"timing\":\(quote(timing))}"
         )
     }
 
@@ -143,7 +158,9 @@ enum HoverTrace {
     /// "content"（SwiftUI 条内容的实时布局宽）。两条曲线对着看，就知道内容与底板是不是同曲线同步走。
     static func width(_ who: String, _ width: CGFloat) {
         guard widthProbesEnabled else { return }
-        Writer.shared.append("{\"t\":\(stamp()),\"kind\":\"width\",\"who\":\(quote(who)),\"w\":\(round(width * 10) / 10)}")
+        Writer.shared.append(
+            "{\"t\":\(stamp()),\"kind\":\"width\",\"who\":\(quote(who)),\"w\":\(round(width * 10) / 10)}"
+        )
     }
 
     /// 面板 frame 全等 → 整组动画被跳过。**这条是上面那条浪费真的被堵住的证据**，
@@ -166,16 +183,21 @@ enum HoverTrace {
     /// 这条存在的理由和 `pointer` 一样：转正判定是一串 `guard`，任何一条不过就静默返回，
     /// 从外面看全是「没反应」。没有这一行只能靠猜是几何、是模式、还是落点。
     /// `enter` / `clearlyOut` 是那个迟滞框的两个布尔，`mode` 是 `DrawerDragOutMode`。
-    static func drawerToStrip(x: CGFloat, y: CGFloat,
-                              strip: CGRect,
-                              enter: Bool, clearlyOut: Bool,
-                              mode: String, converted: Bool) {
+    static func drawerToStrip(
+        x: CGFloat,
+        y: CGFloat,
+        strip: CGRect,
+        enter: Bool,
+        clearlyOut: Bool,
+        mode: String,
+        converted: Bool
+    ) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"d2s\",\"x\":\(r1(x)),\"y\":\(r1(y))," +
-            "\"sx\":\(r1(strip.minX)),\"sy\":\(r1(strip.minY))," +
-            "\"sw\":\(r1(strip.width)),\"sh\":\(r1(strip.height))," +
-            "\"enter\":\(enter),\"out\":\(clearlyOut),\"mode\":\(quote(mode)),\"conv\":\(converted)}"
+            "{\"t\":\(stamp()),\"kind\":\"d2s\",\"x\":\(r1(x)),\"y\":\(r1(y)),"
+                + "\"sx\":\(r1(strip.minX)),\"sy\":\(r1(strip.minY)),"
+                + "\"sw\":\(r1(strip.width)),\"sh\":\(r1(strip.height)),"
+                + "\"enter\":\(enter),\"out\":\(clearlyOut),\"mode\":\(quote(mode)),\"conv\":\(converted)}"
         )
     }
 
@@ -184,8 +206,8 @@ enum HoverTrace {
     static func drawerToStripStage(bundleID: String, target: String?, after: Bool) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"d2sStage\",\"bid\":\(quote(bundleID))," +
-            "\"target\":\(target.map(quote) ?? "null"),\"after\":\(after)}"
+            "{\"t\":\(stamp()),\"kind\":\"d2sStage\",\"bid\":\(quote(bundleID)),"
+                + "\"target\":\(target.map(quote) ?? "null"),\"after\":\(after)}"
         )
     }
 
@@ -194,8 +216,8 @@ enum HoverTrace {
     static func carrierRepresentative(rep: String?, hidden: String?) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"carrierRep\"," +
-            "\"rep\":\(rep.map(quote) ?? "null"),\"hidden\":\(hidden.map(quote) ?? "null")}"
+            "{\"t\":\(stamp()),\"kind\":\"carrierRep\","
+                + "\"rep\":\(rep.map(quote) ?? "null"),\"hidden\":\(hidden.map(quote) ?? "null")}"
         )
     }
 
@@ -204,8 +226,8 @@ enum HoverTrace {
     static func stripBlockReorder(target: String?, after: Bool, why: String) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"blockReorder\",\"target\":\(target.map(quote) ?? "null")," +
-            "\"after\":\(after),\"why\":\(quote(why))}"
+            "{\"t\":\(stamp()),\"kind\":\"blockReorder\",\"target\":\(target.map(quote) ?? "null"),"
+                + "\"after\":\(after),\"why\":\(quote(why))}"
         )
     }
 
@@ -217,9 +239,9 @@ enum HoverTrace {
     static func dragStart(totalMs: Double, carrierMs: Double, carrierCreated: Bool, prepared: Bool) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"dragStart\",\"ms\":\(round(totalMs * 10) / 10)," +
-            "\"carrierMs\":\(round(carrierMs * 10) / 10),\"created\":\(carrierCreated)," +
-            "\"prepared\":\(prepared)}"
+            "{\"t\":\(stamp()),\"kind\":\"dragStart\",\"ms\":\(round(totalMs * 10) / 10),"
+                + "\"carrierMs\":\(round(carrierMs * 10) / 10),\"created\":\(carrierCreated),"
+                + "\"prepared\":\(prepared)}"
         )
     }
 
@@ -231,8 +253,8 @@ enum HoverTrace {
     static func carrierSnapshot(ms: Double, width: CGFloat, height: CGFloat, ok: Bool) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"snapshot\",\"ms\":\(round(ms * 10) / 10)," +
-            "\"w\":\(r1(width)),\"h\":\(r1(height)),\"ok\":\(ok)}"
+            "{\"t\":\(stamp()),\"kind\":\"snapshot\",\"ms\":\(round(ms * 10) / 10),"
+                + "\"w\":\(r1(width)),\"h\":\(r1(height)),\"ok\":\(ok)}"
         )
     }
 
@@ -244,8 +266,8 @@ enum HoverTrace {
     static func dragHandoff(_ what: String, msSinceBegin: Double) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"handoff\",\"what\":\(quote(what))," +
-            "\"ms\":\(round(msSinceBegin * 10) / 10)}"
+            "{\"t\":\(stamp()),\"kind\":\"handoff\",\"what\":\(quote(what)),"
+                + "\"ms\":\(round(msSinceBegin * 10) / 10)}"
         )
     }
 
@@ -277,15 +299,25 @@ enum HoverTrace {
     /// `inSnapshot` / `running` **必须同时记**：授权释放看的是窗口清单（`runtime.snapshot`），
     /// 而消息区可见性和图标下面那个运行点看的是 `RunningApplicationStore`（NSWorkspace 进程投影）。
     /// 两者不是同一个真相源，分歧正是「图标明明有运行点、却拖不进消息区」的嫌疑所在。
-    static func drawerToMessaging(bid: String, x: CGFloat, y: CGFloat, zone: CGRect?, fallback: Bool,
-                                  mode: String, inSnapshot: Bool, running: Bool,
-                                  inZone: Bool, released: Bool, stop: String) {
+    static func drawerToMessaging(
+        bid: String,
+        x: CGFloat,
+        y: CGFloat,
+        zone: CGRect?,
+        fallback: Bool,
+        mode: String,
+        inSnapshot: Bool,
+        running: Bool,
+        inZone: Bool,
+        released: Bool,
+        stop: String
+    ) {
         guard isEnabled else { return }
         let z = zone.map { "[\(r1($0.minX)),\(r1($0.minY)),\(r1($0.width)),\(r1($0.height))]" } ?? "null"
         Writer.shared.append(
             "{\"t\":\(stamp()),\"kind\":\"d2m\",\"bid\":\"\(bid)\",\"x\":\(r1(x)),\"y\":\(r1(y)),\"zone\":\(z),"
-            + "\"fallback\":\(fallback),\"mode\":\"\(mode)\",\"snap\":\(inSnapshot),\"run\":\(running),"
-            + "\"inZone\":\(inZone),\"released\":\(released),\"stop\":\"\(stop)\"}"
+                + "\"fallback\":\(fallback),\"mode\":\"\(mode)\",\"snap\":\(inSnapshot),\"run\":\(running),"
+                + "\"inZone\":\(inZone),\"released\":\(released),\"stop\":\"\(stop)\"}"
         )
     }
 
@@ -297,8 +329,8 @@ enum HoverTrace {
         guard isEnabled else { return }
         Writer.shared.append(
             "{\"t\":\(stamp()),\"kind\":\"landingRetarget\",\"from\":[\(r1(from.x)),\(r1(from.y))],"
-            + "\"to\":[\(r1(to.x)),\(r1(to.y))],\"prev\":[\(r1(previous.x)),\(r1(previous.y))],"
-            + "\"shift\":\(r1(hypot(to.x - previous.x, to.y - previous.y)))}"
+                + "\"to\":[\(r1(to.x)),\(r1(to.y))],\"prev\":[\(r1(previous.x)),\(r1(previous.y))],"
+                + "\"shift\":\(r1(hypot(to.x - previous.x, to.y - previous.y)))}"
         )
     }
 
@@ -307,8 +339,8 @@ enum HoverTrace {
     static func carrierGap(reason: String, alpha: Double, hostX: CGFloat, hostY: CGFloat) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"GAP\",\"why\":\(quote(reason))," +
-            "\"alpha\":\(round(alpha * 100) / 100),\"hx\":\(r1(hostX)),\"hy\":\(r1(hostY))}"
+            "{\"t\":\(stamp()),\"kind\":\"GAP\",\"why\":\(quote(reason)),"
+                + "\"alpha\":\(round(alpha * 100) / 100),\"hx\":\(r1(hostX)),\"hy\":\(r1(hostY))}"
         )
     }
 
@@ -320,8 +352,8 @@ enum HoverTrace {
     static func orderSync(count: Int, carriedID: String?, hasCarried: Bool) {
         guard isEnabled else { return }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"orderSync\",\"n\":\(count)," +
-            "\"carried\":\(carriedID.map(quote) ?? "null"),\"has\":\(hasCarried)}"
+            "{\"t\":\(stamp()),\"kind\":\"orderSync\",\"n\":\(count),"
+                + "\"carried\":\(carriedID.map(quote) ?? "null"),\"has\":\(hasCarried)}"
         )
     }
 
@@ -339,8 +371,8 @@ enum HoverTrace {
         guard isEnabled else { return }
         let target = to.map { "[\(r1($0.x)),\(r1($0.y))]" } ?? "null"
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"landing\",\"from\":[\(r1(from.x)),\(r1(from.y))]," +
-            "\"to\":\(target),\"src\":\(quote(source))}"
+            "{\"t\":\(stamp()),\"kind\":\"landing\",\"from\":[\(r1(from.x)),\(r1(from.y))],"
+                + "\"to\":\(target),\"src\":\(quote(source))}"
         )
     }
 
@@ -350,8 +382,8 @@ enum HoverTrace {
         guard isEnabled else { return }
         func rect(_ r: CGRect) -> String { "[\(r1(r.minX)),\(r1(r.minY)),\(r1(r.width)),\(r1(r.height))]" }
         Writer.shared.append(
-            "{\"t\":\(stamp()),\"kind\":\"extswap\",\"source\":\(rect(source)),\"icon\":\(icon.map(rect) ?? "null")," +
-            "\"pointer\":[\(r1(pointer.x)),\(r1(pointer.y))],\"target\":\(rect(target)),\"valid\":\(validItems)}"
+            "{\"t\":\(stamp()),\"kind\":\"extswap\",\"source\":\(rect(source)),\"icon\":\(icon.map(rect) ?? "null"),"
+                + "\"pointer\":[\(r1(pointer.x)),\(r1(pointer.y))],\"target\":\(rect(target)),\"valid\":\(validItems)}"
         )
     }
 

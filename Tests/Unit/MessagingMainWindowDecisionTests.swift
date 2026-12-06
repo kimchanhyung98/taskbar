@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 消息区认主窗口的三条规则（2026-08-23）。每条都对应一个真实 app 的形态，别删。
@@ -22,8 +23,10 @@ final class MessagingMainWindowDecisionTests: XCTestCase {
     func testAmongSeveralTitleMatchesTheLargestVisibleWins() {
         let id = MessagingMainWindowDecision.mainWindowID(
             bundleID: wechat,
-            windows: [W(id: "login", title: "微信", area: 700 * 640),
-                      W(id: "main", title: "微信", area: 1220 * 870)],
+            windows: [
+                W(id: "login", title: "微信", area: 700 * 640),
+                W(id: "main", title: "微信", area: 1220 * 870),
+            ],
             titleMatchesAppName: { $0 == "微信" }
         )
         XCTAssertEqual(id, "main")
@@ -34,8 +37,10 @@ final class MessagingMainWindowDecisionTests: XCTestCase {
     func testNonMinimizedTitleMatchBeatsLargerMinimizedOne() {
         let id = MessagingMainWindowDecision.mainWindowID(
             bundleID: wechat,
-            windows: [W(id: "big-minimized", title: "微信", isMinimized: true, area: 1220 * 870),
-                      W(id: "small-visible", title: "微信", area: 700 * 640)],
+            windows: [
+                W(id: "big-minimized", title: "微信", isMinimized: true, area: 1220 * 870),
+                W(id: "small-visible", title: "微信", area: 700 * 640),
+            ],
             titleMatchesAppName: { $0 == "微信" }
         )
         XCTAssertEqual(id, "small-visible")
@@ -92,8 +97,13 @@ final class MessagingMainWindowDecisionTests: XCTestCase {
     }
 
     func testNoWindowsYieldNil() {
-        XCTAssertNil(MessagingMainWindowDecision.mainWindowID(
-            bundleID: telegram, windows: [], titleMatchesAppName: { _ in true }))
+        XCTAssertNil(
+            MessagingMainWindowDecision.mainWindowID(
+                bundleID: telegram,
+                windows: [],
+                titleMatchesAppName: { _ in true }
+            )
+        )
     }
 
     /// 排除表只对自己的 bundle 生效：别的 app 叫「笔记」的唯一窗口照样是主窗口。

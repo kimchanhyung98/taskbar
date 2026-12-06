@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class AppMembershipProjectionTests: XCTestCase {
@@ -79,14 +80,13 @@ final class AppMembershipProjectionTests: XCTestCase {
         XCTAssertEqual(result, ["c", "a", "b"])
     }
 
-
     // MARK: - badgeEligibleIDs = 身份 ∩ 在跑 − 抽屉（2026-08-23 角标与消息区解绑）
 
     func testBadgeEligibleIDsUsesIdentityNotZone() {
         let identity: Set<String> = ["com.apple.MobileSMS", "com.tencent.xinWeChat", "com.slack"]
         let result = AppMembershipProjection.badgeEligibleIDs(
             isMessagingApp: { identity.contains($0) },
-            drawerIDs: ["com.slack"],                      // 抽屉里的不读
+            drawerIDs: ["com.slack"],  // 抽屉里的不读
             runningIDs: ["com.apple.MobileSMS", "com.slack", "com.apple.Safari", "com.tencent.xinWeChat"]
         )
         // 信息从没进过消息区，但它是消息应用且在跑 → 有角标资格；Safari 不是消息应用。

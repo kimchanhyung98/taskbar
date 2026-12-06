@@ -28,7 +28,7 @@ struct ContentView: View {
             LinearGradient(
                 colors: [
                     Color(red: 0.09, green: 0.12, blue: 0.16),
-                    Color(red: 0.14, green: 0.17, blue: 0.20)
+                    Color(red: 0.14, green: 0.17, blue: 0.20),
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -179,7 +179,10 @@ struct ContentView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(feedbackColor(feedback).opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(
+                    feedbackColor(feedback).opacity(0.14),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
             }
 
             HStack(spacing: 8) {
@@ -275,14 +278,20 @@ struct ContentView: View {
 
     private func appIcon(for item: StripItem) -> some View {
         ZStack(alignment: .bottomTrailing) {
-            Image(nsImage: AppIconResolver.icon(for: item.bundleIdentifier ?? item.appID, points: 28,
-                                                 displayScale: displayScale, colorScheme: colorScheme,
-                                                 allowsRendering: true))
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            Image(
+                nsImage: AppIconResolver.icon(
+                    for: item.bundleIdentifier ?? item.appID,
+                    points: 28,
+                    displayScale: displayScale,
+                    colorScheme: colorScheme,
+                    allowsRendering: true
+                )
+            )
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: 28, height: 28)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
 
             Circle()
                 .fill(statusColor(item.status))
@@ -469,7 +478,8 @@ enum AppIconResolver {
             for entry in entries {
                 // A cache miss may have replaced this entry while the filesystem check ran.
                 guard let current = cache[entry.key], current.path == entry.path,
-                      current.stamp != entry.stamp else { continue }
+                    current.stamp != entry.stamp
+                else { continue }
                 cache.removeValue(forKey: entry.key)
                 bitmaps.removeAll(name: entry.key)
                 logger.debug("图标变了：\(entry.key, privacy: .public)")
@@ -494,11 +504,20 @@ enum AppIconResolver {
     /// appearance of `colorScheme` (an icon may carry a dark rendition). `allowsRendering: false`
     /// during a height drag — see `IconBitmapCache`. Why not the multi-rep image: `IconBitmapRenderer`.
     @MainActor
-    static func icon(for bundleIdentifier: String, points: CGFloat, displayScale: CGFloat,
-                     colorScheme: ColorScheme, allowsRendering: Bool) -> NSImage {
-        bitmaps.image(name: bundleIdentifier, points: points, displayScale: displayScale,
-                      appearance: NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua),
-                      allowsRendering: allowsRendering) { icon(for: bundleIdentifier) }
+    static func icon(
+        for bundleIdentifier: String,
+        points: CGFloat,
+        displayScale: CGFloat,
+        colorScheme: ColorScheme,
+        allowsRendering: Bool
+    ) -> NSImage {
+        bitmaps.image(
+            name: bundleIdentifier,
+            points: points,
+            displayScale: displayScale,
+            appearance: NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua),
+            allowsRendering: allowsRendering
+        ) { icon(for: bundleIdentifier) }
     }
 
     /// The system icon with its small plated renditions removed — the source every rendered size
@@ -522,7 +541,8 @@ enum AppIconResolver {
             logger.debug("取图标：\(bundleIdentifier, privacy: .public)")
             shared = NSWorkspace.shared.icon(forFile: appURL.path)
         } else if let lastPath = lastKnownPaths[bundleIdentifier],
-                  FileManager.default.fileExists(atPath: lastPath) {
+            FileManager.default.fileExists(atPath: lastPath)
+        {
             // LaunchServices may briefly miss a just-modified bundle; without this fallback,
             // a pathless generic icon would never be checked again.
             path = lastPath
@@ -539,7 +559,7 @@ enum AppIconResolver {
         let icon = (shared.copy() as? NSImage) ?? shared
         removePlatedRepresentations(from: icon)
         icon.size = NSSize(width: 32, height: 32)
-        if cache.count >= 512 { cache.removeAll() }   // 只防无限增长；正常一辈子都碰不到
+        if cache.count >= 512 { cache.removeAll() }  // 只防无限增长；正常一辈子都碰不到
         cache[bundleIdentifier] = CachedIcon(image: icon, path: path, stamp: stamp)
         return icon
     }

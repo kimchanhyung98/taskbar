@@ -23,14 +23,25 @@ struct DiagnosticVisibilityHistory {
 
     @discardableResult
     mutating func noteVisibilityChange(
-        unit: String, screen: String, previousVisible: Bool, visible: Bool,
-        reasons: Set<PanelVisibilityReason>, source: String, at: Date = Date()
+        unit: String,
+        screen: String,
+        previousVisible: Bool,
+        visible: Bool,
+        reasons: Set<PanelVisibilityReason>,
+        source: String,
+        at: Date = Date()
     ) -> DiagnosticVisibilityChange? {
         let previous = visibilityByUnit[unit] ?? previousVisible
         visibilityByUnit[unit] = visible
         guard previous != visible else { return nil }
-        let change = DiagnosticVisibilityChange(at: at, unit: unit, screen: screen, visible: visible,
-                                               reasons: Self.reasonNames(reasons), source: source)
+        let change = DiagnosticVisibilityChange(
+            at: at,
+            unit: unit,
+            screen: screen,
+            visible: visible,
+            reasons: Self.reasonNames(reasons),
+            source: source
+        )
         changes.append(change)
         if changes.count > 40 { changes.removeFirst(changes.count - 40) }
         return change
@@ -63,12 +74,31 @@ final class DiagnosticVisibilityRecorder {
         bursts.removeValue(forKey: unit)
     }
 
-    func noteVisibilityChange(unit: String, screen: String, previousVisible: Bool, visible: Bool,
-                              reasons: Set<PanelVisibilityReason>, source: String, at: Date = Date()) {
-        guard history.noteVisibilityChange(unit: unit, screen: screen, previousVisible: previousVisible,
-            visible: visible, reasons: reasons, source: source, at: at) != nil else { return }
-        let event = bursts[unit, default: IssueFullscreenBurst()].change(visible: visible,
-            fullscreenReason: reasons.contains(.fullscreen) || reasons.contains(.fullscreenTransitionPending), at: at)
+    func noteVisibilityChange(
+        unit: String,
+        screen: String,
+        previousVisible: Bool,
+        visible: Bool,
+        reasons: Set<PanelVisibilityReason>,
+        source: String,
+        at: Date = Date()
+    ) {
+        guard
+            history.noteVisibilityChange(
+                unit: unit,
+                screen: screen,
+                previousVisible: previousVisible,
+                visible: visible,
+                reasons: reasons,
+                source: source,
+                at: at
+            ) != nil
+        else { return }
+        let event = bursts[unit, default: IssueFullscreenBurst()].change(
+            visible: visible,
+            fullscreenReason: reasons.contains(.fullscreen) || reasons.contains(.fullscreenTransitionPending),
+            at: at
+        )
         issueLog.record(event, bundleID: "com.caye.macosdockcc.v2", at: at)
     }
 }

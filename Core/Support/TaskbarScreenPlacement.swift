@@ -194,48 +194,64 @@ struct TaskbarScreenMenuPresentation {
         // Group 1 — single-display mode: hover-to-switch, or pinned to one screen.
         var rows: [Row] = [
             .header(String(localized: "Single-display mode")),
-            .option(Item(
-                selection: .followMouse,
-                title: String(localized: "Follows the pointer"),
-                hint: String(localized: "Hover a screen's bottom edge to switch"),
-                isChecked: placement == .followMouse
-            ))
+            .option(
+                Item(
+                    selection: .followMouse,
+                    title: String(localized: "Follows the pointer"),
+                    hint: String(localized: "Hover a screen's bottom edge to switch"),
+                    isChecked: placement == .followMouse
+                )
+            ),
         ]
         rows += connectedScreens.map { screen in
-            .option(Item(
-                selection: .screen(uuid: screen.uuid),
-                title: String(format: String(localized: "Pinned to %@"), screen.title),
-                hint: nil,
-                isChecked: pinned?.uuid == screen.uuid
-            ))
+            .option(
+                Item(
+                    selection: .screen(uuid: screen.uuid),
+                    title: String(format: String(localized: "Pinned to %@"), screen.title),
+                    hint: nil,
+                    isChecked: pinned?.uuid == screen.uuid
+                )
+            )
         }
         // 固定的屏此刻不在场：第一组末尾补一项「固定在 XX（未连接）」并保持选中——选择不丢，接回自动生效。
         if let pinned, !connectedScreens.contains(where: { $0.uuid == pinned.uuid }) {
-            rows.append(.option(Item(
-                selection: .screen(uuid: pinned.uuid),
-                title: String(
-                    format: String(localized: "Pinned to %@"),
-                    String(format: String(localized: "%@ (disconnected)"), pinned.name)
-                ),
-                hint: nil,
-                isChecked: true
-            )))
+            rows.append(
+                .option(
+                    Item(
+                        selection: .screen(uuid: pinned.uuid),
+                        title: String(
+                            format: String(localized: "Pinned to %@"),
+                            String(format: String(localized: "%@ (disconnected)"), pinned.name)
+                        ),
+                        hint: nil,
+                        isChecked: true
+                    )
+                )
+            )
         }
         // Group 2 — multi-display mode: ③ same content everywhere / ④ each bar lists only its own screen.
         rows.append(.separator)
         rows.append(.header(String(localized: "Multi-display mode")))
-        rows.append(.option(Item(
-            selection: .allScreens,
-            title: String(localized: "Mirrored bars"),
-            hint: nil,
-            isChecked: placement == .allScreens
-        )))
-        rows.append(.option(Item(
-            selection: .allScreensPerDisplay,
-            title: String(localized: "Separate bar per display"),
-            hint: nil,
-            isChecked: placement == .allScreensPerDisplay
-        )))
+        rows.append(
+            .option(
+                Item(
+                    selection: .allScreens,
+                    title: String(localized: "Mirrored bars"),
+                    hint: nil,
+                    isChecked: placement == .allScreens
+                )
+            )
+        )
+        rows.append(
+            .option(
+                Item(
+                    selection: .allScreensPerDisplay,
+                    title: String(localized: "Separate bar per display"),
+                    hint: nil,
+                    isChecked: placement == .allScreensPerDisplay
+                )
+            )
+        )
         self.rows = rows
     }
 }

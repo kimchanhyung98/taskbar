@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 @MainActor
@@ -26,8 +27,10 @@ final class KeptAppStoreTests: XCTestCase {
         let defaults = makeDefaults(finderSeeded: false)
         let store = KeptAppStore(defaults: defaults)
         XCTAssertEqual(store.bundleIDs, [FinderTaskbarPolicy.bundleID])
-        XCTAssertEqual(defaults.stringArray(forKey: KeptAppStore.defaultsKey),
-                       [FinderTaskbarPolicy.bundleID])
+        XCTAssertEqual(
+            defaults.stringArray(forKey: KeptAppStore.defaultsKey),
+            [FinderTaskbarPolicy.bundleID]
+        )
         XCTAssertTrue(defaults.bool(forKey: KeptAppStore.finderSeedKey))
     }
 
@@ -36,14 +39,16 @@ final class KeptAppStoreTests: XCTestCase {
         let defaults = makeDefaults(finderSeeded: false)
         defaults.set(["com.example.first", "com.example.second"], forKey: KeptAppStore.defaultsKey)
         let store = KeptAppStore(defaults: defaults)
-        XCTAssertEqual(store.bundleIDs,
-                       ["com.example.first", "com.example.second", FinderTaskbarPolicy.bundleID])
+        XCTAssertEqual(
+            store.bundleIDs,
+            ["com.example.first", "com.example.second", FinderTaskbarPolicy.bundleID]
+        )
     }
 
     func testUncheckedFinderIsNotReseededOnNextLaunch() {
         let defaults = makeDefaults(finderSeeded: false)
         let first = KeptAppStore(defaults: defaults)
-        first.remove(FinderTaskbarPolicy.bundleID)     // 用户右键取消勾选
+        first.remove(FinderTaskbarPolicy.bundleID)  // 用户右键取消勾选
         let second = KeptAppStore(defaults: defaults)  // 下次启动
         XCTAssertFalse(second.contains(FinderTaskbarPolicy.bundleID))
     }
@@ -117,13 +122,15 @@ final class KeptAppStoreTests: XCTestCase {
 
     func testMigratesFromV2PlusMessaging() {
         let defaults = makeDefaults()
-        defaults.set(["com.example.kept"], forKey: KeptAppStore.previousDefaultsKey) // kept V2
-        defaults.set(["com.chat.app"], forKey: "messagingBundleIDsV2")               // 权威消息名单
-        defaults.set(["com.ignored.pinned"], forKey: "pinnedAppBundleIDs")           // 有 V2 时 pinned/drawer 被忽略
+        defaults.set(["com.example.kept"], forKey: KeptAppStore.previousDefaultsKey)  // kept V2
+        defaults.set(["com.chat.app"], forKey: "messagingBundleIDsV2")  // 权威消息名单
+        defaults.set(["com.ignored.pinned"], forKey: "pinnedAppBundleIDs")  // 有 V2 时 pinned/drawer 被忽略
         let store = KeptAppStore(defaults: defaults)
         XCTAssertEqual(store.bundleIDs, ["com.example.kept", "com.chat.app"])
-        XCTAssertEqual(defaults.stringArray(forKey: KeptAppStore.defaultsKey),
-                       ["com.example.kept", "com.chat.app"])
+        XCTAssertEqual(
+            defaults.stringArray(forKey: KeptAppStore.defaultsKey),
+            ["com.example.kept", "com.chat.app"]
+        )
     }
 
     func testMessagingV2KeyIsAuthoritativeEvenWhenEmpty() {
@@ -139,13 +146,15 @@ final class KeptAppStoreTests: XCTestCase {
     func testMigratesStraightPastV2FoldsV1PinnedDrawerMessaging() {
         // 无 kept V2 → 折叠 V1 + pinned + drawer + messaging（messaging 现在并入）。
         let defaults = makeDefaults()
-        defaults.set(["com.v1.kept"], forKey: "keptAppBundleIDs")     // V1
+        defaults.set(["com.v1.kept"], forKey: "keptAppBundleIDs")  // V1
         defaults.set(["com.pin.app"], forKey: "pinnedAppBundleIDs")
         defaults.set(["com.drawer.app", "com.chat.app"], forKey: "drawerBundleIDs")
         defaults.set(["com.chat.app"], forKey: "messagingBundleIDs")  // 无 V2，旧 messaging 键权威
         let store = KeptAppStore(defaults: defaults)
-        XCTAssertEqual(store.bundleIDs,
-                       ["com.v1.kept", "com.pin.app", "com.drawer.app", "com.chat.app"])
+        XCTAssertEqual(
+            store.bundleIDs,
+            ["com.v1.kept", "com.pin.app", "com.drawer.app", "com.chat.app"]
+        )
     }
 
     func testMigrationKeepsFinderAndDeduplicates() {

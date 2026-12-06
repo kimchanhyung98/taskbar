@@ -134,7 +134,7 @@ final class SubscriptionSubmitterTests: XCTestCase {
             "a@b.co",
             "someone@example.com",
             "first.last+tag@sub.domain.co.uk",
-            "用户@例子.中国"
+            "用户@例子.中国",
         ] {
             XCTAssertTrue(EmailAddressCheck.looksValid(address), address)
         }
@@ -151,7 +151,7 @@ final class SubscriptionSubmitterTests: XCTestCase {
             "someone@.com",
             "someone@example.",
             "two@at@example.com",
-            "has space@example.com"
+            "has space@example.com",
         ] {
             XCTAssertFalse(EmailAddressCheck.looksValid(address), address)
         }
@@ -170,10 +170,16 @@ final class SubscriptionSubmitterTests: XCTestCase {
         var state = SubscriptionSubmitState()
         XCTAssertTrue(state.begin())
         XCTAssertFalse(state.begin(), "已经有一次在飞时必须拒绝")
-        XCTAssertEqual(state.presentation, SubscriptionSubmitPresentation(title: String(localized: "Submitting…"), isEnabled: false))
+        XCTAssertEqual(
+            state.presentation,
+            SubscriptionSubmitPresentation(title: String(localized: "Submitting…"), isEnabled: false)
+        )
 
         state.finish()
-        XCTAssertEqual(state.presentation, SubscriptionSubmitPresentation(title: String(localized: "Subscribe"), isEnabled: true))
+        XCTAssertEqual(
+            state.presentation,
+            SubscriptionSubmitPresentation(title: String(localized: "Subscribe"), isEnabled: true)
+        )
         XCTAssertTrue(state.begin())
     }
 

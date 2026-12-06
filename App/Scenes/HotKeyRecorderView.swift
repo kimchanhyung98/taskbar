@@ -119,11 +119,13 @@ final class HotKeyRecorderNSView: NSView {
             return
         }
         let mods = Self.carbonModifiers(from: event.modifierFlags)
-        guard let glyphs = HotKeyGlyphs.display(
-            keyCode: UInt32(event.keyCode),
-            carbonModifiers: mods,
-            charactersIgnoringModifiers: event.charactersIgnoringModifiers
-        ) else {
+        guard
+            let glyphs = HotKeyGlyphs.display(
+                keyCode: UInt32(event.keyCode),
+                carbonModifiers: mods,
+                charactersIgnoringModifiers: event.charactersIgnoringModifiers
+            )
+        else {
             window?.makeFirstResponder(nil)
             onRejectKey?()
             return

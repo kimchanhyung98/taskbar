@@ -28,51 +28,58 @@ extension PanelCoordinator {
         let panel = makeFloatingPanel(contentRect: legacyInitialFrame, usesLiquidGlass: usesLiquidGlass)
         configurePanel(panel, backgroundColor: NSColor(white: 1.0, alpha: 0.0), appliesLevelOverride: true)
 
-        let hosting = NSHostingView(rootView: DockStripView(
-            usesLiquidGlass: usesLiquidGlass,
-            stripSurfaceID: stripSurfaceID,
-            displayUUID: fixedUnitDisplayUUID,
-            folderPopupPresence: folderPopupPresence,
-            onFolderPopupToggle: { [weak self] path, anchorRect, origin in
-                self?.toggleFolderPopup(path: path, anchorVisibleRect: anchorRect, origin: origin)
-            },
-            onFolderDragWillBegin: { [weak self] in self?.closeFolderPopup(immediately: true) },
-            onShelfPopupToggle: { [weak self] anchorRect in
-                self?.toggleShelfPopup(anchorVisibleRect: anchorRect)
-            },
-            onTrashPopupToggle: { [weak self] anchorRect in
-                self?.toggleTrashPopup(anchorVisibleRect: anchorRect)
-            },
-            onAddFolder: { [weak self] in self?.onAddFolder() },
-            onMoveExternalFiles: { [weak self] urls, path in
-                self?.moveExternalFiles(urls, into: path)
-            },
-            onWindowTitleTooltipEvent: { [weak self] event in
-                self?.handleWindowTitleTooltipEvent(event)
-            },
-            onRequestTaskbarMenu: { [weak self] event, view in
-                self?.prepareResizeCursorForMenu()
-                self?.onRequestTaskbarMenu?(event, view)
-            },
-            onInteractiveResize: { [weak self] event in
-                switch event {
-                case let .pointerEnteredBar(hitTest): self?.assertBarArrowCursor(hitTest: hitTest)
-                case let .hover(pointer): self?.gripHoverChanged(pointer)
-                case let .began(pointer): self?.beginInteractiveResize(pointer: pointer)
-                case let .changed(pointer): self?.updateInteractiveResize(pointer: pointer)
-                case .ended: self?.endInteractiveResize()
+        let hosting = NSHostingView(
+            rootView: DockStripView(
+                usesLiquidGlass: usesLiquidGlass,
+                stripSurfaceID: stripSurfaceID,
+                displayUUID: fixedUnitDisplayUUID,
+                folderPopupPresence: folderPopupPresence,
+                onFolderPopupToggle: { [weak self] path, anchorRect, origin in
+                    self?.toggleFolderPopup(path: path, anchorVisibleRect: anchorRect, origin: origin)
+                },
+                onFolderDragWillBegin: { [weak self] in self?.closeFolderPopup(immediately: true) },
+                onShelfPopupToggle: { [weak self] anchorRect in
+                    self?.toggleShelfPopup(anchorVisibleRect: anchorRect)
+                },
+                onTrashPopupToggle: { [weak self] anchorRect in
+                    self?.toggleTrashPopup(anchorVisibleRect: anchorRect)
+                },
+                onAddFolder: { [weak self] in self?.onAddFolder() },
+                onMoveExternalFiles: { [weak self] urls, path in
+                    self?.moveExternalFiles(urls, into: path)
+                },
+                onWindowTitleTooltipEvent: { [weak self] event in
+                    self?.handleWindowTitleTooltipEvent(event)
+                },
+                onRequestTaskbarMenu: { [weak self] event, view in
+                    self?.prepareResizeCursorForMenu()
+                    self?.onRequestTaskbarMenu?(event, view)
+                },
+                onInteractiveResize: { [weak self] event in
+                    switch event {
+                    case let .pointerEnteredBar(hitTest): self?.assertBarArrowCursor(hitTest: hitTest)
+                    case let .hover(pointer): self?.gripHoverChanged(pointer)
+                    case let .began(pointer): self?.beginInteractiveResize(pointer: pointer)
+                    case let .changed(pointer): self?.updateInteractiveResize(pointer: pointer)
+                    case .ended: self?.endInteractiveResize()
+                    }
+                },
+                resizeGripController: resizeGripController,
+                // 标签变长变短：开一段面板逐帧跟随内容宽度的窗口（见 `beginLabelWidthFollow`）。
+                onLabelWidthChange: { [weak self] starting in self?.beginLabelWidthFollow(starting: starting) },
+                onLabelBoxWidthTick: { [weak self] id, width in self?.labelBoxWidthDidTick(chipID: id, width: width) },
+                // Next main-loop turn: mid-update `fittingSize` reads 0 (`Docs/05`), as in `subscribeStripSlotCollapse`.
+                onAppGapPresenceChange: { [weak self] in
+                    DispatchQueue.main.async { self?.relayout(animated: true) }
                 }
-            },
-            resizeGripController: resizeGripController,
-            // 标签变长变短：开一段面板逐帧跟随内容宽度的窗口（见 `beginLabelWidthFollow`）。
-            onLabelWidthChange: { [weak self] starting in self?.beginLabelWidthFollow(starting: starting) },
-            onLabelBoxWidthTick: { [weak self] id, width in self?.labelBoxWidthDidTick(chipID: id, width: width) },
-            // Next main-loop turn: mid-update `fittingSize` reads 0 (`Docs/05`), as in `subscribeStripSlotCollapse`.
-            onAppGapPresenceChange: { [weak self] in
-                DispatchQueue.main.async { self?.relayout(animated: true) }
-            }
-        ).environmentObject(runtime).environmentObject(drawerStore).environmentObject(messagingStore).environmentObject(badgeStore).environmentObject(stripOrderStore).environmentObject(pinnedFolderStore).environmentObject(folderCoverStore).environmentObject(shelfStore).environmentObject(dragController).environmentObject(keptAppStore).environmentObject(runningApplicationStore).environmentObject(appMembershipController).environmentObject(settingsStore).environmentObject(displayTopologyStore)
-            .modifier(PanelHeightResizeModifier(presentation: heightResizePresentation)))
+            ).environmentObject(runtime).environmentObject(drawerStore).environmentObject(messagingStore)
+                .environmentObject(badgeStore).environmentObject(stripOrderStore).environmentObject(pinnedFolderStore)
+                .environmentObject(folderCoverStore).environmentObject(shelfStore).environmentObject(dragController)
+                .environmentObject(keptAppStore).environmentObject(runningApplicationStore).environmentObject(
+                    appMembershipController
+                ).environmentObject(settingsStore).environmentObject(displayTopologyStore)
+                .modifier(PanelHeightResizeModifier(presentation: heightResizePresentation))
+        )
         hosting.autoresizingMask = [.width, .height]
         // Prevent NSHostingView from adding its own opaque background over the blur
         hosting.wantsLayer = true
@@ -122,7 +129,8 @@ extension PanelCoordinator {
         // decide the render path: this used to be a guard that dropped the whole composite, which
         // is the suspected way macOS 26.x users lost the glass (why the call failed there is unknown).
         if let blurRadius = configuration.requestedWindowBlurRadius,
-           !TEDockGlassSetWindowBackgroundBlurRadius(panel.windowNumber, blurRadius) {
+            !TEDockGlassSetWindowBackgroundBlurRadius(panel.windowNumber, blurRadius)
+        {
             print("[glass] window blur radius \(blurRadius) rejected by WindowServer; continuing without it")
         }
         return (panel, backgroundView)
@@ -224,23 +232,28 @@ extension PanelCoordinator {
 
     func setupCapsulePanel() {
         let panel = makeFloatingPanel(
-            contentRect: NSRect(origin: .zero,
-                                size: CGSize(width: capsuleWidth + Self.shadowPadding * 2,
-                                             height: capsuleWidth + Self.shadowPadding * 2)),
+            contentRect: NSRect(
+                origin: .zero,
+                size: CGSize(
+                    width: capsuleWidth + Self.shadowPadding * 2,
+                    height: capsuleWidth + Self.shadowPadding * 2
+                )
+            ),
             usesLiquidGlass: usesLiquidGlass
         )
         configurePanel(panel, backgroundColor: NSColor(white: 1.0, alpha: 0.0), appliesLevelOverride: true)
-        let hosting = NSHostingView(rootView:
-            DrawerCapsuleButton(
-                onRequestTaskbarMenu: { [weak self] event, view in
-                    self?.onRequestTaskbarMenu?(event, view)
-                },
-                usesLiquidGlass: usesLiquidGlass,
-                action: { [weak self] in self?.toggleDrawer() },
-                onPrimaryAction: { [weak self] in self?.closeDrawerAfterAction() },
-                onDropApplications: { [weak self] urls in self?.stashDroppedApplications(urls, placement: .front) },
-                onExternalDragHover: { [weak self] over in self?.externalDragHover(.capsule, over) }
-            )
+        let hosting = NSHostingView(
+            rootView:
+                DrawerCapsuleButton(
+                    onRequestTaskbarMenu: { [weak self] event, view in
+                        self?.onRequestTaskbarMenu?(event, view)
+                    },
+                    usesLiquidGlass: usesLiquidGlass,
+                    action: { [weak self] in self?.toggleDrawer() },
+                    onPrimaryAction: { [weak self] in self?.closeDrawerAfterAction() },
+                    onDropApplications: { [weak self] urls in self?.stashDroppedApplications(urls, placement: .front) },
+                    onExternalDragHover: { [weak self] over in self?.externalDragHover(.capsule, over) }
+                )
                 .environmentObject(runtime)
                 .environmentObject(drawerStore)
                 .environmentObject(messagingStore)
@@ -273,10 +286,18 @@ extension PanelCoordinator {
     func makeFloatingPanel(contentRect: NSRect, usesLiquidGlass: Bool) -> NonConstrainingPanel {
         let styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
         return usesLiquidGlass
-            ? DockLiquidGlassPanel(contentRect: contentRect, styleMask: styleMask,
-                                   backing: .buffered, defer: false)
-            : NonConstrainingPanel(contentRect: contentRect, styleMask: styleMask,
-                                   backing: .buffered, defer: false)
+            ? DockLiquidGlassPanel(
+                contentRect: contentRect,
+                styleMask: styleMask,
+                backing: .buffered,
+                defer: false
+            )
+            : NonConstrainingPanel(
+                contentRect: contentRect,
+                styleMask: styleMask,
+                backing: .buffered,
+                defer: false
+            )
     }
 
     /// 六块面板共用的窗口配置（2026-09-05 从六处逐字相同的复制收拢）。**顺序承重**：

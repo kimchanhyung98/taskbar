@@ -11,12 +11,12 @@ extension PanelCoordinator {
     func openDrawer() {
         guard let mainPanel = dockPanel, capsulePanel != nil else { return }
         onAccessoryWillOpen?(self, .drawer)
-        closeFolderPopup()   // the other units close through `onAccessoryWillOpen`; this one is ours
+        closeFolderPopup()  // the other units close through `onAccessoryWillOpen`; this one is ours
         drawerActionCloseToken += 1  // 旧点击排队的 delayed close 捕获旧 token，不匹配则丢弃
         drawerWantsOpen = true
         setAutoHideInhibitor(.drawerOpen, active: true)
-        drawerSpringOpened = false   // 默认手动开；弹簧路径在 springOpenDrawer 里再置 true
-        setDrawerRaised(false)       // a reopen mid-fade may still hold the outside drag's level
+        drawerSpringOpened = false  // 默认手动开；弹簧路径在 springOpenDrawer 里再置 true
+        setDrawerRaised(false)  // a reopen mid-fade may still hold the outside drag's level
 
         let screen = panelCurrentScreen(panel: mainPanel)
         let (capsuleRef, limits) = drawerAnchor(on: screen)
@@ -70,7 +70,8 @@ extension PanelCoordinator {
             self?.handleDrawerClickAway(event, isLocal: true)
             return event
         }
-        drawerGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+        drawerGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak self] event in
             self?.handleDrawerClickAway(event, isLocal: false)
         }
     }
@@ -82,7 +83,10 @@ extension PanelCoordinator {
     private func drawerAnchor(on screen: NSScreen) -> (capsuleRef: NSRect, limits: StackGridLayout.Limits) {
         let screenGeometry = Self.screenGeometry(screen)
         let capsuleRef = lastCapsuleTargetFrame == .zero ? (capsulePanel?.frame ?? .zero) : lastCapsuleTargetFrame
-        return (capsuleRef, PanelGeometry.drawerGridLimits(forCapsule: capsuleRef, on: screenGeometry, metrics: layoutMetrics))
+        return (
+            capsuleRef,
+            PanelGeometry.drawerGridLimits(forCapsule: capsuleRef, on: screenGeometry, metrics: layoutMetrics)
+        )
     }
 
     /// Smaller than any plate means the host has not laid out yet, never a real size.
@@ -114,7 +118,7 @@ extension PanelCoordinator {
             writeDrawerArrow(live: false)
         case .animated:
             writeDrawerArrow(live: true)
-            guard drawerArrowFollowTimer == nil else { return }   // one timer; the deadline is read per tick
+            guard drawerArrowFollowTimer == nil else { return }  // one timer; the deadline is read per tick
             let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.drawerArrowFollowTimer != nil else { return }
@@ -140,36 +144,42 @@ extension PanelCoordinator {
         let capsule = live ? capsulePanel?.frame : lastCapsuleTargetFrame
         let drawer = live ? drawerPanel?.frame : lastDrawerTargetFrame
         guard let capsule, let drawer, capsule != .zero, drawer != .zero else { return }
-        let offset = capsule.midX - drawer.midX   // the capsule's visible rect is inset symmetrically
+        let offset = capsule.midX - drawer.midX  // the capsule's visible rect is inset symmetrically
         if drawerArrow.offsetFromCenter != offset { drawerArrow.offsetFromCenter = offset }
     }
 
     private func makeDrawerRootView(limits: StackGridLayout.Limits) -> DrawerRootView {
-        DrawerRootView(limits: limits,
-                       arrow: drawerArrow,
-                       showing: drawerShowing,
-                       // Next main-loop turn: `fittingSize` reads zero inside the SwiftUI update
-                       // that reports the new size; `layoutPanels` measures it outside.
-                       onPanelSizeChange: { [weak self] _ in
-                           DispatchQueue.main.async { [weak self] in
-                               guard let self, self.drawerWantsOpen else { return }
-                               self.relayout(animated: true)
-                           }
-                       },
-                       usesLiquidGlass: usesLiquidGlass,
-                       isDrawerOpen: { [weak self] in self?.drawerPanel?.isVisible == true },
-                       onPrimaryAction: { [weak self] in self?.closeDrawerAfterAction() },
-                       onExternalDragHover: { [weak self] over in self?.externalDragHover(.drawer, over) },
-                       onDropApplications: { [weak self] urls, placement in
-                           self?.stashDroppedApplications(urls, placement: placement)
-                       },
-                       onDropApplicationIDs: { [weak self] ids, placement in
-                           self?.stashDroppedApplicationIDs(ids, placement: placement)
-                       },
-                       runtime: runtime, drawerStore: drawerStore, messagingStore: messagingStore,
-                       drawerOrderStore: drawerOrderStore, dragController: dragController,
-                       keptAppStore: keptAppStore, runningApplicationStore: runningApplicationStore,
-                       appMembershipController: appMembershipController)
+        DrawerRootView(
+            limits: limits,
+            arrow: drawerArrow,
+            showing: drawerShowing,
+            // Next main-loop turn: `fittingSize` reads zero inside the SwiftUI update
+            // that reports the new size; `layoutPanels` measures it outside.
+            onPanelSizeChange: { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.drawerWantsOpen else { return }
+                    self.relayout(animated: true)
+                }
+            },
+            usesLiquidGlass: usesLiquidGlass,
+            isDrawerOpen: { [weak self] in self?.drawerPanel?.isVisible == true },
+            onPrimaryAction: { [weak self] in self?.closeDrawerAfterAction() },
+            onExternalDragHover: { [weak self] over in self?.externalDragHover(.drawer, over) },
+            onDropApplications: { [weak self] urls, placement in
+                self?.stashDroppedApplications(urls, placement: placement)
+            },
+            onDropApplicationIDs: { [weak self] ids, placement in
+                self?.stashDroppedApplicationIDs(ids, placement: placement)
+            },
+            runtime: runtime,
+            drawerStore: drawerStore,
+            messagingStore: messagingStore,
+            drawerOrderStore: drawerOrderStore,
+            dragController: dragController,
+            keptAppStore: keptAppStore,
+            runningApplicationStore: runningApplicationStore,
+            appMembershipController: appMembershipController
+        )
     }
 
     /// 抽屉面板 + SwiftUI 宿主，**只建一次**；之后只在行列上限变了才换 rootView。
@@ -218,7 +228,8 @@ extension PanelCoordinator {
     func prewarmDrawerHost() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self, !self.isSuspendedForPermissionLoss, self.drawerHosting == nil,
-                  let mainPanel = self.dockPanel, self.capsulePanel != nil else { return }
+                let mainPanel = self.dockPanel, self.capsulePanel != nil
+            else { return }
             let anchor = self.drawerAnchor(on: self.panelCurrentScreen(panel: mainPanel))
             guard let host = self.ensureDrawerHost(limits: anchor.limits) else { return }
             let (panel, hosting) = host
@@ -233,9 +244,10 @@ extension PanelCoordinator {
         let token = drawerActionCloseToken
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self,
-                  self.drawerActionCloseToken == token,
-                  self.drawerWantsOpen,
-                  self.dragController.draggingPayload == nil else { return }
+                self.drawerActionCloseToken == token,
+                self.drawerWantsOpen,
+                self.dragController.draggingPayload == nil
+            else { return }
             self.closeDrawer()
         }
     }
@@ -246,24 +258,33 @@ extension PanelCoordinator {
         drawerWantsOpen = false
         setAutoHideInhibitor(.drawerOpen, active: false)
         drawerSpringOpened = false
-        if let m = drawerLocalMonitor  { NSEvent.removeMonitor(m); drawerLocalMonitor  = nil }
-        if let m = drawerGlobalMonitor { NSEvent.removeMonitor(m); drawerGlobalMonitor = nil }
+        if let m = drawerLocalMonitor {
+            NSEvent.removeMonitor(m)
+            drawerLocalMonitor = nil
+        }
+        if let m = drawerGlobalMonitor {
+            NSEvent.removeMonitor(m)
+            drawerGlobalMonitor = nil
+        }
         drawerBarPress.cancel()
         stopDrawerArrowFollow()
         guard let panel = drawerPanel else { return }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = PopoverAnimation.closeDuration
-            ctx.timingFunction = PopoverAnimation.curve()
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, !self.drawerWantsOpen else { return }   // 淡出中又开了 → 别 orderOut
-                panel.orderOut(nil)
-                self.setDrawerRaised(false)
-                self.drawerArrow.scrollGeneration &+= 1   // next open starts at the grid's top
-                self.drawerShowing.end()
+        NSAnimationContext.runAnimationGroup(
+            { ctx in
+                ctx.duration = PopoverAnimation.closeDuration
+                ctx.timingFunction = PopoverAnimation.curve()
+                panel.animator().alphaValue = 0
+            },
+            completionHandler: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, !self.drawerWantsOpen else { return }  // 淡出中又开了 → 别 orderOut
+                    panel.orderOut(nil)
+                    self.setDrawerRaised(false)
+                    self.drawerArrow.scrollGeneration &+= 1  // next open starts at the grid's top
+                    self.drawerShowing.end()
+                }
             }
-        })
+        )
     }
 
     /// 全屏输入已经被 tap 暂停投递，不能等淡出动画；状态和监视器照常收口后立即移出 WindowServer。
@@ -301,20 +322,24 @@ extension PanelCoordinator {
             drawerBarPress.moved(to: point)
         case .leftMouseUp:
             guard drawerBarPress.released(at: point),
-                  dragController.draggingPayload == nil,
-                  drawerWantsOpen else { return }
+                dragController.draggingPayload == nil,
+                drawerWantsOpen
+            else { return }
             closeDrawer()
         default:
             drawerBarPress.cancel()
-            guard dragController.draggingPayload == nil else { return }   // 拖动中不误关
+            guard dragController.draggingPayload == nil else { return }  // 拖动中不误关
             guard let drawer = drawerPanel, drawer.isVisible,
-                  let dock   = dockPanel else { return }
+                let dock = dockPanel
+            else { return }
             // The plate, not the window: its 40pt transparent border dismisses like any outside click.
             let verdict = DrawerClickAway.verdict(
-                at: point, isSecondary: Self.isSecondaryClick(event),
+                at: point,
+                isSecondary: Self.isSecondaryClick(event),
                 plate: Self.drawerPlateFrame(drawer.frame),
                 barVisible: dock.frame.insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding),
-                capsule: capsulePanel?.frame ?? .null)
+                capsule: capsulePanel?.frame ?? .null
+            )
             switch verdict {
             case .ignore:
                 break
@@ -354,10 +379,17 @@ extension PanelCoordinator {
                 // 抽屉只向上长：投放区**上沿拉到屏幕顶**,只认固定的底边+宽度,不随面板增高/缩短而变。
                 // 否则"投放区尺寸→是否插空格→面板增高→投放区尺寸"成反馈环,空格闪烁、面板动画被高频打断
                 // 而过冲向下（owner 2026-06-21"先向下扩展再上移"的真因）。
-                let inset = Self.drawerPlateFrame(d)   // bottom = arrow tip, 3pt above the bar's top
+                let inset = Self.drawerPlateFrame(d)  // bottom = arrow tip, 3pt above the bar's top
                 // 投放区向上延伸到与抽屉一致的顶部上限：避让菜单栏/刘海，但不避让原生 Dock。
                 let top = Self.screenGeometry(panelCurrentScreen(panel: drawer)).topUsableY
-                zones.append(CGRect(x: inset.minX, y: inset.minY, width: inset.width, height: max(inset.height, top - inset.minY)))
+                zones.append(
+                    CGRect(
+                        x: inset.minX,
+                        y: inset.minY,
+                        width: inset.width,
+                        height: max(inset.height, top - inset.minY)
+                    )
+                )
             }
             return zones
         case .drawer:
@@ -411,7 +443,8 @@ extension PanelCoordinator {
         // 整段拖动只要从任务条发起就享受弹簧（转正成 .drawer 后仍认这个标记）。消息区 chip 同享：
         // 悬胶囊自动弹开抽屉才有精确收纳落点。
         if let p = payload, p.source == .strip || p.source == .messaging {
-            dragOriginatedFromStrip = true; springDragBundleID = p.bundleID
+            dragOriginatedFromStrip = true
+            springDragBundleID = p.bundleID
         }
 
         // 松手兜底：弹簧开的抽屉若没把卡收进抽屉 → 收回。（实时悬停大多已处理,这里兜底。）
@@ -426,29 +459,37 @@ extension PanelCoordinator {
             return
         }
         // 非任务条发起（纯抽屉内拖动 / 抽屉→任务条移回）不弹簧。
-        guard dragOriginatedFromStrip else { cancelSpringTimers(); return }
+        guard dragOriginatedFromStrip else {
+            cancelSpringTimers()
+            return
+        }
 
-        let inDrawer  = drawerWantsOpen && lastDrawerTargetFrame != .zero && drawerSpringZone().contains(location)
+        let inDrawer = drawerWantsOpen && lastDrawerTargetFrame != .zero && drawerSpringZone().contains(location)
         let inCapsule = lastCapsuleTargetFrame != .zero && springZone(lastCapsuleTargetFrame).contains(location)
 
         if inDrawer || inCapsule {
             // 在抽屉或胶囊上 → 取消收回；关着且在胶囊上 → 起开抽屉定时器。
-            springCloseTimer?.invalidate(); springCloseTimer = nil
+            springCloseTimer?.invalidate()
+            springCloseTimer = nil
             if !drawerWantsOpen {
                 if inCapsule && springOpenTimer == nil { armSpringOpenTimer() }
             } else {
-                springOpenTimer?.invalidate(); springOpenTimer = nil      // 已开 → 保持
+                springOpenTimer?.invalidate()
+                springOpenTimer = nil  // 已开 → 保持
             }
         } else {
             // 离开抽屉+胶囊（任务条上或空隙）→ 取消未触发的开；开着则**延迟**收回（owner 2026-06-22）。
-            springOpenTimer?.invalidate(); springOpenTimer = nil
+            springOpenTimer?.invalidate()
+            springOpenTimer = nil
             if drawerWantsOpen && springCloseTimer == nil { armSpringCloseTimer() }
         }
     }
 
     func cancelSpringTimers() {
-        springOpenTimer?.invalidate(); springOpenTimer = nil
-        springCloseTimer?.invalidate(); springCloseTimer = nil
+        springOpenTimer?.invalidate()
+        springOpenTimer = nil
+        springCloseTimer?.invalidate()
+        springCloseTimer = nil
     }
 
     private func armSpringOpenTimer() {
@@ -473,9 +514,9 @@ extension PanelCoordinator {
         springCloseTimer = nil
         guard dragOriginatedFromStrip, drawerWantsOpen else { return }
         let loc = dragController.globalLocation
-        let inDrawer  = lastDrawerTargetFrame != .zero && drawerSpringZone().contains(loc)
+        let inDrawer = lastDrawerTargetFrame != .zero && drawerSpringZone().contains(loc)
         let inCapsule = lastCapsuleTargetFrame != .zero && springZone(lastCapsuleTargetFrame).contains(loc)
-        guard !inDrawer, !inCapsule else { return }   // 又回到抽屉/胶囊 → 不关
+        guard !inDrawer, !inCapsule else { return }  // 又回到抽屉/胶囊 → 不关
         closeDrawer()
     }
 
@@ -486,11 +527,12 @@ extension PanelCoordinator {
         let loc = dragController.globalLocation
         let inCapsule = lastCapsuleTargetFrame != .zero && springZone(lastCapsuleTargetFrame).contains(loc)
         guard dragController.draggingPayload != nil,
-              dragOriginatedFromStrip,
-              inCapsule,
-              !drawerWantsOpen else { return }
+            dragOriginatedFromStrip,
+            inCapsule,
+            !drawerWantsOpen
+        else { return }
         openDrawer()
-        drawerSpringOpened = true   // openDrawer 把它置 false 了,这里标记是弹簧开的
+        drawerSpringOpened = true  // openDrawer 把它置 false 了,这里标记是弹簧开的
         dragController.bringCarrierToFront()
     }
 }

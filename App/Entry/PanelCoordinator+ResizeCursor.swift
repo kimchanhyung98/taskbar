@@ -11,12 +11,16 @@ import SwiftUI
 
 extension PanelCoordinator {
     static let resizeCursorEnabled = DebugSwitch.resizeCursor.isEnabled(in: ProcessInfo.processInfo.environment)
-    private static let barArrowCursorEnabled = DebugSwitch.barArrowCursor.isEnabled(in: ProcessInfo.processInfo.environment)
+    private static let barArrowCursorEnabled = DebugSwitch.barArrowCursor.isEnabled(
+        in: ProcessInfo.processInfo.environment
+    )
 
     func assertBarArrowCursor(hitTest: (CGPoint) -> (isInContent: Bool, isInGrip: Bool)) {
         guard Self.resizeCursorEnabled, Self.barArrowCursorEnabled else {
-            HoverTrace.barArrowCursor(surface: stripSurfaceID,
-                                      decision: Self.resizeCursorEnabled ? "barArrowDisabled" : "resizeCursorDisabled")
+            HoverTrace.barArrowCursor(
+                surface: stripSurfaceID,
+                decision: Self.resizeCursorEnabled ? "barArrowDisabled" : "resizeCursorDisabled"
+            )
             return
         }
         // An enter callback can arrive after the pointer has left; test the current point synchronously.
@@ -57,8 +61,10 @@ extension PanelCoordinator {
         if let existing = resizeCursorPanel {
             panel = existing
         } else {
-            let created = makeFloatingPanel(contentRect: NSRect(origin: .zero, size: ResizeCursorGlyph.size),
-                                            usesLiquidGlass: false)
+            let created = makeFloatingPanel(
+                contentRect: NSRect(origin: .zero, size: ResizeCursorGlyph.size),
+                usesLiquidGlass: false
+            )
             configurePanel(created, backgroundColor: .clear, appliesLevelOverride: false)
             created.ignoresMouseEvents = true
             // Above the bar and the drag carriers, like the carriers themselves.
@@ -72,8 +78,15 @@ extension PanelCoordinator {
         }
         let size = ResizeCursorGlyph.size
         let hotSpot = ResizeCursorGlyph.hotSpot
-        panel.setFrame(NSRect(x: pointer.x - hotSpot.x, y: pointer.y - (size.height - hotSpot.y),
-                              width: size.width, height: size.height), display: true)
+        panel.setFrame(
+            NSRect(
+                x: pointer.x - hotSpot.x,
+                y: pointer.y - (size.height - hotSpot.y),
+                width: size.width,
+                height: size.height
+            ),
+            display: true
+        )
         guard SystemCursorHider.shared.hide(owner: stripSurfaceID) else {
             panel.orderOut(nil)
             return
@@ -147,7 +160,8 @@ extension PanelCoordinator {
 
     private func reassertResizeCursor() {
         guard !interactiveHeightResizeActive, !resizeCursorSuppressedByMenu,
-              let pointer = gripHoverPointer, !isPointInsideOpenMenu(pointer) else { return }
+            let pointer = gripHoverPointer, !isPointInsideOpenMenu(pointer)
+        else { return }
         showResizeCursor(at: pointer)
     }
 

@@ -2,14 +2,18 @@ import XCTest
 
 final class FinderTrashTests: XCTestCase {
     func testPermissionAndPromptMatrix() {
-        let mappings: [(Int32, FinderAutomationStatus)] = [(0, .granted), (-1743, .denied),
-                                                         (-1744, .notDetermined), (-600, .unavailable)]
+        let mappings: [(Int32, FinderAutomationStatus)] = [
+            (0, .granted), (-1743, .denied),
+            (-1744, .notDetermined), (-600, .unavailable),
+        ]
         for (code, status) in mappings {
             XCTAssertEqual(FinderAutomationStatus(osStatus: code), status)
             for trigger in TrashPermissionTrigger.allCases {
-                XCTAssertEqual(trigger.shouldAskUser(status: status),
-                               status == .notDetermined
-                                   && (trigger == .ownDrop || trigger == .emptyCommand || trigger == .panelOpened))
+                XCTAssertEqual(
+                    trigger.shouldAskUser(status: status),
+                    status == .notDetermined
+                        && (trigger == .ownDrop || trigger == .emptyCommand || trigger == .panelOpened)
+                )
             }
         }
     }
@@ -26,37 +30,92 @@ final class FinderTrashTests: XCTestCase {
         XCTAssertEqual(stamp.marks[volume.path], .some(nil))
         XCTAssertEqual(stamp, TrashChangeStamp.build(directories: [home, volume]) { dates[$0.path] })
         XCTAssertNotEqual(stamp, TrashChangeStamp.build(directories: [home]) { dates[$0.path] })
-        XCTAssertNotEqual(stamp, TrashChangeStamp.build(directories: [home, volume]) { _ in Date(timeIntervalSince1970: 11) })
+        XCTAssertNotEqual(
+            stamp,
+            TrashChangeStamp.build(directories: [home, volume]) { _ in Date(timeIntervalSince1970: 11) }
+        )
     }
 
     func testAllEventsWaitAndNeverPromptForConsent() {
-        for options in [FinderTrashEvent.countOptions, FinderTrashEvent.emptyOptions,
-                        FinderTrashEvent.emptyInteractiveOptions] {
+        for options in [
+            FinderTrashEvent.countOptions, FinderTrashEvent.emptyOptions,
+            FinderTrashEvent.emptyInteractiveOptions,
+        ] {
             XCTAssertTrue(options.contains(.waitForReply))
             XCTAssertNotEqual(options.rawValue & FinderTrashEvent.noConsentPrompt, 0)
         }
-        XCTAssertEqual(FinderTrashEvent.count, 0x636e7465)
-        XCTAssertEqual(FinderTrashEvent.empty, 0x656d7074)
+        XCTAssertEqual(FinderTrashEvent.count, 0x636e_7465)
+        XCTAssertEqual(FinderTrashEvent.empty, 0x656d_7074)
     }
 
     func testReplyErrorsAndMissingValuesAreNotSuccess() {
-        let errors: [(Int, FinderTrashOutcome)] = [(-128, .cancelled), (-1712, .timedOut),
+        let errors: [(Int, FinderTrashOutcome)] = [
+            (-128, .cancelled), (-1712, .timedOut),
             (-1713, .needsInteraction), (-1743, .denied), (-1744, .wouldPrompt),
-            (-600, .finderUnavailable), (-10000, .failed(-10000))]
+            (-600, .finderUnavailable), (-10000, .failed(-10000)),
+        ]
         for (code, outcome) in errors {
-            XCTAssertEqual(FinderTrashReply.parse(isCount: false, sendError: code, replyError: nil,
-                                                  integer: nil, hasReply: false), outcome)
-            XCTAssertEqual(FinderTrashReply.parse(isCount: false, sendError: nil, replyError: code,
-                                                  integer: nil, hasReply: true), outcome)
+            XCTAssertEqual(
+                FinderTrashReply.parse(
+                    isCount: false,
+                    sendError: code,
+                    replyError: nil,
+                    integer: nil,
+                    hasReply: false
+                ),
+                outcome
+            )
+            XCTAssertEqual(
+                FinderTrashReply.parse(
+                    isCount: false,
+                    sendError: nil,
+                    replyError: code,
+                    integer: nil,
+                    hasReply: true
+                ),
+                outcome
+            )
         }
-        XCTAssertEqual(FinderTrashReply.parse(isCount: false, sendError: nil, replyError: 0,
-                                              integer: nil, hasReply: true), .succeeded)
-        XCTAssertEqual(FinderTrashReply.parse(isCount: true, sendError: nil, replyError: nil,
-                                              integer: nil, hasReply: true), .failed(-1700))
-        XCTAssertEqual(FinderTrashReply.parse(isCount: false, sendError: nil, replyError: nil,
-                                              integer: nil, hasReply: false), .failed(-1708))
-        XCTAssertEqual(FinderTrashReply.parse(isCount: true, sendError: nil, replyError: 0,
-                                              integer: 5, hasReply: true), .count(5))
+        XCTAssertEqual(
+            FinderTrashReply.parse(
+                isCount: false,
+                sendError: nil,
+                replyError: 0,
+                integer: nil,
+                hasReply: true
+            ),
+            .succeeded
+        )
+        XCTAssertEqual(
+            FinderTrashReply.parse(
+                isCount: true,
+                sendError: nil,
+                replyError: nil,
+                integer: nil,
+                hasReply: true
+            ),
+            .failed(-1700)
+        )
+        XCTAssertEqual(
+            FinderTrashReply.parse(
+                isCount: false,
+                sendError: nil,
+                replyError: nil,
+                integer: nil,
+                hasReply: false
+            ),
+            .failed(-1708)
+        )
+        XCTAssertEqual(
+            FinderTrashReply.parse(
+                isCount: true,
+                sendError: nil,
+                replyError: 0,
+                integer: 5,
+                hasReply: true
+            ),
+            .count(5)
+        )
     }
 
     func testStaleReadsCannotChangeFullnessOrPermission() {
@@ -118,45 +177,85 @@ final class FinderTrashTests: XCTestCase {
             WindowMenuEntry(actionWindowID: id, title: title, marker: marker)
         }
         let known = TrashWindowLookup.titles(localizedName: nil)
-        XCTAssertNil(TrashWindowLookup.actionWindowID(
-            finderWindows: [entry("docs", "Documents", .front)], titles: known))
+        XCTAssertNil(
+            TrashWindowLookup.actionWindowID(
+                finderWindows: [entry("docs", "Documents", .front)],
+                titles: known
+            )
+        )
         // The front Trash window wins.
-        XCTAssertEqual(TrashWindowLookup.actionWindowID(
-            finderWindows: [entry("min", "废纸篓", .minimized), entry("vis", "Trash", .none),
-                            entry("front", "废纸篓", .front)], titles: known), "front")
-        XCTAssertEqual(TrashWindowLookup.actionWindowID(
-            finderWindows: [entry("min", "Trash", .minimized), entry("vis", "Trash", .none)],
-            titles: known), "vis")
+        XCTAssertEqual(
+            TrashWindowLookup.actionWindowID(
+                finderWindows: [
+                    entry("min", "废纸篓", .minimized), entry("vis", "Trash", .none),
+                    entry("front", "废纸篓", .front),
+                ],
+                titles: known
+            ),
+            "front"
+        )
+        XCTAssertEqual(
+            TrashWindowLookup.actionWindowID(
+                finderWindows: [entry("min", "Trash", .minimized), entry("vis", "Trash", .none)],
+                titles: known
+            ),
+            "vis"
+        )
         // A minimized one is restored rather than opening a new window.
-        XCTAssertEqual(TrashWindowLookup.actionWindowID(
-            finderWindows: [entry("min", "Corbeille", .minimized)],
-            titles: TrashWindowLookup.titles(localizedName: "Corbeille")), "min")
+        XCTAssertEqual(
+            TrashWindowLookup.actionWindowID(
+                finderWindows: [entry("min", "Corbeille", .minimized)],
+                titles: TrashWindowLookup.titles(localizedName: "Corbeille")
+            ),
+            "min"
+        )
     }
 
     func testListingParsesFinderURLsSortsAndTruncates() {
-        let listing = TrashListingPlan.build(urlStrings: [
-            "file:///Users/me/.Trash/b%20doc.pdf", "file:///Users/me/.Trash/Folder/",
-            "not a url", "file:///Users/me/.Trash/a.png"
-        ], limit: 2)
+        let listing = TrashListingPlan.build(
+            urlStrings: [
+                "file:///Users/me/.Trash/b%20doc.pdf", "file:///Users/me/.Trash/Folder/",
+                "not a url", "file:///Users/me/.Trash/a.png",
+            ],
+            limit: 2
+        )
         guard case let .loaded(items, hidden) = listing else { return XCTFail("\(listing)") }
         XCTAssertEqual(items.map(\.name), ["a.png", "b doc.pdf"])
         XCTAssertEqual(hidden, 1)
         XCTAssertFalse(items[0].isDirectory)
-        XCTAssertEqual(TrashListingPlan.build(urlStrings: ["file:///Users/me/.Trash/Folder/"]),
-                       .loaded(items: [TrashItem(url: URL(string: "file:///Users/me/.Trash/Folder/")!,
-                                                 name: "Folder", isDirectory: true)], hiddenCount: 0))
+        XCTAssertEqual(
+            TrashListingPlan.build(urlStrings: ["file:///Users/me/.Trash/Folder/"]),
+            .loaded(
+                items: [
+                    TrashItem(
+                        url: URL(string: "file:///Users/me/.Trash/Folder/")!,
+                        name: "Folder",
+                        isDirectory: true
+                    )
+                ],
+                hiddenCount: 0
+            )
+        )
         XCTAssertEqual(TrashListingPlan.build(urlStrings: []), .loaded(items: [], hiddenCount: 0))
     }
 
     func testTrashPathsMatchWholeComponentsOnlyInsideATrash() {
         let home = URL(fileURLWithPath: "/Users/me", isDirectory: true)
-        let inside = ["/Users/me/.Trash/a.txt", "/Users/me/.Trash/Folder/", "/Users/me/.Trash/App.app",
-                      "/.Trashes/501/a.txt", "/Volumes/Disk/.Trashes/501/a.txt"]
-        let outside = ["/Users/me/.Trash", "/Users/me/.Trash/", "/Users/me/.TrashCan/a.txt", "/Users/me/Desktop/.Trash/a.txt",
-                       "/Users/other/.Trash/a.txt", "/Volumes/Disk/.Trashes/501", "/Volumes/Disk/Folder/.Trashes/501/a.txt",
-                       "/Users/me/Desktop/a.txt"]
-        for path in inside { XCTAssertTrue(TrashPath.isInsideTrash(URL(fileURLWithPath: path), homeDirectory: home), path) }
-        for path in outside { XCTAssertFalse(TrashPath.isInsideTrash(URL(fileURLWithPath: path), homeDirectory: home), path) }
+        let inside = [
+            "/Users/me/.Trash/a.txt", "/Users/me/.Trash/Folder/", "/Users/me/.Trash/App.app",
+            "/.Trashes/501/a.txt", "/Volumes/Disk/.Trashes/501/a.txt",
+        ]
+        let outside = [
+            "/Users/me/.Trash", "/Users/me/.Trash/", "/Users/me/.TrashCan/a.txt", "/Users/me/Desktop/.Trash/a.txt",
+            "/Users/other/.Trash/a.txt", "/Volumes/Disk/.Trashes/501", "/Volumes/Disk/Folder/.Trashes/501/a.txt",
+            "/Users/me/Desktop/a.txt",
+        ]
+        for path in inside {
+            XCTAssertTrue(TrashPath.isInsideTrash(URL(fileURLWithPath: path), homeDirectory: home), path)
+        }
+        for path in outside {
+            XCTAssertFalse(TrashPath.isInsideTrash(URL(fileURLWithPath: path), homeDirectory: home), path)
+        }
         XCTAssertFalse(TrashPath.isInsideTrash(URL(string: "https://example.com/.Trash/a")!, homeDirectory: home))
     }
 
@@ -166,9 +265,18 @@ final class FinderTrashTests: XCTestCase {
         let folders = ["folder-/a": CGRect(x: 152, y: 0, width: 52, height: 52)]
         for x: CGFloat in [10, 120, 170, 300, 420] {
             for isApp in [false, true] {
-                XCTAssertEqual(StripDropRouting.route(location: CGPoint(x: x, y: 20), isApplicationDrag: isApp,
-                                                      isTrashItemDrag: true, shelfFrame: shelf, trashFrame: trash,
-                                                      folderFrames: folders, orderedPaths: ["/a"]), .none)
+                XCTAssertEqual(
+                    StripDropRouting.route(
+                        location: CGPoint(x: x, y: 20),
+                        isApplicationDrag: isApp,
+                        isTrashItemDrag: true,
+                        shelfFrame: shelf,
+                        trashFrame: trash,
+                        folderFrames: folders,
+                        orderedPaths: ["/a"]
+                    ),
+                    .none
+                )
             }
         }
     }
@@ -183,16 +291,30 @@ final class FinderTrashTests: XCTestCase {
         XCTAssertEqual(FileReachability.of(path: "/tmp/tungsten-definitely-missing-\(UUID().uuidString)"), .missing)
     }
 
-    private func finderRecord(_ id: String, _ title: String, group: String? = nil,
-                              bundle: String = "com.apple.finder") -> WindowRecord {
-        WindowRecord(id: WindowID(rawValue: id), appID: AppID(rawValue: bundle), pid: 100,
-                     bundleIdentifier: bundle, title: title, bounds: nil, status: .inactive,
-                     cgWindowID: 1, groupID: group ?? id)
+    private func finderRecord(
+        _ id: String,
+        _ title: String,
+        group: String? = nil,
+        bundle: String = "com.apple.finder"
+    ) -> WindowRecord {
+        WindowRecord(
+            id: WindowID(rawValue: id),
+            appID: AppID(rawValue: bundle),
+            pid: 100,
+            bundleIdentifier: bundle,
+            title: title,
+            bounds: nil,
+            status: .inactive,
+            cgWindowID: 1,
+            groupID: group ?? id
+        )
     }
 
     private func snapshot(_ records: [WindowRecord]) -> DockSnapshot {
-        DockSnapshot(windows: Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) }),
-                     orderedWindowIDs: records.map(\.id))
+        DockSnapshot(
+            windows: Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) }),
+            orderedWindowIDs: records.map(\.id)
+        )
     }
 
     func testTrashWindowCardIsAbsorbedOnlyWhileFinderKeepsAnotherCard() {
@@ -200,8 +322,10 @@ final class FinderTrashTests: XCTestCase {
         let trash = finderRecord("cgw-1", "废纸篓")
         let docs = finderRecord("cgw-2", "归档")
         let withOther = snapshot([docs, trash])
-        XCTAssertEqual(TrashWindowAbsorption.absorbedWindowIDs(in: withOther, trashTitles: titles),
-                       [trash.id])
+        XCTAssertEqual(
+            TrashWindowAbsorption.absorbedWindowIDs(in: withOther, trashTitles: titles),
+            [trash.id]
+        )
         // The remaining Finder card counts alone again, so it renders as the bare icon.
         let items = StripItem.items(from: TrashWindowAbsorption.removing([trash.id], from: withOther))
         XCTAssertEqual(items.map(\.id), [docs.id.rawValue])
@@ -209,8 +333,10 @@ final class FinderTrashTests: XCTestCase {
         // A lone Trash window is the only Finder card: absorbing it would take Finder off the bar.
         XCTAssertTrue(TrashWindowAbsorption.absorbedWindowIDs(in: snapshot([trash]), trashTitles: titles).isEmpty)
         // A tab group showing the Trash tab keeps its card.
-        let tabbed = snapshot([docs, finderRecord("cgw-3", "废纸篓", group: "tabgrp-1"),
-                               finderRecord("cgw-4", "下载", group: "tabgrp-1")])
+        let tabbed = snapshot([
+            docs, finderRecord("cgw-3", "废纸篓", group: "tabgrp-1"),
+            finderRecord("cgw-4", "下载", group: "tabgrp-1"),
+        ])
         XCTAssertTrue(TrashWindowAbsorption.absorbedWindowIDs(in: tabbed, trashTitles: titles).isEmpty)
         // Another app's window titled "Trash" is not Finder's.
         let other = snapshot([docs, finderRecord("cgw-5", "Trash", bundle: "com.example.mail")])

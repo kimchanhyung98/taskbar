@@ -86,7 +86,8 @@ extension PanelCoordinator {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard self.windowTitleTooltipPanel?.isVisible == true,
-                      self.windowTitleTooltipRequest != nil else {
+                    self.windowTitleTooltipRequest != nil
+                else {
                     self.stopWindowTitleTooltipWatchdog()
                     return
                 }
@@ -105,7 +106,10 @@ extension PanelCoordinator {
         if let capsule = capsulePanel, capsule.frame.contains(point) { return true }
         // The drawer's window carries 40pt of transparent border: its plate is what counts.
         if drawerWantsOpen, let drawer = drawerPanel,
-           PanelGeometry.folderPopupPlateFrame(panelFrame: drawer.frame).contains(point) { return true }
+            PanelGeometry.folderPopupPlateFrame(panelFrame: drawer.frame).contains(point)
+        {
+            return true
+        }
         return false
     }
 
@@ -119,8 +123,13 @@ extension PanelCoordinator {
         onAccessoryWillOpen?(self, .tooltip)
         let traceStart = CACurrentMediaTime()
         let traceCold = windowTitleTooltipPanel?.isVisible != true
-        defer { HoverTrace.present(chipID: request.chipID, cold: traceCold,
-                                   elapsed: CACurrentMediaTime() - traceStart) }
+        defer {
+            HoverTrace.present(
+                chipID: request.chipID,
+                cold: traceCold,
+                elapsed: CACurrentMediaTime() - traceStart
+            )
+        }
         let panel: NSPanel
         if let existing = windowTitleTooltipPanel {
             panel = existing
@@ -136,12 +145,20 @@ extension PanelCoordinator {
         let style = WindowTitleTooltipStyle.native
         let contentHost: ManualPanelHost
         if let hosting = windowTitleTooltipHosting, let existingHost = windowTitleTooltipHost {
-            hosting.rootView = WindowTitleTooltipView(title: request.title, style: style,
-                                                    usesLiquidGlass: usesLiquidGlass)
+            hosting.rootView = WindowTitleTooltipView(
+                title: request.title,
+                style: style,
+                usesLiquidGlass: usesLiquidGlass
+            )
             contentHost = existingHost
         } else {
-            let hosting = NSHostingView(rootView: WindowTitleTooltipView(title: request.title, style: style,
-                                                          usesLiquidGlass: usesLiquidGlass))
+            let hosting = NSHostingView(
+                rootView: WindowTitleTooltipView(
+                    title: request.title,
+                    style: style,
+                    usesLiquidGlass: usesLiquidGlass
+                )
+            )
             hosting.wantsLayer = true
             hosting.layer?.backgroundColor = NSColor.clear.cgColor
             contentHost = ManualPanelHost(contentView: hosting, in: panel)
@@ -159,7 +176,8 @@ extension PanelCoordinator {
         // 下一帧就正确。真弹出去就是 owner 报的「气泡跑到没有任务条的那块屏上」。
         let dockScreen = dockPanel.map { panelCurrentScreen(panel: $0) }
         if let dockScreen, !dockScreen.frame.contains(anchorPoint) { return }
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(anchorPoint) })
+        let screen =
+            NSScreen.screens.first(where: { $0.frame.contains(anchorPoint) })
             ?? dockScreen
             ?? NSScreen.main
             ?? NSScreen.screens[0]
@@ -204,8 +222,11 @@ extension PanelCoordinator {
     /// popup's first frame takes it off (`folderPopupWillShow`), its close brings it back.
     private func dismissWindowTitleTooltipOnMouseDown(_ type: NSEvent.EventType) {
         if type == .leftMouseDown, let request = windowTitleTooltipRequest,
-           request.chipID.hasPrefix(Self.folderChipIDPrefix),
-           request.anchorVisibleRect.contains(NSEvent.mouseLocation) { return }
+            request.chipID.hasPrefix(Self.folderChipIDPrefix),
+            request.anchorVisibleRect.contains(NSEvent.mouseLocation)
+        {
+            return
+        }
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
     }
 
@@ -221,9 +242,10 @@ extension PanelCoordinator {
     /// the close's first frame, over the items flying in.
     func folderPopupWillClose(path: String) {
         guard let request = windowTitleTooltipSuppressedRequest,
-              request.chipID == Self.folderChipIDPrefix + path,
-              windowTitleTooltipSuppressedChipID == request.chipID,
-              request.anchorVisibleRect.contains(NSEvent.mouseLocation) else { return }
+            request.chipID == Self.folderChipIDPrefix + path,
+            windowTitleTooltipSuppressedChipID == request.chipID,
+            request.anchorVisibleRect.contains(NSEvent.mouseLocation)
+        else { return }
         windowTitleTooltipSuppressedChipID = nil
         windowTitleTooltipSuppressedRequest = nil
         windowTitleTooltipRequest = request

@@ -36,8 +36,7 @@ struct CoreGraphicsSource {
                     cgWindowID: window.cgWindowID,
                     title: window.title,
                     appName: window.appName,
-                    bounds: window.bounds
-                    ,
+                    bounds: window.bounds,
                     isMinimized: false,
                     isFocusedWindow: false,
                     isInventoryDegraded: inventoryDegradedPIDs.contains(window.pid)
@@ -56,8 +55,7 @@ struct CoreGraphicsSource {
                     cgWindowID: previous.cgWindowID,
                     title: previous.title,
                     appName: previous.appName,
-                    bounds: previous.bounds
-                    ,
+                    bounds: previous.bounds,
                     isMinimized: false,
                     isFocusedWindow: false,
                     isInventoryDegraded: inventoryDegradedPIDs.contains(previous.pid)
@@ -86,7 +84,8 @@ struct CoreGraphicsSource {
             guard let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
             guard let cgWindowID = info[kCGWindowNumber as String] as? UInt32 else { return nil }
             guard let appName = info[kCGWindowOwnerName as String] as? String,
-                  !appName.isEmpty else { return nil }
+                !appName.isEmpty
+            else { return nil }
 
             let bounds = (info[kCGWindowBounds as String] as? [String: Any]).flatMap {
                 CGRect(dictionaryRepresentation: $0 as CFDictionary)

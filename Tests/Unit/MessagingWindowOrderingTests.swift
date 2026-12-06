@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// #4：消息应用弹出窗口落窗口区头部。纯 `StripOrdering.reconcile` 的 head-preferred 分支，
@@ -69,25 +70,33 @@ final class MessagingWindowOrderingTests: XCTestCase {
     func testStoreNewMessagingWindowLandsHead() {
         let store = makeStore(timeBox: TimeBox(Date()))
         store.sync(current: ["n1"], appKeyOf: ["n1": "com.normal"], headPreferred: msg)
-        store.sync(current: ["n1", "m1"],
-                   appKeyOf: ["n1": "com.normal", "m1": "com.msg"], headPreferred: msg)
+        store.sync(
+            current: ["n1", "m1"],
+            appKeyOf: ["n1": "com.normal", "m1": "com.msg"],
+            headPreferred: msg
+        )
         XCTAssertEqual(store.liveOrder, ["m1", "n1"])
     }
 
     func testStoreMultipleMessagingWindowsClusterHead() {
         let store = makeStore(timeBox: TimeBox(Date()))
         store.sync(current: ["n1"], appKeyOf: ["n1": "com.normal"], headPreferred: msg)
-        store.sync(current: ["n1", "m1", "m2"],
-                   appKeyOf: ["n1": "com.normal", "m1": "com.msg", "m2": "com.msg"],
-                   headPreferred: msg)
+        store.sync(
+            current: ["n1", "m1", "m2"],
+            appKeyOf: ["n1": "com.normal", "m1": "com.msg", "m2": "com.msg"],
+            headPreferred: msg
+        )
         XCTAssertEqual(store.liveOrder, ["m1", "m2", "n1"])
     }
 
     func testStoreNormalWindowsUnaffected() {
         let store = makeStore(timeBox: TimeBox(Date()))
         store.sync(current: ["n1"], appKeyOf: ["n1": "com.normal"], headPreferred: msg)
-        store.sync(current: ["n1", "n2"],
-                   appKeyOf: ["n1": "com.normal", "n2": "com.other"], headPreferred: msg)
+        store.sync(
+            current: ["n1", "n2"],
+            appKeyOf: ["n1": "com.normal", "n2": "com.other"],
+            headPreferred: msg
+        )
         XCTAssertEqual(store.liveOrder, ["n1", "n2"])
     }
 
@@ -155,7 +164,7 @@ final class MessagingWindowOrderingTests: XCTestCase {
         timeBox.time = timeBox.time.addingTimeInterval(1)
         let newKeys = ["n1": "com.normal", "m2": "com.msg"]
         let firstFrame = store.reconciled(current: ["n1", "m2"], appKeyOf: newKeys, headPreferred: msg)
-        XCTAssertEqual(firstFrame, ["n1", "m2"])   // 不是 ["m2", "n1"]
+        XCTAssertEqual(firstFrame, ["n1", "m2"])  // 不是 ["m2", "n1"]
         store.sync(current: ["n1", "m2"], appKeyOf: newKeys, headPreferred: msg)
         let postSync = store.reconciled(current: ["n1", "m2"], appKeyOf: newKeys, headPreferred: msg)
         XCTAssertEqual(firstFrame, postSync)

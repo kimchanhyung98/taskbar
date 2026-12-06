@@ -1,13 +1,20 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class StripWheelScrollTests: XCTestCase {
-    private func input(dx: CGFloat = 0,
-                       dy: CGFloat,
-                       precise: Bool,
-                       inverted: Bool) -> StripWheelScroll.Input {
-        StripWheelScroll.Input(deltaX: dx, deltaY: dy,
-                               hasPreciseDeltas: precise, isDirectionInverted: inverted)
+    private func input(
+        dx: CGFloat = 0,
+        dy: CGFloat,
+        precise: Bool,
+        inverted: Bool
+    ) -> StripWheelScroll.Input {
+        StripWheelScroll.Input(
+            deltaX: dx,
+            deltaY: dy,
+            hasPreciseDeltas: precise,
+            isDirectionInverted: inverted
+        )
     }
 
     // MARK: - 不接管的情形
@@ -47,10 +54,14 @@ final class StripWheelScrollTests: XCTestCase {
     }
 
     func testDiscreteWheelStepIsClamped() {
-        XCTAssertEqual(StripWheelScroll.horizontalStep(for: input(dy: 10, precise: false, inverted: false)),
-                       StripWheelScroll.maxStep)
-        XCTAssertEqual(StripWheelScroll.horizontalStep(for: input(dy: -10, precise: false, inverted: false)),
-                       -StripWheelScroll.maxStep)
+        XCTAssertEqual(
+            StripWheelScroll.horizontalStep(for: input(dy: 10, precise: false, inverted: false)),
+            StripWheelScroll.maxStep
+        )
+        XCTAssertEqual(
+            StripWheelScroll.horizontalStep(for: input(dy: -10, precise: false, inverted: false)),
+            -StripWheelScroll.maxStep
+        )
     }
 
     // MARK: - 连续事件（触控板 / 妙控鼠标 / 平滑滚轮）

@@ -156,23 +156,31 @@ struct ChipView: View {
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
             appIcon(size: hover.bareIconSize)
-            // 槽位高度必须等于**静息**图标尺寸：这个 ZStack 是 .top 对齐的，
-            // 槽位小于图标就会整块往下溢出（写死 36 而图标改成 40 时实测下移 4pt）。
-            .frame(width: ChipPillMetrics.cardWidth * scale,
-                   height: ChipPillMetrics.bareIconSlot * scale,
-                   alignment: .top)
+                // 槽位高度必须等于**静息**图标尺寸：这个 ZStack 是 .top 对齐的，
+                // 槽位小于图标就会整块往下溢出（写死 36 而图标改成 40 时实测下移 4pt）。
+                .frame(
+                    width: ChipPillMetrics.cardWidth * scale,
+                    height: ChipPillMetrics.bareIconSlot * scale,
+                    alignment: .top
+                )
             Spacer(minLength: 0)
         }
-        .frame(width: ChipPillMetrics.cardWidth * scale,
-               height: ChipPillMetrics.chipHeight * scale)
+        .frame(
+            width: ChipPillMetrics.cardWidth * scale,
+            height: ChipPillMetrics.chipHeight * scale
+        )
         // 拖起来的副本不画圆点（原生 Dock 同款：拖动时圆点消失，落位才回来）。
         // 位图在圆点那块因此是**透明**的，交接那一轮条上卡的圆点直接透出来——不会闪也不会晚。
         .overlay(alignment: .bottom) {
             if showRunningDot && !isDragCarrierSnapshot {
                 Capsule()
                     .fill(theme.runningDot.color)
-                    .frame(width: (isFrontWindow ? ChipPillMetrics.frontWindowBarWidth : ChipPillMetrics.runningDotSize) * scale,
-                           height: (isFrontWindow ? ChipPillMetrics.frontWindowBarHeight : ChipPillMetrics.runningDotSize) * scale)
+                    .frame(
+                        width: (isFrontWindow ? ChipPillMetrics.frontWindowBarWidth : ChipPillMetrics.runningDotSize)
+                            * scale,
+                        height: (isFrontWindow ? ChipPillMetrics.frontWindowBarHeight : ChipPillMetrics.runningDotSize)
+                            * scale
+                    )
                     .padding(.bottom, ChipPillMetrics.runningDotBottomPadding * scale)
                     .animation(.easeInOut(duration: ChipPillMetrics.frontWindowBarAnimation), value: isFrontWindow)
             }
@@ -187,9 +195,11 @@ struct ChipView: View {
         // 安静档的悬停反馈：整块轻微放大。放在运行点 overlay **之后**，图标和点一起放大；
         // 放在 `chipPressScale` 之前，按下去时两个缩放叠乘，像同一块东西被按住。
         // 卡宽 40 → 封顶规则算出 1.15、被上限截回 1.10，图标卡的观感一个像素不变。
-        .chipQuietHoverScale(quietHoverFeedback,
-                             cardWidth: ChipPillMetrics.cardWidth * scale,
-                             scale: scale)
+        .chipQuietHoverScale(
+            quietHoverFeedback,
+            cardWidth: ChipPillMetrics.cardWidth * scale,
+            scale: scale
+        )
         .chipPressScale(isTapPressed)
         // 悬停既不由这张卡自己测、气泡也不由它自己发——两件事都归任务条那块整条跟踪区
         // （`StripHoverResolution`）。卡片这里只剩"照着 `isHovered` 画"。
@@ -230,8 +240,14 @@ struct ChipView: View {
                 shape
                     .fill(Color.clear)
                     .glassEffect(.regular.tint(glass.tint.color).interactive(false), in: shape)
-                    .overlay(shape.fill(DockTint(base: glass.hoverLift.base,
-                                                 opacity: glass.hoverLift.opacity * Double(progress)).color))
+                    .overlay(
+                        shape.fill(
+                            DockTint(
+                                base: glass.hoverLift.base,
+                                opacity: glass.hoverLift.opacity * Double(progress)
+                            ).color
+                        )
+                    )
             } else {
                 shape
                     .fill(theme.effectiveChipPillFill.color(emphasisProgress: Double(progress)))
@@ -294,8 +310,10 @@ struct ChipView: View {
             if !isDragCarrierSnapshot {
                 Capsule()
                     .fill(theme.runningDot.color)
-                    .frame(width: isFrontWindow ? ChipPillMetrics.frontWindowBarWidth * scale : 0,
-                           height: ChipPillMetrics.frontWindowBarHeight * scale)
+                    .frame(
+                        width: isFrontWindow ? ChipPillMetrics.frontWindowBarWidth * scale : 0,
+                        height: ChipPillMetrics.frontWindowBarHeight * scale
+                    )
                     .opacity(isFrontWindow ? 1 : 0)
                     .padding(.bottom, ChipPillMetrics.runningDotBottomPadding * scale)
                     .animation(.easeInOut(duration: ChipPillMetrics.frontWindowBarAnimation), value: isFrontWindow)
@@ -338,22 +356,28 @@ struct ChipView: View {
     // MARK: - Shared Icon
 
     private func appIcon(size: CGFloat) -> some View {
-        Image(nsImage: AppIconResolver.icon(for: item.bundleIdentifier ?? item.appID, points: size,
-                                             displayScale: displayScale, colorScheme: colorScheme,
-                                             allowsRendering: !isPanelHeightResizing))
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
-            // 我们**不额外加**外投影（owner 2026-08-19）：加过的那层是净多出来的，
-            // 条上量到图标正下方比两侧空隙暗 18–24。中转格方块、文件夹封面同此。
-            //
-            // ⚠️ 这里原先还写着「实测 macOS 图标资源自己不投影，主体下方 alpha 恰好 0」——
-            // **那条是错的，2026-08-20 已证伪**：它只量了图标正下方一条线，而素材自带的那圈
-            // 阴影在**四周**。逐像素实测（预览的图标，32pt）：本体外侧约 5px 是半透明纯黑，
-            // alpha 从 0.004 一路升到 0.102，亮度恒为 0。数据与教训见
-            // `Docs/Archive/Engineering/24-guardrail-provenance.md`。
-            // 所以静息时图标四周那圈暗边是**苹果画在素材里的**，不是我们画的。
+        Image(
+            nsImage: AppIconResolver.icon(
+                for: item.bundleIdentifier ?? item.appID,
+                points: size,
+                displayScale: displayScale,
+                colorScheme: colorScheme,
+                allowsRendering: !isPanelHeightResizing
+            )
+        )
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+        // 我们**不额外加**外投影（owner 2026-08-19）：加过的那层是净多出来的，
+        // 条上量到图标正下方比两侧空隙暗 18–24。中转格方块、文件夹封面同此。
+        //
+        // ⚠️ 这里原先还写着「实测 macOS 图标资源自己不投影，主体下方 alpha 恰好 0」——
+        // **那条是错的，2026-08-20 已证伪**：它只量了图标正下方一条线，而素材自带的那圈
+        // 阴影在**四周**。逐像素实测（预览的图标，32pt）：本体外侧约 5px 是半透明纯黑，
+        // alpha 从 0.004 一路升到 0.102，亮度恒为 0。数据与教训见
+        // `Docs/Archive/Engineering/24-guardrail-provenance.md`。
+        // 所以静息时图标四周那圈暗边是**苹果画在素材里的**，不是我们画的。
     }
 
     // MARK: - Context Menu
@@ -390,7 +414,9 @@ struct ChipView: View {
         if item.isAppLevelFallback {
             if isFinderChip { AppMenuBuilder.appendFinderItems(to: menu) }
             if effectiveStatus == "hidden" {
-                menu.addItem(ClosureMenuItem(String(localized: "Show")) { runtime.activate(windowID: item.actionWindowID) })
+                menu.addItem(
+                    ClosureMenuItem(String(localized: "Show")) { runtime.activate(windowID: item.actionWindowID) }
+                )
             } else {
                 menu.addItem(ClosureMenuItem(String(localized: "Hide")) { runtime.hide(windowID: item.actionWindowID) })
             }
@@ -402,24 +428,36 @@ struct ChipView: View {
             }
         } else {
             if isFinderChip { AppMenuBuilder.appendFinderItems(to: menu) }
-            menu.addItem(ClosureMenuItem(String(localized: "New Window")) { runtime.newWindow(windowID: item.actionWindowID) })
+            menu.addItem(
+                ClosureMenuItem(String(localized: "New Window")) { runtime.newWindow(windowID: item.actionWindowID) }
+            )
             if effectiveStatus == "minimized" {
-                menu.addItem(ClosureMenuItem(String(localized: "Restore")) { runtime.activate(windowID: item.actionWindowID) })
+                menu.addItem(
+                    ClosureMenuItem(String(localized: "Restore")) { runtime.activate(windowID: item.actionWindowID) }
+                )
             } else {
-                menu.addItem(ClosureMenuItem(String(localized: "Minimize")) { runtime.minimize(windowID: item.actionWindowID) })
+                menu.addItem(
+                    ClosureMenuItem(String(localized: "Minimize")) { runtime.minimize(windowID: item.actionWindowID) }
+                )
             }
             if effectiveStatus == "hidden" {
-                menu.addItem(ClosureMenuItem(String(localized: "Show")) { runtime.activate(windowID: item.actionWindowID) })
+                menu.addItem(
+                    ClosureMenuItem(String(localized: "Show")) { runtime.activate(windowID: item.actionWindowID) }
+                )
             } else {
-                menu.addItem(ClosureMenuItem(String(localized: "Hide App")) { runtime.hide(windowID: item.actionWindowID) })
+                menu.addItem(
+                    ClosureMenuItem(String(localized: "Hide App")) { runtime.hide(windowID: item.actionWindowID) }
+                )
             }
             appendMembershipItems(to: menu)
             menu.addItem(.separator())
             // 整组关闭（2026-06-14）：标签组的「关闭窗口」关掉组内每个标签；
             // 普通窗口 memberWindowIDs == [id]，行为不变。
-            menu.addItem(ClosureMenuItem(String(localized: "Close Window")) {
-                for wid in item.memberWindowIDs { runtime.close(windowID: wid) }
-            })
+            menu.addItem(
+                ClosureMenuItem(String(localized: "Close Window")) {
+                    for wid in item.memberWindowIDs { runtime.close(windowID: wid) }
+                }
+            )
             AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid) {
                 runtime.quit(windowID: item.actionWindowID)
             }

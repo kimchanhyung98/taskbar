@@ -36,7 +36,9 @@ extension PanelCoordinator {
         for (i, screen) in screens.enumerated() {
             let f = screen.frame
             let vf = screen.visibleFrame
-            hoverLogger.info("screen-map index=\(i, privacy: .public) name=\(screen.localizedName, privacy: .public) frame=(\(f.minX, privacy: .public),\(f.minY, privacy: .public),\(f.width, privacy: .public),\(f.height, privacy: .public)) visibleFrame=(\(vf.minX, privacy: .public),\(vf.minY, privacy: .public),\(vf.width, privacy: .public),\(vf.height, privacy: .public)) isMain=\(screen == NSScreen.main, privacy: .public) isScreens0=\(i == 0, privacy: .public)")
+            hoverLogger.info(
+                "screen-map index=\(i, privacy: .public) name=\(screen.localizedName, privacy: .public) frame=(\(f.minX, privacy: .public),\(f.minY, privacy: .public),\(f.width, privacy: .public),\(f.height, privacy: .public)) visibleFrame=(\(vf.minX, privacy: .public),\(vf.minY, privacy: .public),\(vf.width, privacy: .public),\(vf.height, privacy: .public)) isMain=\(screen == NSScreen.main, privacy: .public) isScreens0=\(i == 0, privacy: .public)"
+            )
         }
     }
 
@@ -48,7 +50,11 @@ extension PanelCoordinator {
         var curScreenIdx: Int? = nil
         var curScreen: NSScreen? = nil
         for (i, s) in screens.enumerated() {
-            if s.frame.contains(mouse) { curScreenIdx = i; curScreen = s; break }
+            if s.frame.contains(mouse) {
+                curScreenIdx = i
+                curScreen = s
+                break
+            }
         }
 
         let dyFromBottom: CGFloat
@@ -69,16 +75,21 @@ extension PanelCoordinator {
         hoverLastInHotZone = inHotZone
 
         if Self.hoverVerboseLogging {
-            let panelScreenIdx = dockPanel.map { p -> String in
-                let ps = panelCurrentScreen(panel: p)
-                return screens.firstIndex(of: ps).map { "\($0)" } ?? "?"
-            } ?? "nil"
+            let panelScreenIdx =
+                dockPanel.map { p -> String in
+                    let ps = panelCurrentScreen(panel: p)
+                    return screens.firstIndex(of: ps).map { "\($0)" } ?? "?"
+                } ?? "nil"
             if let s = curScreen, let idx = curScreenIdx {
                 let f = s.frame
                 let vf = s.visibleFrame
-                hoverLogger.info("cursor screen=\(idx, privacy: .public) name=\(s.localizedName, privacy: .public) mouse=(\(mouse.x, privacy: .public),\(mouse.y, privacy: .public)) frame=(\(f.minX, privacy: .public),\(f.minY, privacy: .public),\(f.width, privacy: .public),\(f.height, privacy: .public)) visibleFrame=(\(vf.minX, privacy: .public),\(vf.minY, privacy: .public),\(vf.width, privacy: .public),\(vf.height, privacy: .public)) dyFromBottom=\(dyFromBottom, privacy: .public) inHotZone=\(inHotZone, privacy: .public) panelScreen=\(panelScreenIdx, privacy: .public)")
+                hoverLogger.info(
+                    "cursor screen=\(idx, privacy: .public) name=\(s.localizedName, privacy: .public) mouse=(\(mouse.x, privacy: .public),\(mouse.y, privacy: .public)) frame=(\(f.minX, privacy: .public),\(f.minY, privacy: .public),\(f.width, privacy: .public),\(f.height, privacy: .public)) visibleFrame=(\(vf.minX, privacy: .public),\(vf.minY, privacy: .public),\(vf.width, privacy: .public),\(vf.height, privacy: .public)) dyFromBottom=\(dyFromBottom, privacy: .public) inHotZone=\(inHotZone, privacy: .public) panelScreen=\(panelScreenIdx, privacy: .public)"
+                )
             } else {
-                hoverLogger.info("cursor screen=none mouse=(\(mouse.x, privacy: .public),\(mouse.y, privacy: .public)) dyFromBottom=none inHotZone=false panelScreen=\(panelScreenIdx, privacy: .public)")
+                hoverLogger.info(
+                    "cursor screen=none mouse=(\(mouse.x, privacy: .public),\(mouse.y, privacy: .public)) dyFromBottom=none inHotZone=false panelScreen=\(panelScreenIdx, privacy: .public)"
+                )
             }
         }
 
@@ -105,19 +116,22 @@ extension PanelCoordinator {
         // Confirm the cursor is still on the target screen (it may have left within the last poll gap).
         guard targetScreen.frame.contains(NSEvent.mouseLocation) else { return }
         let panelScreen = panelCurrentScreen(panel: panel)
-        guard targetScreen != panelScreen else { return }   // panel already moved (e.g. screenParametersChanged)
+        guard targetScreen != panelScreen else { return }  // panel already moved (e.g. screenParametersChanged)
         let screens = NSScreen.screens
         let fromIdx = screens.firstIndex(of: panelScreen).map { "\($0)" } ?? "?"
         let toIdx = screens.firstIndex(of: targetScreen).map { "\($0)" } ?? "?"
-        let actualWidth = PanelGeometry.dockTargetFrame(
-            contentWidth: lastDesiredWidth,
-            on: Self.screenGeometry(targetScreen),
-            metrics: layoutMetrics
-        ).width - Self.shadowPadding * 2
-        closeFolderPopup()   // 切屏后旧锚点在旧屏,弹窗收起
+        let actualWidth =
+            PanelGeometry.dockTargetFrame(
+                contentWidth: lastDesiredWidth,
+                on: Self.screenGeometry(targetScreen),
+                metrics: layoutMetrics
+            ).width - Self.shadowPadding * 2
+        closeFolderPopup()  // 切屏后旧锚点在旧屏,弹窗收起
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         layoutPanels(contentWidth: lastDesiredWidth, on: targetScreen, animated: false)
-        hoverLogger.info("switch toScreen=\(toIdx, privacy: .public) name=\(targetScreen.localizedName, privacy: .public) actualWidth=\(actualWidth, privacy: .public) fromScreen=\(fromIdx, privacy: .public)")
+        hoverLogger.info(
+            "switch toScreen=\(toIdx, privacy: .public) name=\(targetScreen.localizedName, privacy: .public) actualWidth=\(actualWidth, privacy: .public) fromScreen=\(fromIdx, privacy: .public)"
+        )
         armEdgeWakeIfNeeded(on: targetScreen, requiresHotZone: false)
     }
 
@@ -187,16 +201,19 @@ extension PanelCoordinator {
         if edgeDelay == AppSettingsStore.neverHideDelay {
             cancelEdgeWake()
         } else if visibilityState.autoHideInhibitors.isEmpty,
-                  !visibilityState.hideReasons.contains(.fullscreen),
-                  !visibilityState.hideReasons.contains(.fullscreenTransitionPending) {
+            !visibilityState.hideReasons.contains(.fullscreen),
+            !visibilityState.hideReasons.contains(.fullscreenTransitionPending)
+        {
             if visibilityState.hideReasons.contains(.edgeAutoHide) {
                 if EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: edgeDelay),
-                   let screen = screenContainingMouse(),
-                   isMouseInBottomHotZone(on: screen) {
+                    let screen = screenContainingMouse(),
+                    isMouseInBottomHotZone(on: screen)
+                {
                     armEdgeWakeIfNeeded(on: screen)
                 }
             } else if EdgeAutoHideRuntimeRules.canArmIdleHide(state: visibilityState, delay: edgeDelay),
-                      isMouseOutsideInteractivePanels() {
+                isMouseOutsideInteractivePanels()
+            {
                 armEdgeIdleHideTimer()
             }
         } else {
@@ -207,7 +224,8 @@ extension PanelCoordinator {
     }
 
     private func updateEdgeIdleTimerFromMouse() {
-        guard EdgeAutoHideRuntimeRules.canArmIdleHide(state: visibilityState, delay: settingsStore.edgeAutoHideDelay) else { return }
+        guard EdgeAutoHideRuntimeRules.canArmIdleHide(state: visibilityState, delay: settingsStore.edgeAutoHideDelay)
+        else { return }
 
         if isMouseOutsideInteractivePanels() {
             if edgeIdleHideTimer == nil {
@@ -220,7 +238,9 @@ extension PanelCoordinator {
     }
 
     private func armEdgeIdleHideTimer() {
-        guard let interval = EdgeAutoHideRuntimeRules.idleHideInterval(for: settingsStore.edgeAutoHideDelay) else { return }
+        guard let interval = EdgeAutoHideRuntimeRules.idleHideInterval(for: settingsStore.edgeAutoHideDelay) else {
+            return
+        }
         let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
             Task { @MainActor [weak self] in self?.edgeIdleHideTimerFired() }
         }
@@ -231,7 +251,8 @@ extension PanelCoordinator {
     private func edgeIdleHideTimerFired() {
         edgeIdleHideTimer = nil
         guard EdgeAutoHideRuntimeRules.canArmIdleHide(state: visibilityState, delay: settingsStore.edgeAutoHideDelay),
-              isMouseOutsideInteractivePanels() else { return }
+            isMouseOutsideInteractivePanels()
+        else { return }
         visibilityState.setEdgeAutoHidden(true)
         reconcilePanelVisibility()
     }
@@ -241,13 +262,19 @@ extension PanelCoordinator {
         // 条落在回退屏时，回退屏照常唤醒）。这里是所有武装路径的单一咽喉，
         // 包括 reconcilePanelVisibility 里按 screenContainingMouse() 的那条。
         if !hoverScreenSwitchingEnabled,
-           let panel = dockPanel, panelCurrentScreen(panel: panel) != screen {
+            let panel = dockPanel, panelCurrentScreen(panel: panel) != screen
+        {
             return
         }
-        guard EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: settingsStore.edgeAutoHideDelay) else { return }
+        guard EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: settingsStore.edgeAutoHideDelay) else {
+            return
+        }
         if edgeWakeTargetScreen == screen,
-           edgeWakeTimer != nil,
-           edgeWakeRequiresHotZone == requiresHotZone { return }
+            edgeWakeTimer != nil,
+            edgeWakeRequiresHotZone == requiresHotZone
+        {
+            return
+        }
         cancelEdgeWake()
         edgeWakeTargetScreen = screen
         edgeWakeRequiresHotZone = requiresHotZone
@@ -261,8 +288,9 @@ extension PanelCoordinator {
     private func edgeWakeTimerFired() {
         edgeWakeTimer = nil
         guard let screen = edgeWakeTargetScreen,
-              edgeWakeShouldStillFire(on: screen),
-              EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: settingsStore.edgeAutoHideDelay) else {
+            edgeWakeShouldStillFire(on: screen),
+            EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: settingsStore.edgeAutoHideDelay)
+        else {
             edgeWakeTargetScreen = nil
             edgeWakeRequiresHotZone = true
             return
@@ -340,8 +368,10 @@ extension PanelCoordinator {
         DiagnosticVisibilityRecorder.shared.noteVisibilityChange(
             unit: stripSurfaceID,
             screen: currentScreen.flatMap { DisplayIdentity.uuidString(for: $0) } ?? fixedUnitDisplayUUID ?? "?",
-            previousVisible: panelsAreVisible, visible: visible,
-            reasons: visibilityState.hideReasons, source: source
+            previousVisible: panelsAreVisible,
+            visible: visible,
+            reasons: visibilityState.hideReasons,
+            source: source
         )
         panelsAreVisible = visible
     }
@@ -353,16 +383,19 @@ extension PanelCoordinator {
         let mouse = NSEvent.mouseLocation
         let inHotZone = dockPanel.map { isMouseInBottomHotZone(on: panelCurrentScreen(panel: $0)) } ?? false
         let inPanelRect = (dockPanel?.frame.contains(mouse) ?? false) || (capsulePanel?.frame.contains(mouse) ?? false)
-        print(String(
-            format: "[edgehover] %@ t=%.4f mouse=(%.1f,%.1f) hotZone=%@ panelRect=%@ delay=%.2f reasons=%@",
-            shouldShow ? "SHOW" : "HIDE",
-            CACurrentMediaTime(),
-            mouse.x, mouse.y,
-            inHotZone ? "1" : "0",
-            inPanelRect ? "1" : "0",
-            settingsStore.edgeAutoHideDelay,
-            "\(visibilityState.hideReasons)"
-        ))
+        print(
+            String(
+                format: "[edgehover] %@ t=%.4f mouse=(%.1f,%.1f) hotZone=%@ panelRect=%@ delay=%.2f reasons=%@",
+                shouldShow ? "SHOW" : "HIDE",
+                CACurrentMediaTime(),
+                mouse.x,
+                mouse.y,
+                inHotZone ? "1" : "0",
+                inPanelRect ? "1" : "0",
+                settingsStore.edgeAutoHideDelay,
+                "\(visibilityState.hideReasons)"
+            )
+        )
     }
 
     private func screenContainingMouse() -> NSScreen? {
@@ -381,13 +414,17 @@ extension PanelCoordinator {
         if let dock = dockPanel, dock.frame.contains(mouse) { return false }
         if let capsule = capsulePanel, capsule.frame.contains(mouse) { return false }
         if drawerWantsOpen, let drawer = drawerPanel,
-           PanelGeometry.folderPopupPlateFrame(panelFrame: drawer.frame).contains(mouse) { return false }
+            PanelGeometry.folderPopupPlateFrame(panelFrame: drawer.frame).contains(mouse)
+        {
+            return false
+        }
         if folderPopupContains(mouse) { return false }
         // 唤醒热区贯穿整条屏幕底边，比居中的任务条/胶囊窄矩形宽得多；停在热区内但任务条范围外
         // 若判"已离开"会立刻武装 idle-hide，与刚触发的唤醒反复打架（唤醒→隐藏→唤醒…闪烁）。
         // 只在有限唤醒延迟下才压住——999/-1 两种模式没有这种打架，不该额外改变行为（见规则注释）。
         if EdgeAutoHideRuntimeRules.bottomHotZoneSuppressesIdleHide(delay: settingsStore.edgeAutoHideDelay),
-           let dock = dockPanel, isMouseInBottomHotZone(on: panelCurrentScreen(panel: dock)) {
+            let dock = dockPanel, isMouseInBottomHotZone(on: panelCurrentScreen(panel: dock))
+        {
             return false
         }
         return true

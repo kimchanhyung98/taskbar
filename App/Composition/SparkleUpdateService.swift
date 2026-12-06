@@ -242,11 +242,13 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
     /// the next check; no UI is shown for a background check.
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
         let readyVersion = isPendingUpdateDownloaded ? pendingUpdateVersion : nil
-        guard !ScheduledUpdatePresentation.allowsCheck(
-            userInitiated: updateCheck == .updates,
-            readyVersion: readyVersion,
-            announcedVersion: announcedVersion
-        ) else { return }
+        guard
+            !ScheduledUpdatePresentation.allowsCheck(
+                userInitiated: updateCheck == .updates,
+                readyVersion: readyVersion,
+                announcedVersion: announcedVersion
+            )
+        else { return }
         throw NSError(
             domain: Self.quietAbortErrorDomain,
             code: 2,

@@ -49,7 +49,9 @@ final class IntentPipeline {
         feedbackState.reconcile(snapshot: snapshot, now: Date())
         for (windowID, entry) in feedbackState.entriesByWindowID {
             if let old = before[windowID], old.phase == .pending, entry.phase != .pending {
-                logger.info("[B-pending-cleared] t=\(CFAbsoluteTimeGetCurrent(), privacy: .public) windowID=\(windowID, privacy: .public) action=\(entry.action.rawValue, privacy: .public) → \(entry.phase.rawValue, privacy: .public)")
+                logger.info(
+                    "[B-pending-cleared] t=\(CFAbsoluteTimeGetCurrent(), privacy: .public) windowID=\(windowID, privacy: .public) action=\(entry.action.rawValue, privacy: .public) → \(entry.phase.rawValue, privacy: .public)"
+                )
             }
         }
     }
@@ -135,12 +137,16 @@ struct IntentFeedbackState {
     mutating func reconcile(snapshot: DockSnapshot, now: Date) {
         for (windowID, entry) in entriesByWindowID {
             if entry.phase == .pending,
-               now.timeIntervalSince(entry.updatedAt) > entry.phase.retention {
+                now.timeIntervalSince(entry.updatedAt) > entry.phase.retention
+            {
                 update(windowID: windowID, phase: .failure, at: now)
                 continue
             }
 
-            guard let typedWindowID = snapshot.orderedWindowIDs.first(where: { $0.rawValue == windowID }) ?? snapshot.windows.keys.first(where: { $0.rawValue == windowID }) else {
+            guard
+                let typedWindowID = snapshot.orderedWindowIDs.first(where: { $0.rawValue == windowID })
+                    ?? snapshot.windows.keys.first(where: { $0.rawValue == windowID })
+            else {
                 if entry.action == .close {
                     update(windowID: windowID, phase: .success, at: now)
                 }

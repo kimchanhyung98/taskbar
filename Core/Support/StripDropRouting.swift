@@ -53,17 +53,19 @@ enum StripDropRouting {
     ///   - openGap: the make-way gap currently open in the folder zone. It reports no frame, so at
     ///     either end of the zone its width has to be added to the slack — otherwise the pointer
     ///     resting inside the gap is outside the zone, the gap closes, and the two states loop.
-    static func route(location: CGPoint,
-                      isApplicationDrag: Bool,
-                      isTrashItemDrag: Bool,
-                      shelfFrame: CGRect?,
-                      trashFrame: CGRect?,
-                      folderFrames: [String: CGRect],
-                      orderedPaths: [String],
-                      headSlack: CGFloat = defaultHeadSlack,
-                      tailSlack: CGFloat = 24,
-                      pinEdgeFraction: CGFloat = 0,
-                      openGap: OpenFolderGap? = nil) -> Target {
+    static func route(
+        location: CGPoint,
+        isApplicationDrag: Bool,
+        isTrashItemDrag: Bool,
+        shelfFrame: CGRect?,
+        trashFrame: CGRect?,
+        folderFrames: [String: CGRect],
+        orderedPaths: [String],
+        headSlack: CGFloat = defaultHeadSlack,
+        tailSlack: CGFloat = 24,
+        pinEdgeFraction: CGFloat = 0,
+        openGap: OpenFolderGap? = nil
+    ) -> Target {
         // Trash items are refused everywhere on the bar, the Trash chip and app landing included.
         if isTrashItemDrag { return .none }
 
@@ -71,7 +73,10 @@ enum StripDropRouting {
         // Dock's Trash is how a Mac user deletes it. An app only on the chip itself — the bar's
         // padding right of it still keeps, so a release past the end never deletes.
         if let trashFrame, trashFrame != .zero, location.x >= trashFrame.minX,
-           !isApplicationDrag || location.x <= trashFrame.maxX { return .trash }
+            !isApplicationDrag || location.x <= trashFrame.maxX
+        {
+            return .trash
+        }
 
         // ⚠️ 安全闸，紧跟废纸篓那一句：应用永远走保留，绝不落到 .moveInto / .pin / .stash。
         // 整条任务条都是它的落点——用户的直觉是「拖到 Dock 上」，落在窗口区必须算数。
@@ -79,7 +84,7 @@ enum StripDropRouting {
 
         // The shelf is its own target, away from the folders (last cell of the pinned-app zone).
         if let shelfFrame {
-            guard shelfFrame != .zero else { return .none }   // 中转格开着但帧未就绪（首帧）不接
+            guard shelfFrame != .zero else { return .none }  // 中转格开着但帧未就绪（首帧）不接
             if location.x >= shelfFrame.minX, location.x <= shelfFrame.maxX { return .stash }
         }
 
@@ -181,8 +186,12 @@ extension StripDropRouting {
     /// `.copy` reads as "a copy goes in", and `.move` is never an option — it tells the source
     /// the item left, and Finder deletes an app it dragged in. A source that does not offer generic
     /// (e.g. ⌥ held) keeps `.copy`.
-    static func usesGenericOperation(hoveredTarget: Target?, pinsFolder: Bool,
-                                     proposedIsCopy: Bool, sourceAllowsGeneric: Bool) -> Bool {
+    static func usesGenericOperation(
+        hoveredTarget: Target?,
+        pinsFolder: Bool,
+        proposedIsCopy: Bool,
+        sourceAllowsGeneric: Bool
+    ) -> Bool {
         guard proposedIsCopy, sourceAllowsGeneric else { return false }
         switch hoveredTarget {
         case .trash, .keepApp: return true
@@ -206,8 +215,12 @@ extension StripDropRouting {
     /// while hovering and shrink back on landing; a running app usually has a card already (maybe on
     /// another screen). A stopped app in the drawer does widen: the drop moves it out onto the bar.
     /// `false` does not mean nothing is added — only that the bar keeps its width until the landing.
-    static func appDropMayWidenOnHover(isRunning: Bool, isMessaging: Bool,
-                                       isFinder: Bool, hasEntryOnStrip: Bool) -> Bool {
+    static func appDropMayWidenOnHover(
+        isRunning: Bool,
+        isMessaging: Bool,
+        isFinder: Bool,
+        hasEntryOnStrip: Bool
+    ) -> Bool {
         !(isRunning || isMessaging || isFinder || hasEntryOnStrip)
     }
 
@@ -247,8 +260,12 @@ extension StripDropRouting {
         }
     }
 
-    static func commitSplit(target: Target, fileTarget: Target, urls: [URL],
-                            isApplication: (URL) -> Bool) -> CommitSplit {
+    static func commitSplit(
+        target: Target,
+        fileTarget: Target,
+        urls: [URL],
+        isApplication: (URL) -> Bool
+    ) -> CommitSplit {
         var split = CommitSplit()
         if target == .trash {
             split.trash = urls
@@ -290,8 +307,12 @@ struct TrashDropPlan: Equatable {
     ///   - applicationURL: the bundle an item stands for (`DroppedApplication.bundleURL`), so an alias
     ///     or a symlink to an app is checked against the app it opens. The item itself is what moves.
     ///   - runningBundlePaths: `canonicalPath` of every running app's bundle.
-    static func build(urls: [URL], applicationURL: (URL) -> URL?, isVolumeRoot: (URL) -> Bool,
-                      runningBundlePaths: Set<String>) -> TrashDropPlan {
+    static func build(
+        urls: [URL],
+        applicationURL: (URL) -> URL?,
+        isVolumeRoot: (URL) -> Bool,
+        runningBundlePaths: Set<String>
+    ) -> TrashDropPlan {
         var plan = TrashDropPlan()
         for url in urls {
             if isVolumeRoot(url) {

@@ -12,8 +12,10 @@ final class StackPopupGeometryTests: XCTestCase {
 
     func testDrawerGridAtRestIsTheStackRule() {
         for count in 1...40 {
-            XCTAssertEqual(drawerShape(settled: count, actual: count).layout,
-                           StackGridLayout.resolve(cellCount: count, limits: drawerLimits, hasNote: false))
+            XCTAssertEqual(
+                drawerShape(settled: count, actual: count).layout,
+                StackGridLayout.resolve(cellCount: count, limits: drawerLimits, hasNote: false)
+            )
             XCTAssertFalse(drawerShape(settled: count, actual: count).showsHint)
         }
         let empty = drawerShape(settled: 0, actual: 0)
@@ -41,14 +43,14 @@ final class StackPopupGeometryTests: XCTestCase {
         let entering = drawerShape(settled: 0, actual: 1)
         XCTAssertEqual(entering.layout, .init(columns: 3, visibleRows: 1, scrolls: false))
         XCTAssertFalse(entering.showsHint)
-        XCTAssertTrue(drawerShape(settled: 0, actual: 0).showsHint)                    // reverted
-        XCTAssertEqual(drawerShape(settled: 1, actual: 1).layout.columns, 1)           // committed
+        XCTAssertTrue(drawerShape(settled: 0, actual: 0).showsHint)  // reverted
+        XCTAssertEqual(drawerShape(settled: 1, actual: 1).layout.columns, 1)  // committed
         // 1 → 0 → 1: dragging the last one out keeps the one-cell plate, no hint.
         let leaving = drawerShape(settled: 1, actual: 0)
         XCTAssertEqual(leaving.layout, .init(columns: 1, visibleRows: 1, scrolls: false))
         XCTAssertFalse(leaving.showsHint)
-        XCTAssertEqual(drawerShape(settled: 1, actual: 1).layout.columns, 1)           // reverted
-        XCTAssertTrue(drawerShape(settled: 0, actual: 0).showsHint)                    // committed
+        XCTAssertEqual(drawerShape(settled: 1, actual: 1).layout.columns, 1)  // reverted
+        XCTAssertTrue(drawerShape(settled: 0, actual: 0).showsHint)  // committed
     }
 
     /// An outside drag's make-way slot holds every dragged app at once: the columns stay the
@@ -57,8 +59,11 @@ final class StackPopupGeometryTests: XCTestCase {
         for settled in 1...30 {
             let columns = drawerShape(settled: settled, actual: settled).layout.columns
             for extra in 1...3 {
-                XCTAssertEqual(drawerShape(settled: settled, actual: settled + extra).layout.columns, columns,
-                               "settled \(settled) + \(extra)")
+                XCTAssertEqual(
+                    drawerShape(settled: settled, actual: settled + extra).layout.columns,
+                    columns,
+                    "settled \(settled) + \(extra)"
+                )
             }
         }
     }
@@ -67,7 +72,9 @@ final class StackPopupGeometryTests: XCTestCase {
     private func openShape(held: Int?, settled: Int, actual: Int) -> DrawerGridShape.Result {
         DrawerGridShape.resolve(
             settledCount: DrawerGridShape.columnBasis(heldCount: held, settledCount: settled, actualCount: actual),
-            actualCount: actual, limits: drawerLimits)
+            actualCount: actual,
+            limits: drawerLimits
+        )
     }
 
     /// The release keeps the shape the drag showed: no new columns, no new plate size.
@@ -76,13 +83,15 @@ final class StackPopupGeometryTests: XCTestCase {
         func shape(_ held: Int?, _ settled: Int, _ actual: Int) -> StackGridLayout.Result {
             DrawerGridShape.resolve(
                 settledCount: DrawerGridShape.columnBasis(heldCount: held, settledCount: settled, actualCount: actual),
-                actualCount: actual, limits: limits).layout
+                actualCount: actual,
+                limits: limits
+            ).layout
         }
         // 25 → 26 is 5 × 5 → 7 × 4 at rest; the open drawer stays on five columns and scrolls.
         XCTAssertEqual(StackGridLayout.resolve(cellCount: 26, limits: limits, hasNote: false).columns, 7)
         let converting = shape(25, 25, 26)
         XCTAssertEqual(converting, .init(columns: 5, visibleRows: 5, scrolls: true))
-        XCTAssertEqual(shape(25, 26, 26), converting)                                   // committed
+        XCTAssertEqual(shape(25, 26, 26), converting)  // committed
         // Dragging one out of 26: seven columns through the release.
         XCTAssertEqual(shape(26, 26, 25), shape(26, 25, 25))
         XCTAssertEqual(shape(26, 25, 25).columns, 7)
@@ -107,18 +116,18 @@ final class StackPopupGeometryTests: XCTestCase {
         // Same showing: that one dragged back out keeps the plate; only its release is the hint.
         XCTAssertEqual(openShape(held: 0, settled: 1, actual: 0).layout, entering.layout)
         XCTAssertFalse(openShape(held: 0, settled: 1, actual: 0).showsHint)
-        XCTAssertEqual(openShape(held: 0, settled: 1, actual: 1), entering)            // back in
-        XCTAssertTrue(openShape(held: 0, settled: 0, actual: 0).showsHint)             // released out
-        XCTAssertEqual(openShape(held: 0, settled: 2, actual: 2).layout.columns, 3)    // a second one in
+        XCTAssertEqual(openShape(held: 0, settled: 1, actual: 1), entering)  // back in
+        XCTAssertTrue(openShape(held: 0, settled: 0, actual: 0).showsHint)  // released out
+        XCTAssertEqual(openShape(held: 0, settled: 2, actual: 2).layout.columns, 3)  // a second one in
     }
 
     func testColumnHoldCapturesOncePerShowing() {
         var hold = DrawerColumnHold()
-        XCTAssertNil(hold.heldCount(capturing: 5))                   // closed: nothing held
+        XCTAssertNil(hold.heldCount(capturing: 5))  // closed: nothing held
         XCTAssertTrue(hold.begin(plateOnScreen: false))
         XCTAssertEqual(hold.heldCount(capturing: 25), 25)
-        XCTAssertEqual(hold.heldCount(capturing: 26), 25)            // same showing
-        XCTAssertFalse(hold.begin(plateOnScreen: true))              // reopened mid fade-out
+        XCTAssertEqual(hold.heldCount(capturing: 26), 25)  // same showing
+        XCTAssertFalse(hold.begin(plateOnScreen: true))  // reopened mid fade-out
         XCTAssertEqual(hold.heldCount(capturing: 30), 25)
         hold.end()
         XCTAssertNil(hold.heldCount(capturing: 26))
@@ -152,16 +161,21 @@ final class StackPopupGeometryTests: XCTestCase {
             (27, 7, 4), (28, 7, 4),
         ]
         for point in native {
-            XCTAssertEqual(StackGridLayout.resolve(cellCount: point.cells, limits: measured, hasNote: false),
-                           .init(columns: point.columns, visibleRows: point.rows, scrolls: false),
-                           "\(point.cells) cells")
+            XCTAssertEqual(
+                StackGridLayout.resolve(cellCount: point.cells, limits: measured, hasNote: false),
+                .init(columns: point.columns, visibleRows: point.rows, scrolls: false),
+                "\(point.cells) cells"
+            )
         }
     }
 
     func testOverCapacityScrollsAtFullWidth() {
         for cells in [29, 30, 36, 67] {
-            XCTAssertEqual(StackGridLayout.resolve(cellCount: cells, limits: measured, hasNote: false),
-                           .init(columns: 7, visibleRows: 4, scrolls: true), "\(cells) cells")
+            XCTAssertEqual(
+                StackGridLayout.resolve(cellCount: cells, limits: measured, hasNote: false),
+                .init(columns: 7, visibleRows: 4, scrolls: true),
+                "\(cells) cells"
+            )
         }
     }
 
@@ -189,44 +203,73 @@ final class StackPopupGeometryTests: XCTestCase {
         let limits = StackGridLayout.limits(screenSize: CGSize(width: 1352, height: 878), availablePlateHeight: 719)
         XCTAssertEqual(limits.fitRows, 5)
         XCTAssertEqual(limits.fitRowsWithNote, 4)
-        XCTAssertEqual(StackGridLayout.resolve(cellCount: 25, limits: limits, hasNote: false),
-                       .init(columns: 5, visibleRows: 5, scrolls: false))
-        XCTAssertEqual(StackGridLayout.resolve(cellCount: 25, limits: limits, hasNote: true),
-                       .init(columns: 7, visibleRows: 4, scrolls: false))
+        XCTAssertEqual(
+            StackGridLayout.resolve(cellCount: 25, limits: limits, hasNote: false),
+            .init(columns: 5, visibleRows: 5, scrolls: false)
+        )
+        XCTAssertEqual(
+            StackGridLayout.resolve(cellCount: 25, limits: limits, hasNote: true),
+            .init(columns: 7, visibleRows: 4, scrolls: false)
+        )
         for hasNote in [false, true] {
             for cells in 1...80 {
                 let shape = StackGridLayout.resolve(cellCount: cells, limits: limits, hasNote: hasNote)
-                let plate = StackPopupMetrics.plateSize(columns: shape.columns, rows: shape.visibleRows, hasNote: hasNote)
+                let plate = StackPopupMetrics.plateSize(
+                    columns: shape.columns,
+                    rows: shape.visibleRows,
+                    hasNote: hasNote
+                )
                 XCTAssertLessThanOrEqual(plate.height, 719, "\(cells) cells, note \(hasNote)")
             }
         }
     }
 
     func testAStatusLineWidensANarrowPlate() {
-        XCTAssertEqual(StackGridLayout.resolve(cellCount: 1, limits: measured, hasNote: true),
-                       .init(columns: 3, visibleRows: 1, scrolls: false))
-        XCTAssertEqual(StackGridLayout.resolve(cellCount: 1, limits: measured, hasNote: false),
-                       .init(columns: 1, visibleRows: 1, scrolls: false))
+        XCTAssertEqual(
+            StackGridLayout.resolve(cellCount: 1, limits: measured, hasNote: true),
+            .init(columns: 3, visibleRows: 1, scrolls: false)
+        )
+        XCTAssertEqual(
+            StackGridLayout.resolve(cellCount: 1, limits: measured, hasNote: false),
+            .init(columns: 1, visibleRows: 1, scrolls: false)
+        )
     }
 
     /// The drawer at full size is the system Apps panel's frame as measured off the owner's
     /// screenshot: 844 × 578, seven columns, five rows, whatever the screen offers beyond that.
     func testFullDrawerIsTheAppsPanel() {
-        let limits = StackGridLayout.drawerLimits(screenSize: CGSize(width: 1512, height: 982), availablePlateHeight: 860)
+        let limits = StackGridLayout.drawerLimits(
+            screenSize: CGSize(width: 1512, height: 982),
+            availablePlateHeight: 860
+        )
         XCTAssertEqual(limits, .init(maxColumns: 7, nominalRows: 5, fitRows: 5, fitRowsWithNote: 5))
         let full = StackGridLayout.resolve(cellCount: 40, limits: limits, hasNote: false)
         XCTAssertEqual(full, .init(columns: 7, visibleRows: 5, scrolls: true))
         let plate = StackPlateMetrics.drawer
-        XCTAssertEqual(plate.plateSize(columns: 7, rows: 5, hasNote: false, scrolls: true), CGSize(width: 844, height: 578))
+        XCTAssertEqual(
+            plate.plateSize(columns: 7, rows: 5, hasNote: false, scrolls: true),
+            CGSize(width: 844, height: 578)
+        )
         // Not scrolling, the scroller's strip is not kept: the grid sits between equal margins.
         XCTAssertEqual(plate.plateSize(columns: 7, rows: 5, hasNote: false, scrolls: false).width, 827.5)
         // A larger screen does not make it larger.
-        XCTAssertEqual(StackGridLayout.drawerLimits(screenSize: CGSize(width: 2560, height: 1440),
-                                                    availablePlateHeight: 1300), limits)
+        XCTAssertEqual(
+            StackGridLayout.drawerLimits(
+                screenSize: CGSize(width: 2560, height: 1440),
+                availablePlateHeight: 1300
+            ),
+            limits
+        )
         // A short space above the capsule takes rows off; the plate never outgrows it.
-        let short = StackGridLayout.drawerLimits(screenSize: CGSize(width: 1352, height: 600), availablePlateHeight: 400)
+        let short = StackGridLayout.drawerLimits(
+            screenSize: CGSize(width: 1352, height: 600),
+            availablePlateHeight: 400
+        )
         XCTAssertEqual(short.fitRows, 3)
-        XCTAssertLessThanOrEqual(plate.plateSize(columns: 7, rows: short.fitRows, hasNote: false, scrolls: true).height, 400)
+        XCTAssertLessThanOrEqual(
+            plate.plateSize(columns: 7, rows: short.fitRows, hasNote: false, scrolls: true).height,
+            400
+        )
     }
 
     func testSizesAreDerivedFromTheShape() {

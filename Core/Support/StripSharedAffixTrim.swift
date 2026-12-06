@@ -71,19 +71,21 @@ enum StripSharedAffixTrim {
 
     /// 分隔符边界。比 `WindowDisplayTitle` 那张表多了冒号——它只服务尾部应用名，
     /// 而「mio: 」这种前缀式重复靠的正是冒号。长的排前面，避免短的先命中切掉半个。
-    static let separators = [" — ", " – ", " - ", " | ", " · ", " » ", " > ",
-                            "：", ": ", "—", "–", "|", "·", "»", ">", ":", "-"]
+    static let separators = [
+        " — ", " – ", " - ", " | ", " · ", " » ", " > ",
+        "：", ": ", "—", "–", "|", "·", "»", ">", ":", "-",
+    ]
 }
 
-private extension String {
+extension String {
     /// 落在本串内的**最后一个**分隔符出现位置（用于回退公共前缀）。
-    func range(ofLastSeparatorBoundary separators: [String]) -> Range<String.Index>? {
+    fileprivate func range(ofLastSeparatorBoundary separators: [String]) -> Range<String.Index>? {
         separators.compactMap { range(of: $0, options: .backwards) }
             .max { $0.upperBound < $1.upperBound }
     }
 
     /// 落在本串内的**第一个**分隔符出现位置（用于收紧公共后缀）。
-    func range(ofFirstSeparatorBoundary separators: [String]) -> Range<String.Index>? {
+    fileprivate func range(ofFirstSeparatorBoundary separators: [String]) -> Range<String.Index>? {
         separators.compactMap { range(of: $0) }
             .min { $0.lowerBound < $1.lowerBound }
     }

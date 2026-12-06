@@ -8,8 +8,13 @@ final class SettingsCoordinatorTests: XCTestCase {
     private struct WidthProbe: View {
         @ObservedObject var store: AppSettingsStore
         var body: some View {
-            WindowChipTitleLabel(title: String(repeating: "window title ", count: 20), color: .primary,
-                                 scale: 1, sizing: store.chipLabelSizing, chipID: "input-probe")
+            WindowChipTitleLabel(
+                title: String(repeating: "window title ", count: 20),
+                color: .primary,
+                scale: 1,
+                sizing: store.chipLabelSizing,
+                chipID: "input-probe"
+            )
         }
     }
 
@@ -18,14 +23,23 @@ final class SettingsCoordinatorTests: XCTestCase {
         let coordinator = makeCoordinator(store: store)
         let session = TaskbarLayoutSession()
         let presentation = PanelHeightResizePresentation()
-        let panel = NonConstrainingPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
-                                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        let content = NSHostingView(rootView: WidthProbe(store: store)
-            .modifier(PanelHeightResizeModifier(presentation: presentation)))
+        let panel = NonConstrainingPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        let content = NSHostingView(
+            rootView: WidthProbe(store: store)
+                .modifier(PanelHeightResizeModifier(presentation: presentation))
+        )
         let host = ManualPanelHost(contentView: content, in: panel)
         defer { panel.close() }
         host.layoutContent()
-        session.prepare = { presentation.kind = $0; host.layoutContent() }
+        session.prepare = {
+            presentation.kind = $0
+            host.layoutContent()
+        }
         session.commit = {
             host.layoutContent()
             XCTAssertEqual(host.fittingSize.width, store.windowLabelWidth.points)
@@ -49,9 +63,18 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertTrue(slider.sendAction(slider.action, to: slider.target))
         XCTAssertEqual(host.fittingSize.width, 180)
 
-        let left = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: 0, context: nil, characters: "\u{f702}", charactersIgnoringModifiers: "\u{f702}",
-            isARepeat: false, keyCode: 123)!
+        let left = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "\u{f702}",
+            charactersIgnoringModifiers: "\u{f702}",
+            isARepeat: false,
+            keyCode: 123
+        )!
         slider.keyDown(with: left)
         XCTAssertEqual(store.windowLabelWidth.points, 179)
         XCTAssertEqual(host.fittingSize.width, store.windowLabelWidth.points)
@@ -93,7 +116,10 @@ final class SettingsCoordinatorTests: XCTestCase {
         let store = makeStore()
         let coordinator = makeCoordinator(store: store)
         var committed: [DockPanelHeight] = []
-        store.layoutChangeHandler = { _, mutation in mutation(); committed.append(store.dockPanelHeight) }
+        store.layoutChangeHandler = { _, mutation in
+            mutation()
+            committed.append(store.dockPanelHeight)
+        }
 
         let heights = [63, 32, 120, 54].map { DockPanelHeight(clamping: CGFloat($0)) }
         for (index, height) in heights.enumerated() {
@@ -107,7 +133,10 @@ final class SettingsCoordinatorTests: XCTestCase {
         let store = makeStore()
         let coordinator = makeCoordinator(store: store)
         var commits = 0
-        store.layoutChangeHandler = { _, mutation in mutation(); commits += 1 }
+        store.layoutChangeHandler = { _, mutation in
+            mutation()
+            commits += 1
+        }
 
         coordinator.setTaskbarHeight(store.dockPanelHeight)
         XCTAssertEqual(commits, 0)
@@ -394,10 +423,13 @@ final class SettingsCoordinatorTests: XCTestCase {
     func testApplyShortcutRejectionNeverReachesRegistrar() {
         let store = makeStore()
         var registrarCalls = 0
-        let coordinator = makeCoordinator(store: store, hotKeys: { _ in
-            registrarCalls += 1
-            return .registered
-        })
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { _ in
+                registrarCalls += 1
+                return .registered
+            }
+        )
 
         let result = coordinator.applyEdgeToggleShortcut(
             StoredHotKeyShortcut(keyCode: 0, carbonModifiers: 0, glyphs: "A")
@@ -425,10 +457,13 @@ final class SettingsCoordinatorTests: XCTestCase {
     func testApplyShortcutSuccessPersistsAndResetRemoves() {
         let store = makeStore()
         var registered: [GlobalHotKeyShortcut] = []
-        let coordinator = makeCoordinator(store: store, hotKeys: { shortcut in
-            registered.append(shortcut)
-            return .registered
-        })
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { shortcut in
+                registered.append(shortcut)
+                return .registered
+            }
+        )
 
         let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
         if case .failure = coordinator.applyEdgeToggleShortcut(custom) { XCTFail("合法组合应当成功") }
@@ -631,7 +666,6 @@ private final class UpdateControlStub: UpdateControlling {
 private enum TestError: Error {
     case failed
 }
-
 
 /// 反馈提交替身：记录草稿、可脚本化失败。
 private final class FeedbackSubmitterStub: FeedbackSubmitting {

@@ -21,7 +21,8 @@ final class WindowIdentityEngine {
         }
 
         if let fallbackIdentity = ruleResult.fallbackIdentity {
-            let isKnown = memory.seenWindowIDs.contains(fallbackIdentity.windowID)
+            let isKnown =
+                memory.seenWindowIDs.contains(fallbackIdentity.windowID)
                 || snapshot?.windows[fallbackIdentity.windowID] != nil
             let kind: DecisionKind = isKnown ? .knownWindow : .newWindow
             memory.seenWindowIDs.insert(fallbackIdentity.windowID)
@@ -474,12 +475,13 @@ private struct IdentityMemory {
         }
 
         if observation.bounds != nil,
-           hasConflictingFreshExactSignature(
-            for: coarseSignature,
-            excluding: exactSignature,
-            now: now,
-            ttl: ttl
-           ) {
+            hasConflictingFreshExactSignature(
+                for: coarseSignature,
+                excluding: exactSignature,
+                now: now,
+                ttl: ttl
+            )
+        {
             return .conflict
         }
 
@@ -549,14 +551,21 @@ private struct IdentityMemory {
         return nil
     }
 
-    func lookupPendingBridge(for observation: SystemObservation, normalizedTitle: String?, now: Date, ttl: TimeInterval) -> WindowID? {
+    func lookupPendingBridge(
+        for observation: SystemObservation,
+        normalizedTitle: String?,
+        now: Date,
+        ttl: TimeInterval
+    ) -> WindowID? {
         for signature in observation.candidateSignatures(normalizedTitle: normalizedTitle) {
             if let minimized = pendingMinimizedIDBySignature[signature],
-               now.timeIntervalSince(minimized.timestamp) <= ttl {
+                now.timeIntervalSince(minimized.timestamp) <= ttl
+            {
                 return minimized.id
             }
             if let disappeared = recentDisappearanceIDBySignature[signature],
-               now.timeIntervalSince(disappeared.timestamp) <= ttl {
+                now.timeIntervalSince(disappeared.timestamp) <= ttl
+            {
                 return disappeared.id
             }
         }
@@ -623,7 +632,8 @@ private struct IdentityMemory {
             let filtered = entries.filter { $0.key != windowID }
             return filtered.isEmpty ? nil : filtered
         }
-        recentInventoryCandidatesByCoarseSignature = recentInventoryCandidatesByCoarseSignature.compactMapValues { entries in
+        recentInventoryCandidatesByCoarseSignature = recentInventoryCandidatesByCoarseSignature.compactMapValues {
+            entries in
             let filtered = entries.filter { $0.key != windowID }
             return filtered.isEmpty ? nil : filtered
         }
@@ -644,7 +654,8 @@ private struct IdentityMemory {
         timestamp: Date
     ) -> TimedObservationEvidence {
         guard let previous,
-              timestamp.timeIntervalSince(previous.timestamp) <= observationStreakDefaultWindow else {
+            timestamp.timeIntervalSince(previous.timestamp) <= observationStreakDefaultWindow
+        else {
             return TimedObservationEvidence(count: 1, timestamp: timestamp)
         }
 
@@ -657,7 +668,8 @@ private struct IdentityMemory {
         ttl: TimeInterval
     ) -> WindowID? {
         guard let match = rememberedExactIDBySignature[signature],
-              now.timeIntervalSince(match.timestamp) <= ttl else {
+            now.timeIntervalSince(match.timestamp) <= ttl
+        else {
             return nil
         }
         return match.id
@@ -735,7 +747,8 @@ private struct IdentityMemory {
         ttl: TimeInterval
     ) -> [WindowID]? {
         guard let bounds = observation.bounds,
-              let entries = rememberedFramesByCoarseSignature[coarseSignature] else {
+            let entries = rememberedFramesByCoarseSignature[coarseSignature]
+        else {
             return nil
         }
 
@@ -751,7 +764,8 @@ private struct IdentityMemory {
         window: TimeInterval
     ) -> Int {
         guard let evidence = recentObservationEvidenceBySignature[signature],
-              now.timeIntervalSince(evidence.timestamp) <= window else {
+            now.timeIntervalSince(evidence.timestamp) <= window
+        else {
             return 0
         }
         return evidence.count
@@ -795,28 +809,32 @@ private struct TimedObservationEvidence {
     let timestamp: Date
 }
 
-private extension SystemObservation {
-    func exactSignature(normalizedTitle: String?) -> String {
-        let normalizedTitle = normalizedTitle ?? title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "untitled"
+extension SystemObservation {
+    fileprivate func exactSignature(normalizedTitle: String?) -> String {
+        let normalizedTitle =
+            normalizedTitle ?? title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "untitled"
         let boundsPart: String
         boundsPart = WindowFrameMatchPolicy.signature(for: bounds)
 
         return "\(pid)|\(normalizedTitle)|\(boundsPart)"
     }
 
-    func coarseSignature(normalizedTitle: String?) -> String {
-        let normalizedTitle = normalizedTitle ?? title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "untitled"
+    fileprivate func coarseSignature(normalizedTitle: String?) -> String {
+        let normalizedTitle =
+            normalizedTitle ?? title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "untitled"
         return "\(pid)|\(normalizedTitle)"
     }
 
-    func frameSignature() -> String? {
+    fileprivate func frameSignature() -> String? {
         guard let bounds else { return nil }
         return "\(pid)|frame-only|\(WindowFrameMatchPolicy.signature(for: bounds))"
     }
 
-    func candidateSignatures(normalizedTitle: String?) -> [String] {
+    fileprivate func candidateSignatures(normalizedTitle: String?) -> [String] {
         if bounds != nil {
-            return [exactSignature(normalizedTitle: normalizedTitle), coarseSignature(normalizedTitle: normalizedTitle)]
+            return [
+                exactSignature(normalizedTitle: normalizedTitle), coarseSignature(normalizedTitle: normalizedTitle),
+            ]
         }
         return [coarseSignature(normalizedTitle: normalizedTitle)]
     }

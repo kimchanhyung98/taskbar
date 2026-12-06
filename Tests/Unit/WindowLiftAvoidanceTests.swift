@@ -14,9 +14,11 @@ final class WindowLiftAvoidanceTests: XCTestCase {
     func testFillsVisibleFrameUsesTwelvePointToleranceOnAllFourEdges() {
         XCTAssertTrue(geometry.fillsVisibleFrame(visibleFrame.insetBy(dx: 12, dy: 12)))
         XCTAssertFalse(geometry.fillsVisibleFrame(visibleFrame.insetBy(dx: 12.1, dy: 12)))
-        XCTAssertFalse(geometry.fillsVisibleFrame(
-            CGRect(x: 0, y: 0, width: visibleFrame.width, height: visibleFrame.height - 12.1)
-        ))
+        XCTAssertFalse(
+            geometry.fillsVisibleFrame(
+                CGRect(x: 0, y: 0, width: visibleFrame.width, height: visibleFrame.height - 12.1)
+            )
+        )
     }
 
     func testAdjustedFrameRaisesOnlyBottomAndKeepsTopLeftAndWidth() throws {
@@ -158,44 +160,54 @@ final class WindowLiftAvoidanceTests: XCTestCase {
     }
 
     func testExternalFrameIsUserEraOnlyAfterTheReassertWindow() {
-        let lifted = WindowLiftAvoidance.SessionState.lifted(WindowLiftAvoidance.LiftedSession(
-            generation: 1,
-            nativeFrame: leftHalf,
-            adjustedFrame: CGRect(x: 0, y: 74, width: 960, height: 976),
-            reliftCount: 0,
-            settledAt: 100,
-            standoffRounds: 0
-        ))
+        let lifted = WindowLiftAvoidance.SessionState.lifted(
+            WindowLiftAvoidance.LiftedSession(
+                generation: 1,
+                nativeFrame: leftHalf,
+                adjustedFrame: CGRect(x: 0, y: 74, width: 960, height: 976),
+                reliftCount: 0,
+                settledAt: 100,
+                standoffRounds: 0
+            )
+        )
         XCTAssertFalse(WindowLiftAvoidance.externalFrameIsUserEra(state: lifted, at: 100.2))
-        XCTAssertFalse(WindowLiftAvoidance.externalFrameIsUserEra(
-            state: lifted,
-            at: 100 + WindowLiftAvoidance.appReassertWindow
-        ))
-        XCTAssertTrue(WindowLiftAvoidance.externalFrameIsUserEra(
-            state: lifted,
-            at: 100 + WindowLiftAvoidance.appReassertWindow + 0.01
-        ))
+        XCTAssertFalse(
+            WindowLiftAvoidance.externalFrameIsUserEra(
+                state: lifted,
+                at: 100 + WindowLiftAvoidance.appReassertWindow
+            )
+        )
+        XCTAssertTrue(
+            WindowLiftAvoidance.externalFrameIsUserEra(
+                state: lifted,
+                at: 100 + WindowLiftAvoidance.appReassertWindow + 0.01
+            )
+        )
 
-        let abandoned = WindowLiftAvoidance.SessionState.abandoned(WindowLiftAvoidance.AbandonedSession(
-            generation: 1,
-            nativeFrame: leftHalf,
-            adjustedFrame: CGRect(x: 0, y: 74, width: 960, height: 976),
-            reliftCount: 1,
-            reason: .reliftLimitReached,
-            abandonedAt: 100,
-            standoffRounds: 2
-        ))
+        let abandoned = WindowLiftAvoidance.SessionState.abandoned(
+            WindowLiftAvoidance.AbandonedSession(
+                generation: 1,
+                nativeFrame: leftHalf,
+                adjustedFrame: CGRect(x: 0, y: 74, width: 960, height: 976),
+                reliftCount: 1,
+                reason: .reliftLimitReached,
+                abandonedAt: 100,
+                standoffRounds: 2
+            )
+        )
         XCTAssertFalse(WindowLiftAvoidance.externalFrameIsUserEra(state: abandoned, at: 100.5))
         XCTAssertTrue(WindowLiftAvoidance.externalFrameIsUserEra(state: abandoned, at: 102))
 
-        let writing = WindowLiftAvoidance.SessionState.writing(WindowLiftAvoidance.WriteAttempt(
-            generation: 1,
-            latestObservationGeneration: 1,
-            nativeFrame: leftHalf,
-            targetFrame: CGRect(x: 0, y: 74, width: 960, height: 976),
-            reliftCount: 0,
-            standoffRounds: 0
-        ))
+        let writing = WindowLiftAvoidance.SessionState.writing(
+            WindowLiftAvoidance.WriteAttempt(
+                generation: 1,
+                latestObservationGeneration: 1,
+                nativeFrame: leftHalf,
+                targetFrame: CGRect(x: 0, y: 74, width: 960, height: 976),
+                reliftCount: 0,
+                standoffRounds: 0
+            )
+        )
         XCTAssertFalse(WindowLiftAvoidance.externalFrameIsUserEra(state: writing, at: 500))
         XCTAssertFalse(WindowLiftAvoidance.externalFrameIsUserEra(state: .idle, at: 500))
     }
@@ -243,14 +255,23 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         var sampler = WindowLiftAvoidance.ClickCounterSampler()
         let a = CGPoint(x: 100, y: 900)
         let b = CGPoint(x: 101, y: 901)
-        XCTAssertNil(sampler.sample(count: 40, location: a, at: 1, doubleClickInterval: 0.55), "first sample only sets the baseline")
+        XCTAssertNil(
+            sampler.sample(count: 40, location: a, at: 1, doubleClickInterval: 0.55),
+            "first sample only sets the baseline"
+        )
         XCTAssertNil(sampler.sample(count: 40, location: a, at: 1.05, doubleClickInterval: 0.55))
-        XCTAssertNil(sampler.sample(count: 41, location: a, at: 1.1, doubleClickInterval: 0.55), "one click is not a double-click")
+        XCTAssertNil(
+            sampler.sample(count: 41, location: a, at: 1.1, doubleClickInterval: 0.55),
+            "one click is not a double-click"
+        )
         XCTAssertEqual(
             sampler.sample(count: 42, location: b, at: 1.3, doubleClickInterval: 0.55),
             WindowLiftAvoidance.DoubleClick(location: b, at: 1.3)
         )
-        XCTAssertNil(sampler.sample(count: 43, location: a, at: 1.4, doubleClickInterval: 0.55), "the pair was consumed; a third click starts over")
+        XCTAssertNil(
+            sampler.sample(count: 43, location: a, at: 1.4, doubleClickInterval: 0.55),
+            "the pair was consumed; a third click starts over"
+        )
 
         // Two downs inside one sampling tick.
         XCTAssertEqual(
@@ -280,13 +301,21 @@ final class WindowLiftAvoidanceTests: XCTestCase {
             )
         }
         XCTAssertTrue(toggle(titleBar, clickAt: 105, now: 105.4))
-        XCTAssertTrue(toggle(
-            CGPoint(x: 900, y: lifted.maxY - WindowLiftAvoidance.zoomToggleRegionHeight),
-            clickAt: 105,
-            now: 105.4
-        ))
-        XCTAssertFalse(toggle(titleBar, clickAt: 99.9, now: 100.3), "the click that maximized the window is not its own undo")
-        XCTAssertFalse(toggle(titleBar, clickAt: 105, now: 105 + WindowLiftAvoidance.zoomToggleClickWindow + 0.01), "too old")
+        XCTAssertTrue(
+            toggle(
+                CGPoint(x: 900, y: lifted.maxY - WindowLiftAvoidance.zoomToggleRegionHeight),
+                clickAt: 105,
+                now: 105.4
+            )
+        )
+        XCTAssertFalse(
+            toggle(titleBar, clickAt: 99.9, now: 100.3),
+            "the click that maximized the window is not its own undo"
+        )
+        XCTAssertFalse(
+            toggle(titleBar, clickAt: 105, now: 105 + WindowLiftAvoidance.zoomToggleClickWindow + 0.01),
+            "too old"
+        )
         XCTAssertFalse(toggle(CGPoint(x: 900, y: 500), clickAt: 105, now: 105.4), "content area, not the title region")
         XCTAssertFalse(toggle(CGPoint(x: 900, y: 1060), clickAt: 105, now: 105.4), "menu bar, outside the window")
         XCTAssertFalse(WindowLiftAvoidance.isUserZoomToggle(nil, liftedFrame: lifted, settledAt: settledAt, at: 105))
@@ -358,10 +387,12 @@ final class WindowLiftAvoidanceTests: XCTestCase {
 
         // Maximized → maximized stays on the old path even when the two frames sit on opposite
         // sides of the detection band.
-        XCTAssertFalse(releases(
-            CGRect(x: -12, y: 0, width: 1944, height: 1050),
-            native: CGRect(x: 12, y: 0, width: 1896, height: 1050)
-        ))
+        XCTAssertFalse(
+            releases(
+                CGRect(x: -12, y: 0, width: 1944, height: 1050),
+                native: CGRect(x: 12, y: 0, width: 1896, height: 1050)
+            )
+        )
 
         // Not eligible, or the kill switch is off.
         XCTAssertFalse(releases(CGRect(x: 300, y: 200, width: 900, height: 600), native: leftHalf))
@@ -552,45 +583,59 @@ final class WindowLiftAvoidanceTests: XCTestCase {
     }
 
     func testStableSamplesUseVerificationTolerance() {
-        XCTAssertTrue(WindowLiftAvoidance.samplesAreStable(
-            visibleFrame.offsetBy(dx: 2, dy: -2),
-            comparedTo: visibleFrame
-        ))
-        XCTAssertFalse(WindowLiftAvoidance.samplesAreStable(
-            visibleFrame.offsetBy(dx: 2.1, dy: 0),
-            comparedTo: visibleFrame
-        ))
-        XCTAssertFalse(WindowLiftAvoidance.samplesAreStable(
-            CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 100),
-            comparedTo: visibleFrame
-        ))
+        XCTAssertTrue(
+            WindowLiftAvoidance.samplesAreStable(
+                visibleFrame.offsetBy(dx: 2, dy: -2),
+                comparedTo: visibleFrame
+            )
+        )
+        XCTAssertFalse(
+            WindowLiftAvoidance.samplesAreStable(
+                visibleFrame.offsetBy(dx: 2.1, dy: 0),
+                comparedTo: visibleFrame
+            )
+        )
+        XCTAssertFalse(
+            WindowLiftAvoidance.samplesAreStable(
+                CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 100),
+                comparedTo: visibleFrame
+            )
+        )
     }
 
     func testThreeWayStableSamplesRejectAccumulatedPairwiseDrift() {
-        XCTAssertTrue(WindowLiftAvoidance.samplesAreStable(
-            initialCGFrame: visibleFrame,
-            confirmedCGFrame: visibleFrame.offsetBy(dx: 1, dy: 0),
-            confirmedAXFrame: visibleFrame.offsetBy(dx: -1, dy: 0)
-        ))
+        XCTAssertTrue(
+            WindowLiftAvoidance.samplesAreStable(
+                initialCGFrame: visibleFrame,
+                confirmedCGFrame: visibleFrame.offsetBy(dx: 1, dy: 0),
+                confirmedAXFrame: visibleFrame.offsetBy(dx: -1, dy: 0)
+            )
+        )
 
-        XCTAssertFalse(WindowLiftAvoidance.samplesAreStable(
-            initialCGFrame: visibleFrame,
-            confirmedCGFrame: visibleFrame.offsetBy(dx: 2, dy: 0),
-            confirmedAXFrame: visibleFrame.offsetBy(dx: 4, dy: 0)
-        ))
+        XCTAssertFalse(
+            WindowLiftAvoidance.samplesAreStable(
+                initialCGFrame: visibleFrame,
+                confirmedCGFrame: visibleFrame.offsetBy(dx: 2, dy: 0),
+                confirmedAXFrame: visibleFrame.offsetBy(dx: 4, dy: 0)
+            )
+        )
     }
 
     func testMovedCandidateCanBecomeFreshStableCandidateOnNextScan() {
         let settledFrame = visibleFrame.offsetBy(dx: 0, dy: 5)
 
-        XCTAssertFalse(WindowLiftAvoidance.samplesAreStable(
-            settledFrame,
-            comparedTo: visibleFrame
-        ))
-        XCTAssertTrue(WindowLiftAvoidance.samplesAreStable(
-            settledFrame,
-            comparedTo: settledFrame
-        ))
+        XCTAssertFalse(
+            WindowLiftAvoidance.samplesAreStable(
+                settledFrame,
+                comparedTo: visibleFrame
+            )
+        )
+        XCTAssertTrue(
+            WindowLiftAvoidance.samplesAreStable(
+                settledFrame,
+                comparedTo: settledFrame
+            )
+        )
     }
 
     // MARK: - Session reducer
@@ -864,10 +909,13 @@ final class WindowLiftAvoidanceTests: XCTestCase {
             state: newerManagedObservation.state,
             event: .nonMaximizedObserved(generation: 2, at: 1000.25, frame: manualFrame)
         )
-        XCTAssertEqual(lateExternalObservation, .init(
-            state: newerManagedObservation.state,
-            action: .none
-        ))
+        XCTAssertEqual(
+            lateExternalObservation,
+            .init(
+                state: newerManagedObservation.state,
+                action: .none
+            )
+        )
 
         let completed = WindowLiftAvoidance.reduce(
             state: newerManagedObservation.state,
@@ -1276,13 +1324,25 @@ final class WindowLiftAvoidanceTests: XCTestCase {
 
         // 第 0 轮 → abandoned(rounds 0)；两次超时重开（rounds 1、2）后第三次不再重开。
         var state = try abandonedState(
-            from: .idle, generation: 1, detectedAt: 1000, failedAt: 1000.5, expectedRounds: 0
+            from: .idle,
+            generation: 1,
+            detectedAt: 1000,
+            failedAt: 1000.5,
+            expectedRounds: 0
         )
         state = try abandonedState(
-            from: state, generation: 2, detectedAt: 1002.5, failedAt: 1003.0, expectedRounds: 1
+            from: state,
+            generation: 2,
+            detectedAt: 1002.5,
+            failedAt: 1003.0,
+            expectedRounds: 1
         )
         state = try abandonedState(
-            from: state, generation: 3, detectedAt: 1005.0, failedAt: 1005.5, expectedRounds: 2
+            from: state,
+            generation: 3,
+            detectedAt: 1005.0,
+            failedAt: 1005.5,
+            expectedRounds: 2
         )
 
         let locked = WindowLiftAvoidance.reduce(
@@ -1436,14 +1496,16 @@ final class WindowLiftAvoidanceTests: XCTestCase {
 
     func testDetourReturnIsIgnoredOutsideIdleAndOnlyCountsWithinTheReassertWindow() throws {
         let target = try XCTUnwrap(geometry.adjustedFrame(for: visibleFrame))
-        let lifted = WindowLiftAvoidance.SessionState.lifted(WindowLiftAvoidance.LiftedSession(
-            generation: 1,
-            nativeFrame: visibleFrame,
-            adjustedFrame: target,
-            reliftCount: 0,
-            settledAt: 100,
-            standoffRounds: 0
-        ))
+        let lifted = WindowLiftAvoidance.SessionState.lifted(
+            WindowLiftAvoidance.LiftedSession(
+                generation: 1,
+                nativeFrame: visibleFrame,
+                adjustedFrame: target,
+                reliftCount: 0,
+                settledAt: 100,
+                standoffRounds: 0
+            )
+        )
         let ignored = WindowLiftAvoidance.reduce(
             state: lifted,
             event: .detourReturnObserved(
@@ -1457,14 +1519,18 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         XCTAssertEqual(ignored, .init(state: lifted, action: .none))
 
         XCTAssertTrue(WindowLiftAvoidance.isDetourReturn(clearedAt: 100, at: 100.3))
-        XCTAssertTrue(WindowLiftAvoidance.isDetourReturn(
-            clearedAt: 100,
-            at: 100 + WindowLiftAvoidance.appReassertWindow
-        ))
-        XCTAssertFalse(WindowLiftAvoidance.isDetourReturn(
-            clearedAt: 100,
-            at: 100 + WindowLiftAvoidance.appReassertWindow + 0.01
-        ))
+        XCTAssertTrue(
+            WindowLiftAvoidance.isDetourReturn(
+                clearedAt: 100,
+                at: 100 + WindowLiftAvoidance.appReassertWindow
+            )
+        )
+        XCTAssertFalse(
+            WindowLiftAvoidance.isDetourReturn(
+                clearedAt: 100,
+                at: 100 + WindowLiftAvoidance.appReassertWindow + 0.01
+            )
+        )
     }
 
     func testLockedStandoffStopsRetryingAndResetsOnlyOnExternalFrame() throws {
@@ -1776,20 +1842,32 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         let left = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let right = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
         XCTAssertEqual(
-            WindowLiftAvoidance.owningContextIndex(for: CGRect(x: 100, y: 100, width: 1200, height: 800), screenCGFrames: [left, right]),
+            WindowLiftAvoidance.owningContextIndex(
+                for: CGRect(x: 100, y: 100, width: 1200, height: 800),
+                screenCGFrames: [left, right]
+            ),
             0
         )
         XCTAssertEqual(
-            WindowLiftAvoidance.owningContextIndex(for: CGRect(x: 1600, y: 0, width: 1800, height: 1000), screenCGFrames: [left, right]),
+            WindowLiftAvoidance.owningContextIndex(
+                for: CGRect(x: 1600, y: 0, width: 1800, height: 1000),
+                screenCGFrames: [left, right]
+            ),
             1
         )
         // 跨屏、都不过半：重叠更大的那块。
         XCTAssertEqual(
-            WindowLiftAvoidance.owningContextIndex(for: CGRect(x: 1000, y: 0, width: 1200, height: 900), screenCGFrames: [left, right]),
+            WindowLiftAvoidance.owningContextIndex(
+                for: CGRect(x: 1000, y: 0, width: 1200, height: 900),
+                screenCGFrames: [left, right]
+            ),
             1
         )
         XCTAssertNil(
-            WindowLiftAvoidance.owningContextIndex(for: CGRect(x: 5000, y: 0, width: 100, height: 100), screenCGFrames: [left, right])
+            WindowLiftAvoidance.owningContextIndex(
+                for: CGRect(x: 5000, y: 0, width: 100, height: 100),
+                screenCGFrames: [left, right]
+            )
         )
         XCTAssertNil(WindowLiftAvoidance.owningContextIndex(for: .zero, screenCGFrames: [left]))
     }

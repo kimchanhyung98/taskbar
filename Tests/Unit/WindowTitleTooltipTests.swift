@@ -27,8 +27,14 @@ final class WindowTitleTooltipTests: XCTestCase {
                     for title in ["", "A", "Projects", String(repeating: "long title ", count: 20)] {
                         let intrinsic = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale)
                         let expectedLabel = ceil(fixed ? width * scale : min(intrinsic, width * scale))
-                        XCTAssertEqual(ChipPillMetrics.labelWidth(title: title, scale: scale, sizing: sizing), expectedLabel)
-                        XCTAssertEqual(ChipPillMetrics.labelTruncates(title: title, scale: scale, sizing: sizing), intrinsic > width * scale)
+                        XCTAssertEqual(
+                            ChipPillMetrics.labelWidth(title: title, scale: scale, sizing: sizing),
+                            expectedLabel
+                        )
+                        XCTAssertEqual(
+                            ChipPillMetrics.labelTruncates(title: title, scale: scale, sizing: sizing),
+                            intrinsic > width * scale
+                        )
                         let pillWidth = 48 * scale + expectedLabel
                         XCTAssertEqual(ChipPillMetrics.width(title: title, scale: scale, sizing: sizing), pillWidth)
                         let card = CGRect(x: 10, y: 20, width: pillWidth + 8 * scale, height: 54 * scale)
@@ -71,8 +77,11 @@ final class WindowTitleTooltipTests: XCTestCase {
         // 「看着截断了却不弹 tooltip」（或反之）。这一条只管**条内**那段文字；
         // 气泡自己的缩放锁在 `testMediumTierKeepsTheNativePixelsAndOtherTiersScaleWholesale`。
         for tier in sampleDockHeights {
-            XCTAssertEqual(WindowTitleTextMetrics.maximumWidth(for: tier.scale),
-                           WindowTitleTextMetrics.maximumWidth * tier.scale, accuracy: 0.001)
+            XCTAssertEqual(
+                WindowTitleTextMetrics.maximumWidth(for: tier.scale),
+                WindowTitleTextMetrics.maximumWidth * tier.scale,
+                accuracy: 0.001
+            )
         }
         // 中档必须与历史字面值一致。
         XCTAssertEqual(WindowTitleTextMetrics.maximumWidth(for: 1.0), 140)
@@ -96,12 +105,24 @@ final class ChipHoverGeometryTests: XCTestCase {
         for scale in tiers {
             let rest = ChipHoverVisual.resolve(progress: 0, scale: scale)
             let hover = ChipHoverVisual.resolve(progress: 1, scale: scale)
-            XCTAssertEqual(rest.bareIconSize, hover.bareIconSize, accuracy: 0.001,
-                           "悬停不该缩图标（scale=\(scale)）")
-            XCTAssertEqual(rest.pillHeight, hover.pillHeight, accuracy: 0.001,
-                           "悬停不该缩药丸（scale=\(scale)）")
-            XCTAssertEqual(rest.pillIconSize, hover.pillIconSize, accuracy: 0.001,
-                           "悬停不该缩药丸内的图标（scale=\(scale)）")
+            XCTAssertEqual(
+                rest.bareIconSize,
+                hover.bareIconSize,
+                accuracy: 0.001,
+                "悬停不该缩图标（scale=\(scale)）"
+            )
+            XCTAssertEqual(
+                rest.pillHeight,
+                hover.pillHeight,
+                accuracy: 0.001,
+                "悬停不该缩药丸（scale=\(scale)）"
+            )
+            XCTAssertEqual(
+                rest.pillIconSize,
+                hover.pillIconSize,
+                accuracy: 0.001,
+                "悬停不该缩药丸内的图标（scale=\(scale)）"
+            )
         }
     }
 
@@ -137,17 +158,19 @@ final class LabelWidthAnimationTests: XCTestCase {
     }
 
     func testParsesTheOverrideString() {
-        XCTAssertEqual(LabelWidthAnimation.parse("300, 0.25, 0.1, 0.25, 1"),
-                       LabelWidthAnimation.Curve(duration: 0.3, c1x: 0.25, c1y: 0.1, c2x: 0.25, c2y: 1))
+        XCTAssertEqual(
+            LabelWidthAnimation.parse("300, 0.25, 0.1, 0.25, 1"),
+            LabelWidthAnimation.Curve(duration: 0.3, c1x: 0.25, c1y: 0.1, c2x: 0.25, c2y: 1)
+        )
     }
 
     func testRejectsMalformedOverrides() {
         XCTAssertNil(LabelWidthAnimation.parse(nil))
         XCTAssertNil(LabelWidthAnimation.parse(""))
-        XCTAssertNil(LabelWidthAnimation.parse("300,0.25,0.1,0.25"))         // 少一项
-        XCTAssertNil(LabelWidthAnimation.parse("0,0.25,0.1,0.25,1"))         // 时长非正
-        XCTAssertNil(LabelWidthAnimation.parse("300,1.5,0.1,0.25,1"))        // 控制点 x 越界
-        XCTAssertNil(LabelWidthAnimation.parse("300,a,0.1,0.25,1"))          // 非数字
+        XCTAssertNil(LabelWidthAnimation.parse("300,0.25,0.1,0.25"))  // 少一项
+        XCTAssertNil(LabelWidthAnimation.parse("0,0.25,0.1,0.25,1"))  // 时长非正
+        XCTAssertNil(LabelWidthAnimation.parse("300,1.5,0.1,0.25,1"))  // 控制点 x 越界
+        XCTAssertNil(LabelWidthAnimation.parse("300,a,0.1,0.25,1"))  // 非数字
     }
 }
 
@@ -157,8 +180,10 @@ final class ChipPillMetricsTests: XCTestCase {
     func testWidthMatchesTheRenderedComposition() {
         let title = "psd-文件"
         let scale: CGFloat = 1
-        let titleWidth = min(WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale),
-                             WindowTitleTextMetrics.maximumWidth(for: scale))
+        let titleWidth = min(
+            WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale),
+            WindowTitleTextMetrics.maximumWidth(for: scale)
+        )
         let expected = (2 * 10 + 22 + 6) * scale + ceil(titleWidth)
         XCTAssertEqual(ChipPillMetrics.width(title: title, scale: scale), expected, accuracy: 0.001)
     }
@@ -169,16 +194,25 @@ final class ChipPillMetricsTests: XCTestCase {
         let long = String(repeating: "very-long-window-title-", count: 20)
         for scale in [CGFloat(0.85), 1, 1.15, 1.3] {
             let intrinsic = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale)
-            XCTAssertEqual(ChipPillMetrics.labelWidth(title: title, scale: scale),
-                           ceil(min(intrinsic, WindowTitleTextMetrics.maximumWidth(for: scale))), accuracy: 0.001)
-            XCTAssertEqual(ChipPillMetrics.labelWidth(title: long, scale: scale),
-                           ceil(WindowTitleTextMetrics.maximumWidth(for: scale)), accuracy: 0.001)
+            XCTAssertEqual(
+                ChipPillMetrics.labelWidth(title: title, scale: scale),
+                ceil(min(intrinsic, WindowTitleTextMetrics.maximumWidth(for: scale))),
+                accuracy: 0.001
+            )
+            XCTAssertEqual(
+                ChipPillMetrics.labelWidth(title: long, scale: scale),
+                ceil(WindowTitleTextMetrics.maximumWidth(for: scale)),
+                accuracy: 0.001
+            )
             XCTAssertFalse(ChipPillMetrics.labelTruncates(title: title, scale: scale))
             XCTAssertTrue(ChipPillMetrics.labelTruncates(title: long, scale: scale))
-            XCTAssertEqual(ChipPillMetrics.width(title: long, scale: scale)
-                               - ChipPillMetrics.width(title: title, scale: scale),
-                           ChipPillMetrics.labelWidth(title: long, scale: scale)
-                               - ChipPillMetrics.labelWidth(title: title, scale: scale), accuracy: 0.001)
+            XCTAssertEqual(
+                ChipPillMetrics.width(title: long, scale: scale)
+                    - ChipPillMetrics.width(title: title, scale: scale),
+                ChipPillMetrics.labelWidth(title: long, scale: scale)
+                    - ChipPillMetrics.labelWidth(title: title, scale: scale),
+                accuracy: 0.001
+            )
         }
     }
 
@@ -200,7 +234,8 @@ final class ChipPillMetricsTests: XCTestCase {
             let width = ChipPillMetrics.cardWidth * tier.scale
             XCTAssertEqual(
                 ChipPillMetrics.quietHoverScale(forCardWidth: width, scale: tier.scale),
-                ChipPillMetrics.quietHoverScale, accuracy: 0.0001,
+                ChipPillMetrics.quietHoverScale,
+                accuracy: 0.0001,
                 "档位 \(tier) 的图标卡必须仍是 1.10"
             )
         }
@@ -215,8 +250,11 @@ final class ChipPillMetricsTests: XCTestCase {
                 let width = base * tier.scale
                 let s = ChipPillMetrics.quietHoverScale(forCardWidth: width, scale: tier.scale)
                 let growthPerSide = width * (s - 1) / 2
-                XCTAssertLessThanOrEqual(growthPerSide, budget + 0.0001,
-                                         "卡宽 \(base) 档位 \(tier) 每侧外扩 \(growthPerSide) 超预算")
+                XCTAssertLessThanOrEqual(
+                    growthPerSide,
+                    budget + 0.0001,
+                    "卡宽 \(base) 档位 \(tier) 每侧外扩 \(growthPerSide) 超预算"
+                )
             }
         }
     }
@@ -226,15 +264,19 @@ final class ChipPillMetricsTests: XCTestCase {
     func testTwoWidestTitledCardsStillLeaveAVisibleGap() {
         let scale: CGFloat = 1
         let longTitle = String(repeating: "very-long-window-title-", count: 20)
-        let cardWidth = ChipPillMetrics.width(title: longTitle, scale: scale)
+        let cardWidth =
+            ChipPillMetrics.width(title: longTitle, scale: scale)
             + 2 * ChipPillMetrics.titledCardInset * scale
-        let restingGap = 2 * ChipPillMetrics.titledCardInset * scale + 2 /* Style.chipSpacing */
+        let restingGap = 2 * ChipPillMetrics.titledCardInset * scale + 2  // Style.chipSpacing
         let s = ChipPillMetrics.quietHoverScale(forCardWidth: cardWidth, scale: scale)
         let remaining = restingGap - cardWidth * (s - 1) / 2
 
         XCTAssertEqual(restingGap, 10, accuracy: 0.001, "静息缝的构成变了，这条判据要跟着重算")
-        XCTAssertGreaterThanOrEqual(remaining, 7 - 0.001,
-                                    "放大后只剩 \(remaining)pt，宽卡又会挤到邻居")
+        XCTAssertGreaterThanOrEqual(
+            remaining,
+            7 - 0.001,
+            "放大后只剩 \(remaining)pt，宽卡又会挤到邻居"
+        )
     }
 
     /// 未读角标的尺寸：中档逐字等于历史字面值，其余档位整体跟着 `scale` 走。
@@ -251,8 +293,10 @@ final class ChipPillMetricsTests: XCTestCase {
 
     /// 宽度为 0（还没量到）不能算出 NaN / 无穷大。
     func testZeroWidthFallsBackToTheCap() {
-        XCTAssertEqual(ChipPillMetrics.quietHoverScale(forCardWidth: 0, scale: 1),
-                       ChipPillMetrics.quietHoverScale)
+        XCTAssertEqual(
+            ChipPillMetrics.quietHoverScale(forCardWidth: 0, scale: 1),
+            ChipPillMetrics.quietHoverScale
+        )
     }
 
     /// 药丸在卡内水平居中 → midX 直接沿用卡片的；竖向全部来自常量。
@@ -271,7 +315,6 @@ final class ChipPillMetricsTests: XCTestCase {
     }
 
 }
-
 
 final class ScreenRectReaderTests: XCTestCase {
     private final class Task: ScreenRectDeliveryTask {
@@ -301,7 +344,7 @@ final class ScreenRectReaderTests: XCTestCase {
         func runAll() {
             let tasks = scheduled
             scheduled.removeAll()
-            tasks.forEach { $0.task.run() }
+            for task in tasks { task.task.run() }
         }
     }
 
@@ -309,7 +352,8 @@ final class ScreenRectReaderTests: XCTestCase {
         let scheduler = Scheduler()
         var reported: [CGRect] = []
         let view = ScreenRectReader.TrackingView(
-            scheduler: scheduler, onChange: { reported.append($0) }
+            scheduler: scheduler,
+            onChange: { reported.append($0) }
         )
         let a = CGRect(x: 1, y: 2, width: 3, height: 4)
         let b = CGRect(x: 2, y: 3, width: 4, height: 5)
@@ -324,14 +368,13 @@ final class ScreenRectReaderTests: XCTestCase {
         XCTAssertEqual(scheduler.scheduled.count, 0)
     }
 
-
-
     func testPendingDeliveryUsesTheLatestCallback() {
         let scheduler = Scheduler()
         var old: [CGRect] = []
         var latest: [CGRect] = []
         let view = ScreenRectReader.TrackingView(
-            scheduler: scheduler, onChange: { old.append($0) }
+            scheduler: scheduler,
+            onChange: { old.append($0) }
         )
         let rect = CGRect(x: 1, y: 2, width: 3, height: 4)
 
@@ -347,14 +390,14 @@ final class ScreenRectReaderTests: XCTestCase {
         let scheduler = Scheduler()
         var reported: [CGRect] = []
         let view = ScreenRectReader.TrackingView(
-            scheduler: scheduler, onChange: { reported.append($0) }
+            scheduler: scheduler,
+            onChange: { reported.append($0) }
         )
         view.enqueue(CGRect(x: 1, y: 2, width: 3, height: 4))
         view.cancelPendingDelivery()
         scheduler.runAll()
         XCTAssertTrue(reported.isEmpty, "detach 之后排队的投递必须作废")
     }
-
 
     /// 窗口移动 / 换屏必须重新上报。
     ///
@@ -365,10 +408,15 @@ final class ScreenRectReaderTests: XCTestCase {
         let scheduler = Scheduler()
         var reported: [CGRect] = []
         let view = ScreenRectReader.TrackingView(
-            scheduler: scheduler, onChange: { reported.append($0) }
+            scheduler: scheduler,
+            onChange: { reported.append($0) }
         )
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.contentView?.addSubview(view)
         view.frame = CGRect(x: 10, y: 10, width: 50, height: 20)
         scheduler.runAll()
@@ -399,12 +447,16 @@ final class ScreenRectReaderTests: XCTestCase {
         XCTAssertEqual(native.tipGap, 6.5)
         XCTAssertEqual(native.maximumWidth, 360)
         // 中段直边的斜率（半宽/深度）实测 ≈1.17；圆头存在的证据就是它外推不到底。
-        let slope = (native.tailShoulderHalfWidth - native.tailTipHalfWidth)
+        let slope =
+            (native.tailShoulderHalfWidth - native.tailTipHalfWidth)
             / (native.tailTipDepth - native.tailShoulderDepth)
         XCTAssertEqual(slope, 1.17, accuracy: 0.05)
         let extrapolated = native.tailTipDepth + native.tailTipHalfWidth / slope
-        XCTAssertGreaterThan(extrapolated, native.tailHeight,
-                             "直边外推必须落在实际尖端之下——差的那截才是圆头")
+        XCTAssertGreaterThan(
+            extrapolated,
+            native.tailHeight,
+            "直边外推必须落在实际尖端之下——差的那截才是圆头"
+        )
         // **胶囊，不是圆角矩形**：圆角必须正好是高的一半。
         XCTAssertEqual(native.cornerRadius, native.height / 2)
     }
@@ -415,8 +467,10 @@ final class ScreenRectReaderTests: XCTestCase {
     func testBubbleRemeasuresInTheSameTurnWhenTheTitleChanges() {
         for scheme in [ColorScheme.light, .dark] {
             func bubble(_ title: String) -> AnyView {
-                AnyView(WindowTitleTooltipView(title: title, style: .native, usesLiquidGlass: false)
-                    .environment(\.colorScheme, scheme))
+                AnyView(
+                    WindowTitleTooltipView(title: title, style: .native, usesLiquidGlass: false)
+                        .environment(\.colorScheme, scheme)
+                )
             }
             let host = NSHostingView(rootView: bubble("Notes"))
             let short = host.fittingSize
@@ -442,10 +496,14 @@ final class ScreenRectReaderTests: XCTestCase {
         let tip = WindowTitleTooltipShape(style: style).path(in: rect)
         let nearTip = tip.boundingRect
         XCTAssertEqual(nearTip.midX, rect.midX, accuracy: 0.5)
-        XCTAssertFalse(tip.contains(CGPoint(x: rect.minX + 2, y: rect.maxY - 1)),
-                       "尖角两侧必须是空的，不能是一整条底边")
-        XCTAssertTrue(tip.contains(CGPoint(x: rect.midX, y: rect.maxY - 1)),
-                      "中心那一竖必须还在形状里")
+        XCTAssertFalse(
+            tip.contains(CGPoint(x: rect.minX + 2, y: rect.maxY - 1)),
+            "尖角两侧必须是空的，不能是一整条底边"
+        )
+        XCTAssertTrue(
+            tip.contains(CGPoint(x: rect.midX, y: rect.maxY - 1)),
+            "中心那一竖必须还在形状里"
+        )
     }
 }
 
@@ -458,8 +516,10 @@ final class ScreenRectReaderTests: XCTestCase {
 final class ChipIconPitchTests: XCTestCase {
     func testIconPitchMatchesTheNativeDock() {
         XCTAssertEqual(ChipPillMetrics.iconPitch, 42)
-        XCTAssertEqual(ChipPillMetrics.iconPitch,
-                       ChipPillMetrics.cardWidth + ChipPillMetrics.chipSpacing)
+        XCTAssertEqual(
+            ChipPillMetrics.iconPitch,
+            ChipPillMetrics.cardWidth + ChipPillMetrics.chipSpacing
+        )
     }
 
     /// The dropped-app grow-in anchors on the icon's visible bottom: the 40pt slot is centred in

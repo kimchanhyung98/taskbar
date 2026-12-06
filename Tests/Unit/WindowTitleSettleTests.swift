@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class WindowTitleSettleTests: XCTestCase {
@@ -12,7 +13,7 @@ final class WindowTitleSettleTests: XCTestCase {
         XCTAssertEqual(feed(&settle, "A", at: 0), [:])
         XCTAssertEqual(feed(&settle, "B", at: 1), [:])
         XCTAssertEqual(feed(&settle, "C", at: 2), [:])
-        XCTAssertEqual(feed(&settle, "D", at: 3), [:])   // 第 3 次变化仍照常跟
+        XCTAssertEqual(feed(&settle, "D", at: 3), [:])  // 第 3 次变化仍照常跟
         XCTAssertNil(settle.nextReleaseAt)
     }
 
@@ -22,8 +23,8 @@ final class WindowTitleSettleTests: XCTestCase {
         _ = feed(&settle, "B", at: 1)
         _ = feed(&settle, "A", at: 2)
         _ = feed(&settle, "B", at: 3)
-        XCTAssertEqual(feed(&settle, "A", at: 4), ["w": "B"])   // 第 4 次：冻结在 B
-        XCTAssertEqual(settle.nextReleaseAt, 6)                 // 4 + quietInterval
+        XCTAssertEqual(feed(&settle, "A", at: 4), ["w": "B"])  // 第 4 次：冻结在 B
+        XCTAssertEqual(settle.nextReleaseAt, 6)  // 4 + quietInterval
     }
 
     func testContinuousFlippingNeverReleases() {
@@ -37,8 +38,8 @@ final class WindowTitleSettleTests: XCTestCase {
         }
         // 20 秒里每秒横跳；从第 4 次起一直冻结在同一份
         XCTAssertEqual(feed(&settle, "A", at: t), ["w": "B"])
-        XCTAssertEqual(feed(&settle, "A", at: t + 1.5), ["w": "B"])   // 安静 1.5s 还不够
-        XCTAssertEqual(feed(&settle, "A", at: t + 2), [:])            // 安静满 2s 才放开
+        XCTAssertEqual(feed(&settle, "A", at: t + 1.5), ["w": "B"])  // 安静 1.5s 还不够
+        XCTAssertEqual(feed(&settle, "A", at: t + 2), [:])  // 安静满 2s 才放开
     }
 
     func testReleasesToLatestAfterQuietInterval() {
@@ -48,8 +49,8 @@ final class WindowTitleSettleTests: XCTestCase {
         _ = feed(&settle, "A", at: 2)
         _ = feed(&settle, "B", at: 3)
         XCTAssertEqual(feed(&settle, "Final", at: 4), ["w": "B"])
-        XCTAssertEqual(feed(&settle, "Final", at: 5.9), ["w": "B"])   // 还没安静够
-        XCTAssertEqual(feed(&settle, "Final", at: 6), [:])            // 放开，直接到最新值
+        XCTAssertEqual(feed(&settle, "Final", at: 5.9), ["w": "B"])  // 还没安静够
+        XCTAssertEqual(feed(&settle, "Final", at: 6), [:])  // 放开，直接到最新值
         XCTAssertNil(settle.nextReleaseAt)
     }
 

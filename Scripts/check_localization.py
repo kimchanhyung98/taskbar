@@ -70,20 +70,18 @@ def eval_multiline(block_lines, closing_indent):
 
 
 def extract_multiline(path):
-    lines = pathlib.Path(path).read_text(encoding='utf-8').splitlines()
+    """String(localized:)의 다중 행 문자열에서 현지화 키 추출."""
+    text = pathlib.Path(path).read_text(encoding='utf-8')
+    lines = text.splitlines()
     keys = []
-    i = 0
-    while i < len(lines):
-        if re.search(r'String\(localized:\s*"""\s*$', lines[i]):
-            body = []
-            j = i + 1
-            while j < len(lines) and lines[j].strip() != '"""' and not lines[j].strip().startswith('""")'):
-                body.append(lines[j])
-                j += 1
-            closing = len(lines[j]) - len(lines[j].lstrip()) if j < len(lines) else 0
-            keys.append(eval_multiline(body, closing))
-            i = j
-        i += 1
+    for match in re.finditer(r'\bString\(\s*localized:\s*"""[ \t]*$', text, re.MULTILINE):
+        # swift-format이 String( 다음 줄에 배치한 localized:도 같은 키로 처리.
+        first_body_line = lineno_of(text, match.end())
+        j = first_body_line
+        while j < len(lines) and lines[j].strip() != '"""' and not lines[j].strip().startswith('""")'):
+            j += 1
+        closing = len(lines[j]) - len(lines[j].lstrip()) if j < len(lines) else 0
+        keys.append(eval_multiline(lines[first_body_line:j], closing))
     return keys
 
 

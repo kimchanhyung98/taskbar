@@ -209,26 +209,47 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
             uptimeProvider: { clock.value }
         )
         var app = AppEntry(
-            pid: pid, bundleIdentifier: "tv.danmaku.bili", appName: "哔哩哔哩",
-            activationPolicy: .regular, executablePath: "/Applications/哔哩哔哩.app",
-            windowsByID: [:], windowOrder: [main, player], isHidden: false
+            pid: pid,
+            bundleIdentifier: "tv.danmaku.bili",
+            appName: "哔哩哔哩",
+            activationPolicy: .regular,
+            executablePath: "/Applications/哔哩哔哩.app",
+            windowsByID: [:],
+            windowOrder: [main, player],
+            isHidden: false
         )
         app.windowsByID[main] = WindowEntry(
-            cgWindowID: main, token: "tabgrp-\(pid)-s1", title: "哔哩哔哩", bounds: frame(main),
-            isMinimized: false, isFocused: true, everSeenVisible: true
+            cgWindowID: main,
+            token: "tabgrp-\(pid)-s1",
+            title: "哔哩哔哩",
+            bounds: frame(main),
+            isMinimized: false,
+            isFocused: true,
+            everSeenVisible: true
         )
         app.windowsByID[player] = WindowEntry(
-            cgWindowID: player, token: "tabgrp-\(pid)-s2", title: "Player", bounds: frame(player),
-            isMinimized: playerMinimized, isFocused: false, everSeenVisible: true
+            cgWindowID: player,
+            token: "tabgrp-\(pid)-s2",
+            title: "Player",
+            bounds: frame(player),
+            isMinimized: playerMinimized,
+            isFocused: false,
+            everSeenVisible: true
         )
         tracker.installFixtureForTesting(app)
         if subscribed {
             tracker.setSubscribedElementForTesting(
-                pid: pid, cgWindowID: player, element: AXUIElementCreateApplication(pid), instanceID: instance
+                pid: pid,
+                cgWindowID: player,
+                element: AXUIElementCreateApplication(pid),
+                instanceID: instance
             )
         }
         tracker.setSubscribedElementForTesting(
-            pid: pid, cgWindowID: main, element: AXUIElementCreateApplication(pid), instanceID: 3
+            pid: pid,
+            cgWindowID: main,
+            element: AXUIElementCreateApplication(pid),
+            instanceID: 3
         )
         return (tracker, clock)
     }
@@ -262,8 +283,11 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
     ) -> AbsentSeatProbeEvidence {
         AbsentSeatProbeEvidence(
             request: AbsentSeatProbeRequest(
-                cgWindowID: player, seatToken: "tabgrp-\(pid)-s2",
-                element: AXUIElementCreateApplication(pid), instanceID: instanceID ?? instance, probeCount: 1
+                cgWindowID: player,
+                seatToken: "tabgrp-\(pid)-s2",
+                element: AXUIElementCreateApplication(pid),
+                instanceID: instanceID ?? instance,
+                probeCount: 1
             ),
             element: element,
             windowSpaceIDs: spaces,
@@ -322,8 +346,16 @@ private final class Clock: @unchecked Sendable {
     private var storage: TimeInterval
     init(_ value: TimeInterval) { storage = value }
     var value: TimeInterval {
-        get { lock.lock(); defer { lock.unlock() }; return storage }
-        set { lock.lock(); storage = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            storage = newValue
+            lock.unlock()
+        }
     }
 }
 
@@ -338,10 +370,16 @@ private final class FakeProber: AbsentSeatProbing, @unchecked Sendable {
         self.spaces = spaces
     }
 
-    var calls: Int { lock.lock(); defer { lock.unlock() }; return count }
+    var calls: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
 
     func probe(_ request: AbsentSeatProbeRequest, messagingTimeout: TimeInterval) -> AbsentSeatProbeEvidence {
-        lock.lock(); count += 1; lock.unlock()
+        lock.lock()
+        count += 1
+        lock.unlock()
         return AbsentSeatProbeEvidence(request: request, element: element, windowSpaceIDs: spaces, currentSpaceIDs: [1])
     }
 }

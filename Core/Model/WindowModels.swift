@@ -1,5 +1,5 @@
-import Foundation
 import CoreGraphics
+import Foundation
 
 struct WindowRecord: Hashable, Sendable {
     let id: WindowID
@@ -136,8 +136,8 @@ extension OptimisticWindowState {
         }
         guard crediblyActiveSibling else { return false }
         guard handoffGraceEnabled,
-              state.focusHandoffGrace,
-              now.timeIntervalSince(state.createdAt) <= Self.handoffSupersessionGrace
+            state.focusHandoffGrace,
+            now.timeIntervalSince(state.createdAt) <= Self.handoffSupersessionGrace
         else { return true }
         let siblingActivationClicked = optimisticStates.contains { key, sibling in
             guard key != windowID, sibling.status == .active else { return false }

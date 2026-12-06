@@ -53,7 +53,10 @@ final class WindowLabelWidthSliderView: NSSlider {
         if let cell = cell as? NSSliderCell, cell.knobRect(flipped: isFlipped).contains(point) {
             sessionToken = beginEditing?()
         }
-        defer { trackingMouse = false; finishEditing() }
+        defer {
+            trackingMouse = false
+            finishEditing()
+        }
         super.mouseDown(with: event)
     }
 
@@ -61,7 +64,9 @@ final class WindowLabelWidthSliderView: NSSlider {
         switch event.keyCode {
         case 123, 125: doubleValue -= 1
         case 124, 126: doubleValue += 1
-        default: super.keyDown(with: event); return
+        default:
+            super.keyDown(with: event)
+            return
         }
         valueChanged()
     }
@@ -85,7 +90,8 @@ final class WindowLabelWidthSliderView: NSSlider {
 private final class WindowLabelWidthSliderCell: NSSliderCell {
     override func drawBar(inside rect: NSRect, flipped: Bool) {
         super.drawBar(inside: rect, flipped: flipped)
-        let fraction = (WindowLabelWidth.default.points - WindowLabelWidth.minimum)
+        let fraction =
+            (WindowLabelWidth.default.points - WindowLabelWidth.minimum)
             / (WindowLabelWidth.maximum - WindowLabelWidth.minimum)
         let x = rect.minX + rect.width * fraction
         let marker = NSBezierPath()

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 「指针压在哪张卡上」的纯判定。取代了每张卡各自的 `.onHover`——成因、实测数据和
@@ -6,9 +7,9 @@ import XCTest
 final class StripHoverResolutionTests: XCTestCase {
     /// 原生间距的一排图标卡：宽 40、间距 2，中心间距 42。
     private let bar: [String: CGRect] = [
-        "a": CGRect(x: 0,  y: 0, width: 40, height: 54),
+        "a": CGRect(x: 0, y: 0, width: 40, height: 54),
         "b": CGRect(x: 42, y: 0, width: 40, height: 54),
-        "c": CGRect(x: 84, y: 0, width: 40, height: 54)
+        "c": CGRect(x: 84, y: 0, width: 40, height: 54),
     ]
     private let midY: CGFloat = 27
 
@@ -46,7 +47,7 @@ final class StripHoverResolutionTests: XCTestCase {
     func testGapIsSplitByEdgeDistanceNotByCardCentre() {
         let mixed: [String: CGRect] = [
             "wide": CGRect(x: 0, y: 0, width: 160, height: 54),
-            "icon": CGRect(x: 162, y: 0, width: 40, height: 54)
+            "icon": CGRect(x: 162, y: 0, width: 40, height: 54),
         ]
         XCTAssertEqual(hit(160.4, mixed), "wide")
         XCTAssertEqual(hit(161.6, mixed), "icon")
@@ -58,8 +59,8 @@ final class StripHoverResolutionTests: XCTestCase {
     /// 所以悬停在上面没有任何卡被拥有（原生也是这样）。
     func testWideGapsStayUnowned() {
         let zones: [String: CGRect] = [
-            "left":  CGRect(x: 0,  y: 0, width: 40, height: 54),
-            "right": CGRect(x: 49, y: 0, width: 40, height: 54)   // 9pt 分区缝
+            "left": CGRect(x: 0, y: 0, width: 40, height: 54),
+            "right": CGRect(x: 49, y: 0, width: 40, height: 54),  // 9pt 分区缝
         ]
         XCTAssertNil(hit(44.5, zones), "分区缝正中不该有人拥有")
         XCTAssertNil(hit(-5, zones), "条左端留白之外")
@@ -75,10 +76,20 @@ final class StripHoverResolutionTests: XCTestCase {
     /// 桥接量随档位缩放（小档卡窄、缝也窄）。传 0 就退化成「必须完全走进卡里」——
     /// 也就是改造前那个带方向的行为，这条顺带把参数确实被用上了钉住。
     func testGapBridgeIsAParameter() {
-        XCTAssertNil(StripHoverResolution.chip(at: CGPoint(x: 41, y: midY),
-                                               frames: bar, gapBridge: 0))
-        XCTAssertNotNil(StripHoverResolution.chip(at: CGPoint(x: 41, y: midY),
-                                                  frames: bar, gapBridge: 2))
+        XCTAssertNil(
+            StripHoverResolution.chip(
+                at: CGPoint(x: 41, y: midY),
+                frames: bar,
+                gapBridge: 0
+            )
+        )
+        XCTAssertNotNil(
+            StripHoverResolution.chip(
+                at: CGPoint(x: 41, y: midY),
+                frames: bar,
+                gapBridge: 2
+            )
+        )
     }
 
     /// 桥接量正好等于卡间距，两者是同一件事：缝两侧各扩一半宽就在正中相接。

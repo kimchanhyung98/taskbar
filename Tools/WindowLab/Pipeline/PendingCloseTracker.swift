@@ -10,8 +10,9 @@ final class PendingCloseTracker {
 
     func consumeClosedPending(windowID: WindowID, observation: SystemObservation) -> Bool {
         guard observation.kind == .disappeared,
-              let requestedAt = requestedAtByWindowID[windowID],
-              observation.timestamp.timeIntervalSince(requestedAt) <= Self.expirationWindow else {
+            let requestedAt = requestedAtByWindowID[windowID],
+            observation.timestamp.timeIntervalSince(requestedAt) <= Self.expirationWindow
+        else {
             return false
         }
 

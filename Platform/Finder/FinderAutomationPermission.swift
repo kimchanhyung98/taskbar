@@ -10,7 +10,11 @@ enum FinderAutomationPermission {
         }
         guard result == noErr else { return OSStatus(result) }
         defer { AEDisposeDesc(&target) }
-        return AEDeterminePermissionToAutomateTarget(&target, typeWildCard, typeWildCard,
-                                                    askUserIfNeeded)
+        return AEDeterminePermissionToAutomateTarget(
+            &target,
+            typeWildCard,
+            typeWildCard,
+            askUserIfNeeded
+        )
     }
 }

@@ -72,13 +72,17 @@ final class PinnedFolderCoverStore: ObservableObject {
         didCheck: { [weak self] entries in self?.refreshFolders(withChangedLayers: entries) }
     )
 
-    init(sortOrderProvider: @escaping (String) -> FolderSortOrder = { _ in .default },
-         isUnopenedSeed: @escaping (String) -> Bool = { _ in false },
-         notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+    init(
+        sortOrderProvider: @escaping (String) -> FolderSortOrder = { _ in .default },
+        isUnopenedSeed: @escaping (String) -> Bool = { _ in false },
+        notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter
+    ) {
         self.sortOrderProvider = sortOrderProvider
         self.isUnopenedSeed = isUnopenedSeed
         activationObserver = notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
         ) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in self?.layerIconChecker.requestCheck() }
         }
@@ -125,7 +129,7 @@ final class PinnedFolderCoverStore: ObservableObject {
         let generation = lastGeneration
         generations[path] = generation
         let folderURL = URL(fileURLWithPath: path)
-        let order = sortOrderProvider(path)   // MainActor 上读定,后台块用值
+        let order = sortOrderProvider(path)  // MainActor 上读定,后台块用值
 
         Task.detached(priority: .utility) { [weak self] in
             let entries = (try? FolderContentsLoader.load(directory: folderURL)) ?? []
@@ -198,7 +202,8 @@ final class PinnedFolderCoverStore: ObservableObject {
                 let image = NSImage(cgImage: cgImage, size: .zero)
                 Task { @MainActor [weak self] in
                     guard let self, self.generations[path] == generation,
-                          var cover = self.covers[path], cover.layers.indices.contains(index) else { return }
+                        var cover = self.covers[path], cover.layers.indices.contains(index)
+                    else { return }
                     self.thumbnailCache.setObject(image, forKey: cacheKey as NSString)
                     cover.layers[index] = .init(image: image, isThumbnail: true)
                     self.covers[path] = cover
@@ -228,10 +233,17 @@ final class PinnedFolderCoverStore: ObservableObject {
         var bytes = [UInt8](repeating: 0, count: side * side * 4)
         bytes.withUnsafeMutableBytes { buffer in
             guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(data: buffer.baseAddress, width: side, height: side,
-                                          bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-                  let appearance = NSAppearance(named: dark ? .darkAqua : .aqua) else { return }
+                let context = CGContext(
+                    data: buffer.baseAddress,
+                    width: side,
+                    height: side,
+                    bitsPerComponent: 8,
+                    bytesPerRow: side * 4,
+                    space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ),
+                let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            else { return }
             appearance.performAsCurrentDrawingAppearance {
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)

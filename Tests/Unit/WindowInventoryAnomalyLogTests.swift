@@ -6,7 +6,7 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
     private var roots: [URL] = []
 
     override func tearDown() {
-        roots.forEach { try? FileManager.default.removeItem(at: $0) }
+        for root in roots { try? FileManager.default.removeItem(at: root) }
         roots.removeAll()
         super.tearDown()
     }
@@ -21,16 +21,25 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         XCTAssertFalse(WindowInventoryLogConfiguration.resolvedEnabled(environment: [:], defaults: defaults))
         defaults.set(true, forKey: WindowInventoryLogConfiguration.defaultsKey)
         XCTAssertTrue(WindowInventoryLogConfiguration.resolvedEnabled(environment: [:], defaults: defaults))
-        XCTAssertFalse(WindowInventoryLogConfiguration.resolvedEnabled(
-            environment: ["DOCK_INVENTORY_LOG": "0"], defaults: defaults
-        ))
+        XCTAssertFalse(
+            WindowInventoryLogConfiguration.resolvedEnabled(
+                environment: ["DOCK_INVENTORY_LOG": "0"],
+                defaults: defaults
+            )
+        )
         defaults.set(false, forKey: WindowInventoryLogConfiguration.defaultsKey)
-        XCTAssertTrue(WindowInventoryLogConfiguration.resolvedEnabled(
-            environment: ["DOCK_INVENTORY_LOG": "1"], defaults: defaults
-        ))
-        XCTAssertFalse(WindowInventoryLogConfiguration.resolvedEnabled(
-            environment: ["DOCK_INVENTORY_LOG": "other"], defaults: defaults
-        ))
+        XCTAssertTrue(
+            WindowInventoryLogConfiguration.resolvedEnabled(
+                environment: ["DOCK_INVENTORY_LOG": "1"],
+                defaults: defaults
+            )
+        )
+        XCTAssertFalse(
+            WindowInventoryLogConfiguration.resolvedEnabled(
+                environment: ["DOCK_INVENTORY_LOG": "other"],
+                defaults: defaults
+            )
+        )
     }
 
     func testDisabledLoggerCreatesNoDirectory() {
@@ -148,11 +157,14 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         let badDirectory = blocker.appendingPathComponent("logs")
         let lock = NSLock()
         var failures = 0
-        let log = makeLogger(directory: badDirectory, failureReporter: { _ in
-            lock.lock()
-            failures += 1
-            lock.unlock()
-        })
+        let log = makeLogger(
+            directory: badDirectory,
+            failureReporter: { _ in
+                lock.lock()
+                failures += 1
+                lock.unlock()
+            }
+        )
 
         log.record(.sessionStart(sessionPayload()))
         log.record(.sessionStart(sessionPayload()))
@@ -169,14 +181,22 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 100)
 
         InventoryAbsenceEpisode.beginIfNeeded(
-            absentSince: &absentSince, episodeID: &episodeID, now: now, makeID: { firstID }
+            absentSince: &absentSince,
+            episodeID: &episodeID,
+            now: now,
+            makeID: { firstID }
         )
         XCTAssertEqual(absentSince, now)
         XCTAssertEqual(episodeID, firstID)
 
         InventoryAbsenceEpisode.beginIfNeeded(
-            absentSince: &absentSince, episodeID: &episodeID,
-            now: now.addingTimeInterval(5), makeID: { XCTFail("must preserve episode"); return secondID }
+            absentSince: &absentSince,
+            episodeID: &episodeID,
+            now: now.addingTimeInterval(5),
+            makeID: {
+                XCTFail("must preserve episode")
+                return secondID
+            }
         )
         XCTAssertEqual(absentSince, now)
         XCTAssertEqual(episodeID, firstID)
@@ -186,8 +206,10 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         XCTAssertNil(episodeID)
 
         InventoryAbsenceEpisode.beginIfNeeded(
-            absentSince: &absentSince, episodeID: &episodeID,
-            now: now.addingTimeInterval(20), makeID: { secondID }
+            absentSince: &absentSince,
+            episodeID: &episodeID,
+            now: now.addingTimeInterval(20),
+            makeID: { secondID }
         )
         XCTAssertEqual(episodeID, secondID)
     }
@@ -210,9 +232,12 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
     }
 
     func testTitleRelationIsNormalizedWithoutPersistingTitle() {
-        XCTAssertTrue(WindowInventoryDiagnosticRelations.normalizedTitlesMatch(
-            " Review\u{200B} Window ", "review window"
-        ))
+        XCTAssertTrue(
+            WindowInventoryDiagnosticRelations.normalizedTitlesMatch(
+                " Review\u{200B} Window ",
+                "review window"
+            )
+        )
         XCTAssertFalse(WindowInventoryDiagnosticRelations.normalizedTitlesMatch("", ""))
         XCTAssertFalse(WindowInventoryDiagnosticRelations.normalizedTitlesMatch("One", "Two"))
     }
@@ -220,31 +245,46 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
     func testAllSeatCreationReasons() {
         XCTAssertEqual(
             InventorySeatCreationReason.classify(
-                hasPlacedSeat: false, isTearOut: false, isMinimized: true, isOnScreen: false
+                hasPlacedSeat: false,
+                isTearOut: false,
+                isMinimized: true,
+                isOnScreen: false
             ),
             .firstSeat
         )
         XCTAssertEqual(
             InventorySeatCreationReason.classify(
-                hasPlacedSeat: true, isTearOut: true, isMinimized: false, isOnScreen: true
+                hasPlacedSeat: true,
+                isTearOut: true,
+                isMinimized: false,
+                isOnScreen: true
             ),
             .tearOut
         )
         XCTAssertEqual(
             InventorySeatCreationReason.classify(
-                hasPlacedSeat: true, isTearOut: false, isMinimized: true, isOnScreen: false
+                hasPlacedSeat: true,
+                isTearOut: false,
+                isMinimized: true,
+                isOnScreen: false
             ),
             .minimizedFoldMiss
         )
         XCTAssertEqual(
             InventorySeatCreationReason.classify(
-                hasPlacedSeat: true, isTearOut: false, isMinimized: false, isOnScreen: false
+                hasPlacedSeat: true,
+                isTearOut: false,
+                isMinimized: false,
+                isOnScreen: false
             ),
             .offscreenNonMinimized
         )
         XCTAssertEqual(
             InventorySeatCreationReason.classify(
-                hasPlacedSeat: true, isTearOut: false, isMinimized: false, isOnScreen: true
+                hasPlacedSeat: true,
+                isTearOut: false,
+                isMinimized: false,
+                isOnScreen: true
             ),
             .visibleUnclaimed
         )
@@ -267,9 +307,30 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
             bundleID: "com.test.app",
             appHidden: false,
             seats: [
-                .init(seatToken: "tabgrp-1234-s0", activeCgID: 100, isMinimized: false, isFocused: true, everSeenVisible: true, bounds: CGRect(x: 0, y: 0, width: 800, height: 600)),
-                .init(seatToken: "tabgrp-1234-s1", activeCgID: 200, isMinimized: true, isFocused: false, everSeenVisible: true, bounds: CGRect(x: 10, y: 10, width: 400, height: 300)),
-                .init(seatToken: "tabgrp-1234-s2", activeCgID: 300, isMinimized: false, isFocused: false, everSeenVisible: false, bounds: nil),
+                .init(
+                    seatToken: "tabgrp-1234-s0",
+                    activeCgID: 100,
+                    isMinimized: false,
+                    isFocused: true,
+                    everSeenVisible: true,
+                    bounds: CGRect(x: 0, y: 0, width: 800, height: 600)
+                ),
+                .init(
+                    seatToken: "tabgrp-1234-s1",
+                    activeCgID: 200,
+                    isMinimized: true,
+                    isFocused: false,
+                    everSeenVisible: true,
+                    bounds: CGRect(x: 10, y: 10, width: 400, height: 300)
+                ),
+                .init(
+                    seatToken: "tabgrp-1234-s2",
+                    activeCgID: 300,
+                    isMinimized: false,
+                    isFocused: false,
+                    everSeenVisible: false,
+                    bounds: nil
+                ),
             ]
         )
 
@@ -308,7 +369,14 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
             bundleID: "com.example.app",
             appHidden: true,
             seats: [
-                .init(seatToken: "tabgrp-5555-s0", activeCgID: 42, isMinimized: false, isFocused: false, everSeenVisible: true, bounds: CGRect(x: 1, y: 2, width: 3, height: 4)),
+                .init(
+                    seatToken: "tabgrp-5555-s0",
+                    activeCgID: 42,
+                    isMinimized: false,
+                    isFocused: false,
+                    everSeenVisible: true,
+                    bounds: CGRect(x: 1, y: 2, width: 3, height: 4)
+                )
             ]
         )
         for payload in InventorySeatReleasePlan.processGonePayloads(for: snapshot) {
@@ -352,14 +420,16 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
             pid: 77,
             bundleID: "com.example",
             appHidden: false,
-            seats: [.init(
-                seatToken: "tabgrp-77-s1",
-                activeCgID: 8,
-                isMinimized: false,
-                isFocused: true,
-                everSeenVisible: true,
-                bounds: nil
-            )]
+            seats: [
+                .init(
+                    seatToken: "tabgrp-77-s1",
+                    activeCgID: 8,
+                    isMinimized: false,
+                    isFocused: true,
+                    everSeenVisible: true,
+                    bounds: nil
+                )
+            ]
         )
         for reason in [
             InventorySeatReleasedReason.leftCGList,
@@ -367,11 +437,13 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
             .phantomHealed,
             .mergedIntoTabbedWindow,
         ] {
-            let payload = try XCTUnwrap(InventorySeatReleasePlan.payloads(
-                for: snapshot,
-                reason: reason,
-                context: context
-            ).first)
+            let payload = try XCTUnwrap(
+                InventorySeatReleasePlan.payloads(
+                    for: snapshot,
+                    reason: reason,
+                    context: context
+                ).first
+            )
             XCTAssertEqual(payload.reason, reason)
             XCTAssertEqual(payload.context, context)
             XCTAssertEqual(payload.seatToken, "tabgrp-77-s1")
@@ -381,54 +453,73 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
     func testOrderEventsUseOneSessionAndStrictlyIncreasingSequence() throws {
         let directory = makeRoot().appendingPathComponent("logs")
         let log = makeLogger(directory: directory)
-        log.record(.orderProjectionChanged(.init(
-            previousLiveIDs: [],
-            currentLiveIDs: ["chip"],
-            absorbedMessagingMainIDs: [],
-            visibleMessagingBundleIDs: [],
-            drawerBundleIDs: [],
-            appKeyByChipID: ["chip": "com.example"]
-        )))
-        log.record(.orderChipPlaced(.init(
-            chipID: "chip",
-            appKey: "com.example",
-            index: 0,
-            reason: StripOrdering.PlacementReason.tail.rawValue
-        )))
-        log.record(.orderMemoryDropped(.init(
-            chipID: "old",
-            appKey: "com.example",
-            previousIndex: 0,
-            absentForMs: 5001
-        )))
+        log.record(
+            .orderProjectionChanged(
+                .init(
+                    previousLiveIDs: [],
+                    currentLiveIDs: ["chip"],
+                    absorbedMessagingMainIDs: [],
+                    visibleMessagingBundleIDs: [],
+                    drawerBundleIDs: [],
+                    appKeyByChipID: ["chip": "com.example"]
+                )
+            )
+        )
+        log.record(
+            .orderChipPlaced(
+                .init(
+                    chipID: "chip",
+                    appKey: "com.example",
+                    index: 0,
+                    reason: StripOrdering.PlacementReason.tail.rawValue
+                )
+            )
+        )
+        log.record(
+            .orderMemoryDropped(
+                .init(
+                    chipID: "old",
+                    appKey: "com.example",
+                    previousIndex: 0,
+                    absentForMs: 5001
+                )
+            )
+        )
         log.flush()
 
         let records = try jsonRecords(at: log.currentFileURL)
         XCTAssertEqual(records.compactMap { $0["seq"] as? Int }, [1, 2, 3])
         XCTAssertEqual(Set(records.compactMap { $0["sessionID"] as? String }).count, 1)
-        XCTAssertEqual(records.compactMap { $0["event"] as? String }, [
-            "orderProjectionChanged", "orderChipPlaced", "orderMemoryDropped",
-        ])
+        XCTAssertEqual(
+            records.compactMap { $0["event"] as? String },
+            [
+                "orderProjectionChanged", "orderChipPlaced", "orderMemoryDropped",
+            ]
+        )
     }
 
     func testAdmissionProbePersistsModeGenerationCountsAndVerdict() throws {
         let directory = makeRoot().appendingPathComponent("logs")
         let log = makeLogger(directory: directory)
-        log.record(.admissionProbe(.init(
-            source: .scan,
-            pid: 40474,
-            bundleID: "com.kingsoft.wpsoffice.mac",
-            processStartTimeSec: 1_700_000_000,
-            processStartTimeUsec: 123_456,
-            readMode: .timed,
-            messagingTimeoutMs: 100,
-            maxAttempts: 1,
-            readResult: .success,
-            errorCode: nil,
-            rawWindowCount: 3,
-            eligibleWindowCount: 2,
-            verdict: .admit
-        )))
+        log.record(
+            .admissionProbe(
+                .init(
+                    source: .scan,
+                    pid: 40474,
+                    bundleID: "com.kingsoft.wpsoffice.mac",
+                    processStartTimeSec: 1_700_000_000,
+                    processStartTimeUsec: 123_456,
+                    readMode: .timed,
+                    messagingTimeoutMs: 100,
+                    maxAttempts: 1,
+                    readResult: .success,
+                    errorCode: nil,
+                    rawWindowCount: 3,
+                    eligibleWindowCount: 2,
+                    verdict: .admit
+                )
+            )
+        )
         log.flush()
 
         let payload = try XCTUnwrap(jsonRecords(at: log.currentFileURL).first?["payload"] as? [String: Any])
@@ -445,21 +536,25 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
     func testUnreadAdmissionProbeOmitsUnsampledCounts() throws {
         let directory = makeRoot().appendingPathComponent("logs")
         let log = makeLogger(directory: directory)
-        log.record(.admissionProbe(.init(
-            source: .seed,
-            pid: 47258,
-            bundleID: "com.kingsoft.wpsoffice.mac",
-            processStartTimeSec: 1_700_000_001,
-            processStartTimeUsec: 654_321,
-            readMode: .untimed,
-            messagingTimeoutMs: nil,
-            maxAttempts: 2,
-            readResult: .unread,
-            errorCode: -25204,
-            rawWindowCount: nil,
-            eligibleWindowCount: nil,
-            verdict: .skipUnread
-        )))
+        log.record(
+            .admissionProbe(
+                .init(
+                    source: .seed,
+                    pid: 47258,
+                    bundleID: "com.kingsoft.wpsoffice.mac",
+                    processStartTimeSec: 1_700_000_001,
+                    processStartTimeUsec: 654_321,
+                    readMode: .untimed,
+                    messagingTimeoutMs: nil,
+                    maxAttempts: 2,
+                    readResult: .unread,
+                    errorCode: -25204,
+                    rawWindowCount: nil,
+                    eligibleWindowCount: nil,
+                    verdict: .skipUnread
+                )
+            )
+        )
         log.flush()
 
         let payload = try XCTUnwrap(jsonRecords(at: log.currentFileURL).first?["payload"] as? [String: Any])
@@ -473,14 +568,18 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
     func testReconcileUnreadJSONLDecodesSourceModeAndPreloadedStatus() throws {
         let directory = makeRoot().appendingPathComponent("logs")
         let log = makeLogger(directory: directory)
-        log.record(.reconcileUnread(.init(
-            pid: 4242,
-            bundleID: "com.example.slow-app",
-            source: .focusChanged,
-            readMode: .timed,
-            usedPreloadedAX: true,
-            errorCode: AXError.cannotComplete.rawValue
-        )))
+        log.record(
+            .reconcileUnread(
+                .init(
+                    pid: 4242,
+                    bundleID: "com.example.slow-app",
+                    source: .focusChanged,
+                    readMode: .timed,
+                    usedPreloadedAX: true,
+                    errorCode: AXError.cannotComplete.rawValue
+                )
+            )
+        )
         log.flush()
 
         let record = try XCTUnwrap(jsonRecords(at: log.currentFileURL).first)
@@ -505,14 +604,18 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
             usedPreloadedAX: true,
             axReadOutcome: .success(count: 2)
         )
-        log.record(.titleHeld(.init(
-            context: context,
-            pid: 4242,
-            bundleID: "com.example.slow-app",
-            seatToken: "tabgrp-4242-s1",
-            activeCgID: 77,
-            errorCode: AXError.cannotComplete.rawValue
-        )))
+        log.record(
+            .titleHeld(
+                .init(
+                    context: context,
+                    pid: 4242,
+                    bundleID: "com.example.slow-app",
+                    seatToken: "tabgrp-4242-s1",
+                    activeCgID: 77,
+                    errorCode: AXError.cannotComplete.rawValue
+                )
+            )
+        )
         log.flush()
 
         let record = try XCTUnwrap(jsonRecords(at: log.currentFileURL).first)
@@ -530,17 +633,37 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
     func testWindowSubscriptionEventsEncode() throws {
         let directory = makeRoot().appendingPathComponent("logs")
         let log = makeLogger(directory: directory)
-        log.record(.windowSubscription(InventoryWindowSubscriptionPayload(
-            event: .attempt, context: nil, flushID: 3, pid: 4242, bundleID: "com.example.app",
-            cgWindowID: 77, instanceID: 5, previousInstanceID: 4, kind: .renewal,
-            results: ["destroyed": AXError.success.rawValue, "miniaturized": AXError.cannotComplete.rawValue],
-            stop: .timeoutSkippedRest, covered: false, durationMs: 101.5
-        )))
-        log.record(.subscriptionRetryFlush(InventorySubscriptionRetryFlushPayload(
-            flushID: 3,
-            candidates: [.init(pid: 4242, cgWindowID: 77), .init(pid: 99, cgWindowID: 12)],
-            skippedInvalid: 1, executedPID: 4242, executedCgWindowID: 77, durationMs: 0.4
-        )))
+        log.record(
+            .windowSubscription(
+                InventoryWindowSubscriptionPayload(
+                    event: .attempt,
+                    context: nil,
+                    flushID: 3,
+                    pid: 4242,
+                    bundleID: "com.example.app",
+                    cgWindowID: 77,
+                    instanceID: 5,
+                    previousInstanceID: 4,
+                    kind: .renewal,
+                    results: ["destroyed": AXError.success.rawValue, "miniaturized": AXError.cannotComplete.rawValue],
+                    stop: .timeoutSkippedRest,
+                    covered: false,
+                    durationMs: 101.5
+                )
+            )
+        )
+        log.record(
+            .subscriptionRetryFlush(
+                InventorySubscriptionRetryFlushPayload(
+                    flushID: 3,
+                    candidates: [.init(pid: 4242, cgWindowID: 77), .init(pid: 99, cgWindowID: 12)],
+                    skippedInvalid: 1,
+                    executedPID: 4242,
+                    executedCgWindowID: 77,
+                    durationMs: 0.4
+                )
+            )
+        )
         log.flush()
 
         let records = try jsonRecords(at: log.currentFileURL)
@@ -580,7 +703,10 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
 
     private func sessionPayload() -> InventorySessionStartPayload {
         InventorySessionStartPayload(
-            version: "1.0", build: "1", processID: 42, operatingSystem: "test"
+            version: "1.0",
+            build: "1",
+            processID: 42,
+            operatingSystem: "test"
         )
     }
 

@@ -1,5 +1,6 @@
 import Combine
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 @MainActor

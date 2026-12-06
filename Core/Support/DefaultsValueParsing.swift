@@ -8,8 +8,9 @@ enum DefaultsValueParsing {
     /// 真正的数值对象且有限；布尔、字符串、缺失、NaN / inf → nil。
     nonisolated static func finiteNumericValue(_ value: Any?) -> Double? {
         guard let value,
-              CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID(),
-              let number = value as? NSNumber else {
+            CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID(),
+            let number = value as? NSNumber
+        else {
             return nil
         }
         let result = number.doubleValue
@@ -19,8 +20,9 @@ enum DefaultsValueParsing {
     /// 只认真正的布尔对象（`CFBoolean`）；数字 0 / 1 不算布尔。
     nonisolated static func strictBooleanValue(_ value: Any?) -> Bool? {
         guard let value,
-              CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID(),
-              let number = value as? NSNumber else {
+            CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID(),
+            let number = value as? NSNumber
+        else {
             return nil
         }
         return number.boolValue

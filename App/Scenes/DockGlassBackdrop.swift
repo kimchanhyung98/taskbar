@@ -27,7 +27,7 @@ struct DockGlassBackdrop: View {
                     usesDiagonalHighlight: matchesDockRefraction && DockGlassPresentation.diagonalHighlightEnabled
                         && variant == DockLiquidGlassConfiguration.dockSystemVariant
                 )
-                    .allowsHitTesting(false)
+                .allowsHitTesting(false)
             } else if #available(macOS 26.0, *), usesLiquidGlass {
                 DockLiquidGlassPlate(
                     cornerRadius: cornerRadius,
@@ -69,18 +69,25 @@ struct DockPanelBackdrop: View {
     var matchesDockRefraction: Bool = false
 
     var body: some View {
-        DockGlassBackdrop(material: theme.effectivePanelMaterial,
-                          usesLiquidGlass: usesLiquidGlass,
-                          cornerRadius: cornerRadius,
-                          saturation: theme.effectiveBackdropSaturation,
-                          thicknessEnabled: theme.drawsEffectiveThickness,
-                          matchesDockRefraction: matchesDockRefraction)
-            .padding(-DockLiquidGlassConfiguration.backdropOutset(
+        DockGlassBackdrop(
+            material: theme.effectivePanelMaterial,
+            usesLiquidGlass: usesLiquidGlass,
+            cornerRadius: cornerRadius,
+            saturation: theme.effectiveBackdropSaturation,
+            thicknessEnabled: theme.drawsEffectiveThickness,
+            matchesDockRefraction: matchesDockRefraction
+        )
+        .padding(
+            -DockLiquidGlassConfiguration.backdropOutset(
                 usesLiquidGlass: usesLiquidGlass,
-                usesSystemVariant: DockGlassPresentation.usesSystemVariant))
-            .dockBackdropClip(cornerRadius: cornerRadius,
-                              skip: usesLiquidGlass && DockGlassPresentation.usesSystemVariant)
-            .ignoresSafeArea()
+                usesSystemVariant: DockGlassPresentation.usesSystemVariant
+            )
+        )
+        .dockBackdropClip(
+            cornerRadius: cornerRadius,
+            skip: usesLiquidGlass && DockGlassPresentation.usesSystemVariant
+        )
+        .ignoresSafeArea()
     }
 }
 
@@ -102,16 +109,20 @@ extension View {
         highlighted: Bool = false
     ) -> some View {
         let configuration = DockGlassPresentation.configuration
-        let strokeWidth = DockPanelRimPlan.themeStrokeWidth(usesLiquidGlass: usesLiquidGlass,
-                                                            highlighted: highlighted,
-                                                            lineWidth: lineWidth)
+        let strokeWidth = DockPanelRimPlan.themeStrokeWidth(
+            usesLiquidGlass: usesLiquidGlass,
+            highlighted: highlighted,
+            lineWidth: lineWidth
+        )
         return overlay {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(style, lineWidth: strokeWidth)
         }
         .overlay {
-            if DockPanelRimPlan.glassRimVisible(usesLiquidGlass: usesLiquidGlass,
-                                                usesSystemVariant: DockGlassPresentation.usesSystemVariant) {
+            if DockPanelRimPlan.glassRimVisible(
+                usesLiquidGlass: usesLiquidGlass,
+                usesSystemVariant: DockGlassPresentation.usesSystemVariant
+            ) {
                 DockGlassRim(cornerRadius: cornerRadius, configuration: configuration)
             }
         }
@@ -147,14 +158,18 @@ private struct DockGlassRim: View {
         ZStack {
             // 外圈：那个满像素。
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(configuration.borderPeakOpacity),
-                              lineWidth: width)
+                .strokeBorder(
+                    Color.white.opacity(configuration.borderPeakOpacity),
+                    lineWidth: width
+                )
             // 内圈：紧贴外圈的半档。只画外圈时峰值一样，但视觉分量只有一半，
             // 肉眼就是「没原生亮」（owner 2026-08-16 反馈）。
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .inset(by: width)
-                .strokeBorder(Color.white.opacity(configuration.borderInnerOpacity),
-                              lineWidth: width)
+                .strokeBorder(
+                    Color.white.opacity(configuration.borderInnerOpacity),
+                    lineWidth: width
+                )
         }
         // 整圈按峰值档画，再用蒙版把长边压到 edgeLevel、把 ↗↙ 两角挖到几乎没有。
         .mask { cornerModulation }
@@ -170,30 +185,38 @@ private struct DockGlassRim: View {
             cornerGradient(.topLeading, radius: radius, color: .white)
             cornerGradient(.bottomTrailing, radius: radius, color: .white)
             // ↗↙：挖掉，只剩一点点。
-            cornerGradient(.topTrailing, radius: radius,
-                           color: .white.opacity(configuration.borderCornerCut))
-                .blendMode(.destinationOut)
-            cornerGradient(.bottomLeading, radius: radius,
-                           color: .white.opacity(configuration.borderCornerCut))
-                .blendMode(.destinationOut)
+            cornerGradient(
+                .topTrailing,
+                radius: radius,
+                color: .white.opacity(configuration.borderCornerCut)
+            )
+            .blendMode(.destinationOut)
+            cornerGradient(
+                .bottomLeading,
+                radius: radius,
+                color: .white.opacity(configuration.borderCornerCut)
+            )
+            .blendMode(.destinationOut)
         }
         // 没有它，destinationOut 会穿透到底板去挖，而不是只作用在这张蒙版内部。
         .compositingGroup()
     }
 
     private func cornerGradient(_ center: UnitPoint, radius: CGFloat, color: Color) -> some View {
-        RadialGradient(colors: [color, color.opacity(0)],
-                       center: center,
-                       startRadius: 0,
-                       endRadius: radius)
+        RadialGradient(
+            colors: [color, color.opacity(0)],
+            center: center,
+            startRadius: 0,
+            endRadius: radius
+        )
     }
 }
 
-private extension View {
+extension View {
     /// The variant plate clips itself (circular corners); our continuous-corner clip at the same
     /// radius would shave its rim at the corners.
     @ViewBuilder
-    func dockBackdropClip(cornerRadius: CGFloat, skip: Bool) -> some View {
+    fileprivate func dockBackdropClip(cornerRadius: CGFloat, skip: Bool) -> some View {
         if skip { self } else { clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
     }
 }
@@ -244,13 +267,16 @@ enum DockGlassPresentation {
         guard configuration.isEnabled else { return }
         if compositeActive {
             let c = configuration
-            let rim = "peak=\(c.borderPeakOpacity) edge=\(c.borderEdgeLevel) "
+            let rim =
+                "peak=\(c.borderPeakOpacity) edge=\(c.borderEdgeLevel) "
                 + "cut=\(c.borderCornerCut) spread=\(c.borderCornerSpread) w=\(c.borderLineWidth)"
-            print("[glass] taskbar composite active, clearTint=\(c.clearTintOpacity), rim(\(rim)), "
-                + "background=\(c.backgroundMaterialOpacity), windowBlur=\(c.windowBlurRadius), "
-                + "systemVariant=\(activeSystemVariant.map(String.init) ?? "off"), "
-                + "dockRefraction=\(dockRefractionEnabled), diagonalHighlight=\(diagonalHighlightEnabled), "
-                + "highlightBoost=\(highlightBoostEnabled)")
+            print(
+                "[glass] taskbar composite active, clearTint=\(c.clearTintOpacity), rim(\(rim)), "
+                    + "background=\(c.backgroundMaterialOpacity), windowBlur=\(c.windowBlurRadius), "
+                    + "systemVariant=\(activeSystemVariant.map(String.init) ?? "off"), "
+                    + "dockRefraction=\(dockRefractionEnabled), diagonalHighlight=\(diagonalHighlightEnabled), "
+                    + "highlightBoost=\(highlightBoostEnabled)"
+            )
         } else if #available(macOS 26.0, *) {
             print("[glass] composite unavailable; using NSVisualEffectView")
         } else {
@@ -279,7 +305,9 @@ private final class DockSystemGlassEffectView: NSGlassEffectView {
         // Next turn: `presentInitialPanels` orders the panel in after this layout pass.
         DispatchQueue.main.async { [weak self] in self?.refreshWindowState() }
         occlusionObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+            forName: NSWindow.didChangeOcclusionStateNotification,
+            object: window,
+            queue: .main
         ) { [weak self] _ in self?.refreshWindowState() }
     }
 
@@ -318,11 +346,13 @@ private struct DockSystemGlassVariantPlate: NSViewRepresentable {
 
     private func configureObserver(_ observer: DockGlassRefractionObserver, for view: NSView) {
         if matchesDockRefraction || usesDiagonalHighlight {
-            observer.attach(to: view,
-                            refractionEnabled: matchesDockRefraction,
-                            diagonalHighlightEnabled: usesDiagonalHighlight,
-                            highlightAmount: DockGlassPresentation.highlightBoostEnabled
-                                ? DockLiquidGlassConfiguration.boostedHighlightAmount : nil)
+            observer.attach(
+                to: view,
+                refractionEnabled: matchesDockRefraction,
+                diagonalHighlightEnabled: usesDiagonalHighlight,
+                highlightAmount: DockGlassPresentation.highlightBoostEnabled
+                    ? DockLiquidGlassConfiguration.boostedHighlightAmount : nil
+            )
         } else {
             observer.stop()
         }
@@ -350,8 +380,12 @@ private final class DockGlassRefractionObserver {
     private var diagonalHighlightEnabled = false
     private var highlightAmount: Double?
 
-    func attach(to view: NSView, refractionEnabled: Bool, diagonalHighlightEnabled: Bool,
-                highlightAmount: Double?) {
+    func attach(
+        to view: NSView,
+        refractionEnabled: Bool,
+        diagonalHighlightEnabled: Bool,
+        highlightAmount: Double?
+    ) {
         if self.view !== view {
             stop()
             self.view = view
@@ -394,13 +428,15 @@ private final class DockGlassRefractionObserver {
             if layerObservations[id] == nil {
                 layerObservations[id] = [
                     layer.observe(\.sublayers) { [weak self] _, _ in self?.scheduleRefresh() },
-                    layer.observe(\.filters) { [weak self] _, _ in self?.scheduleRefresh() }
+                    layer.observe(\.filters) { [weak self] _, _ in self?.scheduleRefresh() },
                 ]
             }
             if refractionEnabled {
-                _ = TEDockGlassSetRefraction(layer,
-                                            DockLiquidGlassConfiguration.dockInnerRefractionHeight,
-                                            DockLiquidGlassConfiguration.dockInnerRefractionAmount)
+                _ = TEDockGlassSetRefraction(
+                    layer,
+                    DockLiquidGlassConfiguration.dockInnerRefractionHeight,
+                    DockLiquidGlassConfiguration.dockInnerRefractionAmount
+                )
             }
             if diagonalHighlightEnabled {
                 if effectObservations[id] == nil {
@@ -408,10 +444,12 @@ private final class DockGlassRefractionObserver {
                         self?.scheduleRefresh()
                     }
                 }
-                _ = TEDockGlassSetHighlight(layer,
-                                           DockLiquidGlassConfiguration.diagonalKeyAngle,
-                                           DockLiquidGlassConfiguration.diagonalFillAngle,
-                                           highlightAmount.map { NSNumber(value: $0) })
+                _ = TEDockGlassSetHighlight(
+                    layer,
+                    DockLiquidGlassConfiguration.diagonalKeyAngle,
+                    DockLiquidGlassConfiguration.diagonalFillAngle,
+                    highlightAmount.map { NSNumber(value: $0) }
+                )
             }
             pending.append(contentsOf: layer.sublayers ?? [])
         }
@@ -519,7 +557,8 @@ final class DockTaskbarLiquidGlassBackgroundView: NSView {
         layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
         // 不是观感层：WindowServer 需要一块非零 alpha 的形状才肯做背景模糊。
-        layer?.backgroundColor = NSColor.black
+        layer?.backgroundColor =
+            NSColor.black
             .withAlphaComponent(configuration.backgroundPlateOpacity)
             .cgColor
         for view in [liveBackdropSubscriptionView, materialView, dimmingOverlayView] {
@@ -540,7 +579,8 @@ final class DockTaskbarLiquidGlassBackgroundView: NSView {
     private func updateOverlayColor() {
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let color = isDark ? NSColor.black : NSColor.white
-        dimmingOverlayView.layer?.backgroundColor = color
+        dimmingOverlayView.layer?.backgroundColor =
+            color
             .withAlphaComponent(configuration.dimmingOpacity)
             .cgColor
     }

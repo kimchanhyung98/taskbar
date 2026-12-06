@@ -5,9 +5,9 @@ import UniformTypeIdentifiers
 /// （`PinnedFolderStore.sortOrders`，path → rawValue）。声明顺序即菜单显示顺序。
 enum FolderSortOrder: String, CaseIterable {
     case name
-    case dateAdded      // 默认：添加日期,最新在前（与旧版唯一排序口径一致）
-    case dateModified   // 修改日期,最新在前
-    case dateCreated    // Date Created, newest first; sits after Date Modified as on the native Dock
+    case dateAdded  // 默认：添加日期,最新在前（与旧版唯一排序口径一致）
+    case dateModified  // 修改日期,最新在前
+    case dateCreated  // Date Created, newest first; sits after Date Modified as on the native Dock
     case kind
 
     static let `default`: FolderSortOrder = .dateAdded
@@ -99,8 +99,10 @@ enum FolderContentsLoader {
     }
 
     static func load(directory: URL) throws -> [Entry] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .addedToDirectoryDateKey, .contentModificationDateKey,
-                                      .creationDateKey, .isPackageKey, .isAliasFileKey]
+        let keys: [URLResourceKey] = [
+            .isDirectoryKey, .addedToDirectoryDateKey, .contentModificationDateKey,
+            .creationDateKey, .isPackageKey, .isAliasFileKey,
+        ]
         let urls = try FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: keys,
@@ -157,9 +159,11 @@ enum FolderContentsLoader {
             // 显式两级：组别数字 → 组内种类名 → 文件名。不用哨兵字符拼进字符串——
             // localizedStandardCompare 会忽略控制字符,"\0" 前缀保证不了文件夹恒在最前（单测抓到）。
             return entries.sorted { a, b in
-                let ra = kindRank(for: a), rb = kindRank(for: b)
+                let ra = kindRank(for: a)
+                let rb = kindRank(for: b)
                 if ra != rb { return ra < rb }
-                let ka = kindName(for: a), kb = kindName(for: b)
+                let ka = kindName(for: a)
+                let kb = kindName(for: b)
                 if ka != kb { return ka.localizedStandardCompare(kb) == .orderedAscending }
                 return a.name.localizedStandardCompare(b.name) == .orderedAscending
             }
@@ -197,15 +201,23 @@ enum FolderContentsLoader {
     /// Unreadable paths stay as `isAccessible == false` entries: without the folder's privacy
     /// permission an existing file looks the same as a deleted one to `fileExists`.
     static func entries(forPaths paths: [String]) -> [Entry] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .addedToDirectoryDateKey, .contentModificationDateKey,
-                                      .creationDateKey]
+        let keys: [URLResourceKey] = [
+            .isDirectoryKey, .addedToDirectoryDateKey, .contentModificationDateKey,
+            .creationDateKey,
+        ]
         return paths.compactMap { path in
             let reachability = FileReachability.of(path: path)
             guard reachability != .missing else { return nil }
             let url = URL(fileURLWithPath: path)
             guard reachability == .exists else {
-                return Entry(url: url, name: url.lastPathComponent, isDirectory: false,
-                             dateAdded: nil, dateModified: nil, isAccessible: false)
+                return Entry(
+                    url: url,
+                    name: url.lastPathComponent,
+                    isDirectory: false,
+                    dateAdded: nil,
+                    dateModified: nil,
+                    isAccessible: false
+                )
             }
             let values = try? url.resourceValues(forKeys: Set(keys))
             return Entry(

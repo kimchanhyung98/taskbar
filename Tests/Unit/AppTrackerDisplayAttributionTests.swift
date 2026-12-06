@@ -29,7 +29,9 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertEqual(tracker.snapshot.windows[WindowID(rawValue: "cgw-\(cgWindow)")]?.displayUUID, "A")
 
         let changed = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnB, isMinimized: false)],
             readOutcome: .success(count: 1)
         )
@@ -46,7 +48,9 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         let before = tracker.snapshot
 
         let changed = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnAMoved, isMinimized: false)],
             readOutcome: .success(count: 1)
         )
@@ -62,7 +66,9 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
 
         // AX 路：最小化窗口在别的屏读到帧，键不动。
         let changed = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnB, isMinimized: true)],
             readOutcome: .success(count: 1)
         )
@@ -82,7 +88,9 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(displayUUID: "A", isHidden: true))
 
         let changed = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnB, isMinimized: false)],
             readOutcome: .success(count: 1)
         )
@@ -94,17 +102,23 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
 
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(
-            cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnAMoved])
-        ))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(
+                cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnAMoved])
+            )
+        )
         // The first tick that sees the new display only proposes it; the second agreeing tick applies it.
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(
-            cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])
-        ))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(
+                cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])
+            )
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
-        XCTAssertTrue(tracker.refreshDisplayAttributionFromCGForTesting(
-            cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])
-        ))
+        XCTAssertTrue(
+            tracker.refreshDisplayAttributionFromCGForTesting(
+                cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])
+            )
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
         // 只改键，不碰 AX 帧（`frameKey` / `seatsAtFrame` 靠它）。
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.bounds, frameOnA)
@@ -118,11 +132,15 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
         let midAnimation = CGRect(x: 1400, y: 500, width: 120, height: 90)
 
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(
-            cgSnapshot: cgSnapshot(bounds: [cgWindow: midAnimation])
-        ))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(
+                cgSnapshot: cgSnapshot(bounds: [cgWindow: midAnimation])
+            )
+        )
         _ = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnA, isMinimized: true)],
             readOutcome: .success(count: 1)
         )
@@ -130,16 +148,22 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
 
         // Restored and sampled mid-flight again: the earlier proposal is gone, so this is a first sighting.
         _ = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnA, isMinimized: false)],
             readOutcome: .success(count: 1)
         )
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(
-            cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnA])
-        ))
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(
-            cgSnapshot: cgSnapshot(bounds: [cgWindow: midAnimation])
-        ))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(
+                cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnA])
+            )
+        )
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(
+                cgSnapshot: cgSnapshot(bounds: [cgWindow: midAnimation])
+            )
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
     }
 
@@ -147,9 +171,11 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
         XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot()))
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(
-            cgSnapshot: cgSnapshot(bounds: [cgWindow: CGRect(x: 9000, y: 9000, width: 10, height: 10)])
-        ))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(
+                cgSnapshot: cgSnapshot(bounds: [cgWindow: CGRect(x: 9000, y: 9000, width: 10, height: 10)])
+            )
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
     }
 
@@ -176,18 +202,22 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
 
     func testNewSeatTakesItsDisplayFromTheAXFrame() {
         let tracker = makeTracker()
-        tracker.installFixtureForTesting(AppEntry(
-            pid: pid,
-            bundleIdentifier: "com.example.fixture",
-            appName: "Fixture",
-            activationPolicy: .regular,
-            executablePath: "/Applications/Fixture.app",
-            windowsByID: [:],
-            windowOrder: [],
-            isHidden: false
-        ))
+        tracker.installFixtureForTesting(
+            AppEntry(
+                pid: pid,
+                bundleIdentifier: "com.example.fixture",
+                appName: "Fixture",
+                activationPolicy: .regular,
+                executablePath: "/Applications/Fixture.app",
+                windowsByID: [:],
+                windowOrder: [],
+                isHidden: false
+            )
+        )
         let changed = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnB, isMinimized: false)],
             readOutcome: .success(count: 1)
         )
@@ -206,18 +236,24 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
 
         // 冻结期内：AX 读到的帧还在 A → 不动；CG 遍历同样不动。
         let changed = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: Date(),
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: Date(),
             eligible: [makeSnapshot(bounds: frameOnA, isMinimized: false)],
             readOutcome: .success(count: 1)
         )
         XCTAssertFalse(changed)
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnA])))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnA]))
+        )
 
         // 冻结期过后（读的 now 在 hold 之后）：真值校正回 A。
         let later = Date().addingTimeInterval(AppTracker.displayMoveHold + 1)
         let corrected = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: later,
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: later,
             eligible: [makeSnapshot(bounds: frameOnA, isMinimized: false)],
             readOutcome: .success(count: 1)
         )
@@ -227,8 +263,12 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         // 回滚（hold: .none）立刻生效且不冻结。
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B"))
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "A", hold: .none))
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])))
-        XCTAssertTrue(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB]))
+        )
+        XCTAssertTrue(
+            tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB]))
+        )
         XCTAssertFalse(tracker.noteWindowMoved(pid: pid, cgWindowID: 999, displayUUID: "B"), "不在册的座位不认")
     }
 
@@ -239,25 +279,33 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B", hold: .untilVisible))
 
-        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnA])))
+        XCTAssertFalse(
+            tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnA]))
+        )
         tracker.screenParametersChangedForTesting()
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
 
         // 很久以后 AX 仍没读到它可见（最小化态）→ 仍钉着（最小化标志本身变了算变化，与键无关）。
         let later = Date().addingTimeInterval(3600)
         _ = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: later,
+            pid: pid,
+            cgSnapshot: cgSnapshot(),
+            now: later,
             eligible: [makeSnapshot(bounds: frameOnA, isMinimized: true)],
             readOutcome: .success(count: 1)
         )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
 
         // AX 读到可见帧在 A → 按帧走、放开钉子。
-        XCTAssertTrue(tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cgSnapshot(), now: later,
-            eligible: [makeSnapshot(bounds: frameOnA, isMinimized: false)],
-            readOutcome: .success(count: 1)
-        ))
+        XCTAssertTrue(
+            tracker.reconcileFixtureForTesting(
+                pid: pid,
+                cgSnapshot: cgSnapshot(),
+                now: later,
+                eligible: [makeSnapshot(bounds: frameOnA, isMinimized: false)],
+                readOutcome: .success(count: 1)
+            )
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUIDHoldUntil)
     }
@@ -271,13 +319,20 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B"))
         let other: CGWindowID = 92
         let cg = AppTrackerCGWindowSnapshot(
-            allWindowIDs: [cgWindow, other], onScreenWindowIDs: [cgWindow, other],
-            windowIDsByPID: [pid: [cgWindow, other]], alphaByWindowID: [:], boundsByWindowID: [:]
+            allWindowIDs: [cgWindow, other],
+            onScreenWindowIDs: [cgWindow, other],
+            windowIDsByPID: [pid: [cgWindow, other]],
+            alphaByWindowID: [:],
+            boundsByWindowID: [:]
         )
         _ = tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: cg, now: Date(),
-            eligible: [makeSnapshot(bounds: frameOnB, isMinimized: false),
-                       makeSnapshot(bounds: frameOnA, isMinimized: false, cgWindowID: other)],
+            pid: pid,
+            cgSnapshot: cg,
+            now: Date(),
+            eligible: [
+                makeSnapshot(bounds: frameOnB, isMinimized: false),
+                makeSnapshot(bounds: frameOnA, isMinimized: false, cgWindowID: other),
+            ],
             readOutcome: .success(count: 2)
         )
         let app = tracker.fixtureAppForTesting(pid: pid)
@@ -294,17 +349,29 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
 
         tracker.rebuildSnapshotForTesting(onScreenCGIDs: [cgWindow])
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B"))
-        XCTAssertEqual(tracker.resolveFailedWindowMove(pid: pid, cgWindowID: cgWindow, target: "B", previous: "A"), .rolledBack)
+        XCTAssertEqual(
+            tracker.resolveFailedWindowMove(pid: pid, cgWindowID: cgWindow, target: "B", previous: "A"),
+            .rolledBack
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUIDHoldUntil)
 
         tracker.rebuildSnapshotForTesting(onScreenCGIDs: [])
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B"))
-        XCTAssertEqual(tracker.resolveFailedWindowMove(pid: pid, cgWindowID: cgWindow, target: "B", previous: "A"), .pinnedToTarget)
+        XCTAssertEqual(
+            tracker.resolveFailedWindowMove(pid: pid, cgWindowID: cgWindow, target: "B", previous: "A"),
+            .pinnedToTarget
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
-        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUIDHoldUntil, .distantFuture)
+        XCTAssertEqual(
+            tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUIDHoldUntil,
+            .distantFuture
+        )
 
-        XCTAssertEqual(tracker.resolveFailedWindowMove(pid: pid, cgWindowID: 999, target: "B", previous: "A"), .seatGone)
+        XCTAssertEqual(
+            tracker.resolveFailedWindowMove(pid: pid, cgWindowID: 999, target: "B", previous: "A"),
+            .seatGone
+        )
     }
 
     /// 「在运行但没窗口」的兜底卡落在窗口最后所在的屏；拖到别的条上（`noteNoWindowHome`）改它。
@@ -314,10 +381,21 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         tracker.rebuildSnapshotForTesting()
 
         // 窗口关掉（AX 没了、CG 也没了）→ 座位释放 → 兜底卡带着「最后在 B」。
-        let empty = AppTrackerCGWindowSnapshot(allWindowIDs: [], onScreenWindowIDs: [], windowIDsByPID: [:], alphaByWindowID: [:])
-        XCTAssertTrue(tracker.reconcileFixtureForTesting(
-            pid: pid, cgSnapshot: empty, now: Date(), eligible: [], readOutcome: .success(count: 0)
-        ))
+        let empty = AppTrackerCGWindowSnapshot(
+            allWindowIDs: [],
+            onScreenWindowIDs: [],
+            windowIDsByPID: [:],
+            alphaByWindowID: [:]
+        )
+        XCTAssertTrue(
+            tracker.reconcileFixtureForTesting(
+                pid: pid,
+                cgSnapshot: empty,
+                now: Date(),
+                eligible: [],
+                readOutcome: .success(count: 0)
+            )
+        )
         tracker.rebuildSnapshotForTesting()
         let fallbackID = WindowID(rawValue: "app-com.example.fixture")
         XCTAssertEqual(tracker.snapshot.windows[fallbackID]?.displayUUID, "B")

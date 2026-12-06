@@ -43,12 +43,14 @@ final class AppIconStampTests: XCTestCase {
 
     func testRewritingInfoPlistChangesStamp() throws {
         try FileManager.default.setAttributes(
-            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: infoPlist.path
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)],
+            ofItemAtPath: infoPlist.path
         )
         let original = try XCTUnwrap(AppIconStamp.stamp(atPath: app.path))
         try writeInfoPlist(version: "2")
         try FileManager.default.setAttributes(
-            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_001)], ofItemAtPath: infoPlist.path
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_001)],
+            ofItemAtPath: infoPlist.path
         )
         let updated = try XCTUnwrap(AppIconStamp.stamp(atPath: app.path))
         XCTAssertNotEqual(original, updated)
@@ -64,7 +66,8 @@ final class AppIconStampTests: XCTestCase {
     private func writeInfoPlist(version: String) throws {
         let data = try PropertyListSerialization.data(
             fromPropertyList: ["CFBundleIdentifier": "test.app-icon-stamp", "CFBundleVersion": version],
-            format: .xml, options: 0
+            format: .xml,
+            options: 0
         )
         try data.write(to: infoPlist)
     }

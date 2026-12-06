@@ -92,14 +92,16 @@ private final class ScrollReverserEventTapThread {
     private func run() {
         autoreleasepool {
             let mask = CGEventMask(1) << CGEventType.scrollWheel.rawValue
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: Self.callback,
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
+            guard
+                let tap = CGEvent.tapCreate(
+                    tap: .cgSessionEventTap,
+                    place: .headInsertEventTap,
+                    options: .defaultTap,
+                    eventsOfInterest: mask,
+                    callback: Self.callback,
+                    userInfo: Unmanaged.passUnretained(self).toOpaque()
+                )
+            else {
                 logger.error("scroll-tap-create-failed")
                 finished.signal()
                 return
@@ -141,10 +143,12 @@ private final class ScrollReverserEventTapThread {
         let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
         if Self.traceEnabled, traceRemaining > 0 {
             traceRemaining -= 1
-            print("[scrollrev] cont=\(isContinuous ? 1 : 0)"
-                + " axis1=\(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))"
-                + " point1=\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))"
-                + " fixed1=\(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1))")
+            print(
+                "[scrollrev] cont=\(isContinuous ? 1 : 0)"
+                    + " axis1=\(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))"
+                    + " point1=\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))"
+                    + " fixed1=\(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1))"
+            )
         }
         guard ScrollReverserDecision.shouldReverse(isContinuous: isContinuous) else { return }
         let deltas = ScrollWheelDeltas(

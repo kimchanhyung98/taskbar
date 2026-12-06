@@ -34,7 +34,8 @@ struct SandboxEnvironment {
     static var current: SandboxEnvironment {
         let key = "com.apple.security.app-sandbox" as CFString
         guard let task = SecTaskCreateFromSelf(nil),
-              let value = SecTaskCopyValueForEntitlement(task, key, nil) else {
+            let value = SecTaskCopyValueForEntitlement(task, key, nil)
+        else {
             return SandboxEnvironment(isSandboxed: false)
         }
         return SandboxEnvironment(isSandboxed: (value as? Bool) == true)
@@ -52,10 +53,14 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     private let urlOpener: URLOpener
     private let readerQueue = DispatchQueue(label: "com.caye.macosdockcc.v2.native-dock-reader", qos: .userInitiated)
 
-    init(sandbox: SandboxEnvironment = .current,
-         runner: @escaping ShellRunner = NativeDockPreferencesService.runProcess,
-         autohideReader: @escaping @Sendable () -> NativeDockAutohideState? = { NativeDockPreferencesService.readAutohideStateFromSystem() },
-         urlOpener: @escaping URLOpener = NativeDockPreferencesService.openURL) {
+    init(
+        sandbox: SandboxEnvironment = .current,
+        runner: @escaping ShellRunner = NativeDockPreferencesService.runProcess,
+        autohideReader: @escaping @Sendable () -> NativeDockAutohideState? = {
+            NativeDockPreferencesService.readAutohideStateFromSystem()
+        },
+        urlOpener: @escaping URLOpener = NativeDockPreferencesService.openURL
+    ) {
         self.sandbox = sandbox
         self.runner = runner
         self.autohideReader = autohideReader
@@ -79,7 +84,8 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     /// 深链失败时交给系统打开 Dock.prefPane；两条路径都不启动子进程。
     func openSystemSettings() -> Bool {
         if let primary = URL(string: "x-apple.systempreferences:com.apple.preference.dock"),
-           urlOpener(primary) {
+            urlOpener(primary)
+        {
             return true
         }
         return urlOpener(URL(fileURLWithPath: "/System/Library/PreferencePanes/Dock.prefPane"))
@@ -166,7 +172,8 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     /// 引导那一屏：三项各自可选，命令按 autohide → mineffect → minimize-to-application 排，
     /// **末尾只追加一条 `killall Dock`**。每写一项就重启一次的话，用户会看到屏幕连闪三下。
     /// 一项都没勾就返回空数组——不写、不重启、不闪。
-    static func commands(for recommendations: NativeDockRecommendations) -> [(executable: String, arguments: [String])] {
+    static func commands(for recommendations: NativeDockRecommendations) -> [(executable: String, arguments: [String])]
+    {
         guard !recommendations.isEmpty else { return [] }
 
         var commands: [(executable: String, arguments: [String])] = []
@@ -177,7 +184,9 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
             commands.append(("/usr/bin/defaults", ["write", "com.apple.dock", "mineffect", "-string", "scale"]))
         }
         if recommendations.minimizeIntoAppIcon {
-            commands.append(("/usr/bin/defaults", ["write", "com.apple.dock", "minimize-to-application", "-bool", "true"]))
+            commands.append(
+                ("/usr/bin/defaults", ["write", "com.apple.dock", "minimize-to-application", "-bool", "true"])
+            )
         }
         return commands + [restartDockCommand]
     }
@@ -192,12 +201,16 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
             return autohideWriteCommands(enabled: false)
         }
 
-        let effectiveDelay = delay >= AppSettingsStore.neverWakeDelay
+        let effectiveDelay =
+            delay >= AppSettingsStore.neverWakeDelay
             ? noWakeDelay
             : AppSettingsStore.snapDelay(delay, fallbackForNonFinite: AppSettingsStore.defaultNativeDockAutoHideDelay)
         return [
             ("/usr/bin/defaults", ["write", "com.apple.dock", "autohide", "-bool", "true"]),
-            ("/usr/bin/defaults", ["write", "com.apple.dock", "autohide-delay", "-float", String(format: "%.1f", effectiveDelay)]),
+            (
+                "/usr/bin/defaults",
+                ["write", "com.apple.dock", "autohide-delay", "-float", String(format: "%.1f", effectiveDelay)]
+            ),
         ]
     }
 

@@ -95,8 +95,9 @@ enum AbsentSeatReleaseDecision {
         case .includesNonCurrent: return .notHidden(.onNonCurrentSpace)
         }
         guard let first = input.firstHidden,
-              first.cgWindowID == input.cgWindowID,
-              first.instanceID == input.instanceID else { return .markFirst }
+            first.cgWindowID == input.cgWindowID,
+            first.instanceID == input.instanceID
+        else { return .markFirst }
         let age = input.now - first.uptime
         if age < confirmMinInterval { return .holdMark }
         if age > confirmMaxInterval { return .markFirst }
@@ -168,22 +169,24 @@ struct LiveAbsentSeatProber: AbsentSeatProbing {
     private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> CFArray?
     private typealias CopyManagedDisplaySpacesFn = @convention(c) (Int32) -> CFArray?
 
-    private static let symbols: (cid: Int32, forWindows: CopySpacesForWindowsFn, managed: CopyManagedDisplaySpacesFn)? = {
-        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
-              let cidSym = dlsym(handle, "SLSMainConnectionID"),
-              let forWindowsSym = dlsym(handle, "SLSCopySpacesForWindows"),
-              let managedSym = dlsym(handle, "SLSCopyManagedDisplaySpaces") else { return nil }
-        return (
-            unsafeBitCast(cidSym, to: MainConnectionIDFn.self)(),
-            unsafeBitCast(forWindowsSym, to: CopySpacesForWindowsFn.self),
-            unsafeBitCast(managedSym, to: CopyManagedDisplaySpacesFn.self)
-        )
-    }()
+    private static let symbols: (cid: Int32, forWindows: CopySpacesForWindowsFn, managed: CopyManagedDisplaySpacesFn)? =
+        {
+            guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+                let cidSym = dlsym(handle, "SLSMainConnectionID"),
+                let forWindowsSym = dlsym(handle, "SLSCopySpacesForWindows"),
+                let managedSym = dlsym(handle, "SLSCopyManagedDisplaySpaces")
+            else { return nil }
+            return (
+                unsafeBitCast(cidSym, to: MainConnectionIDFn.self)(),
+                unsafeBitCast(forWindowsSym, to: CopySpacesForWindowsFn.self),
+                unsafeBitCast(managedSym, to: CopyManagedDisplaySpacesFn.self)
+            )
+        }()
 
     /// Selector `0x7` = every Space, as Dock uses it. Nil = unreadable (unknown, not "no Space").
     private static func spaceIDs(of cgWindowID: CGWindowID) -> [Int]? {
         guard cgWindowID > 0, let symbols,
-              let raw = symbols.forWindows(symbols.cid, 0x7, [NSNumber(value: cgWindowID)] as CFArray) as? [NSNumber]
+            let raw = symbols.forWindows(symbols.cid, 0x7, [NSNumber(value: cgWindowID)] as CFArray) as? [NSNumber]
         else { return nil }
         return raw.map(\.intValue)
     }

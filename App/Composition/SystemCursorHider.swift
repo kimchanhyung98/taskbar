@@ -20,18 +20,21 @@ final class SystemCursorHider {
         typealias MainConnectionIDFn = @convention(c) () -> Int32
         typealias SetConnectionPropertyFn = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
         guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
-              let cidSymbol = dlsym(handle, "SLSMainConnectionID"),
-              let setSymbol = dlsym(handle, "SLSSetConnectionProperty") else { return false }
+            let cidSymbol = dlsym(handle, "SLSMainConnectionID"),
+            let setSymbol = dlsym(handle, "SLSSetConnectionProperty")
+        else { return false }
         let cid = unsafeBitCast(cidSymbol, to: MainConnectionIDFn.self)()
         let set = unsafeBitCast(setSymbol, to: SetConnectionPropertyFn.self)
         return set(cid, cid, "SetsCursorInBackground" as CFString, kCFBooleanTrue) == 0
     }()
 
-    init(hideCursor: @escaping () -> CGError = {
-             guard SystemCursorHider.allowsBackgroundCursorControl else { return .failure }
-             return CGDisplayHideCursor(CGMainDisplayID())
-         },
-         showCursor: @escaping () -> CGError = { CGDisplayShowCursor(CGMainDisplayID()) }) {
+    init(
+        hideCursor: @escaping () -> CGError = {
+            guard SystemCursorHider.allowsBackgroundCursorControl else { return .failure }
+            return CGDisplayHideCursor(CGMainDisplayID())
+        },
+        showCursor: @escaping () -> CGError = { CGDisplayShowCursor(CGMainDisplayID()) }
+    ) {
         self.hideCursor = hideCursor
         self.showCursor = showCursor
     }

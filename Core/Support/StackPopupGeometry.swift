@@ -78,12 +78,24 @@ struct StackCellMetrics: Equatable {
 
     static let native = StackCellMetrics(
         cellSize: CGSize(width: StackPopupMetrics.cell, height: StackPopupMetrics.cell),
-        iconSize: StackPopupMetrics.iconSize, iconTop: StackPopupMetrics.iconTop, labelGap: 0,
-        labelSize: StackPopupMetrics.labelSize, labelWidth: StackPopupMetrics.labelWidth,
-        labelHeight: StackPopupMetrics.labelHeight, truncatesLabelTail: false)
-    static let drawer = StackCellMetrics(cellSize: CGSize(width: 112.5, height: 102), iconSize: 76, iconTop: 5,
-                                         labelGap: 2, labelSize: 13, labelWidth: 104, labelHeight: 16,
-                                         truncatesLabelTail: true)
+        iconSize: StackPopupMetrics.iconSize,
+        iconTop: StackPopupMetrics.iconTop,
+        labelGap: 0,
+        labelSize: StackPopupMetrics.labelSize,
+        labelWidth: StackPopupMetrics.labelWidth,
+        labelHeight: StackPopupMetrics.labelHeight,
+        truncatesLabelTail: false
+    )
+    static let drawer = StackCellMetrics(
+        cellSize: CGSize(width: 112.5, height: 102),
+        iconSize: 76,
+        iconTop: 5,
+        labelGap: 2,
+        labelSize: 13,
+        labelWidth: 104,
+        labelHeight: 16,
+        truncatesLabelTail: true
+    )
 }
 
 /// The plate around a grid: everything but the cells. `stack` is the native Dock's stack grid
@@ -114,15 +126,29 @@ struct StackPlateMetrics: Equatable {
     var scrollsToBottomEdge: Bool
 
     static let stack = StackPlateMetrics(
-        cell: .native, sidePadding: StackPopupMetrics.sidePadding,
-        scrollingTrailingPadding: StackPopupMetrics.sidePadding, scrollerGutter: StackPopupMetrics.scrollerGutter,
-        headerHeight: StackPopupMetrics.headerHeight, titleCenterY: StackPopupMetrics.titleCenterY,
-        hasSeparator: false, gridTop: StackPopupMetrics.headerHeight,
-        bottomPadding: StackPopupMetrics.bottomPadding, scrollsToBottomEdge: false)
+        cell: .native,
+        sidePadding: StackPopupMetrics.sidePadding,
+        scrollingTrailingPadding: StackPopupMetrics.sidePadding,
+        scrollerGutter: StackPopupMetrics.scrollerGutter,
+        headerHeight: StackPopupMetrics.headerHeight,
+        titleCenterY: StackPopupMetrics.titleCenterY,
+        hasSeparator: false,
+        gridTop: StackPopupMetrics.headerHeight,
+        bottomPadding: StackPopupMetrics.bottomPadding,
+        scrollsToBottomEdge: false
+    )
     static let drawer = StackPlateMetrics(
-        cell: .drawer, sidePadding: 20, scrollingTrailingPadding: 36.5, scrollerGutter: 36,
-        headerHeight: 56.5, titleCenterY: 28, hasSeparator: true, gridTop: 61.5,
-        bottomPadding: 6.5, scrollsToBottomEdge: true)
+        cell: .drawer,
+        sidePadding: 20,
+        scrollingTrailingPadding: 36.5,
+        scrollerGutter: 36,
+        headerHeight: 56.5,
+        titleCenterY: 28,
+        hasSeparator: true,
+        gridTop: 61.5,
+        bottomPadding: 6.5,
+        scrollsToBottomEdge: true
+    )
 
     /// The drawer's grid never grows past the Apps panel's 7 × 5.
     static let drawerMaxColumns = 7
@@ -130,9 +156,11 @@ struct StackPlateMetrics: Equatable {
 
     func plateSize(columns: Int, rows: Int, hasNote: Bool, scrolls: Bool) -> CGSize {
         let trailing = scrolls ? scrollingTrailingPadding : sidePadding
-        return CGSize(width: sidePadding + CGFloat(columns) * cell.cellSize.width + trailing,
-                      height: gridTop + (hasNote ? StackPopupMetrics.noteHeight : 0)
-                          + CGFloat(rows) * cell.cellSize.height + bottomPadding)
+        return CGSize(
+            width: sidePadding + CGFloat(columns) * cell.cellSize.width + trailing,
+            height: gridTop + (hasNote ? StackPopupMetrics.noteHeight : 0)
+                + CGFloat(rows) * cell.cellSize.height + bottomPadding
+        )
     }
 }
 
@@ -165,10 +193,12 @@ enum StackGridLayout {
         let fitColumns = Int(((screenSize.width - 2 * m.screenMargin - 2 * m.sidePadding) / m.cell).rounded(.down))
         let nominalRows = Int(((0.7 * screenSize.height - chromeHeight) / m.cell).rounded(.down))
         func rows(in height: CGFloat) -> Int { max(1, Int(((height - chromeHeight) / m.cell).rounded(.down))) }
-        return Limits(maxColumns: max(1, min(max(3, shareColumns), fitColumns)),
-                      nominalRows: max(2, nominalRows),
-                      fitRows: rows(in: availablePlateHeight),
-                      fitRowsWithNote: rows(in: availablePlateHeight - m.noteHeight))
+        return Limits(
+            maxColumns: max(1, min(max(3, shareColumns), fitColumns)),
+            nominalRows: max(2, nominalRows),
+            fitRows: rows(in: availablePlateHeight),
+            fitRowsWithNote: rows(in: availablePlateHeight - m.noteHeight)
+        )
     }
 
     /// The drawer's limits: the Apps panel's 7 × 5 (`StackPlateMetrics.drawer`), giving way only
@@ -176,16 +206,20 @@ enum StackGridLayout {
     static func drawerLimits(screenSize: CGSize, availablePlateHeight: CGFloat) -> Limits {
         let plate = StackPlateMetrics.drawer
         let cell = plate.cell.cellSize
-        let fitColumns = Int(((screenSize.width - 2 * StackPopupMetrics.screenMargin - plate.sidePadding
-                               - plate.scrollingTrailingPadding) / cell.width).rounded(.down))
+        let fitColumns = Int(
+            ((screenSize.width - 2 * StackPopupMetrics.screenMargin - plate.sidePadding
+                - plate.scrollingTrailingPadding) / cell.width).rounded(.down)
+        )
         func rows(in height: CGFloat) -> Int {
             let fit = Int(((height - plate.gridTop - plate.bottomPadding) / cell.height).rounded(.down))
             return max(1, min(StackPlateMetrics.drawerMaxRows, fit))
         }
-        return Limits(maxColumns: max(1, min(StackPlateMetrics.drawerMaxColumns, fitColumns)),
-                      nominalRows: StackPlateMetrics.drawerMaxRows,
-                      fitRows: rows(in: availablePlateHeight),
-                      fitRowsWithNote: rows(in: availablePlateHeight - StackPopupMetrics.noteHeight))
+        return Limits(
+            maxColumns: max(1, min(StackPlateMetrics.drawerMaxColumns, fitColumns)),
+            nominalRows: StackPlateMetrics.drawerMaxRows,
+            fitRows: rows(in: availablePlateHeight),
+            fitRowsWithNote: rows(in: availablePlateHeight - StackPopupMetrics.noteHeight)
+        )
     }
 
     /// A status line needs room to be read; the native grid never shows one.
@@ -259,11 +293,15 @@ enum DrawerGridShape {
     static func resolve(settledCount: Int, actualCount: Int, limits: StackGridLayout.Limits) -> Result {
         if settledCount == actualCount {
             guard actualCount > 0 else {
-                return Result(layout: .init(columns: StackGridLayout.noteMinColumns, visibleRows: 0, scrolls: false),
-                              showsHint: true)
+                return Result(
+                    layout: .init(columns: StackGridLayout.noteMinColumns, visibleRows: 0, scrolls: false),
+                    showsHint: true
+                )
             }
-            return Result(layout: StackGridLayout.resolve(cellCount: actualCount, limits: limits, hasNote: false),
-                          showsHint: false)
+            return Result(
+                layout: StackGridLayout.resolve(cellCount: actualCount, limits: limits, hasNote: false),
+                showsHint: false
+            )
         }
         let columns: Int
         let maxRows: Int
@@ -277,8 +315,10 @@ enum DrawerGridShape {
         }
         let rows = max(1, Int((Double(actualCount) / Double(columns)).rounded(.up)))
         let visibleRows = min(rows, max(1, maxRows))
-        return Result(layout: .init(columns: columns, visibleRows: visibleRows, scrolls: rows > visibleRows),
-                      showsHint: false)
+        return Result(
+            layout: .init(columns: columns, visibleRows: visibleRows, scrolls: rows > visibleRows),
+            showsHint: false
+        )
     }
 }
 
@@ -332,7 +372,9 @@ enum StackPopupOutline {
     /// draws the plate alone.
     static func path(plateSize: CGSize, arrowCenterX: CGFloat?) -> CGPath {
         let m = StackPopupMetrics.self
-        let (w, h, r) = (plateSize.width, plateSize.height, min(m.cornerRadius, min(plateSize.width, plateSize.height) / 2))
+        let (w, h, r) = (
+            plateSize.width, plateSize.height, min(m.cornerRadius, min(plateSize.width, plateSize.height) / 2)
+        )
         let path = CGMutablePath()
         path.move(to: CGPoint(x: r, y: 0))
         path.addArc(tangent1End: CGPoint(x: w, y: 0), tangent2End: CGPoint(x: w, y: h), radius: r)
@@ -340,9 +382,21 @@ enum StackPopupOutline {
         if let arrowCenterX {
             let cx = clampedArrowCenterX(arrowCenterX, plateWidth: w)
             let t = m.arrowSharpHeight
-            path.addArc(tangent1End: CGPoint(x: cx + t, y: h), tangent2End: CGPoint(x: cx, y: h + t), radius: m.arrowBaseRadius)
-            path.addArc(tangent1End: CGPoint(x: cx, y: h + t), tangent2End: CGPoint(x: cx - t, y: h), radius: m.arrowTipRadius)
-            path.addArc(tangent1End: CGPoint(x: cx - t, y: h), tangent2End: CGPoint(x: 0, y: h), radius: m.arrowBaseRadius)
+            path.addArc(
+                tangent1End: CGPoint(x: cx + t, y: h),
+                tangent2End: CGPoint(x: cx, y: h + t),
+                radius: m.arrowBaseRadius
+            )
+            path.addArc(
+                tangent1End: CGPoint(x: cx, y: h + t),
+                tangent2End: CGPoint(x: cx - t, y: h),
+                radius: m.arrowTipRadius
+            )
+            path.addArc(
+                tangent1End: CGPoint(x: cx - t, y: h),
+                tangent2End: CGPoint(x: 0, y: h),
+                radius: m.arrowBaseRadius
+            )
         }
         path.addArc(tangent1End: CGPoint(x: 0, y: h), tangent2End: CGPoint(x: 0, y: 0), radius: r)
         path.addArc(tangent1End: CGPoint(x: 0, y: 0), tangent2End: CGPoint(x: w, y: 0), radius: r)

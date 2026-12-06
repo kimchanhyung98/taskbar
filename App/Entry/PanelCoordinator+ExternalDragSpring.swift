@@ -29,7 +29,8 @@ extension PanelCoordinator {
                     self?.applyExternalSpring(.openTimerFired)
                 }
             case .cancelOpenTimer:
-                springOpenTimer?.invalidate(); springOpenTimer = nil
+                springOpenTimer?.invalidate()
+                springOpenTimer = nil
             case .armCloseTimer:
                 springCloseTimer?.invalidate()
                 springCloseTimer = armSpringTimer(after: ExternalDragSpringLoad.closeDelay) { [weak self] in
@@ -37,11 +38,12 @@ extension PanelCoordinator {
                     self?.applyExternalSpring(.closeTimerFired)
                 }
             case .cancelCloseTimer:
-                springCloseTimer?.invalidate(); springCloseTimer = nil
+                springCloseTimer?.invalidate()
+                springCloseTimer = nil
             case .openDrawer:
                 HoverTrace.action("extspring", phase: "open")
                 openDrawer()
-                drawerSpringOpened = true   // `openDrawer` resets it; this open was the spring's
+                drawerSpringOpened = true  // `openDrawer` resets it; this open was the spring's
             case .closeDrawer:
                 HoverTrace.action("extspring", phase: "close")
                 closeDrawer()

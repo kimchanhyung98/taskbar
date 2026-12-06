@@ -196,13 +196,18 @@ struct SubscriptionAlertContent: Equatable {
                 // 人没在收件箱看到。**Gmail 那半句同样不能省**：确认信带 List-Unsubscribe 头
                 // （为 QQ 加的），Gmail 会据此归进「推广」标签页，收件箱和垃圾箱都看不到。
                 // 官网侧同一句话已经同步（functions/_lib/i18n.js）。
-                message: String(localized: "Check your inbox and click the confirmation link to finish subscribing. If it is not there, check your spam folder, or the Promotions tab in Gmail."),
+                message: String(
+                    localized:
+                        "Check your inbox and click the confirmation link to finish subscribing. If it is not there, check your spam folder, or the Promotions tab in Gmail."
+                ),
                 didSubscribe: true
             )
         case .alreadySubscribed:
             self.init(
                 title: String(localized: "You’re Already Subscribed"),
-                message: String(localized: "This address is already on the list. Your license will be sent straight to it."),
+                message: String(
+                    localized: "This address is already on the list. Your license will be sent straight to it."
+                ),
                 didSubscribe: true
             )
         }
@@ -216,7 +221,9 @@ struct SubscriptionAlertContent: Equatable {
 
     static let failure = SubscriptionAlertContent(
         title: String(localized: "Can’t Subscribe Right Now"),
-        message: String(localized: "Check your network connection and try again, or leave your address on tungstenedge.app."),
+        message: String(
+            localized: "Check your network connection and try again, or leave your address on tungstenedge.app."
+        ),
         isWarning: true
     )
 }

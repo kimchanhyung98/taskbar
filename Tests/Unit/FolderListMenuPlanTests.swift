@@ -2,10 +2,21 @@ import XCTest
 
 /// The list view's rows: 501 cut with a disabled "...", subfolder detection, the time-out level.
 final class FolderListMenuPlanTests: XCTestCase {
-    private func entry(_ name: String, directory: Bool = false, package: Bool = false,
-                       alias: Bool = false) -> FolderContentsLoader.Entry {
-        FolderContentsLoader.Entry(url: URL(fileURLWithPath: "/tmp/\(name)"), name: name, isDirectory: directory,
-                                   dateAdded: nil, dateModified: nil, isPackage: package, isAlias: alias)
+    private func entry(
+        _ name: String,
+        directory: Bool = false,
+        package: Bool = false,
+        alias: Bool = false
+    ) -> FolderContentsLoader.Entry {
+        FolderContentsLoader.Entry(
+            url: URL(fileURLWithPath: "/tmp/\(name)"),
+            name: name,
+            isDirectory: directory,
+            dateAdded: nil,
+            dateModified: nil,
+            isPackage: package,
+            isAlias: alias
+        )
     }
 
     func testCutsAt501WithMore() {
@@ -35,8 +46,12 @@ final class FolderListMenuPlanTests: XCTestCase {
         let neverFolder: (URL) -> Bool = { _ in false }
         let alwaysFolder: (URL) -> Bool = { _ in true }
         XCTAssertTrue(FolderListMenuPlan.isSubfolder(entry("dir", directory: true), aliasTargetIsFolder: neverFolder))
-        XCTAssertFalse(FolderListMenuPlan.isSubfolder(entry("App.app", directory: true, package: true),
-                                                      aliasTargetIsFolder: alwaysFolder))
+        XCTAssertFalse(
+            FolderListMenuPlan.isSubfolder(
+                entry("App.app", directory: true, package: true),
+                aliasTargetIsFolder: alwaysFolder
+            )
+        )
         XCTAssertFalse(FolderListMenuPlan.isSubfolder(entry("file.txt"), aliasTargetIsFolder: alwaysFolder))
         XCTAssertTrue(FolderListMenuPlan.isSubfolder(entry("link", alias: true), aliasTargetIsFolder: alwaysFolder))
         XCTAssertFalse(FolderListMenuPlan.isSubfolder(entry("link", alias: true), aliasTargetIsFolder: neverFolder))
@@ -44,7 +59,9 @@ final class FolderListMenuPlanTests: XCTestCase {
 
     func testFilesAndSubfoldersKeepTheSortOrder() {
         let entries = [entry("b"), entry("a", directory: true), entry("c")]
-        XCTAssertEqual(FolderListMenuPlan.listing(entries: entries, isSubfolder: { $0.isDirectory }),
-                       .rows([.file(entries[0]), .subfolder(entries[1]), .file(entries[2])]))
+        XCTAssertEqual(
+            FolderListMenuPlan.listing(entries: entries, isSubfolder: { $0.isDirectory }),
+            .rows([.file(entries[0]), .subfolder(entries[1]), .file(entries[2])])
+        )
     }
 }

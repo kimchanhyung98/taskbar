@@ -16,9 +16,13 @@ enum IssueKind: String, Codable, CaseIterable {
     var sentence: String {
         switch self {
         case .phantomHealed: return String(localized: "An extra cell appeared")
-        case .appUnreadable: return String(localized: "Its windows couldn't be read for a while; its cells may have lagged")
+        case .appUnreadable:
+            return String(localized: "Its windows couldn't be read for a while; its cells may have lagged")
         case .fullscreenFlapping: return String(localized: "The taskbar kept showing and hiding around full screen")
-        case .windowLiftStopped: return String(localized: "A maximized window couldn't be kept clear of the taskbar, so adjusting it was paused")
+        case .windowLiftStopped:
+            return String(
+                localized: "A maximized window couldn't be kept clear of the taskbar, so adjusting it was paused"
+            )
         case .tabFoldSplit, .seatReleasedEarly, .seatCreatedBySweep: return rawValue
         }
     }
@@ -89,19 +93,35 @@ struct IssueEvent: Equatable {
         toggles >= 4 && !alreadyReported ? Self(kind: .fullscreenFlapping, detail: IssueDetail(toggles: toggles)) : nil
     }
 
-    static func seatReleasedEarly(_ seat: WindowEntry, reason: InventorySeatReleasedReason,
-                                  hasDestroyEvidence: Bool, at: Date) -> Self? {
+    static func seatReleasedEarly(
+        _ seat: WindowEntry,
+        reason: InventorySeatReleasedReason,
+        hasDestroyEvidence: Bool,
+        at: Date
+    ) -> Self? {
         let age = at.timeIntervalSince(seat.createdAt)
         guard age >= 0, age < 10, reason != .processGone else { return nil }
-        return Self(kind: .seatReleasedEarly, detail: IssueDetail(
-            releaseReason: reason, hasDestroyEvidence: reason == .leftCGList ? hasDestroyEvidence : nil,
-            ageSeconds: age))
+        return Self(
+            kind: .seatReleasedEarly,
+            detail: IssueDetail(
+                releaseReason: reason,
+                hasDestroyEvidence: reason == .leftCGList ? hasDestroyEvidence : nil,
+                ageSeconds: age
+            )
+        )
     }
 
     static func windowLiftStopped(reason: IssueLiftStopReason, screen: IssueScreen?) -> Self {
-        Self(kind: .windowLiftStopped, detail: IssueDetail(
-            liftStopReason: reason, screenWidth: screen?.width, screenHeight: screen?.height,
-            screenScale: screen?.scale, builtInScreen: screen?.builtIn))
+        Self(
+            kind: .windowLiftStopped,
+            detail: IssueDetail(
+                liftStopReason: reason,
+                screenWidth: screen?.width,
+                screenHeight: screen?.height,
+                screenScale: screen?.scale,
+                builtInScreen: screen?.builtIn
+            )
+        )
     }
 
     static func seatCreatedBySweep(alreadyTracked: Bool, source: InventoryReconcileSource, isNewSeat: Bool) -> Self? {
@@ -113,7 +133,10 @@ struct IssueUnreadStreak {
     private(set) var count = 0
 
     mutating func read(source: InventoryReconcileSource, timed: Bool, unread: Bool) -> IssueEvent? {
-        if !unread { count = 0; return nil }
+        if !unread {
+            count = 0
+            return nil
+        }
         guard source == .periodicReconcile, timed else { return nil }
         count = min(4, count + 1)
         return IssueEvent.appUnreadable(consecutiveReads: count)
@@ -168,7 +191,11 @@ struct IssueLogEntry: Codable, Equatable {
 
 enum IssueList {
     static func rows(_ entries: [IssueLogEntry], calendar: Calendar = .current) -> [IssueLogEntry] {
-        struct Key: Hashable { let day: Date; let kind: IssueKind; let bundleID: String }
+        struct Key: Hashable {
+            let day: Date
+            let kind: IssueKind
+            let bundleID: String
+        }
         var merged: [Key: IssueLogEntry] = [:]
         for entry in entries where entry.kind.isIssue {
             let key = Key(day: calendar.startOfDay(for: entry.ts), kind: entry.kind, bundleID: entry.bundleID)
@@ -176,7 +203,9 @@ enum IssueList {
                 var latest = entry.ts > previous.ts ? entry : previous
                 latest.count = previous.count + entry.count
                 merged[key] = latest
-            } else { merged[key] = entry }
+            } else {
+                merged[key] = entry
+            }
         }
         return merged.values.sorted {
             if $0.ts != $1.ts { return $0.ts > $1.ts }
@@ -194,8 +223,15 @@ final class IssueLog {
     static let byteLimit = 256 * 1024
     static let aggregationInterval: TimeInterval = 10 * 60
 
-    private struct Key: Hashable { let kind: IssueKind; let bundleID: String; let scope: String }
-    private struct Pending { let openedAt: Date; var entry: IssueLogEntry }
+    private struct Key: Hashable {
+        let kind: IssueKind
+        let bundleID: String
+        let scope: String
+    }
+    private struct Pending {
+        let openedAt: Date
+        var entry: IssueLogEntry
+    }
     private let queue = DispatchQueue(label: "com.caye.macosdockcc.v2.issue-log", qos: .utility)
     private let directory: URL
     private let enabled: Bool
@@ -207,9 +243,13 @@ final class IssueLog {
     private var failed = false
     var fileURL: URL { directory.appendingPathComponent("issues.jsonl") }
 
-    init(directory: URL = WindowInventoryLogConfiguration.live().directoryURL,
-         enabled: Bool = DebugSwitch.issueLog.isEnabled(), now: @escaping () -> Date = Date.init,
-         schedulesTimer: Bool = true, aggregationInterval: TimeInterval = IssueLog.aggregationInterval) {
+    init(
+        directory: URL = WindowInventoryLogConfiguration.live().directoryURL,
+        enabled: Bool = DebugSwitch.issueLog.isEnabled(),
+        now: @escaping () -> Date = Date.init,
+        schedulesTimer: Bool = true,
+        aggregationInterval: TimeInterval = IssueLog.aggregationInterval
+    ) {
         self.directory = directory
         self.enabled = enabled
         self.now = now
@@ -234,8 +274,16 @@ final class IssueLog {
                     value.entry.detail = event.detail
                     pending[key] = value
                 } else {
-                    pending[key] = Pending(openedAt: at, entry: IssueLogEntry(
-                        ts: at, kind: event.kind, bundleID: key.bundleID, count: 1, detail: event.detail))
+                    pending[key] = Pending(
+                        openedAt: at,
+                        entry: IssueLogEntry(
+                            ts: at,
+                            kind: event.kind,
+                            bundleID: key.bundleID,
+                            count: 1,
+                            detail: event.detail
+                        )
+                    )
                 }
                 armTimer()
             }
@@ -290,10 +338,15 @@ final class IssueLog {
         timer = nil
         guard schedulesTimer, let deadline = pending.values.map({ $0.openedAt }).min() else { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + max(0, deadline.addingTimeInterval(aggregationInterval).timeIntervalSince(now())))
+        timer.schedule(
+            deadline: .now() + max(0, deadline.addingTimeInterval(aggregationInterval).timeIntervalSince(now()))
+        )
         timer.setEventHandler { [weak self] in
             guard let self else { return }
-            self.perform { try self.flushClosed(at: self.now()); self.armTimer() }
+            self.perform {
+                try self.flushClosed(at: self.now())
+                self.armTimer()
+            }
         }
         self.timer = timer
         timer.resume()
@@ -306,8 +359,11 @@ final class IssueLog {
     }
 
     private func prepareDirectory() throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                               attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
     }
 
@@ -338,7 +394,8 @@ final class IssueLog {
 
     private func trim(at: Date) throws {
         let cutoff = at.addingTimeInterval(-Self.retention)
-        let originalSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
+        let originalSize =
+            (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
         var lines = try readEntries().filter { $0.ts >= cutoff }.sorted { $0.ts < $1.ts }.map { entry -> Data in
             var data = try IssueLogEntry.encoder().encode(entry)
             data.append(0x0A)
@@ -354,8 +411,7 @@ final class IssueLog {
 
     private func perform(_ action: () throws -> Void) {
         guard !failed else { return }
-        do { try action() }
-        catch {
+        do { try action() } catch {
             failed = true
             timer?.cancel()
             timer = nil

@@ -110,7 +110,7 @@ final class BadgeStoreTests: XCTestCase {
         XCTAssertEqual(reader.fullWalkCount, 1)
         XCTAssertEqual(reader.targetedCount, 1)
 
-        uptime.value = 111   // 越过 10s 自愈间隔
+        uptime.value = 111  // 越过 10s 自愈间隔
         store.readOnceForTesting()
         await waitUntil { !store.isReadingForTesting }
         XCTAssertEqual(reader.fullWalkCount, 2)
@@ -218,32 +218,70 @@ private final class StubBadgeReader: DockBadgeReading, @unchecked Sendable {
     private var _legacyCount = 0
 
     var fullWalkResult: DockBadgeWalkOutcome {
-        get { lock.lock(); defer { lock.unlock() }; return _fullWalkResult }
-        set { lock.lock(); _fullWalkResult = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _fullWalkResult
+        }
+        set {
+            lock.lock()
+            _fullWalkResult = newValue
+            lock.unlock()
+        }
     }
 
     var targetedResult: DockBadgeTargetedOutcome {
-        get { lock.lock(); defer { lock.unlock() }; return _targetedResult }
-        set { lock.lock(); _targetedResult = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _targetedResult
+        }
+        set {
+            lock.lock()
+            _targetedResult = newValue
+            lock.unlock()
+        }
     }
 
     var legacyResult: [String: String] {
-        get { lock.lock(); defer { lock.unlock() }; return _legacyResult }
-        set { lock.lock(); _legacyResult = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _legacyResult
+        }
+        set {
+            lock.lock()
+            _legacyResult = newValue
+            lock.unlock()
+        }
     }
 
-    var fullWalkCount: Int { lock.lock(); defer { lock.unlock() }; return _fullWalkCount }
-    var targetedCount: Int { lock.lock(); defer { lock.unlock() }; return _targetedCount }
-    var legacyCount: Int { lock.lock(); defer { lock.unlock() }; return _legacyCount }
+    var fullWalkCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _fullWalkCount
+    }
+    var targetedCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _targetedCount
+    }
+    var legacyCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _legacyCount
+    }
 
     func readBadges() -> [String: String] {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         _legacyCount += 1
         return _legacyResult
     }
 
     func fullWalk(previousPathMap: [String: String]) -> DockBadgeWalkOutcome {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         _fullWalkCount += 1
         return _fullWalkResult
     }
@@ -253,7 +291,8 @@ private final class StubBadgeReader: DockBadgeReading, @unchecked Sendable {
         bundleIDs: [String],
         previousBadges: [String: String]
     ) -> DockBadgeTargetedOutcome {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         _targetedCount += 1
         return _targetedResult
     }
@@ -268,7 +307,15 @@ private final class BadgeUptimeBox: @unchecked Sendable {
     }
 
     var value: TimeInterval {
-        get { lock.lock(); defer { lock.unlock() }; return storage }
-        set { lock.lock(); storage = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            storage = newValue
+            lock.unlock()
+        }
     }
 }

@@ -14,8 +14,13 @@ final class ManualPanelHostTests: XCTestCase {
         @ObservedObject var title: TitleModel
 
         var body: some View {
-            WindowChipTitleLabel(title: title.title, color: .primary, scale: store.dockPanelHeight.scale,
-                                 sizing: store.chipLabelSizing, chipID: "probe")
+            WindowChipTitleLabel(
+                title: title.title,
+                color: .primary,
+                scale: store.dockPanelHeight.scale,
+                sizing: store.chipLabelSizing,
+                chipID: "probe"
+            )
         }
     }
 
@@ -27,11 +32,17 @@ final class ManualPanelHostTests: XCTestCase {
         panel.contentView?.addSubview(slider)
         panel.orderFront(nil)
         panel.displayIfNeeded()
-        defer { panel.orderOut(nil); panel.close() }
+        defer {
+            panel.orderOut(nil)
+            panel.close()
+        }
         var began = 0
         var ended: [UInt64?] = []
         var updates: [(WindowLabelWidth, UInt64?)] = []
-        slider.beginEditing = { began += 1; return UInt64(began) }
+        slider.beginEditing = {
+            began += 1
+            return UInt64(began)
+        }
         slider.endEditing = { ended.append($0) }
         slider.change = { updates.append(($0, $1)) }
         let cell = slider.cell as! NSSliderCell
@@ -40,9 +51,17 @@ final class ManualPanelHostTests: XCTestCase {
         let start = slider.convert(CGPoint(x: knob.midX, y: knob.midY), to: nil)
         let finish = CGPoint(x: start.x + 50, y: start.y)
         func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
+            NSEvent.mouseEvent(
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            )!
         }
         NSApp.postEvent(event(.leftMouseUp, finish), atStart: true)
         NSApp.postEvent(event(.leftMouseDragged, finish), atStart: true)
@@ -71,18 +90,29 @@ final class ManualPanelHostTests: XCTestCase {
         title.title = String(repeating: "long title ", count: 20)
         let presentation = PanelHeightResizePresentation()
         let panel = makePanel()
-        let content = NSHostingView(rootView: LabelProbe(store: store, title: title)
-            .modifier(PanelHeightResizeModifier(presentation: presentation)))
+        let content = NSHostingView(
+            rootView: LabelProbe(store: store, title: title)
+                .modifier(PanelHeightResizeModifier(presentation: presentation))
+        )
         let host = ManualPanelHost(contentView: content, in: panel)
         defer { panel.close() }
         host.layoutContent()
         let session = TaskbarLayoutSession()
-        session.prepare = { presentation.kind = $0; host.layoutContent() }
+        session.prepare = {
+            presentation.kind = $0
+            host.layoutContent()
+        }
         session.commit = {
             host.layoutContent()
-            XCTAssertEqual(host.fittingSize.width,
-                ChipPillMetrics.labelWidth(title: title.title, scale: store.dockPanelHeight.scale,
-                                          sizing: store.chipLabelSizing), accuracy: 0.001)
+            XCTAssertEqual(
+                host.fittingSize.width,
+                ChipPillMetrics.labelWidth(
+                    title: title.title,
+                    scale: store.dockPanelHeight.scale,
+                    sizing: store.chipLabelSizing
+                ),
+                accuracy: 0.001
+            )
         }
         session.release = { _ in presentation.kind = nil }
         store.layoutChangeHandler = { session.change($0, mutation: $1) }
@@ -111,12 +141,17 @@ final class ManualPanelHostTests: XCTestCase {
         let panel = makePanel(size: NSSize(width: 400, height: 100))
         panel.alphaValue = 0
         var liveWidth: CGFloat = 0
-        let content = NSHostingView(rootView: LabelProbe(store: store, title: title)
-            .environment(\.labelBoxWidthTick, { _, width in liveWidth = width })
-            .modifier(PanelHeightResizeModifier(presentation: presentation)))
+        let content = NSHostingView(
+            rootView: LabelProbe(store: store, title: title)
+                .environment(\.labelBoxWidthTick, { _, width in liveWidth = width })
+                .modifier(PanelHeightResizeModifier(presentation: presentation))
+        )
         let host = ManualPanelHost(contentView: content, in: panel)
         panel.orderFront(nil)
-        defer { panel.orderOut(nil); panel.close() }
+        defer {
+            panel.orderOut(nil)
+            panel.close()
+        }
         host.layoutContent()
         RunLoop.current.run(until: Date().addingTimeInterval(0.03))
         let initialWidth = liveWidth
@@ -126,7 +161,10 @@ final class ManualPanelHostTests: XCTestCase {
         XCTAssertGreaterThan(liveWidth, initialWidth)
         XCTAssertLessThan(liveWidth, 140, "The probe must be sampling a moving label, not its terminal width")
         let session = TaskbarLayoutSession()
-        session.prepare = { presentation.kind = $0; host.layoutContent() }
+        session.prepare = {
+            presentation.kind = $0
+            host.layoutContent()
+        }
         session.commit = { host.layoutContent() }
         session.release = { _ in presentation.kind = nil }
         store.layoutChangeHandler = { session.change($0, mutation: $1) }
@@ -161,18 +199,31 @@ final class ManualPanelHostTests: XCTestCase {
     }
 
     func testAllDisplayModesAndUnplugReleaseOnlyTheSelectedWakeInhibitorAfterFinalCommit() {
-        let screens = [CGRect(x: 0, y: 0, width: 1000, height: 800),
-                       CGRect(x: 1000, y: 0, width: 1000, height: 800)]
-        let modes: [TaskbarScreenPlacement] = [.followMouse, .pinned(.init(uuid: "B", name: "B")),
-                                             .allScreens, .allScreensPerDisplay]
+        let screens = [
+            CGRect(x: 0, y: 0, width: 1000, height: 800),
+            CGRect(x: 1000, y: 0, width: 1000, height: 800),
+        ]
+        let modes: [TaskbarScreenPlacement] = [
+            .followMouse, .pinned(.init(uuid: "B", name: "B")),
+            .allScreens, .allScreensPerDisplay,
+        ]
         for mode in modes {
             let keys = TaskbarDisplaySet.desiredUnitKeys(placement: mode, connectedKeys: ["A", "B"])
             let frames: [CGRect?] = keys.map { $0 == "B" ? screens[1] : screens[0] }
-            let wake = TaskbarLayoutSession.wakeUnitIndex(screenFrames: frames, settingsScreen: screens[1],
-                                                         pointer: CGPoint(x: 10, y: 10))!
+            let wake = TaskbarLayoutSession.wakeUnitIndex(
+                screenFrames: frames,
+                settingsScreen: screens[1],
+                pointer: CGPoint(x: 10, y: 10)
+            )!
             XCTAssertEqual(wake, keys.count == 1 ? 0 : 1)
-            XCTAssertEqual(TaskbarLayoutSession.wakeUnitIndex(screenFrames: frames, settingsScreen: nil,
-                pointer: CGPoint(x: 10, y: 10)), 0)
+            XCTAssertEqual(
+                TaskbarLayoutSession.wakeUnitIndex(
+                    screenFrames: frames,
+                    settingsScreen: nil,
+                    pointer: CGPoint(x: 10, y: 10)
+                ),
+                0
+            )
             var visibility = keys.map { _ in PanelVisibilityState() }
             var finalCommit = false
             let session = TaskbarLayoutSession()
@@ -230,10 +281,12 @@ final class ManualPanelHostTests: XCTestCase {
         let store = AppSettingsStore(defaults: defaults)
         let presentation = PanelHeightResizePresentation()
         var delivered = 0
-        let subscription = presentation.deferredChanges(from: Publishers.Merge(
-            store.$windowLabelWidth.removeDuplicates().dropFirst().map { _ in () },
-            store.$fixedWindowLabelWidth.removeDuplicates().dropFirst().map { _ in () }
-        )).sink { delivered += 1 }
+        let subscription = presentation.deferredChanges(
+            from: Publishers.Merge(
+                store.$windowLabelWidth.removeDuplicates().dropFirst().map { _ in () },
+                store.$fixedWindowLabelWidth.removeDuplicates().dropFirst().map { _ in () }
+            )
+        ).sink { delivered += 1 }
         defer { subscription.cancel() }
         store.setWindowLabelWidth(WindowLabelWidth(clamping: 40))
         presentation.kind = .height
@@ -348,7 +401,10 @@ final class ManualPanelHostTests: XCTestCase {
         let content = NSHostingView(rootView: SizedProbeView(size: CGSize(width: 240, height: 80)))
         _ = ManualPanelHost(contentView: content, in: panel)
         panel.orderFront(nil)
-        defer { panel.orderOut(nil); panel.close() }
+        defer {
+            panel.orderOut(nil)
+            panel.close()
+        }
         panel.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         let originalFrame = panel.frame
@@ -391,8 +447,10 @@ final class ManualPanelHostTests: XCTestCase {
         let model = ResizeModel()
         let presentation = PanelHeightResizePresentation()
         presentation.isActive = true
-        let content = NSHostingView(rootView: ResizingProbe(model: model)
-            .modifier(PanelHeightResizeModifier(presentation: presentation)))
+        let content = NSHostingView(
+            rootView: ResizingProbe(model: model)
+                .modifier(PanelHeightResizeModifier(presentation: presentation))
+        )
         let host = ManualPanelHost(contentView: content, in: panel)
         host.layoutContent()
 

@@ -51,7 +51,10 @@ final class IconRenditionChoiceTests: XCTestCase {
 
     func testNothingCoversFallsBackToTheLargestRendition() {
         XCTAssertEqual(chosen(points: 2000, scale: 2), Rendition(points: 1024, pixels: 2048))
-        XCTAssertEqual(chosen(points: 40, scale: 2, in: [.init(points: 32, pixels: 32)]), Rendition(points: 32, pixels: 32))
+        XCTAssertEqual(
+            chosen(points: 40, scale: 2, in: [.init(points: 32, pixels: 32)]),
+            Rendition(points: 32, pixels: 32)
+        )
     }
 
     func testEmptyListHasNoSource() {

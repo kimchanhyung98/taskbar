@@ -126,7 +126,9 @@ final class DocumentUsageStore {
             let names = (try? fm.contentsOfDirectory(atPath: dir)) ?? []
             for name in names where name.contains(".sfl") {
                 let path = dir + "/" + name
-                guard let mtime = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { continue }
+                guard let mtime = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date else {
+                    continue
+                }
                 next[name] = mtime
                 if known[name] != mtime {
                     changed.append((name as NSString).deletingPathExtension)
@@ -136,7 +138,7 @@ final class DocumentUsageStore {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.mtimeByFile = next
-                    guard !known.isEmpty else { return } // 首轮只立基线
+                    guard !known.isEmpty else { return }  // 首轮只立基线
                     self.resampleInBackground(bundleIDs: changed)
                 }
             }
@@ -174,7 +176,7 @@ final class DocumentUsageStore {
 private enum DocumentUsageDisk {
     static let sharedListDir =
         ("~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments"
-            as NSString).expandingTildeInPath
+        as NSString).expandingTildeInPath
 
     struct Archive: Codable {
         var version: Int
@@ -182,7 +184,8 @@ private enum DocumentUsageDisk {
     }
 
     static var storeURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let base =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         let bundleID = Bundle.main.bundleIdentifier ?? "com.caye.macosdockcc.v2"
         return base.appendingPathComponent(bundleID, isDirectory: true)
@@ -191,8 +194,9 @@ private enum DocumentUsageDisk {
 
     static func load() -> [String: BundleDocumentUsage] {
         guard let data = try? Data(contentsOf: storeURL),
-              let archive = try? JSONDecoder().decode(Archive.self, from: data),
-              archive.version == 1 else { return [:] }
+            let archive = try? JSONDecoder().decode(Archive.self, from: data),
+            archive.version == 1
+        else { return [:] }
         return archive.bundles
     }
 

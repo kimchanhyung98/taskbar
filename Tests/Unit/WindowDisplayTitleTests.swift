@@ -58,8 +58,10 @@ final class WindowDisplayTitleTests: XCTestCase {
 
     func testOnlyTheLastSeparatorIsConsumed() {
         XCTAssertEqual(
-            WindowDisplayTitle.trimmingAppNameSuffix("README - macos-dock - Visual Studio Code",
-                                                     appName: "Visual Studio Code"),
+            WindowDisplayTitle.trimmingAppNameSuffix(
+                "README - macos-dock - Visual Studio Code",
+                appName: "Visual Studio Code"
+            ),
             "README - macos-dock"
         )
     }

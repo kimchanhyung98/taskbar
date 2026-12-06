@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class RunningStateSweepDecisionTests: XCTestCase {
@@ -33,7 +34,10 @@ final class RunningStateSweepDecisionTests: XCTestCase {
         let old = generation(12)
         let replacement = generation(12, second: 2)
         let observation = Decision.Observation(
-            generation: replacement, bundleID: "com.new", isHidden: false, activationPolicy: .regular
+            generation: replacement,
+            bundleID: "com.new",
+            isHidden: false,
+            activationPolicy: .regular
         )
         let plan = Decision.plan(
             trackedByPID: [12: .init(generation: old, bundleID: "com.old", isHidden: false)],
@@ -47,7 +51,10 @@ final class RunningStateSweepDecisionTests: XCTestCase {
     func testRegularObservationAddsOrUpdatesHiddenState() {
         let live = generation(13)
         let observation = Decision.Observation(
-            generation: live, bundleID: "com.app", isHidden: true, activationPolicy: .regular
+            generation: live,
+            bundleID: "com.app",
+            isHidden: true,
+            activationPolicy: .regular
         )
         let plan = Decision.plan(
             trackedByPID: [:],
@@ -60,7 +67,10 @@ final class RunningStateSweepDecisionTests: XCTestCase {
     func testExplicitNonRegularObservationRequestsConfirmationOnlyForTrackedGeneration() {
         let live = generation(14)
         let observation = Decision.Observation(
-            generation: live, bundleID: "com.app", isHidden: false, activationPolicy: .nonRegular
+            generation: live,
+            bundleID: "com.app",
+            isHidden: false,
+            activationPolicy: .nonRegular
         )
         let plan = Decision.plan(
             trackedByPID: [14: .init(generation: live, bundleID: "com.app", isHidden: false)],
@@ -82,15 +92,19 @@ final class RunningApplicationStoreSweepTests: XCTestCase {
     func testInjectedSweepClearsAStaleRunningProjectionWithoutTerminationNotification() {
         let box = Box()
         let generation = RunningStateSweepDecision.Generation(
-            pid: 91, startTimeSeconds: 100, startTimeMicroseconds: 0
+            pid: 91,
+            startTimeSeconds: 100,
+            startTimeMicroseconds: 0
         )
         box.generations[91] = generation
-        box.observations = [.init(
-            generation: generation,
-            bundleID: "com.example.stale",
-            isHidden: false,
-            activationPolicy: .regular
-        )]
+        box.observations = [
+            .init(
+                generation: generation,
+                bundleID: "com.example.stale",
+                isHidden: false,
+                activationPolicy: .regular
+            )
+        ]
         let store = RunningApplicationStore(
             generationProvider: { box.generations[$0] },
             workspaceObservationProvider: { box.observations }
@@ -109,15 +123,19 @@ final class RunningApplicationStoreSweepTests: XCTestCase {
     func testConfirmedNonRegularRemovalCanRecoverFromLaterRegularSweep() {
         let box = Box()
         let generation = RunningStateSweepDecision.Generation(
-            pid: 92, startTimeSeconds: 200, startTimeMicroseconds: 0
+            pid: 92,
+            startTimeSeconds: 200,
+            startTimeMicroseconds: 0
         )
         box.generations[92] = generation
-        box.observations = [.init(
-            generation: generation,
-            bundleID: "com.example.policy",
-            isHidden: false,
-            activationPolicy: .regular
-        )]
+        box.observations = [
+            .init(
+                generation: generation,
+                bundleID: "com.example.policy",
+                isHidden: false,
+                activationPolicy: .regular
+            )
+        ]
         let store = RunningApplicationStore(
             generationProvider: { box.generations[$0] },
             workspaceObservationProvider: { box.observations }

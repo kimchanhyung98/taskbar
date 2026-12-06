@@ -42,7 +42,7 @@ struct StripPointerTracker: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: TrackingView, context: Context) {
-        nsView.onMove = onMove   // 刷新闭包，捕获最新 @State 写入口
+        nsView.onMove = onMove  // 刷新闭包，捕获最新 @State 写入口
     }
 
     static func dismantleNSView(_ nsView: TrackingView, coordinator: ()) {

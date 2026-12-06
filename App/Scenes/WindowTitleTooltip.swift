@@ -1,6 +1,6 @@
 import AppKit
-import os
 import SwiftUI
+import os
 
 private struct LabelBoxWidthDriver<Content: View>: View, Animatable {
     var width: CGFloat
@@ -45,26 +45,31 @@ struct WindowChipTitleLabel: View {
     var body: some View {
         let boxWidth = ChipPillMetrics.labelWidth(title: title, scale: scale, sizing: sizing)
         let truncates = ChipPillMetrics.labelTruncates(title: title, scale: scale, sizing: sizing)
-        return LabelBoxWidthDriver(width: boxWidth, chipID: chipID) { liveWidth in ZStack(alignment: .leading) {
-            Text(title)
-                .font(.system(size: max(10, 12 * scale), weight: .medium, design: .rounded))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .frame(width: truncates ? sizing.width.scaled(by: scale) : nil,
-                       alignment: .leading)
-                .fixedSize(horizontal: !truncates, vertical: false)
-                .id(title)
-                .transition(.asymmetric(
-                    insertion: .opacity
-                        .combined(with: .offset(x: sizing.isFixed ? 0 : -Self.labelInsertionOffset * scale))
-                        .animation(Self.labelInsertion),
-                    removal: .opacity.animation(Self.labelRemoval)
-                ))
-        }
-        // Text transitions stay independent of the outer box's width animation.
-        .animation(Self.labelInsertion, value: title)
-        .frame(width: liveWidth, alignment: .leading)
-        .clipped()
+        return LabelBoxWidthDriver(width: boxWidth, chipID: chipID) { liveWidth in
+            ZStack(alignment: .leading) {
+                Text(title)
+                    .font(.system(size: max(10, 12 * scale), weight: .medium, design: .rounded))
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .frame(
+                        width: truncates ? sizing.width.scaled(by: scale) : nil,
+                        alignment: .leading
+                    )
+                    .fixedSize(horizontal: !truncates, vertical: false)
+                    .id(title)
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity
+                                .combined(with: .offset(x: sizing.isFixed ? 0 : -Self.labelInsertionOffset * scale))
+                                .animation(Self.labelInsertion),
+                            removal: .opacity.animation(Self.labelRemoval)
+                        )
+                    )
+            }
+            // Text transitions stay independent of the outer box's width animation.
+            .animation(Self.labelInsertion, value: title)
+            .frame(width: liveWidth, alignment: .leading)
+            .clipped()
         }
         .animation(LabelWidthAnimation.swiftUI, value: boxWidth)
         .id(animationResetToken)
@@ -92,7 +97,8 @@ enum WindowTitleTextMetrics {
         let size = max(10, 12 * scale)
         let base = NSFont.systemFont(ofSize: size, weight: .medium)
         guard let descriptor = base.fontDescriptor.withDesign(.rounded),
-              let rounded = NSFont(descriptor: descriptor, size: size) else {
+            let rounded = NSFont(descriptor: descriptor, size: size)
+        else {
             return base
         }
         return rounded
@@ -115,21 +121,21 @@ enum LabelWidthAnimation {
         let c1x: Double, c1y: Double, c2x: Double, c2y: Double
     }
 
-    static let defaultCurve = Curve(duration: 0.60, c1x: 0.5, c1y: 0, c2x: 0.15, c2y: 1)   // owner 2026-09-13：起点缓、整体长
+    static let defaultCurve = Curve(duration: 0.60, c1x: 0.5, c1y: 0, c2x: 0.15, c2y: 1)  // owner 2026-09-13：起点缓、整体长
     static let curve: Curve = parse(DebugSwitch.labelAnim.value()) ?? defaultCurve
 
     static var swiftUI: Animation {
         .timingCurve(curve.c1x, curve.c1y, curve.c2x, curve.c2y, duration: curve.duration)
     }
 
-
     /// "ms,c1x,c1y,c2x,c2y" → 曲线；格式不对、时长非正、控制点 x 越界（贝塞尔要求 0…1）→ nil，走默认。
     static func parse(_ raw: String?) -> Curve? {
         guard let raw else { return nil }
         let parts = raw.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard parts.count == 5, let ms = parts[0], let c1x = parts[1], let c1y = parts[2],
-              let c2x = parts[3], let c2y = parts[4], ms > 0,
-              (0...1).contains(c1x), (0...1).contains(c2x) else { return nil }
+            let c2x = parts[3], let c2y = parts[4], ms > 0,
+            (0...1).contains(c1x), (0...1).contains(c2x)
+        else { return nil }
         return Curve(duration: ms / 1000, c1x: c1x, c1y: c1y, c2x: c2x, c2y: c2y)
     }
 }
@@ -276,10 +282,12 @@ enum ChipPillMetrics {
     static func labelWidth(title: String, scale: CGFloat, sizing: ChipLabelSizing = .default) -> CGFloat {
         let limit = sizing.width.scaled(by: scale)
         if sizing.isFixed { return ceil(limit) }
-        return ceil(min(
-            WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale),
-            limit
-        ))
+        return ceil(
+            min(
+                WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale),
+                limit
+            )
+        )
     }
 
     /// 标题是否超过上限、需要截断。超过时 `Text` 拿到的是上限宽度并自己加省略号；
@@ -292,7 +300,8 @@ enum ChipPillMetrics {
 
     /// 药丸宽度 = 左右内边距 + 图标槽 + 间距 + 标签盒宽度。
     static func width(title: String, scale: CGFloat, sizing: ChipLabelSizing = .default) -> CGFloat {
-        (2 * horizontalPadding + iconSlot + iconSpacing) * scale + labelWidth(title: title, scale: scale, sizing: sizing)
+        (2 * horizontalPadding + iconSlot + iconSpacing) * scale
+            + labelWidth(title: title, scale: scale, sizing: sizing)
     }
 
     /// 由稳定的卡片屏幕矩形推出药丸屏幕矩形（macOS 屏幕坐标 y 向上）。
@@ -314,7 +323,6 @@ enum ChipPillMetrics {
         )
     }
 }
-
 
 /// 悬停时 chip 的视觉。**几何恒定不变，只有「我在这上面」的提亮随进度走。**
 ///
@@ -473,20 +481,22 @@ enum ChipAnimationTrace {
             state: ChipAnimationTraceState,
             event: String?
         ) {
-            buffer.append(ChipAnimationTraceSample(
-                sessionID: sessionID,
-                chipID: chipID,
-                kind: kind,
-                uptime: uptime,
-                hoverProgress: visual.map { Double($0.progress) },
-                bareIconSize: visual.map { Double($0.bareIconSize) },
-                pillHeight: visual.map { Double($0.pillHeight) },
-                pillIconSize: visual.map { Double($0.pillIconSize) },
-                emphasisProgress: visual?.emphasisProgress,
-                isTapPressed: state.isTapPressed,
-                showsHover: state.showsHover,
-                event: event
-            ))
+            buffer.append(
+                ChipAnimationTraceSample(
+                    sessionID: sessionID,
+                    chipID: chipID,
+                    kind: kind,
+                    uptime: uptime,
+                    hoverProgress: visual.map { Double($0.progress) },
+                    bareIconSize: visual.map { Double($0.bareIconSize) },
+                    pillHeight: visual.map { Double($0.pillHeight) },
+                    pillIconSize: visual.map { Double($0.pillIconSize) },
+                    emphasisProgress: visual?.emphasisProgress,
+                    isTapPressed: state.isTapPressed,
+                    showsHover: state.showsHover,
+                    event: event
+                )
+            )
         }
 
         private func scheduleExportAfterQuiescence() {
@@ -527,9 +537,11 @@ enum ChipAnimationTrace {
         }
 
         private func traceFileURL() throws -> URL {
-            let library = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first
+            let library =
+                fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first
                 ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
-            let directory = library
+            let directory =
+                library
                 .appendingPathComponent("Logs", isDirectory: true)
                 .appendingPathComponent("com.caye.macosdockcc.v2", isDirectory: true)
             try fileManager.createDirectory(
@@ -539,11 +551,13 @@ enum ChipAnimationTrace {
             )
             let url = directory.appendingPathComponent("chip-animation-trace.jsonl")
             if !fileManager.fileExists(atPath: url.path) {
-                guard fileManager.createFile(
-                    atPath: url.path,
-                    contents: nil,
-                    attributes: [.posixPermissions: 0o600]
-                ) else {
+                guard
+                    fileManager.createFile(
+                        atPath: url.path,
+                        contents: nil,
+                        attributes: [.posixPermissions: 0o600]
+                    )
+                else {
                     throw CocoaError(.fileWriteUnknown)
                 }
             }
@@ -694,8 +708,12 @@ struct WindowTitleTooltipShape: InsettableShape {
     func path(in outerRect: CGRect) -> Path {
         let rect = outerRect.insetBy(dx: insetAmount, dy: insetAmount)
         let tail = style.tailHeight
-        let body = CGRect(x: rect.minX, y: rect.minY,
-                          width: rect.width, height: max(0, rect.height - tail))
+        let body = CGRect(
+            x: rect.minX,
+            y: rect.minY,
+            width: rect.width,
+            height: max(0, rect.height - tail)
+        )
         let radius = min(style.cornerRadius, body.height / 2)
         let halfTail = min(style.tailWidth, body.width) / 2
         let centerX = body.midX
@@ -703,11 +721,21 @@ struct WindowTitleTooltipShape: InsettableShape {
         var path = Path()
         // 胶囊主体：右半圆 → 上边 → 左半圆 → 下边（走到尖角基部左侧）。
         path.move(to: CGPoint(x: body.maxX - radius, y: body.maxY))
-        path.addArc(center: CGPoint(x: body.maxX - radius, y: body.midY),
-                    radius: radius, startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: true)
+        path.addArc(
+            center: CGPoint(x: body.maxX - radius, y: body.midY),
+            radius: radius,
+            startAngle: .degrees(90),
+            endAngle: .degrees(-90),
+            clockwise: true
+        )
         path.addLine(to: CGPoint(x: body.minX + radius, y: body.minY))
-        path.addArc(center: CGPoint(x: body.minX + radius, y: body.midY),
-                    radius: radius, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: true)
+        path.addArc(
+            center: CGPoint(x: body.minX + radius, y: body.midY),
+            radius: radius,
+            startAngle: .degrees(-90),
+            endAngle: .degrees(90),
+            clockwise: true
+        )
         // 尖角三段（原生实测）：基部外扩的凹肩 → 中段直边 → 圆头。
         // **不是一个尖点**：外推直边应在 7.1pt 处收口，实际 6.5pt 就到底，差的那截是圆帽。
         let base = body.maxY
@@ -719,14 +747,20 @@ struct WindowTitleTooltipShape: InsettableShape {
         let capControlY = 2 * (base + tail) - tipY
 
         path.addLine(to: CGPoint(x: centerX - halfTail, y: base))
-        path.addQuadCurve(to: CGPoint(x: centerX - shoulderX, y: shoulderY),
-                          control: CGPoint(x: centerX - halfTail * 0.83, y: base + tail * 0.05))
+        path.addQuadCurve(
+            to: CGPoint(x: centerX - shoulderX, y: shoulderY),
+            control: CGPoint(x: centerX - halfTail * 0.83, y: base + tail * 0.05)
+        )
         path.addLine(to: CGPoint(x: centerX - tipX, y: tipY))
-        path.addQuadCurve(to: CGPoint(x: centerX + tipX, y: tipY),
-                          control: CGPoint(x: centerX, y: capControlY))
+        path.addQuadCurve(
+            to: CGPoint(x: centerX + tipX, y: tipY),
+            control: CGPoint(x: centerX, y: capControlY)
+        )
         path.addLine(to: CGPoint(x: centerX + shoulderX, y: shoulderY))
-        path.addQuadCurve(to: CGPoint(x: centerX + halfTail, y: base),
-                          control: CGPoint(x: centerX + halfTail * 0.83, y: base + tail * 0.05))
+        path.addQuadCurve(
+            to: CGPoint(x: centerX + halfTail, y: base),
+            control: CGPoint(x: centerX + halfTail * 0.83, y: base + tail * 0.05)
+        )
         path.closeSubpath()
         return path
     }
@@ -746,7 +780,8 @@ struct WindowTitleTooltipView: View {
 
     var body: some View {
         let shape = WindowTitleTooltipShape(style: style)
-        return label
+        return
+            label
             .frame(maxWidth: style.maximumWidth)
             .padding(.horizontal, style.horizontalPadding)
             // 文字盒撑满主体高度并居中；尖角靠额外的下内边距占位，文字不会被它带偏。
@@ -880,11 +915,16 @@ private struct UnsmoothedLabel: NSViewRepresentable {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         let colour = NSColor(white: tint.base == .white ? 1 : 0, alpha: tint.opacity)
-        view.set(NSAttributedString(string: title, attributes: [
-            .font: Self.font(fontSize),
-            .foregroundColor: colour,
-            .paragraphStyle: paragraph,
-        ]))
+        view.set(
+            NSAttributedString(
+                string: title,
+                attributes: [
+                    .font: Self.font(fontSize),
+                    .foregroundColor: colour,
+                    .paragraphStyle: paragraph,
+                ]
+            )
+        )
     }
 }
 

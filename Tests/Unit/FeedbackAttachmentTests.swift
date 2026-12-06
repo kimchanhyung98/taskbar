@@ -72,16 +72,24 @@ final class FeedbackAttachmentTests: XCTestCase {
     }
 
     func testSingleFileBoundaries() {
-        XCTAssertNil(FeedbackAttachmentCheck.validate(
-            adding: "shot.png", byteCount: 10 * 1024 * 1024, to: []
-        ))
+        XCTAssertNil(
+            FeedbackAttachmentCheck.validate(
+                adding: "shot.png",
+                byteCount: 10 * 1024 * 1024,
+                to: []
+            )
+        )
         XCTAssertEqual(
             FeedbackAttachmentCheck.validate(adding: "shot.png", byteCount: 10 * 1024 * 1024 + 1, to: []),
             .tooLarge(.image)
         )
-        XCTAssertNil(FeedbackAttachmentCheck.validate(
-            adding: "rec.mov", byteCount: 30 * 1024 * 1024, to: []
-        ))
+        XCTAssertNil(
+            FeedbackAttachmentCheck.validate(
+                adding: "rec.mov",
+                byteCount: 30 * 1024 * 1024,
+                to: []
+            )
+        )
         XCTAssertEqual(
             FeedbackAttachmentCheck.validate(adding: "rec.mov", byteCount: 30 * 1024 * 1024 + 1, to: []),
             .tooLarge(.video)
@@ -124,7 +132,7 @@ final class FeedbackAttachmentTests: XCTestCase {
 
     func testEveryRejectionHasItsOwnCopyAndNoneClaimsSuccess() {
         let rejections: [FeedbackAttachmentCheck.Rejection] = [
-            .tooMany, .unsupportedType, .tooLarge(.image), .tooLarge(.video), .totalTooLarge, .unreadable
+            .tooMany, .unsupportedType, .tooLarge(.image), .tooLarge(.video), .totalTooLarge, .unreadable,
         ]
         let contents = rejections.map { FeedbackAlertContent(attachmentRejection: $0) }
         XCTAssertEqual(Set(contents.map(\.message)).count, rejections.count, "文案不能重复")
@@ -145,9 +153,11 @@ final class FeedbackAttachmentTests: XCTestCase {
         XCTAssertEqual(form.contentType, "multipart/form-data; boundary=TESTBOUNDARY")
         XCTAssertTrue(text.hasPrefix("--TESTBOUNDARY\r\n"))
         XCTAssertTrue(text.contains("Content-Disposition: form-data; name=\"payload\"\r\n\r\n{\"message\":\"hi\"}\r\n"))
-        XCTAssertTrue(text.contains(
-            "Content-Disposition: form-data; name=\"file0\"; filename=\"截图.png\"\r\nContent-Type: image/png\r\n\r\n"
-        ))
+        XCTAssertTrue(
+            text.contains(
+                "Content-Disposition: form-data; name=\"file0\"; filename=\"截图.png\"\r\nContent-Type: image/png\r\n\r\n"
+            )
+        )
         XCTAssertTrue(text.hasSuffix("--TESTBOUNDARY--\r\n"), "必须以结束分隔符收尾")
     }
 
@@ -166,22 +176,30 @@ final class FeedbackAttachmentTests: XCTestCase {
         var captured: URLRequest?
         let submitter = WebsiteFeedbackSubmitter { request in
             captured = request
-            return (Data(), HTTPURLResponse(
-                url: WebsiteFeedbackSubmitter.endpointURL, statusCode: 200, httpVersion: nil, headerFields: nil
-            )!)
+            return (
+                Data(),
+                HTTPURLResponse(
+                    url: WebsiteFeedbackSubmitter.endpointURL,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+            )
         }
 
-        try await submitter.submit(FeedbackDraft(
-            message: "点了没反应",
-            contact: nil,
-            appVersion: "版本 0.9.6",
-            macosVersion: "macOS 15.5",
-            lang: "zh",
-            attachments: [
-                FeedbackAttachment(url: png, name: "shot.png", byteCount: 32, mimeType: "image/png"),
-                FeedbackAttachment(url: mov, name: "rec.mov", byteCount: 48, mimeType: "video/quicktime")
-            ]
-        ))
+        try await submitter.submit(
+            FeedbackDraft(
+                message: "点了没反应",
+                contact: nil,
+                appVersion: "版本 0.9.6",
+                macosVersion: "macOS 15.5",
+                lang: "zh",
+                attachments: [
+                    FeedbackAttachment(url: png, name: "shot.png", byteCount: 32, mimeType: "image/png"),
+                    FeedbackAttachment(url: mov, name: "rec.mov", byteCount: 48, mimeType: "video/quicktime"),
+                ]
+            )
+        )
 
         let request = try XCTUnwrap(captured)
         let contentType = try XCTUnwrap(request.value(forHTTPHeaderField: "Content-Type"))
@@ -209,14 +227,26 @@ final class FeedbackAttachmentTests: XCTestCase {
         var captured: URLRequest?
         let submitter = WebsiteFeedbackSubmitter { request in
             captured = request
-            return (Data(), HTTPURLResponse(
-                url: WebsiteFeedbackSubmitter.endpointURL, statusCode: 200, httpVersion: nil, headerFields: nil
-            )!)
+            return (
+                Data(),
+                HTTPURLResponse(
+                    url: WebsiteFeedbackSubmitter.endpointURL,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+            )
         }
 
-        try await submitter.submit(FeedbackDraft(
-            message: "hi", contact: nil, appVersion: nil, macosVersion: nil, lang: "en"
-        ))
+        try await submitter.submit(
+            FeedbackDraft(
+                message: "hi",
+                contact: nil,
+                appVersion: nil,
+                macosVersion: nil,
+                lang: "en"
+            )
+        )
 
         let request = try XCTUnwrap(captured)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
@@ -228,18 +258,35 @@ final class FeedbackAttachmentTests: XCTestCase {
         var reachedLoader = false
         let submitter = WebsiteFeedbackSubmitter { _ in
             reachedLoader = true
-            return (Data(), HTTPURLResponse(
-                url: WebsiteFeedbackSubmitter.endpointURL, statusCode: 200, httpVersion: nil, headerFields: nil
-            )!)
+            return (
+                Data(),
+                HTTPURLResponse(
+                    url: WebsiteFeedbackSubmitter.endpointURL,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+            )
         }
 
         do {
-            try await submitter.submit(FeedbackDraft(
-                message: "hi", contact: nil, appVersion: nil, macosVersion: nil, lang: "zh",
-                attachments: [FeedbackAttachment(
-                    url: missing, name: "gone.png", byteCount: 10, mimeType: "image/png"
-                )]
-            ))
+            try await submitter.submit(
+                FeedbackDraft(
+                    message: "hi",
+                    contact: nil,
+                    appVersion: nil,
+                    macosVersion: nil,
+                    lang: "zh",
+                    attachments: [
+                        FeedbackAttachment(
+                            url: missing,
+                            name: "gone.png",
+                            byteCount: 10,
+                            mimeType: "image/png"
+                        )
+                    ]
+                )
+            )
             XCTFail("读不出附件必须整单失败")
         } catch let error as FeedbackError {
             XCTAssertEqual(error, .attachmentUnreadable)

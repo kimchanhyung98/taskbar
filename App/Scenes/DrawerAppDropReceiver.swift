@@ -57,25 +57,41 @@ struct DrawerDragImage {
     /// `iconRect` (y up, points) is widened to whole pixels so the two pieces tile the bitmap.
     init?(snapshot: CarrierSnapshot, iconRect: CGRect) {
         let scale = snapshot.scale
-        let pixelWidth = snapshot.image.width, pixelHeight = snapshot.image.height
+        let pixelWidth = snapshot.image.width
+        let pixelHeight = snapshot.image.height
         let minX = max(0, Int((iconRect.minX * scale).rounded(.down)))
         let maxX = min(pixelWidth, Int((iconRect.maxX * scale).rounded(.up)))
         let minY = max(0, Int((iconRect.minY * scale).rounded(.down)))
         let maxY = min(pixelHeight, Int((iconRect.maxY * scale).rounded(.up)))
         guard maxX > minX, maxY > minY else { return nil }
-        let pixels = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)   // y up
+        let pixels = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)  // y up
         // `cropping(to:)` counts rows from the top.
-        let cropRect = CGRect(x: pixels.minX, y: CGFloat(pixelHeight) - pixels.maxY,
-                              width: pixels.width, height: pixels.height)
+        let cropRect = CGRect(
+            x: pixels.minX,
+            y: CGFloat(pixelHeight) - pixels.maxY,
+            width: pixels.width,
+            height: pixels.height
+        )
         guard let iconImage = snapshot.image.cropping(to: cropRect),
-              let context = CGContext(data: nil, width: pixelWidth, height: pixelHeight, bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            let context = CGContext(
+                data: nil,
+                width: pixelWidth,
+                height: pixelHeight,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        else { return nil }
         context.draw(snapshot.image, in: CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
         context.clear(pixels)
         guard let restImage = context.makeImage() else { return nil }
-        let rect = CGRect(x: pixels.minX / scale, y: pixels.minY / scale,
-                          width: pixels.width / scale, height: pixels.height / scale)
+        let rect = CGRect(
+            x: pixels.minX / scale,
+            y: pixels.minY / scale,
+            width: pixels.width / scale,
+            height: pixels.height / scale
+        )
         size = snapshot.size
         self.iconRect = rect
         icon = NSImage(cgImage: iconImage, size: rect.size)
@@ -180,13 +196,20 @@ final class DrawerAppDropView: NSView {
         // The exit report goes out before the landing: the spring-load's `.dropped` must be the
         // last word, so the drawer stays open on the app it just took.
         endSession(isLanding: true)
-        guard accepted else { onHoverLocation(nil); return false }
+        guard accepted else {
+            onHoverLocation(nil)
+            return false
+        }
         let dragged = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []
         // Trash items are dropped before the app check, as on the strip; plain files are not ours.
-        let applications = dragged
+        let applications =
+            dragged
             .filter { $0.isFileURL && !StripFileDropDelegate.DragPasteboardInspector.isInsideTrash($0) }
             .compactMap(StripFileDropDelegate.DragPasteboardInspector.applicationURL)
-        guard !applications.isEmpty else { onHoverLocation(nil); return false }
+        guard !applications.isEmpty else {
+            onHoverLocation(nil)
+            return false
+        }
         onDropApplications(applications, point, landing)
         return true
     }
@@ -228,11 +251,17 @@ final class DrawerAppDropView: NSView {
         let containsApplication = StripFileDropDelegate.DragPasteboardInspector.containsApplication()
         let accepts: Bool
         if let screenZone {
-            accepts = DrawerAppDrop.accepts(containsApplication: containsApplication,
-                                            point: screenPoint(sender), zone: screenZone())
+            accepts = DrawerAppDrop.accepts(
+                containsApplication: containsApplication,
+                point: screenPoint(sender),
+                zone: screenZone()
+            )
         } else {
-            accepts = DrawerAppDrop.accepts(containsApplication: containsApplication,
-                                            point: convert(sender.draggingLocation, from: nil), zone: bounds)
+            accepts = DrawerAppDrop.accepts(
+                containsApplication: containsApplication,
+                point: convert(sender.draggingLocation, from: nil),
+                zone: bounds
+            )
         }
         let wasTargeted = isTargeted
         setTargeted(accepts, reportsLocation: true)
@@ -258,7 +287,8 @@ final class DrawerAppDropView: NSView {
     /// hover's pasteboard inspection already made these.
     private func applicationID(_ item: NSDraggingItem) -> String? {
         guard let url = (item.item as? NSURL) as URL?,
-              let app = StripFileDropDelegate.DragPasteboardInspector.applicationURL(url) else { return nil }
+            let app = StripFileDropDelegate.DragPasteboardInspector.applicationURL(url)
+        else { return nil }
         return Bundle(url: app)?.bundleIdentifier
     }
 
@@ -271,23 +301,46 @@ final class DrawerAppDropView: NSView {
         let point = pointer(sender)
         let scale = window?.backingScaleFactor ?? 2
         var pile: CGFloat = 0
-        sender.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) { item, index, _ in
+        sender.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) {
+            item,
+            index,
+            _ in
             guard let id = self.applicationID(item), let cell = dragImage(id) else { return }
             // The source geometry is kept from the first swap: after a restore the item shows it again.
             let frame = item.draggingFrame
-            var saved = self.swappedItems[index] ?? SwappedItem(
-                bundleID: id, components: item.imageComponents ?? [], size: frame.size,
-                offset: CGVector(dx: frame.minX - point.x, dy: frame.minY - point.y),
-                cellOffset: .zero, cellSize: .zero)
-            let source = CGRect(x: point.x + saved.offset.dx, y: point.y + saved.offset.dy,
-                                width: saved.size.width, height: saved.size.height)
+            var saved =
+                self.swappedItems[index]
+                ?? SwappedItem(
+                    bundleID: id,
+                    components: item.imageComponents ?? [],
+                    size: frame.size,
+                    offset: CGVector(dx: frame.minX - point.x, dy: frame.minY - point.y),
+                    cellOffset: .zero,
+                    cellSize: .zero
+                )
+            let source = CGRect(
+                x: point.x + saved.offset.dx,
+                y: point.y + saved.offset.dy,
+                width: saved.size.width,
+                height: saved.size.height
+            )
             let icon = saved.components.first { $0.key == .icon }?.frame
-            let target = DrawerDragImageGeometry.frame(itemFrame: source, iconComponent: icon, pointer: point,
-                                                       bitmapSize: cell.size, cellIconRect: cell.iconRect,
-                                                       backingScale: scale)
-                .offsetBy(dx: 4 * pile, dy: -4 * pile)
-            HoverTrace.dragImageSwap(source: source, icon: icon, pointer: point, target: target,
-                                     validItems: sender.numberOfValidItemsForDrop)
+            let target = DrawerDragImageGeometry.frame(
+                itemFrame: source,
+                iconComponent: icon,
+                pointer: point,
+                bitmapSize: cell.size,
+                cellIconRect: cell.iconRect,
+                backingScale: scale
+            )
+            .offsetBy(dx: 4 * pile, dy: -4 * pile)
+            HoverTrace.dragImageSwap(
+                source: source,
+                icon: icon,
+                pointer: point,
+                target: target,
+                validItems: sender.numberOfValidItemsForDrop
+            )
             pile += 1
             let components = cell.components
             item.draggingFrame = target
@@ -302,11 +355,18 @@ final class DrawerAppDropView: NSView {
     /// The source's own images back, where they would be under the pointer now.
     private func restoreSourceImages(_ sender: NSDraggingInfo) {
         let point = pointer(sender)
-        sender.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) { item, index, _ in
+        sender.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) {
+            item,
+            index,
+            _ in
             guard let saved = self.swappedItems[index] else { return }
             let components = saved.components
-            item.draggingFrame = CGRect(x: point.x + saved.offset.dx, y: point.y + saved.offset.dy,
-                                        width: saved.size.width, height: saved.size.height)
+            item.draggingFrame = CGRect(
+                x: point.x + saved.offset.dx,
+                y: point.y + saved.offset.dy,
+                width: saved.size.width,
+                height: saved.size.height
+            )
             item.imageComponentsProvider = { components }
         }
         showsCells = false
@@ -320,10 +380,20 @@ final class DrawerAppDropView: NSView {
         // Swapped: the first app item is the lowest swapped index, and the record has its frame —
         // no round trip to the drag source while the release waits for the carrier.
         if showsCells, let (_, saved) = swappedItems.min(by: { $0.key < $1.key }) {
-            result = (saved.bundleID, CGRect(x: point.x + saved.cellOffset.dx, y: point.y + saved.cellOffset.dy,
-                                             width: saved.cellSize.width, height: saved.cellSize.height))
+            result = (
+                saved.bundleID,
+                CGRect(
+                    x: point.x + saved.cellOffset.dx,
+                    y: point.y + saved.cellOffset.dy,
+                    width: saved.cellSize.width,
+                    height: saved.cellSize.height
+                )
+            )
         } else {
-            sender.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) { item, _, stop in
+            sender.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) {
+                item,
+                _,
+                stop in
                 guard self.dragImage == nil, let id = self.applicationID(item) else { return }
                 stop.pointee = true
                 let frame = item.draggingFrame

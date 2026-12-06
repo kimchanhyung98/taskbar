@@ -26,10 +26,12 @@ struct ChipBadgeView: View {
             .foregroundStyle(.white)
             .lineLimit(1)
             .padding(.horizontal, ChipPillMetrics.badgeHorizontalPadding * scale)
-            .frame(minWidth: ChipPillMetrics.badgeMinimumSize * scale,
-                   minHeight: ChipPillMetrics.badgeMinimumSize * scale)
+            .frame(
+                minWidth: ChipPillMetrics.badgeMinimumSize * scale,
+                minHeight: ChipPillMetrics.badgeMinimumSize * scale
+            )
             .background(
-                Capsule().fill(Color(red: 1.0, green: 0.23, blue: 0.19))   // Apple badge red
+                Capsule().fill(Color(red: 1.0, green: 0.23, blue: 0.19))  // Apple badge red
             )
             .overlay(
                 // 0.5pt 是发丝线，和分隔线同理，不随档位缩放。

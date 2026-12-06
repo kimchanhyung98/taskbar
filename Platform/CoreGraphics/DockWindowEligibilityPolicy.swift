@@ -1,5 +1,5 @@
-import ApplicationServices
 import AppKit
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -54,7 +54,8 @@ struct DockWindowEligibilityPolicy {
             return .prohibitedPolicy
         case .accessory:
             guard hasTitle(candidate.title),
-                  hasMinimumFrame(candidate.bounds) else {
+                hasMinimumFrame(candidate.bounds)
+            else {
                 return .accessoryWithoutTitleOrTooSmall
             }
             return .eligible
@@ -63,7 +64,8 @@ struct DockWindowEligibilityPolicy {
                 return .eligible
             }
             guard candidate.subrole == (kAXStandardWindowSubrole as String),
-                  hasMinimumFrame(candidate.bounds) else {
+                hasMinimumFrame(candidate.bounds)
+            else {
                 return .emptyTitleNotStandardOrTooSmall
             }
             return .eligible
@@ -74,7 +76,8 @@ struct DockWindowEligibilityPolicy {
 
     private func systemSurfaceVerdict(_ candidate: Candidate) -> Verdict? {
         if let bundleIdentifier = candidate.bundleIdentifier,
-           filteredBundleIdentifiers.contains(bundleIdentifier) {
+            filteredBundleIdentifiers.contains(bundleIdentifier)
+        {
             return .systemSurfaceBundle
         }
 
@@ -93,7 +96,8 @@ struct DockWindowEligibilityPolicy {
         }
 
         if let title = candidate.title?.trimmingCharacters(in: .whitespacesAndNewlines),
-           filteredTitles.contains(title) {
+            filteredTitles.contains(title)
+        {
             return .systemSurfaceTitle
         }
 
@@ -102,7 +106,9 @@ struct DockWindowEligibilityPolicy {
 
     static func matchesFilteredTitle(_ title: String?) -> Bool {
         guard let title else { return false }
-        return DockWindowEligibilityPolicy().filteredTitles.contains(title.trimmingCharacters(in: .whitespacesAndNewlines))
+        return DockWindowEligibilityPolicy().filteredTitles.contains(
+            title.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
     }
 
     private func hasTitle(_ title: String?) -> Bool {
@@ -117,17 +123,17 @@ struct DockWindowEligibilityPolicy {
 
     private let filteredBundleIdentifiers: Set<String> = [
         "com.apple.notificationcenterui",
-        "com.apple.controlcenter"
+        "com.apple.controlcenter",
     ]
 
     private let filteredAppNames: Set<String> = [
         "Notification Center",
-        "Control Center"
+        "Control Center",
     ]
 
     private let filteredTitles: Set<String> = [
         "Notification Center",
-        "通知中心"
+        "通知中心",
     ]
 
     private let filteredExecutablePathFragments: [String] = [
@@ -135,7 +141,7 @@ struct DockWindowEligibilityPolicy {
         "ChronoCore.framework/Support/chronod",
         "DockHelper.xpc",
         "com.apple.dock.extra.xpc",
-        "ControlCenterHelper.xpc"
+        "ControlCenterHelper.xpc",
     ]
 }
 
@@ -161,14 +167,27 @@ struct AppTrackerWindowEligibility {
         isBelowNormalLayer: Bool,
         application: Application
     ) -> Bool {
-        verdict(title: title, role: role, subrole: subrole, bounds: bounds, alpha: alpha,
-                isMinimized: isMinimized, isBelowNormalLayer: isBelowNormalLayer,
-                application: application) == .eligible
+        verdict(
+            title: title,
+            role: role,
+            subrole: subrole,
+            bounds: bounds,
+            alpha: alpha,
+            isMinimized: isMinimized,
+            isBelowNormalLayer: isBelowNormalLayer,
+            application: application
+        ) == .eligible
     }
 
     func verdict(
-        title: String?, role: String?, subrole: String?, bounds: CGRect?, alpha: Double?,
-        isMinimized: Bool, isBelowNormalLayer: Bool, application: Application
+        title: String?,
+        role: String?,
+        subrole: String?,
+        bounds: CGRect?,
+        alpha: Double?,
+        isMinimized: Bool,
+        isBelowNormalLayer: Bool,
+        application: Application
     ) -> DockWindowEligibilityPolicy.Verdict {
         // Desktop-layer windows (widgets, wallpaper surfaces) are not windows the user switches
         // to. No default on the parameter: an omitted layer check must not compile.
@@ -210,7 +229,7 @@ enum FeishuBundleRules {
     private static let bundleIdentifiers: Set<String> = [
         "com.electron.lark",
         "com.feishu.app",
-        "com.bytedance.lark"
+        "com.bytedance.lark",
     ]
 
     static func isFeishu(bundleIdentifier: String?) -> Bool {

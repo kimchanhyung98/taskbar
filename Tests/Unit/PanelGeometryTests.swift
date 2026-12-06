@@ -3,9 +3,11 @@ import XCTest
 
 final class PanelGeometryTests: XCTestCase {
     func testWindowLabelWidthClampsRoundsAndRejectsNonFiniteValues() {
-        for (raw, expected): (CGFloat, CGFloat) in [(-1, 40), (39.9, 40), (40, 40),
+        for (raw, expected): (CGFloat, CGFloat) in [
+            (-1, 40), (39.9, 40), (40, 40),
             (139.49, 139), (139.5, 140), (240, 240), (240.8, 240), (999, 240),
-            (.nan, 140), (.infinity, 140), (-.infinity, 140)] {
+            (.nan, 140), (.infinity, 140), (-.infinity, 140),
+        ] {
             XCTAssertEqual(WindowLabelWidth(clamping: raw).points, expected)
         }
         XCTAssertEqual(ChipLabelSizing.default.width.points, 140)
@@ -62,8 +64,14 @@ final class PanelGeometryTests: XCTestCase {
         let upperScreen = screen(frame: CGRect(x: -488, y: 982, width: 2560, height: 1440))
         let lowerScreen = screen(frame: CGRect(x: -2408, y: -640, width: 1920, height: 1080))
 
-        XCTAssertEqual(layout(on: upperScreen).dock.minY, upperScreen.frame.minY + metrics.bottomGap - metrics.shadowPadding)
-        XCTAssertEqual(layout(on: lowerScreen).dock.minY, lowerScreen.frame.minY + metrics.bottomGap - metrics.shadowPadding)
+        XCTAssertEqual(
+            layout(on: upperScreen).dock.minY,
+            upperScreen.frame.minY + metrics.bottomGap - metrics.shadowPadding
+        )
+        XCTAssertEqual(
+            layout(on: lowerScreen).dock.minY,
+            lowerScreen.frame.minY + metrics.bottomGap - metrics.shadowPadding
+        )
     }
 
     func testDockFrameKeepsOriginalBottomCoordinate() {
@@ -108,7 +116,8 @@ final class PanelGeometryTests: XCTestCase {
             safeAreaTop: 32
         )
         let size = StackPopupMetrics.panelSize(
-            forPlate: StackPlateMetrics.drawer.plateSize(columns: 3, rows: 2, hasNote: false, scrolls: false))
+            forPlate: StackPlateMetrics.drawer.plateSize(columns: 3, rows: 2, hasNote: false, scrolls: false)
+        )
         let frames = layout(on: screen, drawerSize: size)
         let anchor = PanelGeometry.drawerAnchorVisibleRect(forCapsule: frames.capsule, metrics: metrics)
         let plate = PanelGeometry.folderPopupPlateFrame(panelFrame: frames.drawer)
@@ -125,8 +134,12 @@ final class PanelGeometryTests: XCTestCase {
 
         // The grid's row limit is what fits between the capsule and the top cap.
         let limits = PanelGeometry.drawerGridLimits(forCapsule: frames.capsule, on: screen, metrics: metrics)
-        let tallest = StackPlateMetrics.drawer.plateSize(columns: 1, rows: limits.fitRows, hasNote: false,
-                                                         scrolls: false).height
+        let tallest = StackPlateMetrics.drawer.plateSize(
+            columns: 1,
+            rows: limits.fitRows,
+            hasNote: false,
+            scrolls: false
+        ).height
         XCTAssertLessThanOrEqual(plate.minY + StackPopupMetrics.arrowHeight + tallest, screen.topUsableY)
     }
 
@@ -137,7 +150,10 @@ final class PanelGeometryTests: XCTestCase {
         let anchor = CGRect(x: 700, y: 8, width: 44, height: 52)
 
         let popup = PanelGeometry.folderPopupTargetFrame(
-            anchorVisibleRect: anchor, size: CGSize(width: 400, height: 300), on: screen, metrics: metrics
+            anchorVisibleRect: anchor,
+            size: CGSize(width: 400, height: 300),
+            on: screen,
+            metrics: metrics
         )
         let plate = PanelGeometry.folderPopupPlateFrame(panelFrame: popup)
 
@@ -154,30 +170,54 @@ final class PanelGeometryTests: XCTestCase {
         let rightAnchor = CGRect(x: 1368, y: 8, width: 44, height: 52)
         let size = CGSize(width: 400, height: 300)
 
-        let left = PanelGeometry.folderPopupTargetFrame(anchorVisibleRect: leftAnchor, size: size, on: screen, metrics: metrics)
-        let right = PanelGeometry.folderPopupTargetFrame(anchorVisibleRect: rightAnchor, size: size, on: screen, metrics: metrics)
+        let left = PanelGeometry.folderPopupTargetFrame(
+            anchorVisibleRect: leftAnchor,
+            size: size,
+            on: screen,
+            metrics: metrics
+        )
+        let right = PanelGeometry.folderPopupTargetFrame(
+            anchorVisibleRect: rightAnchor,
+            size: size,
+            on: screen,
+            metrics: metrics
+        )
 
         // The window overhangs the screen by its transparent border; the plate never does.
-        XCTAssertEqual(PanelGeometry.folderPopupPlateFrame(panelFrame: left).minX,
-                       screen.frame.minX + StackPopupMetrics.screenMargin)
-        XCTAssertEqual(PanelGeometry.folderPopupPlateFrame(panelFrame: right).maxX,
-                       screen.frame.maxX - StackPopupMetrics.screenMargin)
+        XCTAssertEqual(
+            PanelGeometry.folderPopupPlateFrame(panelFrame: left).minX,
+            screen.frame.minX + StackPopupMetrics.screenMargin
+        )
+        XCTAssertEqual(
+            PanelGeometry.folderPopupPlateFrame(panelFrame: right).maxX,
+            screen.frame.maxX - StackPopupMetrics.screenMargin
+        )
     }
 
     /// Clamp and arrow together: wherever the chip is, the arrow's tip ends up on its centre —
     /// the plate gives up its screen margin before the arrow gives up the chip.
     func testFolderPopupArrowLandsOnTheAnchorCenter() {
         let screen = screen(frame: CGRect(x: 0, y: 0, width: 1512, height: 982))
-        let size = StackPopupMetrics.panelSize(forPlate: StackPopupMetrics.plateSize(columns: 7, rows: 4, hasNote: false))
+        let size = StackPopupMetrics.panelSize(
+            forPlate: StackPopupMetrics.plateSize(columns: 7, rows: 4, hasNote: false)
+        )
         // Mid-screen, the nearest centre the arrow can still reach (minimum margin + arrow inset),
         // and the same on the right. Nearer than `reach` the arrow is off by `reach − distance`:
         // 7pt for the first chip of a full-width bar at the default height, 18pt at the smallest.
         let reach = StackPopupMetrics.minimumScreenMargin + StackPopupMetrics.arrowInset
         for center in [756, 200, 81, reach, 1512 - reach, 1431, 1300] as [CGFloat] {
             let anchor = CGRect(x: center - 20, y: 8, width: 40, height: 47)
-            let popup = PanelGeometry.folderPopupTargetFrame(anchorVisibleRect: anchor, size: size, on: screen, metrics: metrics)
+            let popup = PanelGeometry.folderPopupTargetFrame(
+                anchorVisibleRect: anchor,
+                size: size,
+                on: screen,
+                metrics: metrics
+            )
             let plate = PanelGeometry.folderPopupPlateFrame(panelFrame: popup)
-            let arrow = StackPopupOutline.clampedArrowCenterX(plate.width / 2 + (anchor.midX - popup.midX), plateWidth: plate.width)
+            let arrow = StackPopupOutline.clampedArrowCenterX(
+                plate.width / 2 + (anchor.midX - popup.midX),
+                plateWidth: plate.width
+            )
             XCTAssertEqual(plate.minX + arrow, anchor.midX, accuracy: 0.001, "anchor centre \(center)")
             XCTAssertGreaterThanOrEqual(plate.minX, screen.frame.minX + StackPopupMetrics.minimumScreenMargin)
             XCTAssertLessThanOrEqual(plate.maxX, screen.frame.maxX - StackPopupMetrics.minimumScreenMargin)
@@ -188,11 +228,28 @@ final class PanelGeometryTests: XCTestCase {
         for distance in [39, 33, 28] as [CGFloat] {
             for center in [distance, 1512 - distance] {
                 let anchor = CGRect(x: center - 12, y: 8, width: 24, height: 28)
-                let popup = PanelGeometry.folderPopupTargetFrame(anchorVisibleRect: anchor, size: size, on: screen, metrics: metrics)
+                let popup = PanelGeometry.folderPopupTargetFrame(
+                    anchorVisibleRect: anchor,
+                    size: size,
+                    on: screen,
+                    metrics: metrics
+                )
                 let plate = PanelGeometry.folderPopupPlateFrame(panelFrame: popup)
-                let arrow = StackPopupOutline.clampedArrowCenterX(plate.width / 2 + (anchor.midX - popup.midX), plateWidth: plate.width)
-                XCTAssertEqual(abs(plate.minX + arrow - anchor.midX), reach - distance, accuracy: 0.001, "distance \(distance)")
-                XCTAssertEqual(min(plate.minX, 1512 - plate.maxX), StackPopupMetrics.minimumScreenMargin, accuracy: 0.001)
+                let arrow = StackPopupOutline.clampedArrowCenterX(
+                    plate.width / 2 + (anchor.midX - popup.midX),
+                    plateWidth: plate.width
+                )
+                XCTAssertEqual(
+                    abs(plate.minX + arrow - anchor.midX),
+                    reach - distance,
+                    accuracy: 0.001,
+                    "distance \(distance)"
+                )
+                XCTAssertEqual(
+                    min(plate.minX, 1512 - plate.maxX),
+                    StackPopupMetrics.minimumScreenMargin,
+                    accuracy: 0.001
+                )
             }
         }
     }
@@ -206,7 +263,10 @@ final class PanelGeometryTests: XCTestCase {
         let anchor = CGRect(x: 700, y: 8, width: 44, height: 52)
 
         let popup = PanelGeometry.folderPopupTargetFrame(
-            anchorVisibleRect: anchor, size: CGSize(width: 400, height: 2000), on: screen, metrics: metrics
+            anchorVisibleRect: anchor,
+            size: CGSize(width: 400, height: 2000),
+            on: screen,
+            metrics: metrics
         )
 
         XCTAssertEqual(PanelGeometry.folderPopupPlateFrame(panelFrame: popup).maxY, screen.topUsableY)
@@ -227,11 +287,16 @@ final class PanelGeometryTests: XCTestCase {
         for (rows, hasNote) in [(limits.fitRows, false), (limits.fitRowsWithNote, true)] {
             let plate = StackPopupMetrics.plateSize(columns: limits.maxColumns, rows: rows, hasNote: hasNote)
             let popup = PanelGeometry.folderPopupTargetFrame(
-                anchorVisibleRect: anchor, size: StackPopupMetrics.panelSize(forPlate: plate), on: screen, metrics: metrics
+                anchorVisibleRect: anchor,
+                size: StackPopupMetrics.panelSize(forPlate: plate),
+                on: screen,
+                metrics: metrics
             )
             XCTAssertEqual(popup.height, StackPopupMetrics.panelSize(forPlate: plate).height)
-            XCTAssertLessThanOrEqual(PanelGeometry.folderPopupPlateFrame(panelFrame: popup).maxY,
-                                     screen.topUsableY - PanelGeometry.stackPopupTopGap)
+            XCTAssertLessThanOrEqual(
+                PanelGeometry.folderPopupPlateFrame(panelFrame: popup).maxY,
+                screen.topUsableY - PanelGeometry.stackPopupTopGap
+            )
         }
     }
 
@@ -240,7 +305,9 @@ final class PanelGeometryTests: XCTestCase {
     /// starts from hugs the screen edge with a margin that gave way.
     func testFolderPopupSwitchTweenStartsOnTheCurrentFrameAndEndsOnTheTarget() {
         let screen = screen(frame: CGRect(x: 0, y: 0, width: 1512, height: 982))
-        let size = StackPopupMetrics.panelSize(forPlate: StackPopupMetrics.plateSize(columns: 3, rows: 1, hasNote: false))
+        let size = StackPopupMetrics.panelSize(
+            forPlate: StackPopupMetrics.plateSize(columns: 3, rows: 1, hasNote: false)
+        )
         func tick(from start: CGRect, to anchor: CGRect, progress p: CGFloat) -> CGPoint {
             let startMargins = PanelGeometry.folderPopupScreenMargins(holding: start, on: screen)
             let endMargins = PanelGeometry.folderPopupScreenMargins(anchorCenterX: anchor.midX, on: screen)
@@ -248,16 +315,26 @@ final class PanelGeometryTests: XCTestCase {
             return PanelGeometry.folderPopupClampedOrigin(
                 desiredCenterX: start.midX + (anchor.midX - start.midX) * p,
                 desiredBottomY: start.minY + (endBottom - start.minY) * p,
-                size: size, margins: startMargins.interpolated(to: endMargins, progress: p), on: screen)
+                size: size,
+                margins: startMargins.interpolated(to: endMargins, progress: p),
+                on: screen
+            )
         }
         // Edge chip → its neighbour, neighbour → mid-screen, mid-screen → the far edge, and a
         // re-switch from a frame caught mid-flight.
         let anchors = [39, 81, 700, 1484].map { CGRect(x: CGFloat($0) - 20, y: 8, width: 40, height: 47) }
-        var starts = anchors.map { PanelGeometry.folderPopupTargetFrame(anchorVisibleRect: $0, size: size, on: screen, metrics: metrics) }
+        var starts = anchors.map {
+            PanelGeometry.folderPopupTargetFrame(anchorVisibleRect: $0, size: size, on: screen, metrics: metrics)
+        }
         starts.append(CGRect(origin: tick(from: starts[0], to: anchors[2], progress: 0.4), size: size))
         for start in starts {
             for anchor in anchors {
-                let target = PanelGeometry.folderPopupTargetFrame(anchorVisibleRect: anchor, size: size, on: screen, metrics: metrics)
+                let target = PanelGeometry.folderPopupTargetFrame(
+                    anchorVisibleRect: anchor,
+                    size: size,
+                    on: screen,
+                    metrics: metrics
+                )
                 let first = tick(from: start, to: anchor, progress: 0)
                 let last = tick(from: start, to: anchor, progress: 1)
                 XCTAssertEqual(first.x, start.minX, accuracy: 0.001)
@@ -274,11 +351,15 @@ final class PanelGeometryTests: XCTestCase {
         let screen = screen(frame: CGRect(x: 0, y: 0, width: 1512, height: 982))
         let anchor = CGRect(x: 700, y: 20, width: 160, height: 34)
         let frame = PanelGeometry.windowTitleTooltipTargetFrame(
-            anchorVisibleRect: anchor, size: CGSize(width: 300, height: 60),
-            tipGap: WindowTitleTooltipStyle.native.tipGap, on: screen
+            anchorVisibleRect: anchor,
+            size: CGSize(width: 300, height: 60),
+            tipGap: WindowTitleTooltipStyle.native.tipGap,
+            on: screen
         )
-        let bubble = frame.insetBy(dx: PanelGeometry.windowTitleTooltipShadowPadding,
-                                   dy: PanelGeometry.windowTitleTooltipShadowPadding)
+        let bubble = frame.insetBy(
+            dx: PanelGeometry.windowTitleTooltipShadowPadding,
+            dy: PanelGeometry.windowTitleTooltipShadowPadding
+        )
 
         XCTAssertEqual(bubble.minY, anchor.maxY + WindowTitleTooltipStyle.native.tipGap)
         XCTAssertEqual(bubble.midX, anchor.midX)
@@ -289,14 +370,22 @@ final class PanelGeometryTests: XCTestCase {
         let size = CGSize(width: 300, height: 60)
         let left = PanelGeometry.windowTitleTooltipTargetFrame(
             anchorVisibleRect: CGRect(x: screen.frame.minX, y: 1000, width: 40, height: 30),
-            size: size, tipGap: WindowTitleTooltipStyle.native.tipGap, on: screen
-        ).insetBy(dx: PanelGeometry.windowTitleTooltipShadowPadding,
-                  dy: PanelGeometry.windowTitleTooltipShadowPadding)
+            size: size,
+            tipGap: WindowTitleTooltipStyle.native.tipGap,
+            on: screen
+        ).insetBy(
+            dx: PanelGeometry.windowTitleTooltipShadowPadding,
+            dy: PanelGeometry.windowTitleTooltipShadowPadding
+        )
         let right = PanelGeometry.windowTitleTooltipTargetFrame(
             anchorVisibleRect: CGRect(x: screen.frame.maxX - 40, y: 1000, width: 40, height: 30),
-            size: size, tipGap: WindowTitleTooltipStyle.native.tipGap, on: screen
-        ).insetBy(dx: PanelGeometry.windowTitleTooltipShadowPadding,
-                  dy: PanelGeometry.windowTitleTooltipShadowPadding)
+            size: size,
+            tipGap: WindowTitleTooltipStyle.native.tipGap,
+            on: screen
+        ).insetBy(
+            dx: PanelGeometry.windowTitleTooltipShadowPadding,
+            dy: PanelGeometry.windowTitleTooltipShadowPadding
+        )
 
         XCTAssertEqual(left.minX, screen.frame.minX + PanelGeometry.windowTitleTooltipScreenMargin)
         XCTAssertEqual(right.maxX, screen.frame.maxX - PanelGeometry.windowTitleTooltipScreenMargin)
@@ -311,10 +400,13 @@ final class PanelGeometryTests: XCTestCase {
         let frame = PanelGeometry.windowTitleTooltipTargetFrame(
             anchorVisibleRect: CGRect(x: 700, y: 900, width: 100, height: 30),
             size: CGSize(width: 300, height: 60),
-            tipGap: WindowTitleTooltipStyle.native.tipGap, on: screen
+            tipGap: WindowTitleTooltipStyle.native.tipGap,
+            on: screen
         )
-        let bubble = frame.insetBy(dx: PanelGeometry.windowTitleTooltipShadowPadding,
-                                   dy: PanelGeometry.windowTitleTooltipShadowPadding)
+        let bubble = frame.insetBy(
+            dx: PanelGeometry.windowTitleTooltipShadowPadding,
+            dy: PanelGeometry.windowTitleTooltipShadowPadding
+        )
 
         XCTAssertEqual(bubble.maxY, screen.topUsableY)
     }
@@ -367,11 +459,20 @@ final class PanelGeometryTests: XCTestCase {
         XCTAssertEqual(DockPanelHeight.native.points, 54)
         XCTAssertEqual(DockPanelHeight.native.scale, 1.0)
         XCTAssertEqual(DockPanelHeight.default, DockPanelHeight.native)
-        XCTAssertEqual(DockPanelHeight.native.metrics, PanelLayoutMetrics(
-            panelHeight: 54, shadowPadding: 20, windowHeight: 94,
-            bottomGap: 8, outerMargin: 12, capsuleWidth: 54, capsuleGap: 8,
-            minimumDockWidth: 120, minimumDrawerExtent: 120
-        ))
+        XCTAssertEqual(
+            DockPanelHeight.native.metrics,
+            PanelLayoutMetrics(
+                panelHeight: 54,
+                shadowPadding: 20,
+                windowHeight: 94,
+                bottomGap: 8,
+                outerMargin: 12,
+                capsuleWidth: 54,
+                capsuleGap: 8,
+                minimumDockWidth: 120,
+                minimumDrawerExtent: 120
+            )
+        )
         XCTAssertEqual(PanelLayoutMetrics.tungstenEdge, DockPanelHeight.native.metrics)
     }
 
@@ -427,10 +528,14 @@ final class PanelGeometryTests: XCTestCase {
 
     func testCapsulePagingDampsTravelPastEitherEnd() {
         XCTAssertEqual(DrawerCapsulePaging.displayedPosition(page: 1, drag: 0.5, pageCount: 3), 1.5)
-        XCTAssertEqual(DrawerCapsulePaging.displayedPosition(page: 0, drag: -1, pageCount: 3),
-                       -DrawerCapsulePaging.rubberBand)
-        XCTAssertEqual(DrawerCapsulePaging.displayedPosition(page: 2, drag: 1, pageCount: 3),
-                       2 + DrawerCapsulePaging.rubberBand)
+        XCTAssertEqual(
+            DrawerCapsulePaging.displayedPosition(page: 0, drag: -1, pageCount: 3),
+            -DrawerCapsulePaging.rubberBand
+        )
+        XCTAssertEqual(
+            DrawerCapsulePaging.displayedPosition(page: 2, drag: 1, pageCount: 3),
+            2 + DrawerCapsulePaging.rubberBand
+        )
     }
 
     func testCapsuleRestPosesFillTheGridAndStayInsideTheCapsule() {
@@ -463,8 +568,10 @@ final class PanelGeometryTests: XCTestCase {
         XCTAssertEqual(mid.size, 14.75, accuracy: 1e-9)
         // The app it replaces holds its size for a moment, then shrinks in place: mid-turn it is
         // still about as large as the arriving icon. The last mini icon moves up to the first spot.
-        XCTAssertEqual(DrawerCapsulePaging.pose(index: 1, position: DrawerCapsulePaging.leaveHold),
-                       DrawerCapsulePaging.restPose(slot: 1))
+        XCTAssertEqual(
+            DrawerCapsulePaging.pose(index: 1, position: DrawerCapsulePaging.leaveHold),
+            DrawerCapsulePaging.restPose(slot: 1)
+        )
         let leaving = DrawerCapsulePaging.pose(index: 1, position: 0.5)
         XCTAssertEqual(leaving.x, 10.5, accuracy: 1e-9)
         XCTAssertEqual(leaving.y, -10.5, accuracy: 1e-9)
@@ -486,8 +593,10 @@ final class PanelGeometryTests: XCTestCase {
         let low = DrawerCapsulePaging.pose(index: 5, position: 0.5)
         XCTAssertEqual(low.y, 14.75 - 4.25 * 0.5 + DrawerCapsulePaging.cellBend[2].y, accuracy: 1e-9)
         for index in 0..<6 {
-            XCTAssertEqual(DrawerCapsulePaging.pose(index: index, position: 1),
-                           DrawerCapsulePaging.restPose(slot: index - DrawerCapsulePreviewMetrics.appSlots))
+            XCTAssertEqual(
+                DrawerCapsulePaging.pose(index: index, position: 1),
+                DrawerCapsulePaging.restPose(slot: index - DrawerCapsulePreviewMetrics.appSlots)
+            )
         }
         XCTAssertEqual(DrawerCapsulePaging.pose(index: 0, position: 0.999).size, 0, accuracy: 0.01)
         XCTAssertEqual(DrawerCapsulePaging.pose(index: 0, position: 1).size, 0)
@@ -497,12 +606,16 @@ final class PanelGeometryTests: XCTestCase {
         // icon leaves waits longest. All of them end at full mini size.
         XCTAssertEqual(DrawerCapsulePaging.pose(index: 7, position: DrawerCapsulePaging.fillDelay).size, 0)
         XCTAssertEqual(DrawerCapsulePaging.pose(index: 9, position: DrawerCapsulePaging.lastFillDelay).size, 0)
-        XCTAssertGreaterThan(DrawerCapsulePaging.pose(index: 7, position: 0.5).size,
-                             DrawerCapsulePaging.pose(index: 9, position: 0.5).size)
+        XCTAssertGreaterThan(
+            DrawerCapsulePaging.pose(index: 7, position: 0.5).size,
+            DrawerCapsulePaging.pose(index: 9, position: 0.5).size
+        )
         XCTAssertGreaterThan(DrawerCapsulePaging.pose(index: 9, position: 0.5).size, 0)
         for index in 7...9 {
-            XCTAssertEqual(DrawerCapsulePaging.pose(index: index, position: 1),
-                           DrawerCapsulePaging.restPose(slot: index - DrawerCapsulePreviewMetrics.appSlots))
+            XCTAssertEqual(
+                DrawerCapsulePaging.pose(index: index, position: 1),
+                DrawerCapsulePaging.restPose(slot: index - DrawerCapsulePreviewMetrics.appSlots)
+            )
         }
         // Overscroll before the first page pulls the apps a little towards the mini grid.
         let pulled = DrawerCapsulePaging.pose(index: 0, position: -0.1)
@@ -549,8 +662,10 @@ final class PanelGeometryTests: XCTestCase {
         XCTAssertTrue(P.isHovered(index: 3, position: 0.6, hoveredCell: 0, memberCount: 10))
         XCTAssertFalse(P.isHovered(index: 0, position: 0.6, hoveredCell: 0, memberCount: 10))
         // Pointer on the expand cell: the whole mini grid, and nothing else.
-        XCTAssertEqual((0..<10).filter { P.isHovered(index: $0, position: 0, hoveredCell: 3, memberCount: 10) },
-                       [3, 4, 5, 6])
+        XCTAssertEqual(
+            (0..<10).filter { P.isHovered(index: $0, position: 0, hoveredCell: 3, memberCount: 10) },
+            [3, 4, 5, 6]
+        )
         // On a last page with one app, an app-less cell is an expand cell; the app keeps its own.
         XCTAssertTrue(P.isHovered(index: 3, position: 1, hoveredCell: 0, memberCount: 4))
         XCTAssertFalse(P.isHovered(index: 3, position: 1, hoveredCell: 1, memberCount: 4))
@@ -584,8 +699,18 @@ final class PanelGeometryTests: XCTestCase {
             let barVisible = dock.insetBy(dx: m.shadowPadding, dy: m.shadowPadding)
             let capsuleVisible = capsule.insetBy(dx: m.shadowPadding, dy: m.shadowPadding)
             XCTAssertEqual(barVisible.minX - screen.frame.minX, m.outerMargin, accuracy: 0.5, "\(height.points)pt 左边距")
-            XCTAssertEqual(screen.frame.maxX - capsuleVisible.maxX, m.outerMargin, accuracy: 0.5, "\(height.points)pt 右边距")
-            XCTAssertEqual(capsuleVisible.minX - barVisible.maxX, m.capsuleGap, accuracy: 0.5, "\(height.points)pt 胶囊间距")
+            XCTAssertEqual(
+                screen.frame.maxX - capsuleVisible.maxX,
+                m.outerMargin,
+                accuracy: 0.5,
+                "\(height.points)pt 右边距"
+            )
+            XCTAssertEqual(
+                capsuleVisible.minX - barVisible.maxX,
+                m.capsuleGap,
+                accuracy: 0.5,
+                "\(height.points)pt 胶囊间距"
+            )
         }
     }
 
@@ -593,7 +718,9 @@ final class PanelGeometryTests: XCTestCase {
         // 最大化避让的 taskbarTop = 屏幕底 + bottomGap + panelHeight，条高一变必须跟着变，
         // 否则被抬起的窗口底边和新任务条对不上。
         let screenMinY: CGFloat = -400
-        let tops = [40, 54, 80].map { DockPanelHeight(clamping: $0).metrics }.map { screenMinY + $0.bottomGap + $0.panelHeight }
+        let tops = [40, 54, 80].map { DockPanelHeight(clamping: $0).metrics }.map {
+            screenMinY + $0.bottomGap + $0.panelHeight
+        }
         XCTAssertEqual(tops, [-352, -338, -312])
         XCTAssertEqual(tops, tops.sorted(), "抬升目标随条高单调上升")
     }
@@ -605,7 +732,12 @@ final class PanelGeometryTests: XCTestCase {
     ) -> (dock: CGRect, capsule: CGRect, drawer: CGRect) {
         let dock = PanelGeometry.dockTargetFrame(contentWidth: contentWidth, on: screen, metrics: metrics)
         let capsule = PanelGeometry.capsuleTargetFrame(forDock: dock, on: screen, metrics: metrics)
-        let drawer = PanelGeometry.drawerTargetFrame(forCapsule: capsule, size: drawerSize, on: screen, metrics: metrics)
+        let drawer = PanelGeometry.drawerTargetFrame(
+            forCapsule: capsule,
+            size: drawerSize,
+            on: screen,
+            metrics: metrics
+        )
         return (dock, capsule, drawer)
     }
 

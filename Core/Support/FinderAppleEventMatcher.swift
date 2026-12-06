@@ -105,9 +105,10 @@ enum FinderAppleEventMatcher {
             }
 
             guard let left = Double(parts[1]),
-                  let top = Double(parts[2]),
-                  let right = Double(parts[3]),
-                  let bottom = Double(parts[4]) else {
+                let top = Double(parts[2]),
+                let right = Double(parts[3]),
+                let bottom = Double(parts[4])
+            else {
                 firstErrorSummary = firstErrorSummary ?? "bad-bounds"
                 continue
             }
@@ -144,12 +145,17 @@ enum FinderAppleEventMatcher {
         )
     }
 
-    static func matchAppleEventWindow(target: FinderWindowAppleEventsTarget, candidates: [AEFinderWindow], requestID: String = "test") -> AEFinderWindow? {
+    static func matchAppleEventWindow(
+        target: FinderWindowAppleEventsTarget,
+        candidates: [AEFinderWindow],
+        requestID: String = "test"
+    ) -> AEFinderWindow? {
         let matches = candidates.filter { candidate in
-            candidate.name == target.title &&
-            framesMatch(target.cocoaFrame, candidate.cocoaFrame, tolerance: 8)
+            candidate.name == target.title && framesMatch(target.cocoaFrame, candidate.cocoaFrame, tolerance: 8)
         }
-        logger.info("ae-match request=\(requestID, privacy: .public) candidateCount=\(candidates.count, privacy: .public) matchCount=\(matches.count, privacy: .public) title=\(target.title, privacy: .public)")
+        logger.info(
+            "ae-match request=\(requestID, privacy: .public) candidateCount=\(candidates.count, privacy: .public) matchCount=\(matches.count, privacy: .public) title=\(target.title, privacy: .public)"
+        )
         return matches.count == 1 ? matches[0] : nil
     }
 
@@ -171,13 +177,16 @@ enum FinderAppleEventMatcher {
     }
 
     private static func framesMatch(_ lhs: CGRect, _ rhs: CGRect, tolerance: CGFloat) -> Bool {
-        abs(lhs.minX - rhs.minX) <= tolerance &&
-        abs(lhs.minY - rhs.minY) <= tolerance &&
-        abs(lhs.width - rhs.width) <= tolerance &&
-        abs(lhs.height - rhs.height) <= tolerance
+        abs(lhs.minX - rhs.minX) <= tolerance && abs(lhs.minY - rhs.minY) <= tolerance
+            && abs(lhs.width - rhs.width) <= tolerance && abs(lhs.height - rhs.height) <= tolerance
     }
 
-    private static func comparableFrameFromFinderBounds(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) -> CGRect {
+    private static func comparableFrameFromFinderBounds(
+        left: CGFloat,
+        top: CGFloat,
+        right: CGFloat,
+        bottom: CGFloat
+    ) -> CGRect {
         CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 }

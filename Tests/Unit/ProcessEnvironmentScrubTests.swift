@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class ProcessEnvironmentScrubTests: XCTestCase {
@@ -9,8 +10,10 @@ final class ProcessEnvironmentScrubTests: XCTestCase {
             "TERM_PROGRAM": "ghostty", "TERM": "xterm-ghostty",
             "CLAUDE_CODE_SESSION_ID": "x", "CLAUDE_PID": "1",
         ]
-        XCTAssertEqual(ProcessEnvironmentScrub.keysToUnset(in: env),
-                       ["CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "LANG", "LC_ALL", "SHELL", "TERM", "TERM_PROGRAM"])
+        XCTAssertEqual(
+            ProcessEnvironmentScrub.keysToUnset(in: env),
+            ["CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "LANG", "LC_ALL", "SHELL", "TERM", "TERM_PROGRAM"]
+        )
     }
 
     /// 自家开关、系统给的、路径类一律不碰。

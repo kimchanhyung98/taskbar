@@ -17,7 +17,10 @@ final class ScanAdmissionDecisionTests: XCTestCase {
     private func isEligible(_ w: FakeWindow) -> Bool { w.eligible }
 
     private let identityA = ScanAdmissionDecision.ProcessIdentity(
-        pid: 4242, startTimeSec: 1_700_000_000, startTimeUsec: 123_456, bundleID: "com.example.app"
+        pid: 4242,
+        startTimeSec: 1_700_000_000,
+        startTimeUsec: 123_456,
+        bundleID: "com.example.app"
     )
 
     private func verdict(
@@ -45,7 +48,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         let raw = [
             FakeWindow(name: "透明面板", eligible: false),
             FakeWindow(name: "扩展窗口", eligible: false),
-            FakeWindow(name: "系统内部", eligible: false)
+            FakeWindow(name: "系统内部", eligible: false),
         ]
         let prepared = ScanAdmissionDecision.prepare(rawWindows: raw, isEligible: isEligible)
 
@@ -93,7 +96,9 @@ final class ScanAdmissionDecisionTests: XCTestCase {
 
     func testDifferentPIDIsIdentityMismatch() {
         let other = ScanAdmissionDecision.ProcessIdentity(
-            pid: 9999, startTimeSec: identityA.startTimeSec, startTimeUsec: identityA.startTimeUsec,
+            pid: 9999,
+            startTimeSec: identityA.startTimeSec,
+            startTimeUsec: identityA.startTimeUsec,
             bundleID: identityA.bundleID
         )
         XCTAssertEqual(verdict(eligiblePrepared(), probed: identityA, current: other), .skipIdentityMismatch)
@@ -101,7 +106,9 @@ final class ScanAdmissionDecisionTests: XCTestCase {
 
     func testDifferentBundleIDIsIdentityMismatch() {
         let other = ScanAdmissionDecision.ProcessIdentity(
-            pid: identityA.pid, startTimeSec: identityA.startTimeSec, startTimeUsec: identityA.startTimeUsec,
+            pid: identityA.pid,
+            startTimeSec: identityA.startTimeSec,
+            startTimeUsec: identityA.startTimeUsec,
             bundleID: "com.example.other"
         )
         XCTAssertEqual(verdict(eligiblePrepared(), probed: identityA, current: other), .skipIdentityMismatch)
@@ -110,13 +117,17 @@ final class ScanAdmissionDecisionTests: XCTestCase {
     /// pid 被复用的真实签名：同 pid 同 bundleID，但启动时刻变了（秒/微秒任一不同都算）。
     func testDifferentStartTimeIsIdentityMismatch() {
         let laterSec = ScanAdmissionDecision.ProcessIdentity(
-            pid: identityA.pid, startTimeSec: 1_700_000_099, startTimeUsec: identityA.startTimeUsec,
+            pid: identityA.pid,
+            startTimeSec: 1_700_000_099,
+            startTimeUsec: identityA.startTimeUsec,
             bundleID: identityA.bundleID
         )
         XCTAssertEqual(verdict(eligiblePrepared(), probed: identityA, current: laterSec), .skipIdentityMismatch)
 
         let laterUsec = ScanAdmissionDecision.ProcessIdentity(
-            pid: identityA.pid, startTimeSec: identityA.startTimeSec, startTimeUsec: 999_999,
+            pid: identityA.pid,
+            startTimeSec: identityA.startTimeSec,
+            startTimeUsec: 999_999,
             bundleID: identityA.bundleID
         )
         XCTAssertEqual(verdict(eligiblePrepared(), probed: identityA, current: laterUsec), .skipIdentityMismatch)
@@ -125,7 +136,10 @@ final class ScanAdmissionDecisionTests: XCTestCase {
     /// 启动时刻单方缺失 = 进程已经没了，保守拒收，等下一轮补扫。
     func testMissingStartTimeOnOneSideIsIdentityMismatch() {
         let missing = ScanAdmissionDecision.ProcessIdentity(
-            pid: identityA.pid, startTimeSec: nil, startTimeUsec: nil, bundleID: identityA.bundleID
+            pid: identityA.pid,
+            startTimeSec: nil,
+            startTimeUsec: nil,
+            bundleID: identityA.bundleID
         )
         XCTAssertEqual(verdict(eligiblePrepared(), probed: identityA, current: missing), .skipIdentityMismatch)
         XCTAssertEqual(verdict(eligiblePrepared(), probed: missing, current: identityA), .skipIdentityMismatch)
@@ -134,7 +148,10 @@ final class ScanAdmissionDecisionTests: XCTestCase {
     /// 双方都缺失也不放行——不能用"两边都不知道"当作同一个进程的证据。
     func testMissingStartTimeOnBothSidesIsIdentityMismatch() {
         let missing = ScanAdmissionDecision.ProcessIdentity(
-            pid: identityA.pid, startTimeSec: nil, startTimeUsec: nil, bundleID: identityA.bundleID
+            pid: identityA.pid,
+            startTimeSec: nil,
+            startTimeUsec: nil,
+            bundleID: identityA.bundleID
         )
         XCTAssertEqual(verdict(eligiblePrepared(), probed: missing, current: missing), .skipIdentityMismatch)
     }

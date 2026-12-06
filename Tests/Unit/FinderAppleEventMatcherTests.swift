@@ -76,7 +76,7 @@ final class FinderAppleEventMatcherTests: XCTestCase {
         let root = try makeTempDirectory()
         let candidates = [
             AEFinderWindow(name: "hosts_backups", cocoaFrame: CGRect(x: 0, y: 33, width: 1103, height: 567), url: root),
-            AEFinderWindow(name: "caye", cocoaFrame: CGRect(x: 29, y: 62, width: 1103, height: 567), url: root)
+            AEFinderWindow(name: "caye", cocoaFrame: CGRect(x: 29, y: 62, width: 1103, height: 567), url: root),
         ]
 
         let matched = FinderAppleEventMatcher.matchAppleEventWindow(
@@ -97,7 +97,10 @@ final class FinderAppleEventMatcherTests: XCTestCase {
         ]
 
         let matched = FinderAppleEventMatcher.matchAppleEventWindow(
-            target: FinderWindowAppleEventsTarget(title: "Project", cocoaFrame: CGRect(x: 120, y: 180, width: 1103, height: 567)),
+            target: FinderWindowAppleEventsTarget(
+                title: "Project",
+                cocoaFrame: CGRect(x: 120, y: 180, width: 1103, height: 567)
+            ),
             candidates: candidates
         )
 
@@ -109,7 +112,7 @@ final class FinderAppleEventMatcherTests: XCTestCase {
         let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
         let candidates = [
             AEFinderWindow(name: "Project", cocoaFrame: frame, url: root),
-            AEFinderWindow(name: "Project", cocoaFrame: frame.offsetBy(dx: 2, dy: -2), url: root)
+            AEFinderWindow(name: "Project", cocoaFrame: frame.offsetBy(dx: 2, dy: -2), url: root),
         ]
 
         let matched = FinderAppleEventMatcher.matchAppleEventWindow(

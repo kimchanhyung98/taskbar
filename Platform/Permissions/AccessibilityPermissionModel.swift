@@ -62,8 +62,9 @@ final class AccessibilityPermissionModel: ObservableObject {
     /// 弹一次系统原生请求框。临时位置一次都不弹。
     func requestSystemPromptIfNeeded() {
         guard installLocation.allowsAccessibilityPrompt,
-              state != .granted,
-              !didRequestPrompt else { return }
+            state != .granted,
+            !didRequestPrompt
+        else { return }
         didRequestPrompt = true
         permissionService.requestAccessibilityPermission()
     }

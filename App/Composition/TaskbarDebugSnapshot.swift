@@ -60,7 +60,8 @@ struct TaskbarDebugReport: Codable {
         self.trackedCount = records.count
         self.visibleCount = records.filter { $0.status != .disappeared }.count
         self.liveWindows = liveWindows
-        self.duplicateGroups = duplicateGroupsByKey
+        self.duplicateGroups =
+            duplicateGroupsByKey
             .compactMap { key, groupedRecords in
                 guard groupedRecords.count > 1 else { return nil }
                 return TaskbarDebugDuplicateGroup(
@@ -204,11 +205,12 @@ struct TaskbarDebugCard: Codable {
     }
 
     private static func normalizedTitle(_ title: String?) -> String {
-        let scalars = title?.unicodeScalars.filter { scalar in
-            scalar.value != 0x200B && scalar.value != 0x200C
-                && scalar.value != 0x200D && scalar.value != 0x2060
-                && scalar.value != 0xFEFF
-        } ?? []
+        let scalars =
+            title?.unicodeScalars.filter { scalar in
+                scalar.value != 0x200B && scalar.value != 0x200C
+                    && scalar.value != 0x200D && scalar.value != 0x2060
+                    && scalar.value != 0xFEFF
+            } ?? []
         return String(String.UnicodeScalarView(scalars))
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
@@ -299,6 +301,7 @@ struct TaskbarDebugRect: Codable {
 
     static func signature(for rect: CGRect?) -> String {
         guard let rect else { return "no-frame" }
-        return "\(Int(rect.origin.x.rounded())):\(Int(rect.origin.y.rounded())):\(Int(rect.width.rounded())):\(Int(rect.height.rounded()))"
+        return
+            "\(Int(rect.origin.x.rounded())):\(Int(rect.origin.y.rounded())):\(Int(rect.width.rounded())):\(Int(rect.height.rounded()))"
     }
 }

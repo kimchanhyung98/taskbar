@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 本机授权凭据的存取。
@@ -11,7 +12,8 @@ final class LicenseStoreTests: XCTestCase {
 
     /// 与 `LicenseVerifierTests` 同源，逐字节抄自 `Docs/31-licensing.md`。TEST ONLY。
     private static let testPublicKeyBase64 = "UniWyTOOsQme4j2oj6+11U1JI/xaVfQxtt3KtuTtzeg="
-    private static let sampleLicense = "eyJ2IjoxLCJpZCI6IjZGM0IxQzJBLThENDUtNEU5QS1CMEM3LTE1RTJEM0E0N0Y4MCIsImVtYWlsIjoiZm91bmRlckBleGFtcGxlLmNvbSIsImtpbmQiOiJmb3VuZGluZyIsInBsYW4iOiJsaWZldGltZSIsImlzc3VlZF9hdCI6MTc1NjAwMDAwMH0.d3Ltz9GRO04VDKqg7bMOdLCYo1rT8ieeXSEyRFqXIpGujI0KGpTF8wRCHLxAqwMyM61poQoBBAXqCKK79eq_DQ"
+    private static let sampleLicense =
+        "eyJ2IjoxLCJpZCI6IjZGM0IxQzJBLThENDUtNEU5QS1CMEM3LTE1RTJEM0E0N0Y4MCIsImVtYWlsIjoiZm91bmRlckBleGFtcGxlLmNvbSIsImtpbmQiOiJmb3VuZGluZyIsInBsYW4iOiJsaWZldGltZSIsImlzc3VlZF9hdCI6MTc1NjAwMDAwMH0.d3Ltz9GRO04VDKqg7bMOdLCYo1rT8ieeXSEyRFqXIpGujI0KGpTF8wRCHLxAqwMyM61poQoBBAXqCKK79eq_DQ"
 
     private var testPublicKey: Data { Data(base64Encoded: Self.testPublicKeyBase64)! }
 

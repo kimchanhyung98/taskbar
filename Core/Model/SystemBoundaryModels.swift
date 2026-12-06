@@ -1,5 +1,5 @@
-import Foundation
 import CoreGraphics
+import Foundation
 
 struct SystemObservation: Hashable, Sendable {
     let timestamp: Date

@@ -17,11 +17,16 @@ extension DockStripView {
             frozenStripWidth = stripRootScreenRect.width
         }
         let trashMinX = settingsStore.showTrash && frames.trashFrame != .zero ? frames.trashFrame.minX : nil
-        let measured = stripRootScreenRect == .zero ? nil
+        let measured =
+            stripRootScreenRect == .zero
+            ? nil
             : (frames.folderChipFrames.values.map(\.minX) + [trashMinX].compactMap { $0 }).min()
                 .map { stripRootScreenRect.minX + $0 }
         frames.dropRightZoneScreenMinX = StripDropRouting.dropRightZoneBoundary(
-            previous: frames.dropRightZoneScreenMinX, inheritsOpenGap: appDropGhost != nil, measured: measured)
+            previous: frames.dropRightZoneScreenMinX,
+            inheritsOpenGap: appDropGhost != nil,
+            measured: measured
+        )
         // A gap still waiting for the previous drop's landing now belongs to this session.
         externalDropGhostTimeout?.invalidate()
         externalDropGhostTimeout = nil
@@ -65,8 +70,12 @@ extension DockStripView {
     ///
     /// **变化门控是这个函数存在的理由**：`dropUpdated` 每 ~50ms 调一次，而写一次 `@State`
     /// 就是整条任务条重算一遍（实测过「1.2 秒拖动 46 次整条重算」）。锚点没变就一个字都不写。
-    func updateExternalDropGhost(target: StripDropRouting.Target, bundleID: String?,
-                                 pinsFolder: Bool, atX x: CGFloat) {
+    func updateExternalDropGhost(
+        target: StripDropRouting.Target,
+        bundleID: String?,
+        pinsFolder: Bool,
+        atX x: CGFloat
+    ) {
         // **门控与整条高亮同源，理由也同一条**：成功 drop 之后 ~330ms 系统会补发一次孤立的
         // `dropUpdated`。没有这道闸，那一次会把落定时刚收掉的空档重新开出来，而且顺手作废
         // 兜底 Timer——条上从此留一个永远不走的空位（2026-09-08 owner 实测，拖「查找」进条后
@@ -75,13 +84,19 @@ extension DockStripView {
         guard externalDropHoverActive else { return }
         guard let bundleID else {
             let current = externalDropGhost.flatMap { $0.zone == .folder ? $0.insertIndex : nil }
-            let index = StripDropRouting.folderGhostIndex(current: current, target: target,
-                                                          pinsFolder: pinsFolder)
+            let index = StripDropRouting.folderGhostIndex(
+                current: current,
+                target: target,
+                pinsFolder: pinsFolder
+            )
             setExternalDropGhost(index.map { StripDropGhost(zone: .folder, insertIndex: $0) })
             return
         }
-        if StripDropRouting.appGhostCloses(pointerX: stripRootScreenRect.minX + x, target: target,
-                                           rightZoneMinX: frames.dropRightZoneScreenMinX) {
+        if StripDropRouting.appGhostCloses(
+            pointerX: stripRootScreenRect.minX + x,
+            target: target,
+            rightZoneMinX: frames.dropRightZoneScreenMinX
+        ) {
             return setExternalDropGhost(nil)
         }
         // 落点判定与抽屉转正共用一份（`StripBlockLanding`）。空档不上报卡帧，所以 `chipFrames`
@@ -89,9 +104,11 @@ extension DockStripView {
         //（理由见 `StripDropGhost`）。显示序按帧的左缘排，与渲染序同源。
         let orderedLiveIDs = chipFrames.sorted { $0.value.minX < $1.value.minX }.map(\.key)
         let target = blockTarget(atX: x, excluding: [])
-        let index = StripDropRouting.ghostInsertionIndex(orderedIDs: orderedLiveIDs,
-                                                         targetID: target?.id,
-                                                         after: target?.after ?? false)
+        let index = StripDropRouting.ghostInsertionIndex(
+            orderedIDs: orderedLiveIDs,
+            targetID: target?.id,
+            after: target?.after ?? false
+        )
         setExternalDropGhost(StripDropGhost(zone: .live(bundleID: bundleID), insertIndex: index))
     }
 
@@ -237,12 +254,15 @@ extension DockStripView {
                 urls: urls,
                 applicationURL: { DroppedApplication.bundleURL(for: $0, homeDirectory: home) },
                 isVolumeRoot: TrashDropPlan.isVolumeRoot,
-                runningBundlePaths: runningBundlePaths)
+                runningBundlePaths: runningBundlePaths
+            )
             // Only a bundle that is itself the dragged item leaves the bar: trashing an alias or a
             // symlink removes the link, and the app it opens is still installed.
             var bundleIDs: [String: String] = [:]
             for url in plan.trashesApplications
-            where DroppedApplication.bundleURL(for: url, homeDirectory: home)?.standardizedFileURL == url.standardizedFileURL {
+            where DroppedApplication.bundleURL(for: url, homeDirectory: home)?.standardizedFileURL
+                == url.standardizedFileURL
+            {
                 bundleIDs[url.path] = Bundle(url: url)?.bundleIdentifier
             }
             DispatchQueue.main.async {
@@ -295,9 +315,11 @@ extension DockStripView {
             // 落点：拖的是它自己已有的卡时要排除自己，否则整块会以自己为锚、原地不动。
             let ownIDs = Set(freshProjection().liveEntryIDs(bundleID: bundleID))
             let target = previousAnchor ?? blockTarget(atX: x, excluding: ownIDs)
-            stripOrderStore.stageExternalBlock(bundleID: bundleID,
-                                               relativeTo: target?.id,
-                                               after: target?.after ?? false)
+            stripOrderStore.stageExternalBlock(
+                bundleID: bundleID,
+                relativeTo: target?.id,
+                after: target?.after ?? false
+            )
             appMembershipController.moveOutOfDrawer(bundleID)
             appMembershipController.setKept(bundleID, enabled: true)
             // **同步**跑一次 sync 把刚暂存的落点块消费掉。不能等 `onChange(of: keptAppStore.bundleIDs)`：

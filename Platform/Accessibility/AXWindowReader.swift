@@ -51,9 +51,18 @@ struct AXWindowSnapshot {
 
     var title: String? { titleRead.title }
 
-    init(pid: Int32, cgWindowID: UInt32?, titleRead: AXWindowTitleRead, bounds: CGRect?,
-         role: String?, subrole: String?, isMinimized: Bool, isFocusedWindow: Bool, element: AXUIElement,
-         isMinimizedRead: Bool? = nil) {
+    init(
+        pid: Int32,
+        cgWindowID: UInt32?,
+        titleRead: AXWindowTitleRead,
+        bounds: CGRect?,
+        role: String?,
+        subrole: String?,
+        isMinimized: Bool,
+        isFocusedWindow: Bool,
+        element: AXUIElement,
+        isMinimizedRead: Bool? = nil
+    ) {
         self.pid = pid
         self.cgWindowID = cgWindowID
         self.titleRead = titleRead
@@ -120,11 +129,11 @@ enum AXWindowFrameWriteFailure: Error, Equatable {
         case .writeFailed, .verificationUnavailable, .verificationMismatch:
             return true
         case .invalidGeometry,
-             .initialFrameUnavailable,
-             .initialFrameMismatch,
-             .capabilityQueryFailed,
-             .attributeNotSettable,
-             .valueCreationFailed:
+            .initialFrameUnavailable,
+            .initialFrameMismatch,
+            .capabilityQueryFailed,
+            .attributeNotSettable,
+            .valueCreationFailed:
             return false
         }
     }
@@ -207,22 +216,28 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         }
 
         let focusedElement = elementAttribute(kAXFocusedWindowAttribute as CFString, from: appElement)
-        return .success(elements.map { element in
-            applyMessagingTimeout(messagingTimeout, to: element)
-            let minimized = boolAttribute(kAXMinimizedAttribute as CFString, from: element, maxAttempts: maxAttempts)
-            return AXWindowSnapshot(
-                pid: pid,
-                cgWindowID: cgWindowID(for: element, maxAttempts: maxAttempts),
-                titleRead: titleAttribute(from: element, maxAttempts: maxAttempts),
-                bounds: frame(of: element, maxAttempts: maxAttempts),
-                role: stringAttribute(kAXRoleAttribute as CFString, from: element, maxAttempts: maxAttempts),
-                subrole: stringAttribute(kAXSubroleAttribute as CFString, from: element, maxAttempts: maxAttempts),
-                isMinimized: minimized ?? false,
-                isFocusedWindow: focusedElement.map { CFEqual($0, element) } ?? false,
-                element: element,
-                isMinimizedRead: minimized
-            )
-        })
+        return .success(
+            elements.map { element in
+                applyMessagingTimeout(messagingTimeout, to: element)
+                let minimized = boolAttribute(
+                    kAXMinimizedAttribute as CFString,
+                    from: element,
+                    maxAttempts: maxAttempts
+                )
+                return AXWindowSnapshot(
+                    pid: pid,
+                    cgWindowID: cgWindowID(for: element, maxAttempts: maxAttempts),
+                    titleRead: titleAttribute(from: element, maxAttempts: maxAttempts),
+                    bounds: frame(of: element, maxAttempts: maxAttempts),
+                    role: stringAttribute(kAXRoleAttribute as CFString, from: element, maxAttempts: maxAttempts),
+                    subrole: stringAttribute(kAXSubroleAttribute as CFString, from: element, maxAttempts: maxAttempts),
+                    isMinimized: minimized ?? false,
+                    isFocusedWindow: focusedElement.map { CFEqual($0, element) } ?? false,
+                    element: element,
+                    isMinimizedRead: minimized
+                )
+            }
+        )
     }
 
     func captureHandle(
@@ -267,9 +282,10 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         messagingTimeout: TimeInterval = 0.1
     ) -> AXWindowHandle? {
         guard AXIsProcessTrusted(),
-              cgWindowID != 0,
-              messagingTimeout.isFinite,
-              messagingTimeout > 0 else {
+            cgWindowID != 0,
+            messagingTimeout.isFinite,
+            messagingTimeout > 0
+        else {
             return nil
         }
 
@@ -305,25 +321,29 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         }
 
         if let focused = elementAttributeWithinDeadline(kAXFocusedWindowAttribute as CFString),
-           matches(focused) {
+            matches(focused)
+        {
             return AXWindowHandle(pid: pid, title: nil, bounds: nil, element: focused)
         }
         if let main = elementAttributeWithinDeadline(kAXMainWindowAttribute as CFString),
-           matches(main) {
+            matches(main)
+        {
             return AXWindowHandle(pid: pid, title: nil, bounds: nil, element: main)
         }
 
         guard let timeout = remainingTimeout() else { return nil }
         applyMessagingTimeout(timeout, to: appElement)
         var rawWindows: CFTypeRef?
-        guard copyAttributeValue(
-            kAXWindowsAttribute as CFString,
-            from: appElement,
-            into: &rawWindows,
-            maxAttempts: 1
-        ) == .success,
-              let elements = rawWindows as? [AXUIElement],
-              let element = elements.first(where: matches) else {
+        guard
+            copyAttributeValue(
+                kAXWindowsAttribute as CFString,
+                from: appElement,
+                into: &rawWindows,
+                maxAttempts: 1
+            ) == .success,
+            let elements = rawWindows as? [AXUIElement],
+            let element = elements.first(where: matches)
+        else {
             return nil
         }
 
@@ -341,7 +361,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
 
     func stringAttribute(_ attribute: CFString, from element: AXUIElement, maxAttempts: Int = 2) -> String? {
         guard let value = copyAttributeValue(attribute, from: element, maxAttempts: maxAttempts),
-              let text = value as? String else {
+            let text = value as? String
+        else {
             return nil
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -361,7 +382,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
 
     func boolAttribute(_ attribute: CFString, from element: AXUIElement, maxAttempts: Int = 2) -> Bool? {
         guard let value = copyAttributeValue(attribute, from: element, maxAttempts: maxAttempts),
-              let number = value as? NSNumber else {
+            let number = value as? NSNumber
+        else {
             return nil
         }
         return number.boolValue
@@ -407,29 +429,38 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         maxAttempts: Int = 2
     ) -> AXUIElement? {
         guard let value = copyAttributeValue(attribute, from: element, maxAttempts: maxAttempts),
-              CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            CFGetTypeID(value) == AXUIElementGetTypeID()
+        else {
             return nil
         }
         return unsafeBitCast(value, to: AXUIElement.self)
     }
 
     func frame(of element: AXUIElement, maxAttempts: Int = 2) -> CGRect? {
-        guard let positionAX = copyAttributeValue(kAXPositionAttribute as CFString, from: element, maxAttempts: maxAttempts),
-              let sizeAX = copyAttributeValue(kAXSizeAttribute as CFString, from: element, maxAttempts: maxAttempts) else {
+        guard
+            let positionAX = copyAttributeValue(
+                kAXPositionAttribute as CFString,
+                from: element,
+                maxAttempts: maxAttempts
+            ),
+            let sizeAX = copyAttributeValue(kAXSizeAttribute as CFString, from: element, maxAttempts: maxAttempts)
+        else {
             return nil
         }
 
         guard let position = axValue(from: positionAX),
-              let sizeValueRef = axValue(from: sizeAX) else {
+            let sizeValueRef = axValue(from: sizeAX)
+        else {
             return nil
         }
 
         var point = CGPoint.zero
         var size = CGSize.zero
         guard AXValueGetType(position) == .cgPoint,
-              AXValueGetType(sizeValueRef) == .cgSize,
-              AXValueGetValue(position, .cgPoint, &point),
-              AXValueGetValue(sizeValueRef, .cgSize, &size) else {
+            AXValueGetType(sizeValueRef) == .cgSize,
+            AXValueGetValue(position, .cgPoint, &point),
+            AXValueGetValue(sizeValueRef, .cgSize, &size)
+        else {
             return nil
         }
 
@@ -462,8 +493,9 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
     ) -> AXWindowFrameWriteResult {
         applyMessagingTimeout(messagingTimeout, to: element)
         guard isValid(size: size), isValid(tolerance: verificationTolerance),
-              expectedCurrentFrame.map(isValid(frame:)) ?? true,
-              restoreFrame.map(isValid(frame:)) ?? true else {
+            expectedCurrentFrame.map(isValid(frame:)) ?? true,
+            restoreFrame.map(isValid(frame:)) ?? true
+        else {
             return .failure(reason: .invalidGeometry, rollback: .notRequested)
         }
 
@@ -498,8 +530,9 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
     ) -> AXWindowFrameWriteResult {
         applyMessagingTimeout(messagingTimeout, to: element)
         guard isValid(frame: frame), isValid(tolerance: verificationTolerance),
-              expectedCurrentFrame.map(isValid(frame:)) ?? true,
-              restoreFrame.map(isValid(frame:)) ?? true else {
+            expectedCurrentFrame.map(isValid(frame:)) ?? true,
+            restoreFrame.map(isValid(frame:)) ?? true
+        else {
             return .failure(reason: .invalidGeometry, rollback: .notRequested)
         }
 
@@ -606,7 +639,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
             return .failure(.initialFrameUnavailable)
         }
         if let expectedCurrentFrame,
-           !framesMatch(initialFrame, expectedCurrentFrame, tolerance: verificationTolerance) {
+            !framesMatch(initialFrame, expectedCurrentFrame, tolerance: verificationTolerance)
+        {
             return .failure(.initialFrameMismatch(expected: expectedCurrentFrame, actual: initialFrame))
         }
 
@@ -665,7 +699,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
             return .failure(.initialFrameUnavailable)
         }
         if let expectedCurrentFrame,
-           !framesMatch(initialFrame, expectedCurrentFrame, tolerance: verificationTolerance) {
+            !framesMatch(initialFrame, expectedCurrentFrame, tolerance: verificationTolerance)
+        {
             return .failure(.initialFrameMismatch(expected: expectedCurrentFrame, actual: initialFrame))
         }
         if framesMatch(initialFrame, targetFrame, tolerance: verificationTolerance) {
@@ -819,11 +854,13 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         let candidates = snapshots.map {
             AXWindowMatchPolicy.Candidate(title: $0.title, bounds: $0.bounds)
         }
-        guard let index = AXWindowMatchPolicy.uniqueBestMatchIndex(
-            targetTitle: target.title,
-            targetBounds: target.bounds,
-            candidates: candidates
-        ) else { return nil }
+        guard
+            let index = AXWindowMatchPolicy.uniqueBestMatchIndex(
+                targetTitle: target.title,
+                targetBounds: target.bounds,
+                candidates: candidates
+            )
+        else { return nil }
         return snapshots[index]
     }
 
@@ -834,17 +871,17 @@ private enum AXWindowIDBridge {
 
     static let fallbackAttributeNames: [CFString] = [
         "AXWindowID" as CFString,
-        "AXWindowNumber" as CFString
+        "AXWindowNumber" as CFString,
     ]
 
     private static let getWindowFunction: GetWindowFunction? = {
         let frameworkPaths = [
             "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            "/System/Library/Frameworks/ApplicationServices.framework/Frameworks/HIServices.framework/HIServices"
+            "/System/Library/Frameworks/ApplicationServices.framework/Frameworks/HIServices.framework/HIServices",
         ]
         let symbolNames = [
             "_AXUIElementGetWindow",
-            "AXUIElementGetWindow"
+            "AXUIElementGetWindow",
         ]
 
         for path in frameworkPaths {
@@ -876,7 +913,8 @@ private enum AXWindowIDBridge {
         }
 
         if let string = value as? String,
-           let id = UInt32(string.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            let id = UInt32(string.trimmingCharacters(in: .whitespacesAndNewlines))
+        {
             return id == 0 ? nil : id
         }
 

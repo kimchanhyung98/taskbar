@@ -63,26 +63,34 @@ enum ChipSnapshotter {
     /// 免得每次快照都建一个。
     @MainActor
     private static func hostWindow(forScreenPoint point: CGPoint, fitting: CGSize) -> NSWindow {
-        let window = sharedHostWindow ?? {
-            let made = NSWindow(contentRect: CGRect(origin: .zero, size: defaultHostSize),
-                                styleMask: [.borderless], backing: .buffered, defer: false)
-            made.isOpaque = false
-            made.backgroundColor = .clear
-            made.hasShadow = false
-            made.ignoresMouseEvents = true
-            made.isExcludedFromWindowsMenu = true
-            made.alphaValue = 0            // 双保险：即使哪天被误 order，也是全透明
-            made.contentView = NSView(frame: CGRect(origin: .zero, size: defaultHostSize))
-            sharedHostWindow = made
-            return made
-        }()
+        let window =
+            sharedHostWindow
+            ?? {
+                let made = NSWindow(
+                    contentRect: CGRect(origin: .zero, size: defaultHostSize),
+                    styleMask: [.borderless],
+                    backing: .buffered,
+                    defer: false
+                )
+                made.isOpaque = false
+                made.backgroundColor = .clear
+                made.hasShadow = false
+                made.ignoresMouseEvents = true
+                made.isExcludedFromWindowsMenu = true
+                made.alphaValue = 0  // 双保险：即使哪天被误 order，也是全透明
+                made.contentView = NSView(frame: CGRect(origin: .zero, size: defaultHostSize))
+                sharedHostWindow = made
+                return made
+            }()
         // **只在装不下时才扩，别每次都 resize。** 改窗口尺寸要往 WindowServer 跑一趟：
         // 实测每次快照都 `setContentSize` 会把耗时从 0.6ms 推到 4.4ms（最大 11.7ms，超 8ms 预算），
         // 而这条路是**鼠标按下**时跑的（`prepareCandidate`）。开一块够大的画布重复用就没这笔钱。
         let current = window.contentView?.bounds.size ?? .zero
         if fitting.width > current.width || fitting.height > current.height {
-            let grown = CGSize(width: max(fitting.width, current.width),
-                               height: max(fitting.height, current.height))
+            let grown = CGSize(
+                width: max(fitting.width, current.width),
+                height: max(fitting.height, current.height)
+            )
             window.setContentSize(grown)
             window.contentView?.frame = CGRect(origin: .zero, size: grown)
         }
@@ -102,9 +110,16 @@ enum ChipSnapshotter {
     static func iconSnapshot(of icon: NSImage, side: CGFloat, scale: CGFloat) -> CarrierSnapshot? {
         let pixels = Int((side * scale).rounded())
         guard pixels > 0,
-              let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            let context = CGContext(
+                data: nil,
+                width: pixels,
+                height: pixels,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        else { return nil }
         let rect = CGRect(x: 0, y: 0, width: pixels, height: pixels)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
@@ -120,10 +135,12 @@ enum ChipSnapshotter {
     static func snapshot<Content: View>(of content: Content, screenPoint: CGPoint) -> CarrierSnapshot? {
         let started = CACurrentMediaTime()
         let result = render(content, screenPoint: screenPoint)
-        HoverTrace.carrierSnapshot(ms: (CACurrentMediaTime() - started) * 1000,
-                                   width: result?.size.width ?? 0,
-                                   height: result?.size.height ?? 0,
-                                   ok: result != nil)
+        HoverTrace.carrierSnapshot(
+            ms: (CACurrentMediaTime() - started) * 1000,
+            width: result?.size.width ?? 0,
+            height: result?.size.height ?? 0,
+            ok: result != nil
+        )
         return result
     }
 
@@ -147,26 +164,39 @@ enum ChipSnapshotter {
         window.contentView?.addSubview(host)
         host.layoutSubtreeIfNeeded()
         host.displayIfNeeded()
-        defer { host.removeFromSuperview() }      // 松开这棵树，别让它跨次留在窗口上
+        defer { host.removeFromSuperview() }  // 松开这棵树，别让它跨次留在窗口上
         // **位图分辨率取窗口报的**，不取屏幕：图层就是按窗口这个 scale 光栅化的，两者必须一致，
         // 否则又回到「位图和图层不是 1:1」的重采样。
         let scale = window.backingScaleFactor.clampedToAtLeastOne
-        guard let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: Int((logical.width * scale).rounded()),
-            pixelsHigh: Int((logical.height * scale).rounded()),
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ) else {
+        guard
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: Int((logical.width * scale).rounded()),
+                pixelsHigh: Int((logical.height * scale).rounded()),
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        else {
             dismantle(host)
             return nil
         }
         // **不能用 `bitmapImageRepForCachingDisplay(in:)`**：它按视图当前所在屏（不在窗口里时是主屏）
         // 定分辨率，多屏异分辨率下就会取错。手工建 rep 再把 `size` 设成逻辑尺寸，scale 才是我们说了算。
         rep.size = logical
-        host.cacheDisplay(in: CGRect(x: -bleed, y: -bleed,
-                                     width: logical.width, height: logical.height),
-                          to: rep)
+        host.cacheDisplay(
+            in: CGRect(
+                x: -bleed,
+                y: -bleed,
+                width: logical.width,
+                height: logical.height
+            ),
+            to: rep
+        )
         dismantle(host)
         guard let drawn = rep.cgImage, let image = detached(drawn) else { return nil }
         // 图层逻辑尺寸取「像素数 / scale」而不是 `logical`：1.6x 屏上 52pt 是 83.2px，位图只能是 83px，
@@ -185,10 +215,16 @@ enum ChipSnapshotter {
     ///
     /// `CGContext.makeImage()` 返回的是当前位图的**快照**，自带后备存储，与上下文再无关系。
     private static func detached(_ image: CGImage) -> CGImage? {
-        guard let context = CGContext(data: nil, width: image.width, height: image.height,
-                                      bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        guard
+            let context = CGContext(
+                data: nil,
+                width: image.width,
+                height: image.height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
         else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return context.makeImage()
@@ -208,9 +244,9 @@ enum ChipSnapshotter {
     }
 }
 
-private extension CGFloat {
+extension CGFloat {
     /// backing scale 兜底：拿到 0 / 负数（理论上不该有）时按 1 算，别让位图尺寸算成 0。
-    var clampedToAtLeastOne: CGFloat { self < 1 ? 1 : self }
+    fileprivate var clampedToAtLeastOne: CGFloat { self < 1 ? 1 : self }
 }
 
 /// 可清空的宿主根视图。内容置 nil 就是「这棵子树没了」，`onDisappear` 因此有机会跑。

@@ -20,8 +20,15 @@ struct DragLandingFlight: Equatable {
     /// 重新居中、抽屉面板跟着滑 0.22s）时每帧重来一次，就是「一抽一抽」（2026-09-03 trace：
     /// 0.22s 内重发 11 次、终点每次挪 1–3pt）。同一条时间线上滑终点，肉眼只看到一条平滑的路。
     func sliding(to newTo: CGPoint, toScale newToScale: CGFloat) -> DragLandingFlight {
-        DragLandingFlight(from: from, to: newTo, fromScale: fromScale, toScale: newToScale,
-                          duration: duration, curve: curve, toOpacity: toOpacity)
+        DragLandingFlight(
+            from: from,
+            to: newTo,
+            fromScale: fromScale,
+            toScale: newToScale,
+            duration: duration,
+            curve: curve,
+            toOpacity: toOpacity
+        )
     }
 
     /// 「原地按住」的飞行（`DragLandingPlan.holdingFlight`）——位移不到 `minimumTravel`，
@@ -45,7 +52,9 @@ struct DragLandingCurve: Equatable {
     func progress(at t: Double) -> Double {
         if t <= 0 { return 0 }
         if t >= 1 { return 1 }
-        var lo = 0.0, hi = 1.0, s = t
+        var lo = 0.0
+        var hi = 1.0
+        var s = t
         for _ in 0..<48 {
             let x = Self.bezier(s, c0x, c1x)
             if abs(x - t) < 1e-7 { break }
@@ -126,10 +135,12 @@ enum DragLandingPlan {
     static func curve(travel: CGFloat) -> DragLandingCurve {
         let f = travelFactor(travel)
         func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * f }
-        return DragLandingCurve(c0x: mix(shortCurve.c0x, curve.c0x),
-                                c0y: mix(shortCurve.c0y, curve.c0y),
-                                c1x: mix(shortCurve.c1x, curve.c1x),
-                                c1y: mix(shortCurve.c1y, curve.c1y))
+        return DragLandingCurve(
+            c0x: mix(shortCurve.c0x, curve.c0x),
+            c0y: mix(shortCurve.c0y, curve.c0y),
+            c1x: mix(shortCurve.c1x, curve.c1x),
+            c1y: mix(shortCurve.c1y, curve.c1y)
+        )
     }
 
     /// 短途那一端的曲线（Penner easeOutQuad）。仍是快出缓停、仍在 `duration` 处准时结束。
@@ -141,7 +152,8 @@ enum DragLandingPlan {
         let parts = raw.split(separator: ",", omittingEmptySubsequences: false)
             .map { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard parts.count == 2, let lo = parts[0], let hi = parts[1],
-              lo > 0, hi > 0, lo <= hi else { return nil }
+            lo > 0, hi > 0, lo <= hi
+        else { return nil }
         return (lo / 1000, hi / 1000)
     }
 
@@ -154,8 +166,10 @@ enum DragLandingPlan {
 
     /// 离飞行上限不足一整段时长时就别再纠偏了：那时候重新起飞一段必然会被上限截断，
     /// 反而制造出要治的那一下跳。
-    static func allowsRetarget(remainingBeforeDeadline: TimeInterval,
-                               flightDuration: TimeInterval = duration) -> Bool {
+    static func allowsRetarget(
+        remainingBeforeDeadline: TimeInterval,
+        flightDuration: TimeInterval = duration
+    ) -> Bool {
         remainingBeforeDeadline > flightDuration + settleMargin
     }
 
@@ -241,18 +255,29 @@ enum DragLandingPlan {
     static let stashDuration: TimeInterval = 0.35
 
     /// 吸进胶囊的飞行。`targetScreenRect` = 胶囊可视帧；`nil` = 不知道胶囊在哪 → 不飞（瞬时收尾）。
-    static func stashFlight(from: CGPoint,
-                            fromScale: CGFloat,
-                            targetScreenRect: CGRect?,
-                            carrierScreenFrame: CGRect) -> DragLandingFlight? {
+    static func stashFlight(
+        from: CGPoint,
+        fromScale: CGFloat,
+        targetScreenRect: CGRect?,
+        carrierScreenFrame: CGRect
+    ) -> DragLandingFlight? {
         guard let rect = targetScreenRect,
-              rect.width > 0, rect.height > 0,
-              carrierScreenFrame.width > 0, carrierScreenFrame.height > 0 else { return nil }
-        let to = CGPoint(x: rect.midX - carrierScreenFrame.minX,
-                         y: carrierScreenFrame.maxY - rect.midY)
-        return DragLandingFlight(from: from, to: to,
-                                 fromScale: fromScale, toScale: stashScale,
-                                 duration: stashDuration, curve: shortCurve, toOpacity: 0)
+            rect.width > 0, rect.height > 0,
+            carrierScreenFrame.width > 0, carrierScreenFrame.height > 0
+        else { return nil }
+        let to = CGPoint(
+            x: rect.midX - carrierScreenFrame.minX,
+            y: carrierScreenFrame.maxY - rect.midY
+        )
+        return DragLandingFlight(
+            from: from,
+            to: to,
+            fromScale: fromScale,
+            toScale: stashScale,
+            duration: stashDuration,
+            curve: shortCurve,
+            toOpacity: 0
+        )
     }
 
     /// **松手时还拿不到落点锚点、但锚点马上会来**（拖出即合拢后在条外松手：空槽这一刻才重开，
@@ -261,8 +286,14 @@ enum DragLandingPlan {
     /// 起飞时仍是它（锚点始终没来）→ 直接落定（`isStationary`）。以前这种情形直接瞬时收尾，
     /// 跨屏时就是 owner 2026-09-03 报的「松手图标消失、闪现在 B 条上」。
     static func holdingFlight(at point: CGPoint, scale: CGFloat) -> DragLandingFlight {
-        DragLandingFlight(from: point, to: point, fromScale: scale, toScale: landedScale,
-                          duration: minimumDuration, curve: shortCurve)
+        DragLandingFlight(
+            from: point,
+            to: point,
+            fromScale: scale,
+            toScale: landedScale,
+            duration: minimumDuration,
+            curve: shortCurve
+        )
     }
 
     /// 屏幕矩形（左下原点）→ 载体面板内的中心点（左上原点）。
@@ -270,22 +301,31 @@ enum DragLandingPlan {
     /// - Parameter anchorScreenRect: 这一项最终会落在屏幕上的哪一格。`nil` = 不知道 → 不飞，
     ///   走改造前的瞬时收尾（零风险的退路）。转正进任务条那一支就是这种：松手会解冻任务条宽度、
     ///   整条重新居中，落点在飞行途中还会漂。
-    static func flight(from: CGPoint,
-                       fromScale: CGFloat,
-                       anchorScreenRect: CGRect?,
-                       carrierScreenFrame: CGRect) -> DragLandingFlight? {
+    static func flight(
+        from: CGPoint,
+        fromScale: CGFloat,
+        anchorScreenRect: CGRect?,
+        carrierScreenFrame: CGRect
+    ) -> DragLandingFlight? {
         guard let rect = anchorScreenRect,
-              rect.width > 0, rect.height > 0,
-              carrierScreenFrame.width > 0, carrierScreenFrame.height > 0 else { return nil }
-        let to = CGPoint(x: rect.midX - carrierScreenFrame.minX,
-                         y: carrierScreenFrame.maxY - rect.midY)
+            rect.width > 0, rect.height > 0,
+            carrierScreenFrame.width > 0, carrierScreenFrame.height > 0
+        else { return nil }
+        let to = CGPoint(
+            x: rect.midX - carrierScreenFrame.minX,
+            y: carrierScreenFrame.maxY - rect.midY
+        )
         // 亚像素 → 不飞（理由见 `minimumTravel`）。
         let travel = hypot(to.x - from.x, to.y - from.y)
         guard travel >= minimumTravel else { return nil }
-        return DragLandingFlight(from: from, to: to,
-                                 fromScale: fromScale, toScale: landedScale,
-                                 duration: duration(travel: travel),
-                                 curve: curve(travel: travel))
+        return DragLandingFlight(
+            from: from,
+            to: to,
+            fromScale: fromScale,
+            toScale: landedScale,
+            duration: duration(travel: travel),
+            curve: curve(travel: travel)
+        )
     }
 }
 
@@ -303,5 +343,5 @@ enum DragLandingSwitches {
     /// 解析不合法（缺一半、非数、非正、最短 > 最长）一律当没设，绝不半套生效。
     static let flightDurations: (minimum: TimeInterval, maximum: TimeInterval)? =
         DebugSwitch.dragFlightMs.value(in: ProcessInfo.processInfo.environment)
-            .flatMap(DragLandingPlan.parseFlightDurations)
+        .flatMap(DragLandingPlan.parseFlightDurations)
 }

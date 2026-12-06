@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// macOS 12 的老登录项路径。真正碰 CoreServices 的 `SharedFileListLoginItems` 在这里用内存列表替掉，
@@ -92,23 +93,29 @@ final class LaunchAtLoginServiceTests: XCTestCase {
     // MARK: URL 匹配
 
     func testMatcherIgnoresTrailingSlashAndNormalizesPath() {
-        XCTAssertTrue(LoginItemURLMatcher.matches(
-            URL(fileURLWithPath: "/Applications/Tungsten Edge.app/"),
-            URL(fileURLWithPath: "/Applications/Tungsten Edge.app")
-        ))
-        XCTAssertTrue(LoginItemURLMatcher.matches(
-            URL(fileURLWithPath: "/Applications/Utilities/../Tungsten Edge.app"),
-            URL(fileURLWithPath: "/Applications/Tungsten Edge.app")
-        ))
+        XCTAssertTrue(
+            LoginItemURLMatcher.matches(
+                URL(fileURLWithPath: "/Applications/Tungsten Edge.app/"),
+                URL(fileURLWithPath: "/Applications/Tungsten Edge.app")
+            )
+        )
+        XCTAssertTrue(
+            LoginItemURLMatcher.matches(
+                URL(fileURLWithPath: "/Applications/Utilities/../Tungsten Edge.app"),
+                URL(fileURLWithPath: "/Applications/Tungsten Edge.app")
+            )
+        )
     }
 
     func testMatcherRejectsOtherBundlesAndLookalikePrefixes() {
         XCTAssertFalse(LoginItemURLMatcher.matches(app, otherApp))
         // 前缀相同不算同一个包。
-        XCTAssertFalse(LoginItemURLMatcher.matches(
-            URL(fileURLWithPath: "/Applications/Tungsten Edge.app"),
-            URL(fileURLWithPath: "/Applications/Tungsten Edge.app.bak")
-        ))
+        XCTAssertFalse(
+            LoginItemURLMatcher.matches(
+                URL(fileURLWithPath: "/Applications/Tungsten Edge.app"),
+                URL(fileURLWithPath: "/Applications/Tungsten Edge.app.bak")
+            )
+        )
     }
 
     // MARK: 服务层只是个后台队列包装

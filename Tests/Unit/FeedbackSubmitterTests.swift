@@ -38,7 +38,13 @@ final class FeedbackSubmitterTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Tungsten-Client"), "app")
 
         let body = try XCTUnwrap(request.httpBody)
-        XCTAssertEqual(body, Data(#"{"appVersion":"版本 0.9.5 (117)","contact":"me@example.com","lang":"zh","macosVersion":"macOS 15.5","message":"任务条很好用"}"#.utf8))
+        XCTAssertEqual(
+            body,
+            Data(
+                #"{"appVersion":"版本 0.9.5 (117)","contact":"me@example.com","lang":"zh","macosVersion":"macOS 15.5","message":"任务条很好用"}"#
+                    .utf8
+            )
+        )
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(
             Set(object.keys),
@@ -55,9 +61,15 @@ final class FeedbackSubmitterTests: XCTestCase {
             return (Data(), self.okResponse(201))
         }
 
-        try await submitter.submit(FeedbackDraft(
-            message: "hi", contact: nil, appVersion: nil, macosVersion: nil, lang: "en"
-        ))
+        try await submitter.submit(
+            FeedbackDraft(
+                message: "hi",
+                contact: nil,
+                appVersion: nil,
+                macosVersion: nil,
+                lang: "en"
+            )
+        )
 
         let body = try XCTUnwrap(captured?.httpBody)
         XCTAssertEqual(body, Data(#"{"lang":"en","message":"hi"}"#.utf8))
@@ -79,16 +91,24 @@ final class FeedbackSubmitterTests: XCTestCase {
                 captured = request
                 return (Data(), self.okResponse())
             }
-            try await submitter.submit(FeedbackDraft(
-                message: "hi", contact: nil, appVersion: nil, macosVersion: nil, lang: "en",
-                diagnostics: report,
-                attachments: withAttachment
-                    ? [.init(url: file, name: "shot.png", byteCount: 2, mimeType: "image/png")] : []
-            ))
+            try await submitter.submit(
+                FeedbackDraft(
+                    message: "hi",
+                    contact: nil,
+                    appVersion: nil,
+                    macosVersion: nil,
+                    lang: "en",
+                    diagnostics: report,
+                    attachments: withAttachment
+                        ? [.init(url: file, name: "shot.png", byteCount: 2, mimeType: "image/png")] : []
+                )
+            )
             let request = try XCTUnwrap(captured)
             var payload = try XCTUnwrap(request.httpBody)
             if withAttachment {
-                XCTAssertTrue(request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data;") == true)
+                XCTAssertTrue(
+                    request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data;") == true
+                )
                 let text = String(decoding: payload, as: UTF8.self)
                 let start = try XCTUnwrap(text.range(of: "name=\"payload\"\r\n\r\n")).upperBound
                 let end = try XCTUnwrap(text.range(of: "\r\n--", range: start..<text.endIndex)).lowerBound
@@ -199,7 +219,15 @@ final class FeedbackSubmitterTests: XCTestCase {
 
     func testNonHTTPResponseThrowsInvalidResponse() async {
         let submitter = WebsiteFeedbackSubmitter { _ in
-            (Data(), URLResponse(url: WebsiteFeedbackSubmitter.endpointURL, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))
+            (
+                Data(),
+                URLResponse(
+                    url: WebsiteFeedbackSubmitter.endpointURL,
+                    mimeType: nil,
+                    expectedContentLength: 0,
+                    textEncodingName: nil
+                )
+            )
         }
         do {
             try await submitter.submit(fullDraft())
@@ -287,7 +315,10 @@ final class FeedbackSubmitterTests: XCTestCase {
         XCTAssertEqual(FeedbackFailure(error: FeedbackError.httpStatus(400, code: "invalid_request")), .rejected)
         XCTAssertEqual(FeedbackFailure(error: FeedbackError.httpStatus(413, code: "invalid_request")), .rejected)
         XCTAssertEqual(FeedbackFailure(error: FeedbackError.httpStatus(503, code: "unavailable")), .serverUnavailable)
-        XCTAssertEqual(FeedbackFailure(error: FeedbackError.httpStatus(403, code: "invalid_source")), .serverUnavailable)
+        XCTAssertEqual(
+            FeedbackFailure(error: FeedbackError.httpStatus(403, code: "invalid_source")),
+            .serverUnavailable
+        )
     }
 
     func testAttachmentQuotaCodeWinsOverTheGeneric429() {
@@ -305,7 +336,7 @@ final class FeedbackSubmitterTests: XCTestCase {
 
     func testEveryFailureHasItsOwnCopyAndNoneClaimsSuccess() {
         let failures: [FeedbackFailure] = [
-            .offline, .rateLimited, .attachmentQuota, .rejected, .serverUnavailable, .attachmentUnreadable
+            .offline, .rateLimited, .attachmentQuota, .rejected, .serverUnavailable, .attachmentUnreadable,
         ]
         let contents = failures.map { FeedbackAlertContent(failure: $0) }
         XCTAssertEqual(Set(contents.map(\.title)).count, failures.count, "标题不能重复")

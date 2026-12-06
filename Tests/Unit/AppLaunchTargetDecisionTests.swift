@@ -97,7 +97,7 @@ final class AppLaunchTargetDecisionTests: XCTestCase {
         let candidates = AppLaunchTargetDecision.orderedUniqueCandidates(
             launchServicesCandidates: [
                 AppLaunchTargetDecision.Candidate(url: alias, declaresNoWindow: false),
-                AppLaunchTargetDecision.Candidate(url: application, declaresNoWindow: false)
+                AppLaunchTargetDecision.Candidate(url: application, declaresNoWindow: false),
             ],
             preferred: nil
         )

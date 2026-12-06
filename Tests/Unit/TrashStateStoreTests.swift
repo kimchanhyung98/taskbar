@@ -14,7 +14,8 @@ final class TrashStateStoreTests: XCTestCase {
         var revealed: [URL] = []
         var asks: [Bool] = []
         func permission(ask: Bool, completion: @escaping @MainActor (FinderAutomationStatus) -> Void) {
-            asks.append(ask); permissions.append((ask, completion))
+            asks.append(ask)
+            permissions.append((ask, completion))
         }
         func count(completion: @escaping @MainActor (FinderTrashOutcome) -> Void) { counts.append(completion) }
         func empty(interactive: Bool, completion: @escaping @MainActor (FinderTrashOutcome) -> Void) {
@@ -41,8 +42,14 @@ final class TrashStateStoreTests: XCTestCase {
         var onChange: (@MainActor () -> Void)?
         var starts = 0
         var stops = 0
-        func start(onChange: @escaping @MainActor () -> Void) { starts += 1; self.onChange = onChange }
-        func stop() { stops += 1; onChange = nil }
+        func start(onChange: @escaping @MainActor () -> Void) {
+            starts += 1
+            self.onChange = onChange
+        }
+        func stop() {
+            stops += 1
+            onChange = nil
+        }
     }
 
     /// Stands in for the disk, the speakers and the alerts of a drop on the Trash.
@@ -55,34 +62,61 @@ final class TrashStateStoreTests: XCTestCase {
         var beeps = 0
         /// Paths the disk reports as gone; `recycle` empties every path it is given.
         var gone: Set<String> {
-            get { lock.lock(); defer { lock.unlock() }; return _gone }
-            set { lock.lock(); _gone = newValue; lock.unlock() }
+            get {
+                lock.lock()
+                defer { lock.unlock() }
+                return _gone
+            }
+            set {
+                lock.lock()
+                _gone = newValue
+                lock.unlock()
+            }
         }
-        var recycled: [[URL]] { lock.lock(); defer { lock.unlock() }; return _recycled }
+        var recycled: [[URL]] {
+            lock.lock()
+            defer { lock.unlock() }
+            return _recycled
+        }
 
         var effects: TrashDropEffects {
             TrashDropEffects(
                 recycle: { [self] urls, done in
-                    lock.lock(); _recycled.append(urls); _gone.formUnion(urls.map(\.path)); lock.unlock()
+                    lock.lock()
+                    _recycled.append(urls)
+                    _gone.formUnion(urls.map(\.path))
+                    lock.unlock()
                     done()
                 },
                 eject: { url in if url.path.hasSuffix("Busy") { throw CocoaError(.fileWriteNoPermission) } },
                 itemExists: { [self] url in !gone.contains(url.path) },
                 displayName: { $0.deletingPathExtension().lastPathComponent },
                 playTrashSound: { [self] in sounds += 1 },
-                notify: { [self] in notices.append($0) })
+                notify: { [self] in notices.append($0) }
+            )
         }
     }
 
-    private func make(_ client: FakeClient, confirm: @escaping () -> Bool = { true },
-                      trasher: @escaping @Sendable (URL) throws -> Void = { _ in },
-                      stamps: StampBox = StampBox(), observer: FakeObserver = FakeObserver(),
-                      effects: EffectsBox = EffectsBox(),
-                      workQueue: DispatchQueue = DispatchQueue(label: "trash-tests", attributes: .concurrent)) -> TrashStateStore {
-        let store = TrashStateStore(client: client, fileTrasher: trasher,
-            workQueue: workQueue, changeStamp: { stamps.value }, directoryObserver: observer,
+    private func make(
+        _ client: FakeClient,
+        confirm: @escaping () -> Bool = { true },
+        trasher: @escaping @Sendable (URL) throws -> Void = { _ in },
+        stamps: StampBox = StampBox(),
+        observer: FakeObserver = FakeObserver(),
+        effects: EffectsBox = EffectsBox(),
+        workQueue: DispatchQueue = DispatchQueue(label: "trash-tests", attributes: .concurrent)
+    ) -> TrashStateStore {
+        let store = TrashStateStore(
+            client: client,
+            fileTrasher: trasher,
+            workQueue: workQueue,
+            changeStamp: { stamps.value },
+            directoryObserver: observer,
             confirmEmpty: { completion in completion(confirm()) },
-            beep: { effects.beeps += 1 }, effects: effects.effects, notificationCenter: NotificationCenter())
+            beep: { effects.beeps += 1 },
+            effects: effects.effects,
+            notificationCenter: NotificationCenter()
+        )
         store.setEnabled(true)
         store.start(revealOpenedWindow: { client.reveals += 1 })
         addTeardownBlock { @MainActor in store.stop() }
@@ -97,7 +131,13 @@ final class TrashStateStoreTests: XCTestCase {
     func testNoEmptyWithoutConfirmationAndReentryIsBlocked() {
         let client = FakeClient()
         var confirmations = 0
-        let store = make(client, confirm: { confirmations += 1; return false })
+        let store = make(
+            client,
+            confirm: {
+                confirmations += 1
+                return false
+            }
+        )
         initialize(client)
         store.emptyTrash()
         store.emptyTrash()
@@ -113,19 +153,25 @@ final class TrashStateStoreTests: XCTestCase {
     func testPendingConfirmationSendsNothingAndCancelRereads() {
         let client = FakeClient()
         var answer: (@MainActor (Bool) -> Void)?
-        let store = TrashStateStore(client: client, fileTrasher: { _ in },
-            workQueue: DispatchQueue(label: "trash-tests"), changeStamp: { StampBox().value },
+        let store = TrashStateStore(
+            client: client,
+            fileTrasher: { _ in },
+            workQueue: DispatchQueue(label: "trash-tests"),
+            changeStamp: { StampBox().value },
             directoryObserver: FakeObserver(),
             confirmEmpty: { answer = $0 },
-            beep: {}, effects: EffectsBox().effects, notificationCenter: NotificationCenter())
+            beep: {},
+            effects: EffectsBox().effects,
+            notificationCenter: NotificationCenter()
+        )
         store.setEnabled(true)
         store.start(revealOpenedWindow: { client.reveals += 1 })
         addTeardownBlock { @MainActor in store.stop() }
         initialize(client)
         store.refresh()
-        client.permissions.removeFirst().1(.granted)   // count now in flight
+        client.permissions.removeFirst().1(.granted)  // count now in flight
         store.emptyTrash()
-        client.permissions.removeFirst().1(.granted)   // confirmation now pending
+        client.permissions.removeFirst().1(.granted)  // confirmation now pending
         XCTAssertNotNil(answer)
         XCTAssertTrue(client.empties.isEmpty)
         XCTAssertTrue(store.isEmptying)
@@ -165,7 +211,13 @@ final class TrashStateStoreTests: XCTestCase {
         for outcome in [FinderTrashOutcome.cancelled, .timedOut, .failed(-10000)] {
             let client = FakeClient()
             var confirmations = 0
-            let store = make(client, confirm: { confirmations += 1; return true })
+            let store = make(
+                client,
+                confirm: {
+                    confirmations += 1
+                    return true
+                }
+            )
             initialize(client)
             store.emptyTrash()
             client.permissions.removeFirst().1(.granted)
@@ -326,8 +378,19 @@ final class TrashStateStoreTests: XCTestCase {
         XCTAssertTrue(client.permissions[0].0)
         client.permissions.removeFirst().1(.granted)
         client.lists.removeFirst()(["file:///Users/me/.Trash/x.txt"])
-        XCTAssertEqual(store.listing, .loaded(items: [TrashItem(url: URL(string: "file:///Users/me/.Trash/x.txt")!,
-                                                                name: "x.txt", isDirectory: false)], hiddenCount: 0))
+        XCTAssertEqual(
+            store.listing,
+            .loaded(
+                items: [
+                    TrashItem(
+                        url: URL(string: "file:///Users/me/.Trash/x.txt")!,
+                        name: "x.txt",
+                        isDirectory: false
+                    )
+                ],
+                hiddenCount: 0
+            )
+        )
         XCTAssertEqual(store.status, .granted)
         // A reveal brings the Trash window forward like an open does.
         store.revealItem(URL(string: "file:///Users/me/.Trash/x.txt")!)
@@ -394,11 +457,14 @@ final class TrashStateStoreTests: XCTestCase {
         let entered = expectation(description: "File operation in flight")
         let completed = expectation(description: "File operation finished")
         let release = DispatchSemaphore(value: 0)
-        let store = make(client, trasher: { _ in
-            entered.fulfill()
-            _ = release.wait(timeout: .now() + 5)
-            completed.fulfill()
-        })
+        let store = make(
+            client,
+            trasher: { _ in
+                entered.fulfill()
+                _ = release.wait(timeout: .now() + 5)
+                completed.fulfill()
+            }
+        )
         initialize(client)
         store.trash([URL(fileURLWithPath: "/tmp/tungsten-trash-test-file")])
         await fulfillment(of: [entered], timeout: 3)
@@ -444,7 +510,8 @@ final class TrashStateStoreTests: XCTestCase {
         let box = EffectsBox()
         let store = make(client, effects: box, workQueue: serialQueue)
         initialize(client)
-        let a = URL(fileURLWithPath: "/Applications/A.app"), b = URL(fileURLWithPath: "/Applications/B.app")
+        let a = URL(fileURLWithPath: "/Applications/A.app")
+        let b = URL(fileURLWithPath: "/Applications/B.app")
         var moved: [URL]?
         store.trashApplications([a, b]) { moved = $0 }
         client.permissions.removeFirst().1(.granted)
@@ -487,7 +554,8 @@ final class TrashStateStoreTests: XCTestCase {
         let box = EffectsBox()
         let store = make(client, effects: box, workQueue: serialQueue)
         initialize(client)
-        let a = URL(fileURLWithPath: "/Applications/A.app"), b = URL(fileURLWithPath: "/Applications/B.app")
+        let a = URL(fileURLWithPath: "/Applications/A.app")
+        let b = URL(fileURLWithPath: "/Applications/B.app")
         var moved: [URL]?
         store.trashApplications([a, b]) { moved = $0 }
         client.permissions.removeFirst().1(.granted)

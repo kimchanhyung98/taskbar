@@ -80,12 +80,21 @@ enum StripContextMenuZone {
         minimumGapWidth: CGFloat,
         chipClearance: CGFloat
     ) -> Bool {
-        guard claims(point: point, chipFrames: chipFrames, bounds: bounds,
-                     minimumGapWidth: minimumGapWidth) else { return false }
-        guard !chipFrames.contains(where: {
-            point.x > $0.minX - chipClearance && point.x < $0.maxX + chipClearance
-        }) else { return false }
-        let isEndInset = !chipFrames.contains { $0.minX <= point.x }
+        guard
+            claims(
+                point: point,
+                chipFrames: chipFrames,
+                bounds: bounds,
+                minimumGapWidth: minimumGapWidth
+            )
+        else { return false }
+        guard
+            !chipFrames.contains(where: {
+                point.x > $0.minX - chipClearance && point.x < $0.maxX + chipClearance
+            })
+        else { return false }
+        let isEndInset =
+            !chipFrames.contains { $0.minX <= point.x }
             || !chipFrames.contains { $0.maxX >= point.x }
         return !isEndInset || !hasDividerGap(chipFrames: chipFrames, minimumGapWidth: minimumGapWidth)
     }

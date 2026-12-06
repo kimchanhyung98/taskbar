@@ -182,27 +182,28 @@ enum DebugSwitch: String, CaseIterable, Sendable {
     var kind: Kind {
         switch self {
         case .issueLog, .eventAxAsync, .reconcileSkip, .scanGate, .frontmostCache,
-             .cgSnapshotReuse, .axElementCache, .absentSeatRelease, .skylightFocus, .fastWindowHandle,
-             .badgeTargeted, .badgePause, .minimizeSettleGate, .handoffActiveGrace,
-             .handoffActivePrediction, .staleActiveGuard, .dragLanding, .liquidGlass, .liquidGlassDockRefraction,
-             .liquidGlassDiagonalHighlight, .liquidGlassHighlightBoost, .stripBalancedInsets,
-             .spaceIntent, .fullscreenIntent, .fullscreenSlsVerdict, .overlayWindowWatch, .spaceMembershipRepair,
-             .overlaySpace, .scrollReverser, .windowLift, .windowLiftAnim, .windowLiftTiles,
-             .menuHoverSuspend, .hoverMonitorLean, .stripHoverPoll, .resizeCursor, .barArrowCursor, .chipPressDown, .titleSettle,
-             .finderReopenEvent:
+            .cgSnapshotReuse, .axElementCache, .absentSeatRelease, .skylightFocus, .fastWindowHandle,
+            .badgeTargeted, .badgePause, .minimizeSettleGate, .handoffActiveGrace,
+            .handoffActivePrediction, .staleActiveGuard, .dragLanding, .liquidGlass, .liquidGlassDockRefraction,
+            .liquidGlassDiagonalHighlight, .liquidGlassHighlightBoost, .stripBalancedInsets,
+            .spaceIntent, .fullscreenIntent, .fullscreenSlsVerdict, .overlayWindowWatch, .spaceMembershipRepair,
+            .overlaySpace, .scrollReverser, .windowLift, .windowLiftAnim, .windowLiftTiles,
+            .menuHoverSuspend, .hoverMonitorLean, .stripHoverPoll, .resizeCursor, .barArrowCursor, .chipPressDown,
+            .titleSettle,
+            .finderReopenEvent:
             return .killSwitch
         case .displayTrace, .launchTrace, .chipProbe, .clickTrace,
-             .hoverTrace, .edgehoverTrace, .stripWheelTrace, .chipAnimTrace, .labelProbe,
-             .spaceIntentTrace, .scrollReverserTrace, .windowLiftTrace, .minimizeAppFallback,
-             .simulateNoDestroy:
+            .hoverTrace, .edgehoverTrace, .stripWheelTrace, .chipAnimTrace, .labelProbe,
+            .spaceIntentTrace, .scrollReverserTrace, .windowLiftTrace, .minimizeAppFallback,
+            .simulateNoDestroy:
             return .trace
         case .reconcileAxTimeoutMs, .seedAxTimeoutMs, .dragFlightMs, .labelAnim, .inventoryLog,
-             .panelLevel, .panelMaterial, .panelSaturation, .panelThickness,
-             .chipPillFill, .labelInactive, .shelfTile, .liquidGlassClearTint,
-             .liquidGlassWhiteOverlay, .liquidGlassDimming, .liquidGlassBorder, .liquidGlassBorderEdge,
-             .liquidGlassBorderCut, .liquidGlassBorderSpread, .liquidGlassBorderWidth, .liquidGlassBorderInner,
-             .liquidGlassBackgroundOpacity, .liquidGlassWindowBlur, .liquidGlassContentInset,
-             .liquidGlassSystemVariant, .stackPopupSnapshot, .updateFeedURL:
+            .panelLevel, .panelMaterial, .panelSaturation, .panelThickness,
+            .chipPillFill, .labelInactive, .shelfTile, .liquidGlassClearTint,
+            .liquidGlassWhiteOverlay, .liquidGlassDimming, .liquidGlassBorder, .liquidGlassBorderEdge,
+            .liquidGlassBorderCut, .liquidGlassBorderSpread, .liquidGlassBorderWidth, .liquidGlassBorderInner,
+            .liquidGlassBackgroundOpacity, .liquidGlassWindowBlur, .liquidGlassContentInset,
+            .liquidGlassSystemVariant, .stackPopupSnapshot, .updateFeedURL:
             return .value
         }
     }

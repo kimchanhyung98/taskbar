@@ -57,8 +57,10 @@ final class AppIconFreshnessChecker {
     private var isChecking = false
     private var needsAnotherCheck = false
 
-    init(snapshot: @escaping @MainActor () -> [Entry],
-         didCheck: @escaping @MainActor ([Entry]) -> Void) {
+    init(
+        snapshot: @escaping @MainActor () -> [Entry],
+        didCheck: @escaping @MainActor ([Entry]) -> Void
+    ) {
         self.snapshot = snapshot
         self.didCheck = didCheck
     }
@@ -95,11 +97,15 @@ enum PinnedFolderCoverFreshness {
 
     /// Folders with a layer whose fresh stamp differs from the one recorded *now* — not when the
     /// check started: a folder its watcher refreshed meanwhile is compared against its new layers.
-    static func foldersNeedingRefresh(recorded: [String: [String: AppIconStamp?]],
-                                      checked: [AppIconFreshnessChecker.Entry]) -> Set<String> {
+    static func foldersNeedingRefresh(
+        recorded: [String: [String: AppIconStamp?]],
+        checked: [AppIconFreshnessChecker.Entry]
+    ) -> Set<String> {
         var folders = Set<String>()
         for entry in checked {
-            guard let layers = recorded[entry.key], let stamp = layers[entry.path], stamp != entry.stamp else { continue }
+            guard let layers = recorded[entry.key], let stamp = layers[entry.path], stamp != entry.stamp else {
+                continue
+            }
             folders.insert(entry.key)
         }
         return folders

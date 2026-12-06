@@ -24,8 +24,13 @@ enum DrawerClickAway {
     ///   - barVisible: the bar window inset by its shadow padding.
     ///   - capsule: the capsule window. A plain left click there toggles the drawer on release;
     ///     closing it on the press would reopen it.
-    static func verdict(at point: CGPoint, isSecondary: Bool,
-                        plate: CGRect, barVisible: CGRect, capsule: CGRect) -> Verdict {
+    static func verdict(
+        at point: CGPoint,
+        isSecondary: Bool,
+        plate: CGRect,
+        barVisible: CGRect,
+        capsule: CGRect
+    ) -> Verdict {
         if plate.contains(point) { return .ignore }
         if isSecondary { return .closeNow }
         if capsule.contains(point) { return .ignore }

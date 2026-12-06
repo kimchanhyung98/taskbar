@@ -89,16 +89,21 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             AXWindowMatchPolicy.Candidate(title: "Project Window", bounds: targetBounds),
         ]
 
-        XCTAssertEqual(AXWindowMatchPolicy.uniqueBestMatchIndex(
-            targetTitle: "Project Window",
-            targetBounds: targetBounds,
-            candidates: candidates
-        ), 1)
-        XCTAssertNil(AXWindowMatchPolicy.uniqueBestMatchIndex(
-            targetTitle: nil,
-            targetBounds: nil,
-            candidates: candidates
-        ))
+        XCTAssertEqual(
+            AXWindowMatchPolicy.uniqueBestMatchIndex(
+                targetTitle: "Project Window",
+                targetBounds: targetBounds,
+                candidates: candidates
+            ),
+            1
+        )
+        XCTAssertNil(
+            AXWindowMatchPolicy.uniqueBestMatchIndex(
+                targetTitle: nil,
+                targetBounds: nil,
+                candidates: candidates
+            )
+        )
     }
 
     func testDefaultsUseFastHandleAndDisableDiagnosticsAndMinimizeFallback() {
@@ -113,7 +118,7 @@ final class ActionExecutionSwitchesTests: XCTestCase {
         let switches = ActionExecutionSwitches(environment: [
             "DOCK_FAST_WINDOW_HANDLE": "0",
             "DOCK_CHIP_PROBE": "1",
-            "DOCK_MINIMIZE_APP_FALLBACK": "1"
+            "DOCK_MINIMIZE_APP_FALLBACK": "1",
         ])
 
         XCTAssertFalse(switches.fastWindowHandleEnabled)
@@ -130,8 +135,14 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             cgWindowID: 7,
             justUnhid: false,
             cached: { _ in nil },
-            fast: { _ in fastCalls += 1; return "fast" },
-            fallback: { fallbackCalls += 1; return "fallback" }
+            fast: { _ in
+                fastCalls += 1
+                return "fast"
+            },
+            fallback: {
+                fallbackCalls += 1
+                return "fallback"
+            }
         )
 
         XCTAssertEqual(result, "fast")
@@ -148,8 +159,14 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             cgWindowID: 7,
             justUnhid: false,
             cached: { _ in nil },
-            fast: { _ in fastCalls += 1; return nil },
-            fallback: { fallbackCalls += 1; return "fallback" }
+            fast: { _ in
+                fastCalls += 1
+                return nil
+            },
+            fallback: {
+                fallbackCalls += 1
+                return "fallback"
+            }
         )
 
         XCTAssertEqual(result, "fallback")
@@ -168,9 +185,18 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             fastEnabled: true,
             cgWindowID: 7,
             justUnhid: false,
-            cached: { _ in cachedCalls += 1; return "cached" },
-            fast: { _ in fastCalls += 1; return "fast" },
-            fallback: { fallbackCalls += 1; return "fallback" }
+            cached: { _ in
+                cachedCalls += 1
+                return "cached"
+            },
+            fast: { _ in
+                fastCalls += 1
+                return "fast"
+            },
+            fallback: {
+                fallbackCalls += 1
+                return "fallback"
+            }
         )
 
         XCTAssertEqual(result, "cached")
@@ -188,9 +214,18 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             fastEnabled: true,
             cgWindowID: 7,
             justUnhid: false,
-            cached: { _ in cachedCalls += 1; return nil },
-            fast: { _ in fastCalls += 1; return nil },
-            fallback: { fallbackCalls += 1; return "fallback" }
+            cached: { _ in
+                cachedCalls += 1
+                return nil
+            },
+            fast: { _ in
+                fastCalls += 1
+                return nil
+            },
+            fallback: {
+                fallbackCalls += 1
+                return "fallback"
+            }
         )
 
         XCTAssertEqual(result, "fallback")
@@ -210,9 +245,18 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             fastEnabled: true,
             cgWindowID: 7,
             justUnhid: true,
-            cached: { _ in cachedCalls += 1; return "cached" },
-            fast: { _ in fastCalls += 1; return "fast" },
-            fallback: { fallbackCalls += 1; return "fallback" }
+            cached: { _ in
+                cachedCalls += 1
+                return "cached"
+            },
+            fast: { _ in
+                fastCalls += 1
+                return "fast"
+            },
+            fallback: {
+                fallbackCalls += 1
+                return "fallback"
+            }
         )
 
         XCTAssertEqual(result, "fallback")
@@ -230,8 +274,14 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             fastEnabled: true,
             cgWindowID: 7,
             justUnhid: false,
-            cached: { _ in cachedCalls += 1; return "cached" },
-            fast: { _ in fastCalls += 1; return "fast" },
+            cached: { _ in
+                cachedCalls += 1
+                return "cached"
+            },
+            fast: { _ in
+                fastCalls += 1
+                return "fast"
+            },
             fallback: { "fallback" }
         )
 
@@ -248,8 +298,14 @@ final class ActionExecutionSwitchesTests: XCTestCase {
             fastEnabled: true,
             cgWindowID: nil,
             justUnhid: false,
-            cached: { _ in cachedCalls += 1; return "cached" },
-            fast: { _ in fastCalls += 1; return "fast" },
+            cached: { _ in
+                cachedCalls += 1
+                return "cached"
+            },
+            fast: { _ in
+                fastCalls += 1
+                return "fast"
+            },
             fallback: { "fallback" }
         )
 
@@ -259,50 +315,62 @@ final class ActionExecutionSwitchesTests: XCTestCase {
     }
 
     func testMinimizeCaptureFailureDoesNotUseAppFallbackByDefault() {
-        XCTAssertFalse(WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
-            requestKind: .minimizeWindow,
-            isFinderWindow: false,
-            minimizeAppFallbackEnabled: false,
-            knownMinimized: false
-        ))
-        XCTAssertTrue(WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
-            requestKind: .minimizeWindow,
-            isFinderWindow: false,
-            minimizeAppFallbackEnabled: true,
-            knownMinimized: false
-        ))
-        XCTAssertTrue(WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
-            requestKind: .activateWindow,
-            isFinderWindow: false,
-            minimizeAppFallbackEnabled: false,
-            knownMinimized: false
-        ))
+        XCTAssertFalse(
+            WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
+                requestKind: .minimizeWindow,
+                isFinderWindow: false,
+                minimizeAppFallbackEnabled: false,
+                knownMinimized: false
+            )
+        )
+        XCTAssertTrue(
+            WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
+                requestKind: .minimizeWindow,
+                isFinderWindow: false,
+                minimizeAppFallbackEnabled: true,
+                knownMinimized: false
+            )
+        )
+        XCTAssertTrue(
+            WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
+                requestKind: .activateWindow,
+                isFinderWindow: false,
+                minimizeAppFallbackEnabled: false,
+                knownMinimized: false
+            )
+        )
     }
 
     /// 【承重,2026-08-25】knownMinimized 的 activate 禁止 app 级兜底,且**不挂沉降门开关**:
     /// `activateAppWithWindowRecovery` raise 的是 `visibleWindows[0]`,对最小化目标永远还原
     /// 不了它,只会把兄弟窗口带到前面(owner 连点实测的确切出处)。
     func testKnownMinimizedActivateNeverUsesAppFallback() {
-        XCTAssertFalse(WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
-            requestKind: .activateWindow,
-            isFinderWindow: false,
-            minimizeAppFallbackEnabled: false,
-            knownMinimized: true
-        ))
+        XCTAssertFalse(
+            WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
+                requestKind: .activateWindow,
+                isFinderWindow: false,
+                minimizeAppFallbackEnabled: false,
+                knownMinimized: true
+            )
+        )
         // 两轴正交:knownMinimized 不影响 minimize 请求的兜底开关语义。
-        XCTAssertTrue(WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
-            requestKind: .minimizeWindow,
-            isFinderWindow: false,
-            minimizeAppFallbackEnabled: true,
-            knownMinimized: true
-        ))
+        XCTAssertTrue(
+            WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
+                requestKind: .minimizeWindow,
+                isFinderWindow: false,
+                minimizeAppFallbackEnabled: true,
+                knownMinimized: true
+            )
+        )
         // Finder guard 优先级不变。
-        XCTAssertFalse(WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
-            requestKind: .activateWindow,
-            isFinderWindow: true,
-            minimizeAppFallbackEnabled: false,
-            knownMinimized: true
-        ))
+        XCTAssertFalse(
+            WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
+                requestKind: .activateWindow,
+                isFinderWindow: true,
+                minimizeAppFallbackEnabled: false,
+                knownMinimized: true
+            )
+        )
     }
 }
 
@@ -315,21 +383,25 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         let logDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppTrackerUnreadTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logDirectory) }
-        let inventoryLog = WindowInventoryAnomalyLog(configuration: .init(
-            enabled: true,
-            directoryURL: logDirectory,
-            maxFileSize: 1_000_000,
-            archiveCount: 1
-        ))
+        let inventoryLog = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: true,
+                directoryURL: logDirectory,
+                maxFileSize: 1_000_000,
+                archiveCount: 1
+            )
+        )
         let tracker = AppTracker(inventoryLog: inventoryLog, eventAXAsyncEnabled: true)
         let absence = Date(timeIntervalSince1970: 10)
         let episode = UUID()
-        tracker.installFixtureForTesting(makeApp(
-            isMinimized: true,
-            minAbsentSince: absence,
-            episodeID: episode,
-            shadowIDs: [88, 89]
-        ))
+        tracker.installFixtureForTesting(
+            makeApp(
+                isMinimized: true,
+                minAbsentSince: absence,
+                episodeID: episode,
+                shadowIDs: [88, 89]
+            )
+        )
 
         let changed = tracker.reconcileFixtureForTesting(
             pid: pid,
@@ -363,12 +435,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         let logDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppTrackerEmptyInventoryTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logDirectory) }
-        let inventoryLog = WindowInventoryAnomalyLog(configuration: .init(
-            enabled: true,
-            directoryURL: logDirectory,
-            maxFileSize: 1_000_000,
-            archiveCount: 1
-        ))
+        let inventoryLog = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: true,
+                directoryURL: logDirectory,
+                maxFileSize: 1_000_000,
+                archiveCount: 1
+            )
+        )
         let tracker = AppTracker(inventoryLog: inventoryLog, eventAXAsyncEnabled: true)
         tracker.installFixtureForTesting(makeApp(shadowIDs: [88, 89]))
         let cgSnapshot = AppTrackerCGWindowSnapshot(
@@ -401,11 +475,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
 
         inventoryLog.flush()
         let records = try jsonRecords(at: inventoryLog.currentFileURL)
-        XCTAssertFalse(records.contains { record in
-            guard record["event"] as? String == "seatReleased",
-                  let payload = record["payload"] as? [String: Any] else { return false }
-            return payload["reason"] as? String == "absentBeyondGrace"
-        })
+        XCTAssertFalse(
+            records.contains { record in
+                guard record["event"] as? String == "seatReleased",
+                    let payload = record["payload"] as? [String: Any]
+                else { return false }
+                return payload["reason"] as? String == "absentBeyondGrace"
+            }
+        )
     }
 
     func testUnidentifiedSnapshotDoesNotReleaseCGPresentSeat() {
@@ -437,12 +514,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         let logDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppTrackerPartialInventoryTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logDirectory) }
-        let inventoryLog = WindowInventoryAnomalyLog(configuration: .init(
-            enabled: true,
-            directoryURL: logDirectory,
-            maxFileSize: 1_000_000,
-            archiveCount: 1
-        ))
+        let inventoryLog = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: true,
+                directoryURL: logDirectory,
+                maxFileSize: 1_000_000,
+                archiveCount: 1
+            )
+        )
         let tracker = AppTracker(inventoryLog: inventoryLog, eventAXAsyncEnabled: true)
         tracker.installFixtureForTesting(makeApp(seatToken: "existing-seat"))
         let cgSnapshot = AppTrackerCGWindowSnapshot(
@@ -493,11 +572,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         XCTAssertEqual(finalApp?.windowsByID[cgWindowID]?.token, "existing-seat")
         inventoryLog.flush()
         let records = try jsonRecords(at: inventoryLog.currentFileURL)
-        let sideRelease = try XCTUnwrap(records.first { record in
-            guard record["event"] as? String == "seatReleased",
-                  let payload = record["payload"] as? [String: Any] else { return false }
-            return payload["activeCgID"] as? Int == Int(sideWindowID)
-        })
+        let sideRelease = try XCTUnwrap(
+            records.first { record in
+                guard record["event"] as? String == "seatReleased",
+                    let payload = record["payload"] as? [String: Any]
+                else { return false }
+                return payload["activeCgID"] as? Int == Int(sideWindowID)
+            }
+        )
         let payload = try XCTUnwrap(sideRelease["payload"] as? [String: Any])
         XCTAssertEqual(payload["reason"] as? String, "leftCGList")
     }
@@ -536,12 +618,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         let logDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppTrackerCGCloseTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logDirectory) }
-        let inventoryLog = WindowInventoryAnomalyLog(configuration: .init(
-            enabled: true,
-            directoryURL: logDirectory,
-            maxFileSize: 1_000_000,
-            archiveCount: 1
-        ))
+        let inventoryLog = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: true,
+                directoryURL: logDirectory,
+                maxFileSize: 1_000_000,
+                archiveCount: 1
+            )
+        )
         let tracker = AppTracker(inventoryLog: inventoryLog, eventAXAsyncEnabled: true)
         tracker.installFixtureForTesting(makeApp())
 
@@ -566,12 +650,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         let logDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppTrackerDestroyCloseTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logDirectory) }
-        let inventoryLog = WindowInventoryAnomalyLog(configuration: .init(
-            enabled: true,
-            directoryURL: logDirectory,
-            maxFileSize: 1_000_000,
-            archiveCount: 1
-        ))
+        let inventoryLog = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: true,
+                directoryURL: logDirectory,
+                maxFileSize: 1_000_000,
+                archiveCount: 1
+            )
+        )
         // destroy 事件走限时后台读（同其它 AX 事件）；不限时读在主 actor 上一次都不许发生。
         let reader = ControlledAppTrackerReader(
             result: .success([]),
@@ -609,12 +695,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         let logDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppTrackerTitleHeldTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logDirectory) }
-        let inventoryLog = WindowInventoryAnomalyLog(configuration: .init(
-            enabled: true,
-            directoryURL: logDirectory,
-            maxFileSize: 1_000_000,
-            archiveCount: 1
-        ))
+        let inventoryLog = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: true,
+                directoryURL: logDirectory,
+                maxFileSize: 1_000_000,
+                archiveCount: 1
+            )
+        )
         let tracker = AppTracker(inventoryLog: inventoryLog, eventAXAsyncEnabled: true)
         tracker.installFixtureForTesting(makeApp())
 
@@ -640,12 +728,14 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         let logDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppTrackerTitleNotHeldTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: logDirectory) }
-        let inventoryLog = WindowInventoryAnomalyLog(configuration: .init(
-            enabled: true,
-            directoryURL: logDirectory,
-            maxFileSize: 1_000_000,
-            archiveCount: 1
-        ))
+        let inventoryLog = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: true,
+                directoryURL: logDirectory,
+                maxFileSize: 1_000_000,
+                archiveCount: 1
+            )
+        )
 
         let knownEmptyTracker = AppTracker(inventoryLog: inventoryLog, eventAXAsyncEnabled: true)
         knownEmptyTracker.installFixtureForTesting(makeApp())

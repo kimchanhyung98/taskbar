@@ -242,15 +242,18 @@ final class PermissionOnboardingTests: XCTestCase {
         let effects = machine.handle(.trustVerdict(.lost))
 
         guard case let .suspended(episode) = machine.phase else { return XCTFail("expected suspended") }
-        XCTAssertEqual(effects, [
-            .stopWatchdog,
-            .freezeLift,
-            .suspendPanelsAndStores,
-            .setActivationPolicy(.regular),
-            .showGuide,
-            .startPermissionEpisode(purpose: .runtimeRecovery, episode: episode),
-            .requestSystemPrompt,
-        ])
+        XCTAssertEqual(
+            effects,
+            [
+                .stopWatchdog,
+                .freezeLift,
+                .suspendPanelsAndStores,
+                .setActivationPolicy(.regular),
+                .showGuide,
+                .startPermissionEpisode(purpose: .runtimeRecovery, episode: episode),
+                .requestSystemPrompt,
+            ]
+        )
     }
 
     func testRecoveryRestoresWindowsBeforeReleasingHotKeyAndRelaunching() {

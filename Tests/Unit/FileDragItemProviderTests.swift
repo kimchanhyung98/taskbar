@@ -6,7 +6,7 @@ final class FileDragItemProviderTests: XCTestCase {
     private var roots: [URL] = []
 
     override func tearDownWithError() throws {
-        roots.forEach { try? FileManager.default.removeItem(at: $0) }
+        for root in roots { try? FileManager.default.removeItem(at: root) }
         roots.removeAll()
         try super.tearDownWithError()
     }
@@ -31,15 +31,25 @@ final class FileDragItemProviderTests: XCTestCase {
     /// The content-type representation is what made receivers name the drop after its type.
     private func assertDragsAsFileURL(_ url: URL, file: StaticString = #filePath, line: UInt = #line) throws {
         let provider = FileDragItemProvider.make(for: url)
-        let contentType = try XCTUnwrap(url.resourceValues(forKeys: [.contentTypeKey]).contentType,
-                                        file: file, line: line)
+        let contentType = try XCTUnwrap(
+            url.resourceValues(forKeys: [.contentTypeKey]).contentType,
+            file: file,
+            line: line
+        )
 
         // A suggested name makes SwiftUI drag a cache copy instead of the file itself.
         XCTAssertNil(provider.suggestedName, file: file, line: line)
-        XCTAssertTrue(provider.registeredTypeIdentifiers.contains(UTType.fileURL.identifier),
-                      file: file, line: line)
-        XCTAssertFalse(provider.registeredTypeIdentifiers.contains(contentType.identifier),
-                       "\(contentType.identifier) registered", file: file, line: line)
+        XCTAssertTrue(
+            provider.registeredTypeIdentifiers.contains(UTType.fileURL.identifier),
+            file: file,
+            line: line
+        )
+        XCTAssertFalse(
+            provider.registeredTypeIdentifiers.contains(contentType.identifier),
+            "\(contentType.identifier) registered",
+            file: file,
+            line: line
+        )
 
         let loaded = expectation(description: "load URL")
         var loadedURL: URL?

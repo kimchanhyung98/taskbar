@@ -47,7 +47,10 @@ extension DockStripView {
             //（owner 2026-08-19：「图标飞行时鼠标划到其他图标上没有悬停效果」）。理由见
             // `DragController.hoverExemptPayload`。
             if let exempt = dragController.hoverExemptPayload,
-               carriedStripEntryID(for: exempt) == hit { return nil }
+                carriedStripEntryID(for: exempt) == hit
+            {
+                return nil
+            }
             return hit
         }()
         HoverTrace.stripInput("hoveredEntry", surface: stripSurfaceID, changed: resolved != hoveredEntryID)
@@ -56,8 +59,12 @@ extension DockStripView {
         // the write, so geometry churn under no hover never touches `@State` (`StripFrameBox`).
         let anchor: CGRect? = {
             guard let resolved, origin != .zero, let frame = frames[resolved] else { return nil }
-            return CGRect(x: origin.minX + frame.minX, y: origin.maxY - frame.maxY,
-                          width: frame.width, height: frame.height)
+            return CGRect(
+                x: origin.minX + frame.minX,
+                y: origin.maxY - frame.maxY,
+                width: frame.width,
+                height: frame.height
+            )
         }()
         if anchor != hoveredAnchor { hoveredAnchor = anchor }
     }
@@ -103,10 +110,11 @@ extension DockStripView {
     /// 安静档不弹气泡（`hoverStyle.isExpressive`），与改造前的 `showsHover` 门槛一致。
     func bubbleRequest(projection: StripProjection) -> WindowTitleTooltipRequest? {
         guard !isTaskbarLayoutChanging, hoverStyle.isExpressive,
-              let id = hoveredEntryID,
-              let anchor = hoveredAnchor,
-              let entry = projection.entries.first(where: { $0.id == id }),
-              let title = bubbleTitle(for: entry) else { return nil }
+            let id = hoveredEntryID,
+            let anchor = hoveredAnchor,
+            let entry = projection.entries.first(where: { $0.id == id }),
+            let title = bubbleTitle(for: entry)
+        else { return nil }
         return WindowTitleTooltipRequest(chipID: id, title: title, anchorVisibleRect: anchor)
     }
 

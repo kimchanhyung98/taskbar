@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 @MainActor
@@ -38,11 +39,19 @@ final class AppMembershipControllerTests: XCTestCase {
                 let kept = KeptAppStore(defaults: defaults)
                 let drawer = DrawerStore(defaults: defaults)
                 let messaging = MessagingAppStore(defaults: defaults)
-                let controller = AppMembershipController(keptAppStore: kept, drawerStore: drawer, messagingStore: messaging)
+                let controller = AppMembershipController(
+                    keptAppStore: kept,
+                    drawerStore: drawer,
+                    messagingStore: messaging
+                )
                 if endedInDrawer { drawer.add("com.example.app") }
                 controller.applyDragLanding(bundleID: "com.example.app", originSource: source)
                 let expected = endedInDrawer && (source == .strip || source == .messaging)
-                XCTAssertEqual(kept.contains("com.example.app"), expected, "source=\(source) endedInDrawer=\(endedInDrawer)")
+                XCTAssertEqual(
+                    kept.contains("com.example.app"),
+                    expected,
+                    "source=\(source) endedInDrawer=\(endedInDrawer)"
+                )
                 XCTAssertEqual(drawer.contains("com.example.app"), endedInDrawer, "落定补勾不得改 drawer")
             }
         }
@@ -113,14 +122,14 @@ final class AppMembershipControllerTests: XCTestCase {
         drawer.add("com.example.app")
         controller.markMessaging("com.example.app")
         XCTAssertTrue(messaging.contains("com.example.app"))
-        XCTAssertTrue(kept.contains("com.example.app"))     // 首次加入补 kept
-        XCTAssertTrue(drawer.contains("com.example.app"))   // placement 不动
+        XCTAssertTrue(kept.contains("com.example.app"))  // 首次加入补 kept
+        XCTAssertTrue(drawer.contains("com.example.app"))  // placement 不动
     }
 
     func testMarkMessagingAgainDoesNotReopenUserRemovedKept() {
-        controller.markMessaging("com.example.app")            // 首次 → 补 kept
+        controller.markMessaging("com.example.app")  // 首次 → 补 kept
         controller.setKept("com.example.app", enabled: false)  // 用户取消保留
-        controller.markMessaging("com.example.app")            // 已是成员 → 不重补
+        controller.markMessaging("com.example.app")  // 已是成员 → 不重补
         XCTAssertTrue(messaging.contains("com.example.app"))
         XCTAssertFalse(kept.contains("com.example.app"))
     }
@@ -135,9 +144,11 @@ final class AppMembershipControllerTests: XCTestCase {
     // MARK: - autoRegisterMessaging (首次识别补 kept，扫描不重开)
 
     func testAutoRegisterMessagingSeedsKeptForNewMembers() {
-        let chat = "com.tencent.xinWeChat"   // builtin whitelist
-        controller.autoRegisterMessaging(runningBundleIDs: [chat],
-                                         mainWindowIdentifiableBundleIDs: [chat])
+        let chat = "com.tencent.xinWeChat"  // builtin whitelist
+        controller.autoRegisterMessaging(
+            runningBundleIDs: [chat],
+            mainWindowIdentifiableBundleIDs: [chat]
+        )
         XCTAssertTrue(messaging.contains(chat))
         XCTAssertTrue(kept.contains(chat))
     }
@@ -145,12 +156,16 @@ final class AppMembershipControllerTests: XCTestCase {
     func testAutoRegisterMessagingDoesNotReopenUserRemovedKept() {
         let chat = "com.tencent.xinWeChat"
         // 首见 → 补 kept
-        controller.autoRegisterMessaging(runningBundleIDs: [chat],
-                                         mainWindowIdentifiableBundleIDs: [chat])
-        controller.setKept(chat, enabled: false)                   // 用户取消保留
+        controller.autoRegisterMessaging(
+            runningBundleIDs: [chat],
+            mainWindowIdentifiableBundleIDs: [chat]
+        )
+        controller.setKept(chat, enabled: false)  // 用户取消保留
         // 再扫描 → 已是成员
-        controller.autoRegisterMessaging(runningBundleIDs: [chat],
-                                         mainWindowIdentifiableBundleIDs: [chat])
+        controller.autoRegisterMessaging(
+            runningBundleIDs: [chat],
+            mainWindowIdentifiableBundleIDs: [chat]
+        )
         XCTAssertTrue(messaging.contains(chat))
         XCTAssertFalse(kept.contains(chat))
     }
@@ -158,8 +173,10 @@ final class AppMembershipControllerTests: XCTestCase {
     func testAutoRegisterMessagingSkipsAppWithoutIdentifiableMainWindow() {
         // 「信息」这类主窗口永远认不出的应用不进消息区,也就不会被补 kept。
         let messages = "com.apple.MobileSMS"  // builtin whitelist
-        controller.autoRegisterMessaging(runningBundleIDs: [messages],
-                                         mainWindowIdentifiableBundleIDs: [])
+        controller.autoRegisterMessaging(
+            runningBundleIDs: [messages],
+            mainWindowIdentifiableBundleIDs: []
+        )
         XCTAssertFalse(messaging.contains(messages))
         XCTAssertFalse(kept.contains(messages))
     }
@@ -167,7 +184,7 @@ final class AppMembershipControllerTests: XCTestCase {
     // MARK: - unmarkMessaging (只清消息身份，保留 kept + drawer)
 
     func testUnmarkMessagingKeepsKeptAndDrawer() {
-        controller.markMessaging("com.example.app") // messaging + kept
+        controller.markMessaging("com.example.app")  // messaging + kept
         drawer.add("com.example.app")
         controller.unmarkMessaging("com.example.app")
         XCTAssertFalse(messaging.contains("com.example.app"))
@@ -179,13 +196,15 @@ final class AppMembershipControllerTests: XCTestCase {
         let bundleID = "com.example.app"
         drawer.add(bundleID)
 
-        let unchecked = try XCTUnwrap(LauncherMembershipItem.items(
-            surface: .strip,
-            bundleID: bundleID,
-            isKept: false,
-            isMessaging: false,
-            controller: controller
-        ).last)
+        let unchecked = try XCTUnwrap(
+            LauncherMembershipItem.items(
+                surface: .strip,
+                bundleID: bundleID,
+                isKept: false,
+                isMessaging: false,
+                controller: controller
+            ).last
+        )
         XCTAssertEqual(unchecked.label, String(localized: "Pin to Left Side of Taskbar"))
         XCTAssertEqual(unchecked.isChecked, false)
         unchecked.action()
@@ -193,13 +212,15 @@ final class AppMembershipControllerTests: XCTestCase {
         XCTAssertTrue(kept.contains(bundleID), "首次标记仍应补 kept")
         XCTAssertTrue(drawer.contains(bundleID), "标记不改变 drawer placement")
 
-        let checked = try XCTUnwrap(LauncherMembershipItem.items(
-            surface: .drawer,
-            bundleID: bundleID,
-            isKept: true,
-            isMessaging: true,
-            controller: controller
-        ).last)
+        let checked = try XCTUnwrap(
+            LauncherMembershipItem.items(
+                surface: .drawer,
+                bundleID: bundleID,
+                isKept: true,
+                isMessaging: true,
+                controller: controller
+            ).last
+        )
         XCTAssertEqual(checked.label, String(localized: "Pin to Left Side of Taskbar"))
         XCTAssertEqual(checked.isChecked, true)
         checked.action()

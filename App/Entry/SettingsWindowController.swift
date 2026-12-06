@@ -248,13 +248,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let visibleFrames = screens.map(\.visibleFrame)
         let preferred = preferredScreen()?.visibleFrame
         let titlebarHeight = max(1, window.frame.height - window.contentLayoutRect.height)
-        guard let repaired = AccessoryWindowPresentation.repairedFrame(
-            windowFrame: window.frame,
-            titlebarHeight: titlebarHeight,
-            visibleFrames: visibleFrames,
-            preferredVisibleFrame: preferred,
-            isFirstPresentation: isFirstPresentation
-        ) else { return }
+        guard
+            let repaired = AccessoryWindowPresentation.repairedFrame(
+                windowFrame: window.frame,
+                titlebarHeight: titlebarHeight,
+                visibleFrames: visibleFrames,
+                preferredVisibleFrame: preferred,
+                isFirstPresentation: isFirstPresentation
+            )
+        else { return }
         window.setFrame(repaired, display: false)
     }
 

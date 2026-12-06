@@ -175,8 +175,10 @@ enum DrawerCapsulePaging {
         }
         func mini(_ index: Int) -> (x: CGFloat, y: CGFloat) {
             let miniPitch = M.miniIconSize + M.miniSpacing
-            return (x: pitch / 2 + (CGFloat(index % M.miniColumns) - 0.5) * miniPitch,
-                    y: pitch / 2 + (CGFloat(index / M.miniColumns) - 0.5) * miniPitch)
+            return (
+                x: pitch / 2 + (CGFloat(index % M.miniColumns) - 0.5) * miniPitch,
+                y: pitch / 2 + (CGFloat(index / M.miniColumns) - 0.5) * miniPitch
+            )
         }
         switch slot {
         case 0..<M.appSlots:
@@ -216,9 +218,11 @@ enum DrawerCapsulePaging {
         let grown = sizeProgress(slot: slot, t: t)
         let bend = travelBend(slot: slot)
         let arc = 4 * t * (1 - t)
-        return IconPose(x: from.x + (to.x - from.x) * t + arc * bend.x,
-                        y: from.y + (to.y - from.y) * t + arc * bend.y,
-                        size: from.size + (to.size - from.size) * grown)
+        return IconPose(
+            x: from.x + (to.x - from.x) * t + arc * bend.x,
+            y: from.y + (to.y - from.y) * t + arc * bend.y,
+            size: from.size + (to.size - from.size) * grown
+        )
     }
 
     /// Mid-turn offset from a straight path for the icon travelling onto each app cell
@@ -427,7 +431,10 @@ enum PanelGeometry {
     /// on the side the anchor hugs, so the arrow — never closer than `arrowInset` to the plate's
     /// side — still lands on that chip. They belong to the **anchor**, never to an interpolated
     /// centre: the switch tween interpolates them (`folderPopupScreenMargins(holding:)` → these).
-    static func folderPopupScreenMargins(anchorCenterX: CGFloat, on screen: PanelScreenGeometry) -> StackPopupScreenMargins {
+    static func folderPopupScreenMargins(
+        anchorCenterX: CGFloat,
+        on screen: PanelScreenGeometry
+    ) -> StackPopupScreenMargins {
         let m = StackPopupMetrics.self
         func margin(_ distanceToEdge: CGFloat) -> CGFloat {
             min(m.screenMargin, max(m.minimumScreenMargin, distanceToEdge - m.arrowInset))
@@ -437,7 +444,10 @@ enum PanelGeometry {
 
     /// The margins a popup window already on screen satisfies — a tween's starting point, so its
     /// first tick reproduces the current frame instead of re-clamping it.
-    static func folderPopupScreenMargins(holding panelFrame: CGRect, on screen: PanelScreenGeometry) -> StackPopupScreenMargins {
+    static func folderPopupScreenMargins(
+        holding panelFrame: CGRect,
+        on screen: PanelScreenGeometry
+    ) -> StackPopupScreenMargins {
         let m = StackPopupMetrics.self
         let plate = folderPopupPlateFrame(panelFrame: panelFrame)
         func margin(_ distanceToEdge: CGFloat) -> CGFloat { min(m.screenMargin, max(0, distanceToEdge)) }
@@ -458,7 +468,8 @@ enum PanelGeometry {
         let minX = screen.frame.minX + margins.left - m.panelMargin
         let maxX = screen.frame.maxX - margins.right + m.panelMargin - size.width
         // Wider than the screen allows: centre it rather than favour one edge.
-        let x = maxX >= minX ? min(max(desiredCenterX - size.width / 2, minX), maxX) : screen.frame.midX - size.width / 2
+        let x =
+            maxX >= minX ? min(max(desiredCenterX - size.width / 2, minX), maxX) : screen.frame.midX - size.width / 2
         return CGPoint(x: x, y: desiredBottomY)
     }
 
@@ -475,7 +486,8 @@ enum PanelGeometry {
             desiredBottomY: folderPopupDesiredBottomY(anchorVisibleRect: anchorVisibleRect),
             size: size,
             margins: folderPopupScreenMargins(anchorCenterX: anchorVisibleRect.midX, on: screen),
-            on: screen)
+            on: screen
+        )
         let top = screen.topUsableY + StackPopupMetrics.panelMargin
         let height = min(size.height, max(metrics.minimumDrawerExtent, top - origin.y))
         return CGRect(x: origin.x, y: origin.y, width: size.width, height: height)
@@ -542,7 +554,10 @@ enum PanelGeometry {
     ) -> CGRect {
         folderPopupTargetFrame(
             anchorVisibleRect: drawerAnchorVisibleRect(forCapsule: capsuleFrame, metrics: metrics),
-            size: size, on: screen, metrics: metrics)
+            size: size,
+            on: screen,
+            metrics: metrics
+        )
     }
 
     /// Rows and columns the drawer's grid may take above its capsule on this screen.
@@ -554,7 +569,10 @@ enum PanelGeometry {
         StackGridLayout.drawerLimits(
             screenSize: screen.frame.size,
             availablePlateHeight: stackPopupAvailablePlateHeight(
-                anchorVisibleRect: drawerAnchorVisibleRect(forCapsule: capsuleFrame, metrics: metrics), on: screen))
+                anchorVisibleRect: drawerAnchorVisibleRect(forCapsule: capsuleFrame, metrics: metrics),
+                on: screen
+            )
+        )
     }
 
     /// The pointer's lower bound for "inside the drawer body" while dragging a strip chip: the

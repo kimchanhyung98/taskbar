@@ -34,7 +34,11 @@ final class ObservationPipeline {
         let identityDecision = identity.identify(observation: observation, snapshot: snapshot)
         guard identityDecision.kind != .ambiguous else { return nil }
 
-        var lifecycleDecision = transitions.transition(identity: identityDecision, observation: observation, snapshot: snapshot)
+        var lifecycleDecision = transitions.transition(
+            identity: identityDecision,
+            observation: observation,
+            snapshot: snapshot
+        )
         if pendingCloseTracker.consumeClosedPending(windowID: identityDecision.windowID, observation: observation) {
             lifecycleDecision = LifecycleDecision(
                 windowID: identityDecision.windowID,

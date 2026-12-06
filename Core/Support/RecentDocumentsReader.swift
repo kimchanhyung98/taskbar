@@ -43,20 +43,25 @@ enum RecentDocumentsReader {
     /// recent-documents list filtered to directories.
     static func recentFinderFolders(maxCount: Int = 12) -> [RecentMenuEntry] {
         if let fx = fxRecentFolders(maxCount: maxCount), !fx.isEmpty { return fx }
-        let urls = parseSFL(in: URL(fileURLWithPath: sharedDir),
-                            basename: "com.apple.LSSharedFileList.RecentDocuments",
-                            maxCount: maxCount, foldersOnly: true)
+        let urls = parseSFL(
+            in: URL(fileURLWithPath: sharedDir),
+            basename: "com.apple.LSSharedFileList.RecentDocuments",
+            maxCount: maxCount,
+            foldersOnly: true
+        )
         return urls.map { RecentMenuEntry(title: $0.lastPathComponent, url: $0) }
     }
 
     private static func fxRecentFolders(maxCount: Int) -> [RecentMenuEntry]? {
         guard let defaults = UserDefaults(suiteName: "com.apple.finder"),
-              let arr = defaults.array(forKey: "FXRecentFolders") else { return nil }
+            let arr = defaults.array(forKey: "FXRecentFolders")
+        else { return nil }
         var seen = Set<String>()
         var out: [RecentMenuEntry] = []
         for case let entry as [String: Any] in arr {
             guard let bm = entry["file-bookmark"] as? Data,
-                  let url = resolve(bm) else { continue }
+                let url = resolve(bm)
+            else { continue }
             let key = url.standardizedFileURL.path
             guard !seen.contains(key), isDirectory(url) else { continue }
             seen.insert(key)
@@ -72,7 +77,10 @@ enum RecentDocumentsReader {
         var fileURL: URL?
         for ext in ["sfl4", "sfl3", "sfl2", "sfl"] {
             let candidate = dir.appendingPathComponent("\(basename).\(ext)")
-            if FileManager.default.fileExists(atPath: candidate.path) { fileURL = candidate; break }
+            if FileManager.default.fileExists(atPath: candidate.path) {
+                fileURL = candidate
+                break
+            }
         }
         guard let f = fileURL else { return [] }
 
@@ -81,11 +89,14 @@ enum RecentDocumentsReader {
             if let size = attrs[.size] as? Int, size > maxFileBytes { return [] }
 
             let data = try Data(contentsOf: f)
-            let classes: [AnyClass] = [NSDictionary.self, NSArray.self, NSData.self,
-                                       NSString.self, NSNumber.self, NSDate.self,
-                                       NSURL.self, NSUUID.self]
+            let classes: [AnyClass] = [
+                NSDictionary.self, NSArray.self, NSData.self,
+                NSString.self, NSNumber.self, NSDate.self,
+                NSURL.self, NSUUID.self,
+            ]
             guard let root = try NSKeyedUnarchiver.unarchivedObject(ofClasses: classes, from: data) as? NSDictionary,
-                  let items = root["items"] as? NSArray else { return [] }
+                let items = root["items"] as? NSArray
+            else { return [] }
 
             var seen = Set<String>()
             var result: [URL] = []
@@ -108,9 +119,12 @@ enum RecentDocumentsReader {
 
     private static func resolve(_ bookmark: Data) -> URL? {
         var stale = false
-        return try? URL(resolvingBookmarkData: bookmark,
-                        options: [.withoutUI, .withoutMounting],
-                        relativeTo: nil, bookmarkDataIsStale: &stale)
+        return try? URL(
+            resolvingBookmarkData: bookmark,
+            options: [.withoutUI, .withoutMounting],
+            relativeTo: nil,
+            bookmarkDataIsStale: &stale
+        )
     }
 
     /// Robust directory check (not `hasDirectoryPath`, which depends on a trailing

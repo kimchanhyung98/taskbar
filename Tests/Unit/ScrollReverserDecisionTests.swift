@@ -8,7 +8,9 @@ final class ScrollReverserDecisionTests: XCTestCase {
             ScrollReverserDecision.isEnabled(settingEnabled: true, environment: ["DOCK_SCROLL_REVERSER": "0"]),
             "DOCK_SCROLL_REVERSER=0 是杀开关"
         )
-        XCTAssertTrue(ScrollReverserDecision.isEnabled(settingEnabled: true, environment: ["DOCK_SCROLL_REVERSER": "1"]))
+        XCTAssertTrue(
+            ScrollReverserDecision.isEnabled(settingEnabled: true, environment: ["DOCK_SCROLL_REVERSER": "1"])
+        )
     }
 
     func testOnlyDiscreteWheelEventsReverse() {
@@ -21,16 +23,25 @@ final class ScrollReverserDecisionTests: XCTestCase {
 
     func testReversedNegatesAllSixFieldsAndKeepsZeros() {
         let input = ScrollWheelDeltas(
-            axis1: 3, axis2: -2,
-            pointAxis1: 30, pointAxis2: -20,
-            fixedAxis1: 3.5, fixedAxis2: -2.5
+            axis1: 3,
+            axis2: -2,
+            pointAxis1: 30,
+            pointAxis2: -20,
+            fixedAxis1: 3.5,
+            fixedAxis2: -2.5
         )
         let output = ScrollReverserDecision.reversed(input)
-        XCTAssertEqual(output, ScrollWheelDeltas(
-            axis1: -3, axis2: 2,
-            pointAxis1: -30, pointAxis2: 20,
-            fixedAxis1: -3.5, fixedAxis2: 2.5
-        ))
+        XCTAssertEqual(
+            output,
+            ScrollWheelDeltas(
+                axis1: -3,
+                axis2: 2,
+                pointAxis1: -30,
+                pointAxis2: 20,
+                fixedAxis1: -3.5,
+                fixedAxis2: 2.5
+            )
+        )
 
         let zero = ScrollWheelDeltas(axis1: 0, axis2: 0, pointAxis1: 0, pointAxis2: 0, fixedAxis1: 0, fixedAxis2: 0)
         XCTAssertEqual(ScrollReverserDecision.reversed(zero), zero, "零保持零（-0.0 == 0.0）")
@@ -38,9 +49,12 @@ final class ScrollReverserDecisionTests: XCTestCase {
 
     func testInt64MinDoesNotOverflow() {
         let input = ScrollWheelDeltas(
-            axis1: .min, axis2: .max,
-            pointAxis1: .min, pointAxis2: 1,
-            fixedAxis1: 0, fixedAxis2: 0
+            axis1: .min,
+            axis2: .max,
+            pointAxis1: .min,
+            pointAxis2: 1,
+            fixedAxis1: 0,
+            fixedAxis2: 0
         )
         let output = ScrollReverserDecision.reversed(input)
         XCTAssertEqual(output.axis1, .max)

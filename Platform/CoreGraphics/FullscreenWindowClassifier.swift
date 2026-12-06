@@ -64,10 +64,11 @@ enum FullscreenWindowClassifier {
         // Fallback: frame ≈ full screen (games / HTML5 that skip the AXFullScreen flag)
         if let wf = windowFrame {
             let t = frameTolerance
-            if abs(wf.width  - screenCGFrame.width)  < t
+            if abs(wf.width - screenCGFrame.width) < t
                 && abs(wf.height - screenCGFrame.height) < t
-                && abs(wf.minX   - screenCGFrame.minX)   < t
-                && abs(wf.minY   - screenCGFrame.minY)   < t {
+                && abs(wf.minX - screenCGFrame.minX) < t
+                && abs(wf.minY - screenCGFrame.minY) < t
+            {
                 // A screen-sized window *below* the normal layer is a desktop overlay — wallpaper /
                 // desktop-widget helpers own one and take focus when the desktop is clicked — not
                 // fullscreen content. Without this the bar hides for as long as the desktop has focus.

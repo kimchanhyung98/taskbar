@@ -67,14 +67,16 @@ enum RunningStateSweepDecision {
 
         for pid in observationsByPID.keys.sorted() {
             guard let observation = observationsByPID[pid],
-                  (currentGenerationsByPID[pid] ?? nil) == observation.generation else { continue }
+                (currentGenerationsByPID[pid] ?? nil) == observation.generation
+            else { continue }
             switch observation.activationPolicy {
             case .regular:
                 regularUpserts.append(observation)
             case .nonRegular:
                 if let tracked = trackedByPID[pid],
-                   tracked.generation == observation.generation,
-                   tracked.bundleID == observation.bundleID {
+                    tracked.generation == observation.generation,
+                    tracked.bundleID == observation.bundleID
+                {
                     nonRegularConfirmations.append(observation)
                 }
             }

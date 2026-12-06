@@ -45,10 +45,10 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "taskbar-screens")
 
     var onAddFolder: () -> Void = {} {
-        didSet { units.forEach { $0.coordinator.onAddFolder = onAddFolder } }
+        didSet { for unit in units { unit.coordinator.onAddFolder = onAddFolder } }
     }
     var onRequestTaskbarMenu: ((NSEvent, NSView) -> Void)? {
-        didSet { units.forEach { $0.coordinator.onRequestTaskbarMenu = onRequestTaskbarMenu } }
+        didSet { for unit in units { unit.coordinator.onRequestTaskbarMenu = onRequestTaskbarMenu } }
     }
 
     private var started = false
@@ -71,32 +71,38 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     /// 监视器摘掉是为了菜单不粘滞——任何全局事件监视器在事件跟踪模式下都会拖慢送达；而
     /// `.common` 模式的 Timer 不拦事件、菜单跟踪期间照常触发，用它代替监视器跑 `pollMousePosition`。
     private var menuTrackingPollTimer: Timer?
-    private static let menuHoverSuspensionEnabled = DebugSwitch.menuHoverSuspend.isEnabled(in: ProcessInfo.processInfo.environment)
+    private static let menuHoverSuspensionEnabled = DebugSwitch.menuHoverSuspend.isEnabled(
+        in: ProcessInfo.processInfo.environment
+    )
     /// 监视器按需化 + 节流（DOCK_HOVER_MONITOR_LEAN=0 回退为常驻 + 每事件全量处理）。
-    private static let hoverMonitorLeanEnabled = DebugSwitch.hoverMonitorLean.isEnabled(in: ProcessInfo.processInfo.environment)
+    private static let hoverMonitorLeanEnabled = DebugSwitch.hoverMonitorLean.isEnabled(
+        in: ProcessInfo.processInfo.environment
+    )
 
-    init(runtime: AppRuntime,
-         drawerStore: DrawerStore,
-         messagingStore: MessagingAppStore,
-         badgeStore: BadgeStore,
-         stripOrderStore: StripOrderStore,
-         drawerOrderStore: DrawerOrderStore,
-         settingsStore: AppSettingsStore,
-         pinnedFolderStore: PinnedFolderStore,
-         folderCoverStore: PinnedFolderCoverStore,
-         shelfStore: ShelfStore,
-         keptAppStore: KeptAppStore,
-         runningApplicationStore: RunningApplicationStore,
-         appMembershipController: AppMembershipController,
-         displayTopologyStore: DisplayTopologyStore,
-         topologySnapshotProvider: @escaping @MainActor () -> ScreenTopologySnapshot = {
-             DisplayIdentity.topologySnapshot()
-         },
-         seedRetryScheduler: @escaping TaskbarPerDisplaySeedController.ScheduleAfter = { delay, action in
-             let item = DispatchWorkItem(block: action)
-             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
-             return item
-         }) {
+    init(
+        runtime: AppRuntime,
+        drawerStore: DrawerStore,
+        messagingStore: MessagingAppStore,
+        badgeStore: BadgeStore,
+        stripOrderStore: StripOrderStore,
+        drawerOrderStore: DrawerOrderStore,
+        settingsStore: AppSettingsStore,
+        pinnedFolderStore: PinnedFolderStore,
+        folderCoverStore: PinnedFolderCoverStore,
+        shelfStore: ShelfStore,
+        keptAppStore: KeptAppStore,
+        runningApplicationStore: RunningApplicationStore,
+        appMembershipController: AppMembershipController,
+        displayTopologyStore: DisplayTopologyStore,
+        topologySnapshotProvider: @escaping @MainActor () -> ScreenTopologySnapshot = {
+            DisplayIdentity.topologySnapshot()
+        },
+        seedRetryScheduler: @escaping TaskbarPerDisplaySeedController.ScheduleAfter = { delay, action in
+            let item = DispatchWorkItem(block: action)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+            return item
+        }
+    ) {
         self.runtime = runtime
         self.drawerStore = drawerStore
         self.messagingStore = messagingStore
@@ -128,23 +134,28 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         dragHost.owner = self
         wireDragController()
         layoutSession.prepare = { [weak self] kind in
-            self?.units.forEach { $0.coordinator.beginLayoutChange(kind) }
+            for unit in self?.units ?? [] { unit.coordinator.beginLayoutChange(kind) }
         }
         layoutSession.commit = { [weak self] in
-            self?.units.forEach { $0.coordinator.commitLayoutChange() }
+            for unit in self?.units ?? [] { unit.coordinator.commitLayoutChange() }
         }
         layoutSession.release = { [weak self] kind in
             guard let self else { return }
             self.layoutWakeUnit?.setAutoHideInhibitor(
-                kind == .height ? .interactiveResize : .interactiveLabelWidth, active: false)
+                kind == .height ? .interactiveResize : .interactiveLabelWidth,
+                active: false
+            )
             self.layoutWakeUnit = nil
-            self.units.forEach { $0.coordinator.endLayoutChange() }
+            for unit in self.units { unit.coordinator.endLayoutChange() }
             let origin = self.heightResizeOrigin
             self.heightResizeOrigin = nil
             origin?.cancelInteractiveResize()
         }
         settingsStore.layoutChangeHandler = { [weak self] kind, mutation in
-            guard let self, !self.isSuspended else { mutation(); return }
+            guard let self, !self.isSuspended else {
+                mutation()
+                return
+            }
             // Only interactive drag sessions hold a wake inhibitor; single-shot commits skip waking a hidden bar.
             self.layoutSession.change(kind, mutation: mutation)
         }
@@ -245,7 +256,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     }
 
     func setTaskbarMenuOpen(_ open: Bool) {
-        units.forEach { $0.coordinator.setTaskbarMenuOpen(open) }
+        for unit in units { unit.coordinator.setTaskbarMenuOpen(open) }
     }
 
     // MARK: - 单元集合
@@ -330,7 +341,9 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         let settingsScreen = kind == .labelWidth ? NSApp.keyWindow?.screen : nil
         let index = TaskbarLayoutSession.wakeUnitIndex(
             screenFrames: units.map { $0.coordinator.currentScreen?.frame },
-            settingsScreen: settingsScreen?.frame, pointer: NSEvent.mouseLocation)
+            settingsScreen: settingsScreen?.frame,
+            pointer: NSEvent.mouseLocation
+        )
         let wakeUnit = origin ?? index.map { units[$0].coordinator }
         layoutWakeUnit = wakeUnit
         wakeUnit?.setAutoHideInhibitor(kind == .height ? .interactiveResize : .interactiveLabelWidth, active: true)
@@ -355,7 +368,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     }
 
     @objc private func screenParametersChanged() {
-        dragController.cancelDrag()   // 切屏/分辨率变 → 取消进行中的跨面板拖动，免得载体留在旧屏坐标
+        dragController.cancelDrag()  // 切屏/分辨率变 → 取消进行中的跨面板拖动，免得载体留在旧屏坐标
         endLayoutSession()
         // One ordered snapshot feeds the shared display table, the seed decision and the unit set in
         // turn — never re-read NSScreen in between.
@@ -371,7 +384,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             displayTopologyStore.apply(snapshot)
         }
         rebuildUnits(reason: "screens", connectedKeys: snapshot.identifiedDisplayUUIDs)
-        units.forEach { $0.coordinator.screenParametersChanged() }
+        for unit in units { unit.coordinator.screenParametersChanged() }
         pushPanelScreensToIntentMonitor()
         reconcileHoverMouseMonitors()  // 屏幕数量变了：单屏↔多屏切换监视器是否还有存在的必要
     }
@@ -458,7 +471,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         }
         // 抽屉图标落进任务条（精确落点 + 降级路径都触发）→ 关闭抽屉（关着的单元是空操作）。
         dragController.onDrawerToStripCompleted = { [weak self] _ in
-            self?.units.forEach { $0.coordinator.closeDrawerAfterAction() }
+            for unit in self?.units ?? [] { unit.coordinator.closeDrawerAfterAction() }
         }
         dragController.onCapsuleStashWillAdd = { [drawerOrderStore] bundleID in
             drawerOrderStore.moveToFront([bundleID])
@@ -485,14 +498,14 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         guard enabled, !isSuspended else {
             fullscreenIntentMonitor?.stop()
             fullscreenIntentMonitor = nil
-            units.forEach { $0.coordinator.setFullscreenIntentRouting(enabled: false) }
+            for unit in units { unit.coordinator.setFullscreenIntentRouting(enabled: false) }
             return
         }
         guard fullscreenIntentMonitor == nil else { return }
         let monitor = FullscreenIntentMonitor(
             // 广播：每个单元用自己的 screenCGFrame 守卫决定动不动手——一块屏进全屏只藏那块屏的条。
             onIntent: { [weak self] request in
-                self?.units.forEach { $0.coordinator.beginFullscreenIntent(request) }
+                for unit in self?.units ?? [] { unit.coordinator.beginFullscreenIntent(request) }
             },
             // 空间切换按显示器发生：tap 已定位到那块屏，路由给它的单元；找不到就按鼠标所在屏兜底。
             onSpaceSwitchIntent: { [weak self] direction, displayUUID in
@@ -501,13 +514,13 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
                 target?.coordinator.beginFullscreenSpaceIntent(direction: direction)
             },
             onContextChange: { [weak self] change in
-                self?.units.forEach { $0.coordinator.handleFullscreenIntentContextChange(change) }
+                for unit in self?.units ?? [] { unit.coordinator.handleFullscreenIntentContextChange(change) }
             }
         )
         fullscreenIntentMonitor = monitor
         monitor.updatePanelScreens(currentPanelScreenCGFrames)
         monitor.start()
-        units.forEach { $0.coordinator.setFullscreenIntentRouting(enabled: true) }
+        for unit in units { unit.coordinator.setFullscreenIntentRouting(enabled: true) }
     }
 
     /// **不要改回 `Set<CGRect>`**：`CGRect` 的 `Hashable` 一致性是 macOS 15+，编译器只给警告，
@@ -538,7 +551,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
 
     private func reconcileHoverMouseMonitors() {
         guard started, !isSuspended else { return }
-        guard menuTrackingDepth == 0 else { return }   // 菜单跟踪期间由挂起逻辑接管
+        guard menuTrackingDepth == 0 else { return }  // 菜单跟踪期间由挂起逻辑接管
         if hoverMonitorsNeeded {
             installHoverMouseMonitors()
             pollAllUnits()
@@ -651,7 +664,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     }
 
     private func pollAllUnits() {
-        units.forEach { $0.coordinator.pollMousePosition() }
+        for unit in units { unit.coordinator.pollMousePosition() }
     }
 
     /// 只摘监视器，**不碰**唤醒/切屏状态——那些由 `removeHoverMouseMonitors` 在真正拆除时负责。

@@ -80,6 +80,8 @@ final class WindowListMenuPlanTests: XCTestCase {
 
     func testEmptyForBundleWithNoRealWindows() {
         let snap = snapshot([record("app-com.example.app", title: "兜底")])
-        XCTAssertTrue(WindowListMenuPlan.entries(snapshot: snap, bundleID: "com.example.app", fallbackTitle: "App").isEmpty)
+        XCTAssertTrue(
+            WindowListMenuPlan.entries(snapshot: snap, bundleID: "com.example.app", fallbackTitle: "App").isEmpty
+        )
     }
 }

@@ -70,7 +70,8 @@ enum AutoHideToggleMenuModel {
         let rawDelay = systemDelay ?? systemDefaultAutohideDelay
         // 系统开关已经明确为开；负 delay 只能视为外部自定义的极短延迟，
         // 不能穿透 snapDelay 被误解释成本 App 的「常驻」哨兵 -1。
-        let enabledDelay = rawDelay.isFinite
+        let enabledDelay =
+            rawDelay.isFinite
             ? max(rawDelay, AppSettingsStore.finiteDelayMin)
             : AppSettingsStore.defaultNativeDockAutoHideDelay
         return AppSettingsStore.snapDelay(

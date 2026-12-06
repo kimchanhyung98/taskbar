@@ -39,8 +39,11 @@ final class DockThemeTests: XCTestCase {
             XCTAssertNotEqual(c.top, c.bottom, "\(style) 要有渐变，纯平色不像一枚真图标")
             // 符号与瓷砖必须分处明暗两端，否则符号在自己的底上消失。
             let tileLuma = (c.top.luminance + c.bottom.luminance) / 2
-            XCTAssertGreaterThan(abs(c.glyph.luminance - tileLuma), 0.3,
-                                 "\(style) 的符号和瓷砖对比不够")
+            XCTAssertGreaterThan(
+                abs(c.glyph.luminance - tileLuma),
+                0.3,
+                "\(style) 的符号和瓷砖对比不够"
+            )
         }
     }
 
@@ -48,8 +51,10 @@ final class DockThemeTests: XCTestCase {
     func testShelfTileDropTargetLifts() {
         XCTAssertGreaterThan(DockShelfTileStyle.dropTargetLift, 0)
         let base = DockShelfTileStyle.blue.colors.top
-        XCTAssertGreaterThan(base.lightened(by: DockShelfTileStyle.dropTargetLift).luminance,
-                             base.luminance)
+        XCTAssertGreaterThan(
+            base.lightened(by: DockShelfTileStyle.dropTargetLift).luminance,
+            base.luminance
+        )
     }
 
     /// 认不出的名字回落到默认档，别崩也别黑屏。
@@ -58,8 +63,11 @@ final class DockThemeTests: XCTestCase {
             XCTAssertEqual(DockShelfTileStyle.resolve(bad), .tray, "非法值 \(bad) 要回落")
         }
         XCTAssertEqual(DockShelfTileStyle.resolve(" GRAPHITE "), .graphite)
-        XCTAssertEqual(theme.effectiveShelfTile, theme.shelfTile,
-                       "测试进程没设环境变量，生效值必须是表里的值")
+        XCTAssertEqual(
+            theme.effectiveShelfTile,
+            theme.shelfTile,
+            "测试进程没设环境变量，生效值必须是表里的值"
+        )
     }
 
     /// 面板描边是「上沿亮（白高光）+ 下沿暗（黑细线）」——苹果原生玻璃的打光方向。
@@ -118,8 +126,11 @@ final class DockThemeTests: XCTestCase {
         XCTAssertEqual(theme.labelActive.base, .black, "前提：文字是黑的")
         XCTAssertEqual(theme.chipPillFill.normal.base, .white, "方向反了——药丸要把底板推离黑字")
         XCTAssertEqual(theme.chipPillFill.emphasized.base, .white)
-        XCTAssertGreaterThan(theme.chipPillFill.emphasized.opacity, theme.chipPillFill.normal.opacity,
-                             "悬停态要比常态更浓")
+        XCTAssertGreaterThan(
+            theme.chipPillFill.emphasized.opacity,
+            theme.chipPillFill.normal.opacity,
+            "悬停态要比常态更浓"
+        )
     }
 
     /// **描边必须比填充亮。** 卡片的「像张卡」靠 `chipPillRimTop` 那圈边，不靠填充；
@@ -127,10 +138,16 @@ final class DockThemeTests: XCTestCase {
     /// 卡片退化成一块糊在条上的白板。要继续提填充，得先把描边一起提。
     func testChipPillRimStaysBrighterThanTheFill() {
         XCTAssertEqual(theme.chipPillRimTop.normal.base, .white)
-        XCTAssertGreaterThan(theme.chipPillRimTop.normal.opacity, theme.chipPillFill.normal.opacity,
-                             "常态：描边要亮于填充")
-        XCTAssertGreaterThan(theme.chipPillRimTop.emphasized.opacity, theme.chipPillFill.emphasized.opacity,
-                             "悬停态：描边要亮于填充")
+        XCTAssertGreaterThan(
+            theme.chipPillRimTop.normal.opacity,
+            theme.chipPillFill.normal.opacity,
+            "常态：描边要亮于填充"
+        )
+        XCTAssertGreaterThan(
+            theme.chipPillRimTop.emphasized.opacity,
+            theme.chipPillFill.emphasized.opacity,
+            "悬停态：描边要亮于填充"
+        )
     }
 
     /// **药丸底和「不在桌面」那档文字是一对，别只调其中一个。**
@@ -139,10 +156,16 @@ final class DockThemeTests: XCTestCase {
     /// 这条锁的是「灰字别淡回去」：它必须明显比一半更实，否则深色壁纸下就化掉了
     ///（owner 2026-08-28 报的就是 0.45 那一版）。
     func testInactiveLabelStaysReadableOnADarkBackdrop() {
-        XCTAssertGreaterThanOrEqual(theme.labelInactive.opacity, 0.55,
-                                    "灰字太淡，深色壁纸下会化掉——提亮药丸补不回来")
-        XCTAssertLessThan(theme.labelInactive.opacity, theme.labelActive.opacity,
-                          "还得比在桌面那档淡，「在不在当前桌面」全靠这个深浅差")
+        XCTAssertGreaterThanOrEqual(
+            theme.labelInactive.opacity,
+            0.55,
+            "灰字太淡，深色壁纸下会化掉——提亮药丸补不回来"
+        )
+        XCTAssertLessThan(
+            theme.labelInactive.opacity,
+            theme.labelActive.opacity,
+            "还得比在桌面那档淡，「在不在当前桌面」全靠这个深浅差"
+        )
     }
 
     // MARK: - 数值合法性
@@ -159,8 +182,10 @@ final class DockThemeTests: XCTestCase {
     /// opposite of its plate.
     func testStackPopupForegroundsContrastWithTheirPlate() {
         for (column, base) in [(theme, DockTintBase.black), (dark, DockTintBase.white)] {
-            for tint in [column.stackPopupText, column.stackPopupNote, column.stackPopupGlyph,
-                         column.stackPopupBackFill, column.stackPopupHairline, column.stackPopupSeparator] {
+            for tint in [
+                column.stackPopupText, column.stackPopupNote, column.stackPopupGlyph,
+                column.stackPopupBackFill, column.stackPopupHairline, column.stackPopupSeparator,
+            ] {
                 XCTAssertEqual(tint.base, base)
             }
             XCTAssertGreaterThan(column.stackPopupText.opacity, column.stackPopupNote.opacity)
@@ -176,7 +201,7 @@ final class DockThemeTests: XCTestCase {
     func testAllOpacitiesAreInRange() {
         for column in [theme, dark] {
             for tint in column.allTints {
-                XCTAssertTrue((0 ... 1).contains(tint.opacity), "不透明度越界：\(tint)")
+                XCTAssertTrue((0...1).contains(tint.opacity), "不透明度越界：\(tint)")
             }
         }
     }
@@ -185,18 +210,42 @@ final class DockThemeTests: XCTestCase {
     /// 判据落在「同一对内部」——颜色 0 或线宽 0 的那一对不算数，否则会画出一层看不见的
     /// 离屏渲染（`.blur(radius: 0)` 一样会触发）。
     func testThicknessGateNeedsBothColourAndWidthWithinAPair() {
-        XCTAssertFalse(DockThemeTokens.drawsThickness(
-            highlight: .white(0), highlightWidth: 3, shadow: .black(0), shadowWidth: 3),
-            "两对的颜色都是 0 → 不画")
-        XCTAssertFalse(DockThemeTokens.drawsThickness(
-            highlight: .white(0.1), highlightWidth: 0, shadow: .black(0.1), shadowWidth: 0),
-            "两对的线宽都是 0 → 不画")
-        XCTAssertTrue(DockThemeTokens.drawsThickness(
-            highlight: .white(0), highlightWidth: 3, shadow: .black(0.1), shadowWidth: 3),
-            "内阴影这一对齐全 → 画")
-        XCTAssertTrue(DockThemeTokens.drawsThickness(
-            highlight: .white(0.1), highlightWidth: 3, shadow: .black(0), shadowWidth: 0),
-            "内高光这一对齐全 → 画")
+        XCTAssertFalse(
+            DockThemeTokens.drawsThickness(
+                highlight: .white(0),
+                highlightWidth: 3,
+                shadow: .black(0),
+                shadowWidth: 3
+            ),
+            "两对的颜色都是 0 → 不画"
+        )
+        XCTAssertFalse(
+            DockThemeTokens.drawsThickness(
+                highlight: .white(0.1),
+                highlightWidth: 0,
+                shadow: .black(0.1),
+                shadowWidth: 0
+            ),
+            "两对的线宽都是 0 → 不画"
+        )
+        XCTAssertTrue(
+            DockThemeTokens.drawsThickness(
+                highlight: .white(0),
+                highlightWidth: 3,
+                shadow: .black(0.1),
+                shadowWidth: 3
+            ),
+            "内阴影这一对齐全 → 画"
+        )
+        XCTAssertTrue(
+            DockThemeTokens.drawsThickness(
+                highlight: .white(0.1),
+                highlightWidth: 3,
+                shadow: .black(0),
+                shadowWidth: 0
+            ),
+            "内高光这一对齐全 → 画"
+        )
     }
 
     // MARK: - 效果开关
@@ -205,21 +254,43 @@ final class DockThemeTests: XCTestCase {
     /// 同一天落地的提饱和和厚度层却默认开，于是 owner 眼里的条悄悄偏离了他签收过的版本。
     func testAllEffectsAreOffByDefault() {
         let empty: [String: String] = [:]
-        XCTAssertEqual(DockEffectSwitches.saturation(from: empty, candidate: 1.25), 1.0,
-                       "没设环境变量 → 不提饱和")
+        XCTAssertEqual(
+            DockEffectSwitches.saturation(from: empty, candidate: 1.25),
+            1.0,
+            "没设环境变量 → 不提饱和"
+        )
         XCTAssertFalse(DockEffectSwitches.thicknessEnabled(from: empty), "没设环境变量 → 不画厚度层")
-        XCTAssertEqual(DockPanelMaterial.resolved(from: empty, fallback: .popover), .popover,
-                       "没设环境变量 → 用 token 里的材质")
+        XCTAssertEqual(
+            DockPanelMaterial.resolved(from: empty, fallback: .popover),
+            .popover,
+            "没设环境变量 → 用 token 里的材质"
+        )
     }
 
     func testSaturationSwitch() {
-        XCTAssertEqual(DockEffectSwitches.saturation(
-            from: ["DOCK_PANEL_SATURATION": "candidate"], candidate: 1.25), 1.25)
-        XCTAssertEqual(DockEffectSwitches.saturation(
-            from: ["DOCK_PANEL_SATURATION": " 1.8 "], candidate: 1.25), 1.8)
+        XCTAssertEqual(
+            DockEffectSwitches.saturation(
+                from: ["DOCK_PANEL_SATURATION": "candidate"],
+                candidate: 1.25
+            ),
+            1.25
+        )
+        XCTAssertEqual(
+            DockEffectSwitches.saturation(
+                from: ["DOCK_PANEL_SATURATION": " 1.8 "],
+                candidate: 1.25
+            ),
+            1.8
+        )
         for bad in ["", "abc", "0", "-1", "99"] {
-            XCTAssertEqual(DockEffectSwitches.saturation(
-                from: ["DOCK_PANEL_SATURATION": bad], candidate: 1.25), 1.0, "非法值 \(bad) 要回落")
+            XCTAssertEqual(
+                DockEffectSwitches.saturation(
+                    from: ["DOCK_PANEL_SATURATION": bad],
+                    candidate: 1.25
+                ),
+                1.0,
+                "非法值 \(bad) 要回落"
+            )
         }
     }
 
@@ -232,16 +303,32 @@ final class DockThemeTests: XCTestCase {
     }
 
     func testMaterialOverrideParsesKnownNames() {
-        XCTAssertEqual(DockPanelMaterial.resolved(
-            from: ["DOCK_PANEL_MATERIAL": "hudWindow"], fallback: .popover), .hudWindow)
-        XCTAssertEqual(DockPanelMaterial.resolved(
-            from: ["DOCK_PANEL_MATERIAL": " MENU "], fallback: .popover), .menu)
+        XCTAssertEqual(
+            DockPanelMaterial.resolved(
+                from: ["DOCK_PANEL_MATERIAL": "hudWindow"],
+                fallback: .popover
+            ),
+            .hudWindow
+        )
+        XCTAssertEqual(
+            DockPanelMaterial.resolved(
+                from: ["DOCK_PANEL_MATERIAL": " MENU "],
+                fallback: .popover
+            ),
+            .menu
+        )
     }
 
     func testMaterialOverrideFallsBackOnUnknownOrEmpty() {
         for bad in ["", "  ", "notAMaterial"] {
-            XCTAssertEqual(DockPanelMaterial.resolved(
-                from: ["DOCK_PANEL_MATERIAL": bad], fallback: .popover), .popover, "「\(bad)」要回落")
+            XCTAssertEqual(
+                DockPanelMaterial.resolved(
+                    from: ["DOCK_PANEL_MATERIAL": bad],
+                    fallback: .popover
+                ),
+                .popover,
+                "「\(bad)」要回落"
+            )
         }
     }
 
@@ -260,31 +347,60 @@ final class DockThemeTests: XCTestCase {
         XCTAssertEqual(DockEffectSwitches.chipPillFill(from: [:], candidate: pair), pair)
         XCTAssertEqual(DockEffectSwitches.labelInactive(from: [:], candidate: .black(0.62)), .black(0.62))
         for bad in ["", "  ", "abc", "-0.1", "1.2", "0.2,", "0.2,abc", "0.2,0.3,0.4"] {
-            XCTAssertEqual(DockEffectSwitches.chipPillFill(
-                from: ["DOCK_CHIP_PILL_FILL": bad], candidate: pair), pair, "非法值「\(bad)」要回落")
-            XCTAssertEqual(DockEffectSwitches.labelInactive(
-                from: ["DOCK_LABEL_INACTIVE": bad], candidate: .black(0.62)), .black(0.62),
-                "非法值「\(bad)」要回落")
+            XCTAssertEqual(
+                DockEffectSwitches.chipPillFill(
+                    from: ["DOCK_CHIP_PILL_FILL": bad],
+                    candidate: pair
+                ),
+                pair,
+                "非法值「\(bad)」要回落"
+            )
+            XCTAssertEqual(
+                DockEffectSwitches.labelInactive(
+                    from: ["DOCK_LABEL_INACTIVE": bad],
+                    candidate: .black(0.62)
+                ),
+                .black(0.62),
+                "非法值「\(bad)」要回落"
+            )
         }
     }
 
     func testChipPillFillOverrideParses() {
         let pair = DockTintPair(normal: .white(0.24), emphasized: .white(0.336))
         // 只给一个数 → 悬停态按表里既有的 ×1.4 推出来。
-        XCTAssertEqual(DockEffectSwitches.chipPillFill(
-            from: ["DOCK_CHIP_PILL_FILL": " 0.3 "], candidate: pair),
-            DockTintPair(normal: .white(0.3), emphasized: .white(0.3 * 1.4)))
-        XCTAssertEqual(DockEffectSwitches.chipPillFill(
-            from: ["DOCK_CHIP_PILL_FILL": "0.18, 0.4"], candidate: pair),
-            DockTintPair(normal: .white(0.18), emphasized: .white(0.4)))
+        XCTAssertEqual(
+            DockEffectSwitches.chipPillFill(
+                from: ["DOCK_CHIP_PILL_FILL": " 0.3 "],
+                candidate: pair
+            ),
+            DockTintPair(normal: .white(0.3), emphasized: .white(0.3 * 1.4))
+        )
+        XCTAssertEqual(
+            DockEffectSwitches.chipPillFill(
+                from: ["DOCK_CHIP_PILL_FILL": "0.18, 0.4"],
+                candidate: pair
+            ),
+            DockTintPair(normal: .white(0.18), emphasized: .white(0.4))
+        )
         // ×1.4 推出来的值不许溢出 1.0。
-        XCTAssertEqual(DockEffectSwitches.chipPillFill(
-            from: ["DOCK_CHIP_PILL_FILL": "0.9"], candidate: pair).emphasized, .white(1))
+        XCTAssertEqual(
+            DockEffectSwitches.chipPillFill(
+                from: ["DOCK_CHIP_PILL_FILL": "0.9"],
+                candidate: pair
+            ).emphasized,
+            .white(1)
+        )
     }
 
     func testLabelInactiveOverrideParses() {
-        XCTAssertEqual(DockEffectSwitches.labelInactive(
-            from: ["DOCK_LABEL_INACTIVE": " 0.55 "], candidate: .black(0.62)), .black(0.55))
+        XCTAssertEqual(
+            DockEffectSwitches.labelInactive(
+                from: ["DOCK_LABEL_INACTIVE": " 0.55 "],
+                candidate: .black(0.62)
+            ),
+            .black(0.55)
+        )
     }
 
     /// 覆盖值的**基色不给出口**：方向不能靠环境变量翻过来
@@ -293,12 +409,15 @@ final class DockThemeTests: XCTestCase {
     func testContrastOverridesCannotFlipTheDirection() {
         for column in [theme, dark] {
             let pair = DockEffectSwitches.chipPillFill(
-                from: ["DOCK_CHIP_PILL_FILL": "0.3"], candidate: column.chipPillFill)
+                from: ["DOCK_CHIP_PILL_FILL": "0.3"],
+                candidate: column.chipPillFill
+            )
             XCTAssertEqual(pair.normal, DockTint(base: column.chipPillFill.normal.base, opacity: 0.3))
             XCTAssertEqual(pair.emphasized.base, column.chipPillFill.emphasized.base)
             XCTAssertEqual(
                 DockEffectSwitches.labelInactive(from: ["DOCK_LABEL_INACTIVE": "0.5"], candidate: column.labelInactive),
-                DockTint(base: column.labelInactive.base, opacity: 0.5))
+                DockTint(base: column.labelInactive.base, opacity: 0.5)
+            )
         }
     }
 
@@ -319,8 +438,11 @@ final class DockThemeTests: XCTestCase {
         for (name, tint) in mustBeWhite {
             XCTAssertEqual(tint.base, .white, "\(name) must be white-based in the dark column")
         }
-        XCTAssertLessThan(dark.labelInactive.opacity, dark.labelActive.opacity,
-                          "the active / inactive difference is the only on-desktop cue")
+        XCTAssertLessThan(
+            dark.labelInactive.opacity,
+            dark.labelActive.opacity,
+            "the active / inactive difference is the only on-desktop cue"
+        )
     }
 
     /// The dark column is the drawer's (forced dark) and dark mode's: the values it had when the
@@ -353,7 +475,8 @@ final class DockThemeTests: XCTestCase {
     /// light = bar over black (plate 38), dark = bar over white (plate 176). The floor is what
     /// the signed-off light column achieves there, so dark may not read worse than light already does.
     func testTitlesKeepTheContrastFloorOnEachColumnsWorstBackdrop() {
-        let activeFloor = 2.8, inactiveFloor = 2.3
+        let activeFloor = 2.8
+        let inactiveFloor = 2.3
         let cases: [(String, DockThemeTokens, Double)] = [("light", theme, 38), ("dark", dark, 176)]
         for (name, column, plate) in cases {
             for (state, pill) in [("normal", column.chipPillFill.normal), ("hover", column.chipPillFill.emphasized)] {
@@ -371,8 +494,11 @@ final class DockThemeTests: XCTestCase {
     /// bubble on two backdrops: 64 over 35 and 172 over 219.
     func testDarkTooltipIsSystemGlassWithAPlateFittedForTheFrostedPath() {
         XCTAssertEqual(dark.tooltipGlassSurface, .regularGlassAlone)
-        XCTAssertEqual(theme.tooltipGlassSurface, .plateOverClearGlass,
-                       "light: regular glass alone falls to 45 on black, the native bubble stays 173")
+        XCTAssertEqual(
+            theme.tooltipGlassSurface,
+            .plateOverClearGlass,
+            "light: regular glass alone falls to 45 on black, the native bubble stays 173"
+        )
         func composite(over background: Double) -> Double {
             dark.tooltipPlateOpacity * dark.tooltipPlate.luminance * 255
                 + (1 - dark.tooltipPlateOpacity) * background
@@ -415,26 +541,29 @@ final class DockThemeTests: XCTestCase {
     }
 
     private static func contrast(_ a: Double, _ b: Double) -> Double {
-        let la = relativeLuminance(a), lb = relativeLuminance(b)
+        let la = relativeLuminance(a)
+        let lb = relativeLuminance(b)
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
     }
 }
 
-private extension DockThemeTokens {
+extension DockThemeTokens {
     /// 遍历用：本表里所有着色值（含阴影自带的着色）。新增字段时补进来。
-    var allTints: [DockTint] {
-        [panelRimTop, panelRimBottom, panelRimHighlighted,
-         panelInnerHighlight, panelInnerShadow,
-         stripShadow.tint, popupShadow.tint,
-         chipPillFill.normal, chipPillFill.emphasized,
-         chipPillRimTop.normal, chipPillRimTop.emphasized, chipPillRimBottom,
-         labelActive, labelInactive, labelSubtitle,
-         runningDot, zoneDivider,
-         shelfDropGlow,
-         capsuleGlyph, capsuleStashGlow,
-         folderDropRing, folderThumbHairline,
-         stackPopupText, stackPopupNote, stackPopupGlyph, stackPopupBackFill,
-         stackPopupHairline, stackPopupSeparator, stackPopupShadow.tint,
-         tooltipRim, tooltipText, tooltipShadow.tint]
+    fileprivate var allTints: [DockTint] {
+        [
+            panelRimTop, panelRimBottom, panelRimHighlighted,
+            panelInnerHighlight, panelInnerShadow,
+            stripShadow.tint, popupShadow.tint,
+            chipPillFill.normal, chipPillFill.emphasized,
+            chipPillRimTop.normal, chipPillRimTop.emphasized, chipPillRimBottom,
+            labelActive, labelInactive, labelSubtitle,
+            runningDot, zoneDivider,
+            shelfDropGlow,
+            capsuleGlyph, capsuleStashGlow,
+            folderDropRing, folderThumbHairline,
+            stackPopupText, stackPopupNote, stackPopupGlyph, stackPopupBackFill,
+            stackPopupHairline, stackPopupSeparator, stackPopupShadow.tint,
+            tooltipRim, tooltipText, tooltipShadow.tint,
+        ]
     }
 }

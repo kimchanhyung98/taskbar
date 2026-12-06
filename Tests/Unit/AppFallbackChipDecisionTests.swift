@@ -51,7 +51,7 @@ final class AppFallbackChipDecisionTests: XCTestCase {
             process(20, hasSeats: false),
         ])
         let after = AppFallbackChipDecision.fallbacks(for: [
-            process(20, hasSeats: false),
+            process(20, hasSeats: false)
         ])
 
         XCTAssertEqual(before, [])
@@ -71,10 +71,13 @@ final class AppFallbackChipDecisionTests: XCTestCase {
             process(20, bundleID: nil, appName: "Same Name", hasSeats: false),
         ])
 
-        XCTAssertEqual(result, [
-            .init(pid: 10, windowID: "app-unbundled-10"),
-            .init(pid: 20, windowID: "app-unbundled-20"),
-        ])
+        XCTAssertEqual(
+            result,
+            [
+                .init(pid: 10, windowID: "app-unbundled-10"),
+                .init(pid: 20, windowID: "app-unbundled-20"),
+            ]
+        )
     }
 
     func testFallbackOrderFollowsRepresentativePositions() {

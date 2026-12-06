@@ -16,11 +16,13 @@ enum FinderWindowRules {
         bounds: CGRect?,
         isMinimized: Bool
     ) -> Bool {
-        guard AXTaskbarWindowRules.isMainWindow(
-            role: role,
-            subrole: subrole,
-            bounds: bounds
-        ) || isMinimizedMainWindow(role: role, subrole: subrole, isMinimized: isMinimized) else {
+        guard
+            AXTaskbarWindowRules.isMainWindow(
+                role: role,
+                subrole: subrole,
+                bounds: bounds
+            ) || isMinimizedMainWindow(role: role, subrole: subrole, isMinimized: isMinimized)
+        else {
             return false
         }
 
@@ -29,7 +31,8 @@ enum FinderWindowRules {
         }
 
         guard let normalized = normalizedTitle(title),
-              genericTitles.contains(normalized) == false else {
+            genericTitles.contains(normalized) == false
+        else {
             return false
         }
 
@@ -60,6 +63,6 @@ enum FinderWindowRules {
 
     private static let genericTitles: Set<String> = [
         "finder",
-        "访达"
+        "访达",
     ]
 }

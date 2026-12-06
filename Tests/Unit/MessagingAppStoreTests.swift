@@ -29,9 +29,9 @@ final class MessagingAppStoreTests: XCTestCase {
 
     func testReorderToHeadAndTail() {
         let store = makeStore(["a", "b", "c"])
-        store.reorder(draggedID: "b", relativeTo: "a", after: false)   // 首位
+        store.reorder(draggedID: "b", relativeTo: "a", after: false)  // 首位
         XCTAssertEqual(store.bundleIDs, ["b", "a", "c"])
-        store.reorder(draggedID: "b", relativeTo: "c", after: true)    // 末位
+        store.reorder(draggedID: "b", relativeTo: "c", after: true)  // 末位
         XCTAssertEqual(store.bundleIDs, ["a", "c", "b"])
     }
 
@@ -102,11 +102,13 @@ final class MessagingAppStoreTests: XCTestCase {
         // 名单已有 V2、opt-out 只有旧键 → opt-out 独立迁移（部分迁移状态）。
         let defaults = makeDefaults()
         defaults.set([String](), forKey: "messagingBundleIDsV2")
-        defaults.set(["com.tencent.qq"], forKey: "messagingOptOutBundleIDs") // builtin，被 opt-out
+        defaults.set(["com.tencent.qq"], forKey: "messagingOptOutBundleIDs")  // builtin，被 opt-out
         let store = MessagingAppStore(defaults: defaults)
-        let added = store.autoRegister(runningBundleIDs: ["com.tencent.qq"],
-                                       mainWindowIdentifiableBundleIDs: ["com.tencent.qq"])
-        XCTAssertTrue(added.isEmpty) // opt-out 迁移生效，不重新注册
+        let added = store.autoRegister(
+            runningBundleIDs: ["com.tencent.qq"],
+            mainWindowIdentifiableBundleIDs: ["com.tencent.qq"]
+        )
+        XCTAssertTrue(added.isEmpty)  // opt-out 迁移生效，不重新注册
         XCTAssertEqual(defaults.stringArray(forKey: "messagingOptOutBundleIDsV2"), ["com.tencent.qq"])
     }
 
@@ -118,13 +120,19 @@ final class MessagingAppStoreTests: XCTestCase {
 
     func testAutoRegisterReturnsNewlyAddedIDs() {
         let store = MessagingAppStore(defaults: makeDefaults())
-        let chat = "com.tencent.xinWeChat" // builtin whitelist
-        let added = store.autoRegister(runningBundleIDs: [chat, "com.not.messaging"],
-                                       mainWindowIdentifiableBundleIDs: [chat])
+        let chat = "com.tencent.xinWeChat"  // builtin whitelist
+        let added = store.autoRegister(
+            runningBundleIDs: [chat, "com.not.messaging"],
+            mainWindowIdentifiableBundleIDs: [chat]
+        )
         XCTAssertEqual(added, [chat])
         // 第二轮无新增
-        XCTAssertTrue(store.autoRegister(runningBundleIDs: [chat],
-                                         mainWindowIdentifiableBundleIDs: [chat]).isEmpty)
+        XCTAssertTrue(
+            store.autoRegister(
+                runningBundleIDs: [chat],
+                mainWindowIdentifiableBundleIDs: [chat]
+            ).isEmpty
+        )
     }
 
     // MARK: - 准入能力门槛（认不出主窗口就不进消息区）
@@ -133,8 +141,12 @@ final class MessagingAppStoreTests: XCTestCase {
         // Apple「信息」在内置名单里，但 Catalyst 编号标题永远认不出主窗口 → 不得注册。
         let store = MessagingAppStore(defaults: makeDefaults())
         let messages = "com.apple.MobileSMS"
-        XCTAssertTrue(store.autoRegister(runningBundleIDs: [messages],
-                                         mainWindowIdentifiableBundleIDs: []).isEmpty)
+        XCTAssertTrue(
+            store.autoRegister(
+                runningBundleIDs: [messages],
+                mainWindowIdentifiableBundleIDs: []
+            ).isEmpty
+        )
         XCTAssertFalse(store.contains(messages))
     }
 
@@ -142,18 +154,32 @@ final class MessagingAppStoreTests: XCTestCase {
         // 主窗关闭时不注册；主窗出现那一轮才进名单。
         let store = MessagingAppStore(defaults: makeDefaults())
         let chat = "com.tencent.xinWeChat"
-        XCTAssertTrue(store.autoRegister(runningBundleIDs: [chat],
-                                         mainWindowIdentifiableBundleIDs: []).isEmpty)
-        XCTAssertEqual(store.autoRegister(runningBundleIDs: [chat],
-                                          mainWindowIdentifiableBundleIDs: [chat]), [chat])
+        XCTAssertTrue(
+            store.autoRegister(
+                runningBundleIDs: [chat],
+                mainWindowIdentifiableBundleIDs: []
+            ).isEmpty
+        )
+        XCTAssertEqual(
+            store.autoRegister(
+                runningBundleIDs: [chat],
+                mainWindowIdentifiableBundleIDs: [chat]
+            ),
+            [chat]
+        )
     }
 
     func testMemberIsNeverReTestedSoItCannotFlapOutOfTheZone() {
         // 一次通过即永久落名单：微信主窗关闭（此刻认不出）不得把它踢出消息区。
         let store = MessagingAppStore(defaults: makeDefaults())
         let chat = "com.tencent.xinWeChat"
-        XCTAssertEqual(store.autoRegister(runningBundleIDs: [chat],
-                                          mainWindowIdentifiableBundleIDs: [chat]), [chat])
+        XCTAssertEqual(
+            store.autoRegister(
+                runningBundleIDs: [chat],
+                mainWindowIdentifiableBundleIDs: [chat]
+            ),
+            [chat]
+        )
         _ = store.autoRegister(runningBundleIDs: [chat], mainWindowIdentifiableBundleIDs: [])
         XCTAssertTrue(store.contains(chat), "已注册成员不因当前认不出主窗口而被移除")
     }
@@ -164,7 +190,6 @@ final class MessagingAppStoreTests: XCTestCase {
         XCTAssertTrue(store.mark("com.apple.MobileSMS"))
         XCTAssertTrue(store.contains("com.apple.MobileSMS"))
     }
-
 
     // MARK: - isMessagingApp：身份与「在不在消息区」分开（2026-08-23）
 

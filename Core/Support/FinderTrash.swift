@@ -24,37 +24,39 @@ enum TrashPermissionTrigger: CaseIterable {
 }
 
 enum FinderTrashEvent {
-    static let core: UInt32 = 0x636f7265
-    static let count: UInt32 = 0x636e7465
-    static let finder: UInt32 = 0x666e6472
-    static let empty: UInt32 = 0x656d7074
+    static let core: UInt32 = 0x636f_7265
+    static let count: UInt32 = 0x636e_7465
+    static let finder: UInt32 = 0x666e_6472
+    static let empty: UInt32 = 0x656d_7074
     /// `core` / `delo`: Finder's `delete`, i.e. Move to Trash — with Finder's put-back record and
     /// its own administrator prompt.
-    static let delete: UInt32 = 0x64656c6f
-    static let trashProperty: UInt32 = 0x74727368
-    static let itemClass: UInt32 = 0x636f626a
-    static let getData: UInt32 = 0x67657464
-    static let urlProperty: UInt32 = 0x7055524c
-    static let reveal: UInt32 = 0x6d766973
-    static let miscellaneous: UInt32 = 0x6d697363
+    static let delete: UInt32 = 0x6465_6c6f
+    static let trashProperty: UInt32 = 0x7472_7368
+    static let itemClass: UInt32 = 0x636f_626a
+    static let getData: UInt32 = 0x6765_7464
+    static let urlProperty: UInt32 = 0x7055_524c
+    static let reveal: UInt32 = 0x6d76_6973
+    static let miscellaneous: UInt32 = 0x6d69_7363
     /// `aevt` / `odoc`: the open-documents event, on Finder's `trash` object the merged Trash window.
-    static let application: UInt32 = 0x61657674
-    static let openDocuments: UInt32 = 0x6f646f63
+    static let application: UInt32 = 0x6165_7674
+    static let openDocuments: UInt32 = 0x6f64_6f63
     /// `kAEAll`, the ordinal of `every item`.
-    static let absoluteAll: UInt32 = 0x616c6c20
-    static let noConsentPrompt: UInt = 0x00020000
+    static let absoluteAll: UInt32 = 0x616c_6c20
+    static let noConsentPrompt: UInt = 0x0002_0000
     static let countOptions: NSAppleEventDescriptor.SendOptions = [
-        .waitForReply, .neverInteract, .init(rawValue: noConsentPrompt)
+        .waitForReply, .neverInteract, .init(rawValue: noConsentPrompt),
     ]
     static let emptyOptions = countOptions
     static let emptyInteractiveOptions: NSAppleEventDescriptor.SendOptions = [
-        .waitForReply, .canInteract, .init(rawValue: noConsentPrompt)
+        .waitForReply, .canInteract, .init(rawValue: noConsentPrompt),
     ]
 }
 
 enum FinderTrashOutcome: Equatable {
-    case count(Int), succeeded, cancelled, needsInteraction, timedOut
-    case denied, wouldPrompt, finderUnavailable, failed(Int)
+    case count(Int)
+    case succeeded, cancelled, needsInteraction, timedOut
+    case denied, wouldPrompt, finderUnavailable
+    case failed(Int)
 
     var permission: FinderAutomationStatus? {
         switch self {
@@ -68,8 +70,13 @@ enum FinderTrashOutcome: Equatable {
 }
 
 enum FinderTrashReply {
-    static func parse(isCount: Bool, sendError: Int?, replyError: Int?,
-                      integer: Int?, hasReply: Bool) -> FinderTrashOutcome {
+    static func parse(
+        isCount: Bool,
+        sendError: Int?,
+        replyError: Int?,
+        integer: Int?,
+        hasReply: Bool
+    ) -> FinderTrashOutcome {
         if let error = [sendError, replyError].compactMap({ $0 }).first(where: { $0 != 0 }) {
             switch error {
             case -128: return .cancelled
@@ -126,12 +133,18 @@ struct TrashStateReducer {
         if value == .denied { isFull = false }
     }
 
-    mutating func readReturned(epoch requestEpoch: UInt64, source: TrashRefreshSource,
-                               status permission: FinderAutomationStatus,
-                               outcome: FinderTrashOutcome?) {
+    mutating func readReturned(
+        epoch requestEpoch: UInt64,
+        source: TrashRefreshSource,
+        status permission: FinderAutomationStatus,
+        outcome: FinderTrashOutcome?
+    ) {
         guard requestEpoch == epoch, !isMutating else { return }
         status = outcome?.permission ?? permission
-        if status == .denied { isFull = false; return }
+        if status == .denied {
+            isFull = false
+            return
+        }
         guard case let .count(count) = outcome else { return }
         let full = count > 0
         if case let .postMutation(expectedFull) = source, full != expectedFull {
@@ -187,7 +200,8 @@ enum TrashWindowLookup {
     /// Prefers the front window (a click then closes it), then a visible one, then a minimized one.
     static func actionWindowID(finderWindows: [WindowMenuEntry], titles: Set<String>) -> String? {
         let matches = finderWindows.filter { titles.contains($0.title) }
-        let chosen = matches.first { $0.marker == .front }
+        let chosen =
+            matches.first { $0.marker == .front }
             ?? matches.first { $0.marker == .none }
             ?? matches.first
         return chosen?.actionWindowID
@@ -195,10 +209,14 @@ enum TrashWindowLookup {
 
     /// Reads the inventory snapshot only — no AX on the click path.
     static func actionWindowID(snapshot: DockSnapshot, titles: Set<String>) -> String? {
-        actionWindowID(finderWindows: WindowListMenuPlan.entries(snapshot: snapshot,
-                                                                 bundleID: FinderTaskbarPolicy.bundleID,
-                                                                 fallbackTitle: ""),
-                       titles: titles)
+        actionWindowID(
+            finderWindows: WindowListMenuPlan.entries(
+                snapshot: snapshot,
+                bundleID: FinderTaskbarPolicy.bundleID,
+                fallbackTitle: ""
+            ),
+            titles: titles
+        )
     }
 }
 
@@ -258,8 +276,10 @@ enum TrashWindowAbsorption {
     /// correctly (a single remaining one renders as the bare icon, as it would without the Trash).
     static func removing(_ ids: Set<WindowID>, from snapshot: DockSnapshot) -> DockSnapshot {
         guard !ids.isEmpty else { return snapshot }
-        return DockSnapshot(windows: snapshot.windows.filter { !ids.contains($0.key) },
-                            orderedWindowIDs: snapshot.orderedWindowIDs.filter { !ids.contains($0) })
+        return DockSnapshot(
+            windows: snapshot.windows.filter { !ids.contains($0.key) },
+            orderedWindowIDs: snapshot.orderedWindowIDs.filter { !ids.contains($0) }
+        )
     }
 }
 
@@ -283,7 +303,10 @@ enum TrashPath {
 }
 
 enum TrashMenuPlan {
-    enum Item: Equatable { case open, empty(enabled: Bool) }
+    enum Item: Equatable {
+        case open
+        case empty(enabled: Bool)
+    }
 
     static func items(status: FinderAutomationStatus, isEmptying: Bool) -> [Item] {
         status == .denied ? [.open] : [.open, .empty(enabled: !isEmptying)]

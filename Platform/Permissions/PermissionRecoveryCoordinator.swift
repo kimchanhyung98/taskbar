@@ -100,12 +100,13 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         self.permissionService = permissionService
         self.installLocation = installLocation
         self.now = now
-        self.makeModel = makeModel ?? { _, _ in
-            AccessibilityPermissionModel(
-                permissionService: permissionService,
-                installLocation: installLocation
-            )
-        }
+        self.makeModel =
+            makeModel ?? { _, _ in
+                AccessibilityPermissionModel(
+                    permissionService: permissionService,
+                    installLocation: installLocation
+                )
+            }
     }
 
     // MARK: - 入口

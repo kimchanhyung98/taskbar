@@ -41,7 +41,8 @@ enum FinderNewWindowTarget: Equatable {
 /// `keyErrorNumber` is no error. A timeout is its own case because it must not fall back — Finder
 /// is busy and the queued event still opens a window later, so opening a folder too would stack two.
 enum FinderReopenOutcome: Equatable {
-    case delivered, timedOut, failed(Int)
+    case delivered, timedOut
+    case failed(Int)
 
     static func parse(sendError: Int?, replyError: Int?) -> FinderReopenOutcome {
         let errors = [sendError, replyError].compactMap { $0 }.filter { $0 != 0 }
@@ -82,7 +83,10 @@ final class BoundedDirectoryProbe {
 
     func check(_ url: URL) -> Answer {
         lock.lock()
-        guard !busy else { lock.unlock(); return .unknown }
+        guard !busy else {
+            lock.unlock()
+            return .unknown
+        }
         busy = true
         lock.unlock()
 
@@ -90,7 +94,9 @@ final class BoundedDirectoryProbe {
         let done = DispatchSemaphore(value: 0)
         queue.async { [self] in
             result.set(isDirectory(url))
-            lock.lock(); busy = false; lock.unlock()
+            lock.lock()
+            busy = false
+            lock.unlock()
             done.signal()
         }
         guard done.wait(timeout: .now() + timeout) == .success, let value = result.get() else { return .unknown }
@@ -106,7 +112,15 @@ final class BoundedDirectoryProbe {
     private final class ResultBox {
         private let lock = NSLock()
         private var value: Bool?
-        func set(_ newValue: Bool) { lock.lock(); value = newValue; lock.unlock() }
-        func get() -> Bool? { lock.lock(); defer { lock.unlock() }; return value }
+        func set(_ newValue: Bool) {
+            lock.lock()
+            value = newValue
+            lock.unlock()
+        }
+        func get() -> Bool? {
+            lock.lock()
+            defer { lock.unlock() }
+            return value
+        }
     }
 }

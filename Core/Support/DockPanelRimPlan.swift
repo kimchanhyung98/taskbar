@@ -21,9 +21,11 @@ enum DockPanelRimPlan {
     /// - 玻璃路径：平时交给 `DockGlassRim`，主题描边宽度 0（不进视图树的等价物）；
     ///   只有高亮时才叠出来。宽度从 0 长到 `lineWidth`，所以那 0.15s 的淡入是靠线宽插值实现的，
     ///   高亮色与平时的渐变之间那次 `AnyShapeStyle` 硬切发生在宽度还是 0 的时候，看不见。
-    static func themeStrokeWidth(usesLiquidGlass: Bool,
-                                 highlighted: Bool,
-                                 lineWidth: CGFloat) -> CGFloat {
+    static func themeStrokeWidth(
+        usesLiquidGlass: Bool,
+        highlighted: Bool,
+        lineWidth: CGFloat
+    ) -> CGFloat {
         guard usesLiquidGlass else { return lineWidth }
         return highlighted ? lineWidth : 0
     }

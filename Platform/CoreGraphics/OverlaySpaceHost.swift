@@ -49,24 +49,34 @@ final class OverlaySpaceHost {
     }
 
     private static let symbols: Symbols? = {
-        guard let handle = dlopen(
-            "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
-            RTLD_LAZY
-        ) else { return nil }
+        guard
+            let handle = dlopen(
+                "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
+                RTLD_LAZY
+            )
+        else { return nil }
         func load<T>(_ name: String, as: T.Type) -> T? {
             dlsym(handle, name).map { unsafeBitCast($0, to: T.self) }
         }
         guard let cidFn = load("SLSMainConnectionID", as: MainConnectionIDFn.self),
-              let create = load("SLSSpaceCreate", as: SpaceCreateFn.self),
-              let destroy = load("SLSSpaceDestroy", as: SpaceDestroyFn.self),
-              let setLevel = load("SLSSpaceSetAbsoluteLevel", as: SpaceSetAbsoluteLevelFn.self),
-              let show = load("SLSShowSpaces", as: SpaceListFn.self),
-              let hide = load("SLSHideSpaces", as: SpaceListFn.self),
-              let addWindows = load("SLSSpaceAddWindowsAndRemoveFromSpaces", as: SpaceAddWindowsFn.self),
-              let copySpaces = load("SLSCopySpacesForWindows", as: CopySpacesForWindowsFn.self)
+            let create = load("SLSSpaceCreate", as: SpaceCreateFn.self),
+            let destroy = load("SLSSpaceDestroy", as: SpaceDestroyFn.self),
+            let setLevel = load("SLSSpaceSetAbsoluteLevel", as: SpaceSetAbsoluteLevelFn.self),
+            let show = load("SLSShowSpaces", as: SpaceListFn.self),
+            let hide = load("SLSHideSpaces", as: SpaceListFn.self),
+            let addWindows = load("SLSSpaceAddWindowsAndRemoveFromSpaces", as: SpaceAddWindowsFn.self),
+            let copySpaces = load("SLSCopySpacesForWindows", as: CopySpacesForWindowsFn.self)
         else { return nil }
-        return Symbols(cid: cidFn(), create: create, destroy: destroy, setAbsoluteLevel: setLevel,
-                       show: show, hide: hide, addWindows: addWindows, copySpaces: copySpaces)
+        return Symbols(
+            cid: cidFn(),
+            create: create,
+            destroy: destroy,
+            setAbsoluteLevel: setLevel,
+            show: show,
+            hide: hide,
+            addWindows: addWindows,
+            copySpaces: copySpaces
+        )
     }()
 
     /// 开关关闭或符号缺失时返回 nil：调用方按「没有宿主」走老行为。
@@ -96,11 +106,11 @@ final class OverlaySpaceHost {
     /// 读回：这扇窗现在是否在我们的私有空间里。读不到 / 空间未建 → false。
     func isPinned(windowNumber: Int) -> Bool {
         guard let sid = spaceID, windowNumber > 0, let symbols = Self.symbols,
-              let raw = symbols.copySpaces(
+            let raw = symbols.copySpaces(
                 symbols.cid,
                 0xF,
                 [NSNumber(value: windowNumber)] as CFArray
-              ) as? [NSNumber]
+            ) as? [NSNumber]
         else { return false }
         return raw.contains { $0.uint64Value == sid }
     }

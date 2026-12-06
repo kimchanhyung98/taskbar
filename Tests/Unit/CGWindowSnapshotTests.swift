@@ -18,7 +18,7 @@ final class CGWindowSnapshotTests: XCTestCase {
             windowInfo(id: 11, layer: 0, isOnScreen: true, pid: 100),
             windowInfo(id: 12, layer: 0, isOnScreen: false, pid: 100),
             windowInfo(id: 21, layer: 0, isOnScreen: false, pid: 200),
-            windowInfo(id: 22, layer: 1, isOnScreen: true, pid: 200),   // 非 layer 0 不进映射
+            windowInfo(id: 22, layer: 1, isOnScreen: true, pid: 200),  // 非 layer 0 不进映射
             windowInfo(id: 31, layer: 0, isOnScreen: false, pid: nil),  // 缺 pid 只进全集
         ])
 
@@ -53,7 +53,7 @@ final class CGWindowSnapshotTests: XCTestCase {
 
     func testParseTreatsMissingOnScreenFlagAsNotOnScreen() {
         let snapshot = AppTrackerCGWindowSnapshot.parse([
-            windowInfo(id: 21, layer: 0, isOnScreen: nil, pid: 100),
+            windowInfo(id: 21, layer: 0, isOnScreen: nil, pid: 100)
         ])
 
         XCTAssertEqual(snapshot.allWindowIDs, [21])
@@ -79,9 +79,11 @@ final class CGWindowSnapshotTests: XCTestCase {
 
     func testParseNeverMarksCaptureFailed() {
         XCTAssertFalse(AppTrackerCGWindowSnapshot.parse([]).captureFailed)
-        XCTAssertFalse(AppTrackerCGWindowSnapshot.parse([
-            windowInfo(id: 11, layer: 0, isOnScreen: true, pid: 100),
-        ]).captureFailed)
+        XCTAssertFalse(
+            AppTrackerCGWindowSnapshot.parse([
+                windowInfo(id: 11, layer: 0, isOnScreen: true, pid: 100)
+            ]).captureFailed
+        )
     }
 
     func testFailedFactoryIsEmptyAndMarksCaptureFailed() {

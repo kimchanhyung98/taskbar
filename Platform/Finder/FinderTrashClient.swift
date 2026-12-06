@@ -15,12 +15,14 @@ final class FinderTrashClient: FinderTrashClienting {
     private static let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "FinderTrash")
 
     private func currentGeneration() -> UInt64 {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         return generation
     }
 
     func cancelPending() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         generation &+= 1
     }
 
@@ -50,8 +52,10 @@ final class FinderTrashClient: FinderTrashClienting {
             }
             let event = Self.event(eventClass: FinderTrashEvent.core, id: FinderTrashEvent.count)
             event.setParam(trash, forKeyword: keyDirectObject)
-            event.setParam(NSAppleEventDescriptor(typeCode: FinderTrashEvent.itemClass),
-                           forKeyword: keyAEObjectClass)
+            event.setParam(
+                NSAppleEventDescriptor(typeCode: FinderTrashEvent.itemClass),
+                forKeyword: keyAEObjectClass
+            )
             let outcome = Self.send(event, options: FinderTrashEvent.countOptions, timeout: 5, isCount: true)
             DispatchQueue.main.async { completion(outcome) }
         }
@@ -98,7 +102,7 @@ final class FinderTrashClient: FinderTrashClienting {
         let gen = currentGeneration()
         commandQueue.async { [self] in
             if currentGeneration() == gen {
-                let event = Self.event(eventClass: 0x6d697363, id: 0x61637476)
+                let event = Self.event(eventClass: 0x6d69_7363, id: 0x6163_7476)
                 _ = Self.send(event, options: FinderTrashEvent.countOptions, timeout: 5, isCount: false)
             }
             DispatchQueue.main.async { completion() }
@@ -124,7 +128,9 @@ final class FinderTrashClient: FinderTrashClienting {
                 let event = Self.event(eventClass: FinderTrashEvent.application, id: FinderTrashEvent.openDocuments)
                 event.setParam(trash, forKeyword: keyDirectObject)
                 let outcome = Self.send(event, options: FinderTrashEvent.countOptions, timeout: 5, isCount: false)
-                Self.logger.info("打开废纸篓 odoc issuedMs=\(Int(Date().timeIntervalSince(startedAt) * 1000)) outcome=\(String(describing: outcome), privacy: .public)")
+                Self.logger.info(
+                    "打开废纸篓 odoc issuedMs=\(Int(Date().timeIntervalSince(startedAt) * 1000)) outcome=\(String(describing: outcome), privacy: .public)"
+                )
                 switch outcome {
                 case .succeeded, .timedOut, .cancelled: return
                 default: break
@@ -146,7 +152,9 @@ final class FinderTrashClient: FinderTrashClienting {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         NSWorkspace.shared.open([url], withApplicationAt: finderURL, configuration: configuration) { _, error in
-            Self.logger.info("打开废纸篓文件夹 issuedMs=\(Int(Date().timeIntervalSince(startedAt) * 1000)) error=\(String(describing: error), privacy: .public)")
+            Self.logger.info(
+                "打开废纸篓文件夹 issuedMs=\(Int(Date().timeIntervalSince(startedAt) * 1000)) error=\(String(describing: error), privacy: .public)"
+            )
         }
     }
 
@@ -156,9 +164,10 @@ final class FinderTrashClient: FinderTrashClienting {
         let gen = currentGeneration()
         listQueue.async { [self] in
             guard currentGeneration() == gen,
-                  let trash = Self.trashObject(),
-                  let every = Self.everyItem(of: trash),
-                  let urls = Self.propertySpecifier(FinderTrashEvent.urlProperty, of: every) else {
+                let trash = Self.trashObject(),
+                let every = Self.everyItem(of: trash),
+                let urls = Self.propertySpecifier(FinderTrashEvent.urlProperty, of: every)
+            else {
                 DispatchQueue.main.async { completion(nil) }
                 return
             }
@@ -185,9 +194,13 @@ final class FinderTrashClient: FinderTrashClienting {
     }
 
     private static func event(eventClass: UInt32, id: UInt32) -> NSAppleEventDescriptor {
-        NSAppleEventDescriptor(eventClass: eventClass, eventID: id,
-                              targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder"),
-                              returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        NSAppleEventDescriptor(
+            eventClass: eventClass,
+            eventID: id,
+            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder"),
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
     }
 
     /// `nil` when the coercion fails; this runs off the main thread, so it must never trap.
@@ -195,9 +208,16 @@ final class FinderTrashClient: FinderTrashClienting {
         propertySpecifier(FinderTrashEvent.trashProperty, of: .null())
     }
 
-    private static func propertySpecifier(_ property: UInt32, of container: NSAppleEventDescriptor) -> NSAppleEventDescriptor? {
-        objectSpecifier(desiredClass: typeProperty, form: OSType(formPropertyID),
-                        data: NSAppleEventDescriptor(typeCode: property), container: container)
+    private static func propertySpecifier(
+        _ property: UInt32,
+        of container: NSAppleEventDescriptor
+    ) -> NSAppleEventDescriptor? {
+        objectSpecifier(
+            desiredClass: typeProperty,
+            form: OSType(formPropertyID),
+            data: NSAppleEventDescriptor(typeCode: property),
+            container: container
+        )
     }
 
     /// `every item of <container>`. The ordinal's bytes are the OSType in **native** order — that is
@@ -205,13 +225,23 @@ final class FinderTrashClient: FinderTrashClienting {
     private static func everyItem(of container: NSAppleEventDescriptor) -> NSAppleEventDescriptor? {
         var ordinal = FinderTrashEvent.absoluteAll
         let data = Data(bytes: &ordinal, count: MemoryLayout<UInt32>.size)
-        guard let all = NSAppleEventDescriptor(descriptorType: DescType(typeAbsoluteOrdinal), data: data) else { return nil }
-        return objectSpecifier(desiredClass: FinderTrashEvent.itemClass, form: OSType(formAbsolutePosition),
-                               data: all, container: container)
+        guard let all = NSAppleEventDescriptor(descriptorType: DescType(typeAbsoluteOrdinal), data: data) else {
+            return nil
+        }
+        return objectSpecifier(
+            desiredClass: FinderTrashEvent.itemClass,
+            form: OSType(formAbsolutePosition),
+            data: all,
+            container: container
+        )
     }
 
-    private static func objectSpecifier(desiredClass: UInt32, form: OSType, data: NSAppleEventDescriptor,
-                                        container: NSAppleEventDescriptor) -> NSAppleEventDescriptor? {
+    private static func objectSpecifier(
+        desiredClass: UInt32,
+        form: OSType,
+        data: NSAppleEventDescriptor,
+        container: NSAppleEventDescriptor
+    ) -> NSAppleEventDescriptor? {
         let record = NSAppleEventDescriptor.record()
         record.setDescriptor(NSAppleEventDescriptor(typeCode: desiredClass), forKeyword: AEKeyword(keyAEDesiredClass))
         record.setDescriptor(NSAppleEventDescriptor(enumCode: form), forKeyword: AEKeyword(keyAEKeyForm))
@@ -241,22 +271,36 @@ final class FinderTrashClient: FinderTrashClienting {
         }
     }
 
-    private static func send(_ event: NSAppleEventDescriptor, options: NSAppleEventDescriptor.SendOptions,
-                             timeout: TimeInterval, isCount: Bool) -> FinderTrashOutcome {
+    private static func send(
+        _ event: NSAppleEventDescriptor,
+        options: NSAppleEventDescriptor.SendOptions,
+        timeout: TimeInterval,
+        isCount: Bool
+    ) -> FinderTrashOutcome {
         do {
             let reply = try event.sendEvent(options: options, timeout: timeout)
             let error = reply.paramDescriptor(forKeyword: keyErrorNumber).map { Int($0.int32Value) }
             let integer = reply.paramDescriptor(forKeyword: keyDirectObject)?
                 .coerce(toDescriptorType: typeSInt32).map { Int($0.int32Value) }
-            let outcome = FinderTrashReply.parse(isCount: isCount, sendError: nil, replyError: error,
-                                                integer: integer, hasReply: true)
+            let outcome = FinderTrashReply.parse(
+                isCount: isCount,
+                sendError: nil,
+                replyError: error,
+                integer: integer,
+                hasReply: true
+            )
             logger.info("废纸篓回复 count=\(isCount) outcome=\(String(describing: outcome), privacy: .public)")
             return outcome
         } catch {
             let code = (error as NSError).code
             logger.info("废纸篓发送失败 count=\(isCount) code=\(code)")
-            return FinderTrashReply.parse(isCount: isCount, sendError: code, replyError: nil,
-                                         integer: nil, hasReply: false)
+            return FinderTrashReply.parse(
+                isCount: isCount,
+                sendError: code,
+                replyError: nil,
+                integer: nil,
+                hasReply: false
+            )
         }
     }
 }

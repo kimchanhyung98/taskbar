@@ -1,10 +1,16 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class LauncherMenuPlanTests: XCTestCase {
 
     func testRunningNotHiddenShowsHideAndQuit() {
-        let kinds = LauncherMenuPlan.itemKinds(isRunning: true, isHidden: false, hasWindows: false, hasMembership: false)
+        let kinds = LauncherMenuPlan.itemKinds(
+            isRunning: true,
+            isHidden: false,
+            hasWindows: false,
+            hasMembership: false
+        )
         XCTAssertEqual(kinds, [.recentDocuments, .hide, .quit])
     }
 
@@ -14,12 +20,22 @@ final class LauncherMenuPlanTests: XCTestCase {
     }
 
     func testNotRunningNoMembershipShowsOpenOnly() {
-        let kinds = LauncherMenuPlan.itemKinds(isRunning: false, isHidden: false, hasWindows: false, hasMembership: false)
+        let kinds = LauncherMenuPlan.itemKinds(
+            isRunning: false,
+            isHidden: false,
+            hasWindows: false,
+            hasMembership: false
+        )
         XCTAssertEqual(kinds, [.open])
     }
 
     func testNotRunningWithMembershipShowsOpenRecentAndMembership() {
-        let kinds = LauncherMenuPlan.itemKinds(isRunning: false, isHidden: false, hasWindows: false, hasMembership: true)
+        let kinds = LauncherMenuPlan.itemKinds(
+            isRunning: false,
+            isHidden: false,
+            hasWindows: false,
+            hasMembership: true
+        )
         XCTAssertEqual(kinds, [.open, .recentDocuments, .membership])
     }
 
@@ -33,7 +49,12 @@ final class LauncherMenuPlanTests: XCTestCase {
         let kinds = LauncherMenuPlan.itemKinds(isRunning: true, isHidden: false, hasWindows: true, hasMembership: true)
         XCTAssertEqual(kinds, [.windowList, .recentDocuments, .hide, .membership, .quit])
 
-        let notRunning = LauncherMenuPlan.itemKinds(isRunning: false, isHidden: false, hasWindows: true, hasMembership: false)
+        let notRunning = LauncherMenuPlan.itemKinds(
+            isRunning: false,
+            isHidden: false,
+            hasWindows: true,
+            hasMembership: false
+        )
         XCTAssertFalse(notRunning.contains(.windowList), "未运行的显示态不该列窗口（显示区判据优先）")
     }
 
@@ -43,13 +64,18 @@ final class LauncherMenuPlanTests: XCTestCase {
             for isHidden in [true, false] {
                 for hasWindows in [true, false] {
                     for hasMembership in [true, false] {
-                        let kinds = LauncherMenuPlan.itemKinds(isRunning: isRunning,
-                                                               isHidden: isHidden,
-                                                               hasWindows: hasWindows,
-                                                               hasMembership: hasMembership)
+                        let kinds = LauncherMenuPlan.itemKinds(
+                            isRunning: isRunning,
+                            isHidden: isHidden,
+                            hasWindows: hasWindows,
+                            hasMembership: hasMembership
+                        )
                         guard kinds.contains(.quit) else { continue }
-                        XCTAssertEqual(kinds.last, .quit,
-                                       "running=\(isRunning) hidden=\(isHidden) windows=\(hasWindows) membership=\(hasMembership) → \(kinds)")
+                        XCTAssertEqual(
+                            kinds.last,
+                            .quit,
+                            "running=\(isRunning) hidden=\(isHidden) windows=\(hasWindows) membership=\(hasMembership) → \(kinds)"
+                        )
                     }
                 }
             }

@@ -115,9 +115,13 @@ enum DiagnosticText {
 
     static func clean(_ value: String, home: String = NSHomeDirectory()) -> String {
         let redacted = home.isEmpty ? value : value.replacingOccurrences(of: home, with: "~")
-        return String(String.UnicodeScalarView(redacted.unicodeScalars.map {
-            CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : $0
-        }))
+        return String(
+            String.UnicodeScalarView(
+                redacted.unicodeScalars.map {
+                    CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : $0
+                }
+            )
+        )
     }
 
     static func title(_ value: String?, include: Bool) -> String {
@@ -176,15 +180,22 @@ struct DiagnosticSnapshotReport {
 
             mutating func trim() {
                 removed += 1
-                if !value.differences.isEmpty { value.differences.removeLast() }
-                else if !value.inventory.isEmpty { value.inventory.removeLast() }
-                else { value.entries.removeLast(); removedEntries += 1 }
+                if !value.differences.isEmpty {
+                    value.differences.removeLast()
+                } else if !value.inventory.isEmpty {
+                    value.inventory.removeLast()
+                } else {
+                    value.entries.removeLast()
+                    removedEntries += 1
+                }
             }
         }
-        let required = ["## A. Basic\n" + basic,
-                        "## B. Permissions\n" + permissions.joined(separator: "\n"),
-                        "## C. Settings\n" + settings.joined(separator: "\n"),
-                        "## D. Taskbar state\n" + panels.joined(separator: "\n")].joined(separator: "\n\n")
+        let required = [
+            "## A. Basic\n" + basic,
+            "## B. Permissions\n" + permissions.joined(separator: "\n"),
+            "## C. Settings\n" + settings.joined(separator: "\n"),
+            "## D. Taskbar state\n" + panels.joined(separator: "\n"),
+        ].joined(separator: "\n\n")
         let issues = "\n\n## G. Recent issues\n" + recentIssues.suffix(50).joined(separator: "\n")
         var blocks = applications.map { Block(value: $0) }
         var extras = stripExtras
@@ -192,13 +203,17 @@ struct DiagnosticSnapshotReport {
         func render() -> String {
             let live = blocks.filter { !$0.omitted }
             let omitted = blocks.count - live.count
-            let e = extras + live.flatMap { block in
-                block.value.entries + (block.removedEntries > 0 ? ["... \(block.removedEntries) more strip entries"] : [])
-            } + (removedExtras > 0 ? ["... \(removedExtras) more strip entries"] : [])
-            let f = live.map { block in
-                ([block.value.header] + block.value.inventory
-                 + (block.removed > 0 ? ["... \(block.removed) more"] : [])).joined(separator: "\n")
-            } + (omitted > 0 ? ["... \(omitted) apps omitted"] : [])
+            let e =
+                extras
+                + live.flatMap { block in
+                    block.value.entries
+                        + (block.removedEntries > 0 ? ["... \(block.removedEntries) more strip entries"] : [])
+                } + (removedExtras > 0 ? ["... \(removedExtras) more strip entries"] : [])
+            let f =
+                live.map { block in
+                    ([block.value.header] + block.value.inventory
+                        + (block.removed > 0 ? ["... \(block.removed) more"] : [])).joined(separator: "\n")
+                } + (omitted > 0 ? ["... \(omitted) apps omitted"] : [])
             return required + "\n\n## E. Strip entries\n" + e.sorted().joined(separator: "\n")
                 + "\n\n## F. Window inventory\n" + f.joined(separator: "\n\n")
                 + "\n\n## Differences\n" + live.flatMap(\.value.differences).joined(separator: "\n")
@@ -207,7 +222,8 @@ struct DiagnosticSnapshotReport {
         var rendered = render()
         while rendered.utf8.count > DiagnosticText.byteLimit {
             if let longest = blocks.indices.filter({ !blocks[$0].omitted && blocks[$0].hasLines })
-                .max(by: { blocks[$0].bytes < blocks[$1].bytes }) {
+                .max(by: { blocks[$0].bytes < blocks[$1].bytes })
+            {
                 blocks[longest].trim()
             } else if !extras.isEmpty {
                 extras.removeLast()
@@ -279,9 +295,14 @@ struct DiagnosticInventoryApplication {
         var differences: [String] = []
         for seat in seats {
             let id = seat.identity
-            let evidence = "token=\(DiagnosticText.clean(id.token)) active=\(id.cgID) formerCount=\(id.formerCgIDs.count) min=\(DiagnosticText.flag(id.minimized)) \(seat.retention)"
-            lines.append("  \(evidence) E=\(seat.placement) \(DiagnosticText.title(seat.title, include: includeTitles)) \(seat.titleRules)")
-            if readError == nil && !windows.contains(where: { $0.cgID == id.cgID || $0.cgID.map(id.formerCgIDs.contains) == true }) {
+            let evidence =
+                "token=\(DiagnosticText.clean(id.token)) active=\(id.cgID) formerCount=\(id.formerCgIDs.count) min=\(DiagnosticText.flag(id.minimized)) \(seat.retention)"
+            lines.append(
+                "  \(evidence) E=\(seat.placement) \(DiagnosticText.title(seat.title, include: includeTitles)) \(seat.titleRules)"
+            )
+            if readError == nil
+                && !windows.contains(where: { $0.cgID == id.cgID || $0.cgID.map(id.formerCgIDs.contains) == true })
+            {
                 differences.append("F1 absent from F2: \(evidence)\(suffix)")
             }
         }
@@ -292,20 +313,35 @@ struct DiagnosticInventoryApplication {
                 window.cgID == seat.identity.cgID || window.cgID.map(seat.identity.formerCgIDs.contains) == true
             }
             let tokens = matched.map { DiagnosticText.clean($0.identity.token) }.joined(separator: ",")
-            lines.append("  cgID=\(window.cgID.map(String.init) ?? "?") role=\(DiagnosticText.clean(window.role ?? "?")) subrole=\(DiagnosticText.clean(window.subrole ?? "?")) size=\(window.size ?? "?") onScreen=\(DiagnosticText.flag(window.onScreen)) layer=\(window.layer.map(String.init) ?? "?") min=\(DiagnosticText.flag(window.minimized)) currentWindowEligibility=\(window.verdict) seats=[\(tokens)] \(DiagnosticText.title(window.title, include: includeTitles)) \(window.titleRules)")
+            lines.append(
+                "  cgID=\(window.cgID.map(String.init) ?? "?") role=\(DiagnosticText.clean(window.role ?? "?")) subrole=\(DiagnosticText.clean(window.subrole ?? "?")) size=\(window.size ?? "?") onScreen=\(DiagnosticText.flag(window.onScreen)) layer=\(window.layer.map(String.init) ?? "?") min=\(DiagnosticText.flag(window.minimized)) currentWindowEligibility=\(window.verdict) seats=[\(tokens)] \(DiagnosticText.title(window.title, include: includeTitles)) \(window.titleRules)"
+            )
             if matched.count > 1 {
-                differences.append("F2 multiple seats cgID=\(window.cgID.map(String.init) ?? "?")\(suffix): "
-                    + matched.map { "\($0.identity.token) \($0.retention)" }.joined(separator: " | "))
+                differences.append(
+                    "F2 multiple seats cgID=\(window.cgID.map(String.init) ?? "?")\(suffix): "
+                        + matched.map { "\($0.identity.token) \($0.retention)" }.joined(separator: " | ")
+                )
             }
         }
-        let cgOnly = readError != nil ? "? (AX unread)"
+        let cgOnly =
+            readError != nil
+            ? "? (AX unread)"
             : (cgReadFailed ? "? (CG unread)" : cgOnlyIDs.map(String.init).joined(separator: ","))
         lines.append("CG layer-0 absent from AX: " + cgOnly)
         for id in duplicateStripIDs {
-            differences.append("E duplicate cgID=\(id)\(suffix): "
-                + seats.filter { $0.identity.cgID == id }.map { "\($0.identity.token) \($0.retention)" }.joined(separator: " | "))
+            differences.append(
+                "E duplicate cgID=\(id)\(suffix): "
+                    + seats.filter { $0.identity.cgID == id }.map { "\($0.identity.token) \($0.retention)" }.joined(
+                        separator: " | "
+                    )
+            )
         }
-        return DiagnosticApplicationBlock(header: header + suffix, hasSeatOrStrip: !seats.isEmpty || !stripEntries.isEmpty,
-                                          entries: stripEntries, inventory: lines, differences: differences)
+        return DiagnosticApplicationBlock(
+            header: header + suffix,
+            hasSeatOrStrip: !seats.isEmpty || !stripEntries.isEmpty,
+            entries: stripEntries,
+            inventory: lines,
+            differences: differences
+        )
     }
 }

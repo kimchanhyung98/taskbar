@@ -64,11 +64,13 @@ final class AppNameRegistry {
     /// `Weixin`，而英文系统里这个 app 叫 `WeChat`，两个都不等于「微信」——英文系统 + 大陆账号的
     /// 用户（海外华人）因此进不了消息区、进了也认不出主窗口。已归一化（小写）。
     static let productAliases: [String: Set<String>] = [
-        "com.tencent.xinWeChat": ["weixin"],
+        "com.tencent.xinWeChat": ["weixin"]
     ]
 
-    init(bundleNamesLoader: @escaping (String) -> Set<String>,
-         runningNameLoader: @escaping (String) -> String?) {
+    init(
+        bundleNamesLoader: @escaping (String) -> Set<String>,
+        runningNameLoader: @escaping (String) -> String?
+    ) {
         self.bundleNamesLoader = bundleNamesLoader
         self.runningNameLoader = runningNameLoader
     }

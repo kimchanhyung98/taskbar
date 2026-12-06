@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   test:
-    name: Localization check + unit tests
+    name: Format + localization + unit tests
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -30,6 +30,9 @@ jobs:
           echo "Using $XCODE"
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
+
+      - name: Swift format check
+        run: make format-check
 
       - name: Localization catalog check
         run: python3 Scripts/check_localization.py

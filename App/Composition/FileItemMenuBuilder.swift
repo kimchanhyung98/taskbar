@@ -23,12 +23,14 @@ enum FileItemMenuBuilder {
         /// 移到废纸篓成功后的额外收尾（中转弹窗同步移出暂存条目）。
         var onTrashed: (() -> Void)?
 
-        init(url: URL,
-             isDirectory: Bool,
-             closePopup: @escaping () -> Void,
-             pinFolder: (() -> Void)? = nil,
-             removeFromShelf: (() -> Void)? = nil,
-             onTrashed: (() -> Void)? = nil) {
+        init(
+            url: URL,
+            isDirectory: Bool,
+            closePopup: @escaping () -> Void,
+            pinFolder: (() -> Void)? = nil,
+            removeFromShelf: (() -> Void)? = nil,
+            onTrashed: (() -> Void)? = nil
+        ) {
             self.url = url
             self.isDirectory = isDirectory
             self.closePopup = closePopup
@@ -43,26 +45,34 @@ enum FileItemMenuBuilder {
         let url = context.url
         let closePopup = context.closePopup
 
-        menu.addItem(ClosureMenuItem(String(localized: "Open")) {
-            NSWorkspace.shared.open(url)
-            closePopup()
-        })
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Open")) {
+                NSWorkspace.shared.open(url)
+                closePopup()
+            }
+        )
         menu.addItem(openWithItem(url: url, closePopup: closePopup))
-        menu.addItem(ClosureMenuItem(String(localized: "Show in Finder")) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-            closePopup()
-        })
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Show in Finder")) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+                closePopup()
+            }
+        )
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(String(localized: "Copy")) {
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.writeObjects([url as NSURL])
-        })
-        menu.addItem(ClosureMenuItem(String(localized: "Copy Path")) {
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(url.path, forType: .string)
-        })
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Copy")) {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.writeObjects([url as NSURL])
+            }
+        )
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Copy Path")) {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(url.path, forType: .string)
+            }
+        )
         if context.pinFolder != nil || context.removeFromShelf != nil {
             menu.addItem(.separator())
             if let pinFolder = context.pinFolder {
@@ -74,15 +84,17 @@ enum FileItemMenuBuilder {
         }
         menu.addItem(.separator())
         let onTrashed = context.onTrashed
-        menu.addItem(ClosureMenuItem(String(localized: "Move to Trash")) {
-            do {
-                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                TrashStateStore.shared.noteTrashedInApp()
-                onTrashed?()
-            } catch {
-                NSSound.beep()   // 失败（权限/只读卷等）不弹框,与访达的静默拒绝一致
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Move to Trash")) {
+                do {
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                    TrashStateStore.shared.noteTrashedInApp()
+                    onTrashed?()
+                } catch {
+                    NSSound.beep()  // 失败（权限/只读卷等）不弹框,与访达的静默拒绝一致
+                }
             }
-        })
+        )
         return menu
     }
 
@@ -111,13 +123,17 @@ enum FileItemMenuBuilder {
         }
         for appURL in apps {
             let isDefault = appURL.standardizedFileURL.path == defaultPath
-            let title = isDefault
+            let title =
+                isDefault
                 ? String(format: String(localized: "%@ (default)"), displayName(appURL))
                 : displayName(appURL)
             let appItem = ClosureMenuItem(title) {
-                NSWorkspace.shared.open([url], withApplicationAt: appURL,
-                                        configuration: NSWorkspace.OpenConfiguration(),
-                                        completionHandler: nil)
+                NSWorkspace.shared.open(
+                    [url],
+                    withApplicationAt: appURL,
+                    configuration: NSWorkspace.OpenConfiguration(),
+                    completionHandler: nil
+                )
                 closePopup()
             }
             // copy() 再改 size：icon(forFile:) 是共享缓存对象（AppMenuFragments 惯例）。

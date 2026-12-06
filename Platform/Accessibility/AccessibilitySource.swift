@@ -19,11 +19,13 @@ final class AccessibilitySource {
         guard AXIsProcessTrusted() else { return [] }
         let now = Date()
 
-        let apps = Array(NSWorkspace.shared.runningApplications.filter {
-            !$0.isTerminated
-                && $0.activationPolicy != .prohibited
-                && FinderWindowRules.isFinder(bundleIdentifier: $0.bundleIdentifier) == false
-        })
+        let apps = Array(
+            NSWorkspace.shared.runningApplications.filter {
+                !$0.isTerminated
+                    && $0.activationPolicy != .prohibited
+                    && FinderWindowRules.isFinder(bundleIdentifier: $0.bundleIdentifier) == false
+            }
+        )
         let scannedPIDs = Set(apps.map(\.processIdentifier))
 
         var observations: [SystemObservation] = []
@@ -52,7 +54,7 @@ final class AccessibilitySource {
         }
 
         for (signature, previous) in previousObservationsBySignature
-            where nextObservationsBySignature[signature] == nil && scannedPIDs.contains(previous.pid) {
+        where nextObservationsBySignature[signature] == nil && scannedPIDs.contains(previous.pid) {
             observations.append(
                 SystemObservation(
                     timestamp: now,
@@ -161,9 +163,10 @@ final class AccessibilitySource {
 
     private func observationSignature(_ observation: SystemObservation) -> String {
         let title = observation.title?.lowercased() ?? "<untitled>"
-        let frame = observation.bounds.map {
-            "\($0.origin.x.rounded()):\($0.origin.y.rounded()):\($0.width.rounded()):\($0.height.rounded())"
-        } ?? "<unknown>"
+        let frame =
+            observation.bounds.map {
+                "\($0.origin.x.rounded()):\($0.origin.y.rounded()):\($0.width.rounded()):\($0.height.rounded())"
+            } ?? "<unknown>"
         return "\(observation.pid)|\(title)|\(frame)"
     }
 }
@@ -233,11 +236,13 @@ struct AccessibilityWindowActionExecutor {
         title: String?,
         bounds: CGRect?
     ) -> WindowHandle? {
-        guard let handle = reader.captureHandle(
-            forPID: pid,
-            cgWindowID: cgWindowID,
-            messagingTimeout: 0.1
-        ) else { return nil }
+        guard
+            let handle = reader.captureHandle(
+                forPID: pid,
+                cgWindowID: cgWindowID,
+                messagingTimeout: 0.1
+            )
+        else { return nil }
         return Self.fastHandle(
             from: handle,
             target: WindowTarget(pid: pid, title: title, bounds: bounds)
@@ -281,12 +286,14 @@ struct AccessibilityWindowActionExecutor {
         attempts: Int = 1,
         retryIntervalMicroseconds: useconds_t = 0
     ) -> WindowHandle? {
-        guard let handle = reader.captureHandle(
-            for: AXWindowTarget(pid: target.pid, title: target.title, bounds: target.bounds),
-            attempts: attempts,
-            retryIntervalMicroseconds: retryIntervalMicroseconds,
-            messagingTimeout: 0.5
-        ) else {
+        guard
+            let handle = reader.captureHandle(
+                for: AXWindowTarget(pid: target.pid, title: target.title, bounds: target.bounds),
+                attempts: attempts,
+                retryIntervalMicroseconds: retryIntervalMicroseconds,
+                messagingTimeout: 0.5
+            )
+        else {
             return nil
         }
         return WindowHandle(
@@ -302,8 +309,13 @@ struct AccessibilityWindowActionExecutor {
             // Read-only survey, intentionally absent from the default click path.
             let role = reader.stringAttribute(kAXRoleAttribute as CFString, from: handle.element, maxAttempts: 1)
             let subrole = reader.stringAttribute(kAXSubroleAttribute as CFString, from: handle.element, maxAttempts: 1)
-            let hasMinimizeButton = axElementAttribute(kAXMinimizeButtonAttribute as CFString, from: handle.element) != nil
-            let currentMinimized = reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element, maxAttempts: 1)
+            let hasMinimizeButton =
+                axElementAttribute(kAXMinimizeButtonAttribute as CFString, from: handle.element) != nil
+            let currentMinimized = reader.boolAttribute(
+                kAXMinimizedAttribute as CFString,
+                from: handle.element,
+                maxAttempts: 1
+            )
             var minimizedSettable: DarwinBoolean = false
             _ = AXUIElementIsAttributeSettable(handle.element, kAXMinimizedAttribute as CFString, &minimizedSettable)
             let probeApp = NSRunningApplication(processIdentifier: handle.pid)
@@ -314,7 +326,9 @@ struct AccessibilityWindowActionExecutor {
             case .prohibited: probePolicyStr = "prohibited"
             default: probePolicyStr = "nil"
             }
-            Self.chipProbeLogger.info("minimize-ax-probe app=\(probeApp?.localizedName ?? "(unknown)", privacy: .public) bundleID=\(probeApp?.bundleIdentifier ?? "(none)", privacy: .public) activationPolicy=\(probePolicyStr, privacy: .public) role=\(role ?? "nil", privacy: .public) subrole=\(subrole ?? "nil", privacy: .public) hasMinimizeButton=\(hasMinimizeButton, privacy: .public) currentMinimized=\(String(describing: currentMinimized), privacy: .public) minimizedSettable=\(minimizedSettable.boolValue, privacy: .public)")
+            Self.chipProbeLogger.info(
+                "minimize-ax-probe app=\(probeApp?.localizedName ?? "(unknown)", privacy: .public) bundleID=\(probeApp?.bundleIdentifier ?? "(none)", privacy: .public) activationPolicy=\(probePolicyStr, privacy: .public) role=\(role ?? "nil", privacy: .public) subrole=\(subrole ?? "nil", privacy: .public) hasMinimizeButton=\(hasMinimizeButton, privacy: .public) currentMinimized=\(String(describing: currentMinimized), privacy: .public) minimizedSettable=\(minimizedSettable.boolValue, privacy: .public)"
+            )
         }
 
         if setMinimized(true, for: handle) {
@@ -473,9 +487,10 @@ struct AccessibilityWindowActionExecutor {
         let deadline = ProcessInfo.processInfo.systemUptime + cap
         repeat {
             if let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]],
-               let info = list.first,
-               (info[kCGWindowIsOnscreen as String] as? Bool) == true,
-               (info[kCGWindowLayer as String] as? Int) == 0 {
+                let info = list.first,
+                (info[kCGWindowIsOnscreen as String] as? Bool) == true,
+                (info[kCGWindowLayer as String] as? Int) == 0
+            {
                 return true
             }
             usleep(2_000)
@@ -497,16 +512,22 @@ struct AccessibilityWindowActionExecutor {
             let readError = AXUIElementCopyAttributeValue(handle.element, kAXCloseButtonAttribute as CFString, &raw)
             if readError == .success, let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() {
                 let pressError = AXUIElementPerformAction(raw as! AXUIElement, kAXPressAction as CFString)
-                Self.chipProbeLogger.info("close-press pid=\(handle.pid, privacy: .public) error=\(pressError.rawValue, privacy: .public) attempt=\(attempts, privacy: .public)")
+                Self.chipProbeLogger.info(
+                    "close-press pid=\(handle.pid, privacy: .public) error=\(pressError.rawValue, privacy: .public) attempt=\(attempts, privacy: .public)"
+                )
                 if pressError == .success { return true }
                 if pressError != .cannotComplete { return false }
             } else if readError != .cannotComplete {
-                Self.chipProbeLogger.info("close-button-read failed pid=\(handle.pid, privacy: .public) error=\(readError.rawValue, privacy: .public)")
+                Self.chipProbeLogger.info(
+                    "close-button-read failed pid=\(handle.pid, privacy: .public) error=\(readError.rawValue, privacy: .public)"
+                )
                 return false
             }
             usleep(50_000)
         } while Date() < deadline
-        Self.chipProbeLogger.info("close gave up pid=\(handle.pid, privacy: .public) attempts=\(attempts, privacy: .public)")
+        Self.chipProbeLogger.info(
+            "close gave up pid=\(handle.pid, privacy: .public) attempts=\(attempts, privacy: .public)"
+        )
         return false
     }
 
@@ -531,7 +552,8 @@ struct AccessibilityWindowActionExecutor {
                 return true
             }
             if let rebound = recapture(from: handle),
-               isFocused(rebound) {
+                isFocused(rebound)
+            {
                 return true
             }
             usleep(pollIntervalMicroseconds)
@@ -578,15 +600,19 @@ struct AccessibilityWindowActionExecutor {
             usleep(20_000)
         } while true
         guard let focused, CFEqual(focused, handle.element) else {
-            Self.chipProbeLogger.info("postactivate-target focused-gate failed pid=\(handle.pid, privacy: .public) readError=\(readError.rawValue, privacy: .public)")
+            Self.chipProbeLogger.info(
+                "postactivate-target focused-gate failed pid=\(handle.pid, privacy: .public) readError=\(readError.rawValue, privacy: .public)"
+            )
             return .none
         }
 
         let ourPID = pid_t(ProcessInfo.processInfo.processIdentifier)
-        guard let list = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return .none }
+        guard
+            let list = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else { return .none }
 
         var zOrder: [MinimizeHandoffTarget.ZOrderedWindow] = []
         for info in list {
@@ -603,7 +629,9 @@ struct AccessibilityWindowActionExecutor {
                 "postactivate-target candidate=\(NSRunningApplication(processIdentifier: pid)?.localizedName ?? "(unknown)", privacy: .public) pid=\(pid, privacy: .public) wid=\(wid, privacy: .public) windowID=\(windowID.rawValue, privacy: .public)"
             )
         case .siblingTakesOver(let windowID):
-            Self.chipProbeLogger.info("postactivate-target sibling-takes-over pid=\(handle.pid, privacy: .public) windowID=\(windowID.rawValue, privacy: .public)")
+            Self.chipProbeLogger.info(
+                "postactivate-target sibling-takes-over pid=\(handle.pid, privacy: .public) windowID=\(windowID.rawValue, privacy: .public)"
+            )
         case .none:
             Self.chipProbeLogger.info("postactivate-target no-eligible-candidate pid=\(handle.pid, privacy: .public)")
         }
@@ -618,7 +646,7 @@ struct AccessibilityWindowActionExecutor {
     private static let getProcessForPID: GetProcessForPIDFunc? = {
         let paths = [
             "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            "/System/Library/Frameworks/CoreServices.framework/CoreServices"
+            "/System/Library/Frameworks/CoreServices.framework/CoreServices",
         ]
         for path in paths {
             guard let handle = dlopen(path, RTLD_LAZY) else { continue }
@@ -635,8 +663,12 @@ struct AccessibilityWindowActionExecutor {
     /// 它翻了之后目标 App 仍可能没处理完失活，此时最小化 AppKit 照样提拔兄弟（矩阵 M1/M2/M3
     /// 各 1–3/10；加 AX 闸后 M4/M5 均 0/20）。旧的公开 API `SetFrontProcessWithOptions(FrontWindowOnly)`
     /// 会先把交接窗口抬到被收窗口之上，动画从别人背后开始，已弃用。
-    func switchFrontmostForHandoff(toPID pid: pid_t, windowID: CGWindowID, awaitingDeactivationOf targetPID: pid_t,
-                                   deactivationCap: TimeInterval = 0.1) -> Bool {
+    func switchFrontmostForHandoff(
+        toPID pid: pid_t,
+        windowID: CGWindowID,
+        awaitingDeactivationOf targetPID: pid_t,
+        deactivationCap: TimeInterval = 0.1
+    ) -> Bool {
         let route: String
         if postSkyLightFrontSwitchOnly(pid: pid, windowID: windowID, mode: Self.kCPSNoWindows) {
             route = "skylight"
@@ -664,7 +696,9 @@ struct AccessibilityWindowActionExecutor {
             if stillFrontmost == false { break }
             usleep(2_000)
         } while Date() < deadline
-        Self.chipProbeLogger.info("switch-frontmost-handoff pid=\(pid, privacy: .public) route=\(route, privacy: .public) targetStillFrontmost=\(String(describing: stillFrontmost), privacy: .public) axError=\(lastAXError, privacy: .public) waitMs=\(Int(Date().timeIntervalSince(waitStart) * 1000), privacy: .public)")
+        Self.chipProbeLogger.info(
+            "switch-frontmost-handoff pid=\(pid, privacy: .public) route=\(route, privacy: .public) targetStillFrontmost=\(String(describing: stillFrontmost), privacy: .public) axError=\(lastAXError, privacy: .public) waitMs=\(Int(Date().timeIntervalSince(waitStart) * 1000), privacy: .public)"
+        )
         return true
     }
 
@@ -685,8 +719,9 @@ struct AccessibilityWindowActionExecutor {
 
     private static let skyLightFocus: (slps: SLPSSetFrontWindowFunc, post: SLPSPostEventFunc)? = {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
-              let slps = dlsym(handle, "_SLPSSetFrontProcessWithOptions"),
-              let post = dlsym(handle, "SLPSPostEventRecordTo") else { return nil }
+            let slps = dlsym(handle, "_SLPSSetFrontProcessWithOptions"),
+            let post = dlsym(handle, "SLPSPostEventRecordTo")
+        else { return nil }
         return (
             unsafeBitCast(slps, to: SLPSSetFrontWindowFunc.self),
             unsafeBitCast(post, to: SLPSPostEventFunc.self)
@@ -769,9 +804,9 @@ struct AccessibilityWindowActionExecutor {
         guard let focus = Self.skyLightFocus, var psn = Self.processSerialNumber(for: pid) else { return false }
 
         var event = [UInt8](repeating: 0, count: 0x100)
-        event[0x04] = 0xf8            // 记录声明长度（不随缓冲区变）
-        event[0x08] = 0x01            // kCGEventLeftMouseDown；只发 down，不发 up
-        event[0x3a] = 0x10            // 用途未知；yabai / Hammerspoon / AltTab 均置 0x10
+        event[0x04] = 0xf8  // 记录声明长度（不随缓冲区变）
+        event[0x08] = 0x01  // kCGEventLeftMouseDown；只发 down，不发 up
+        event[0x3a] = 0x10  // 用途未知；yabai / Hammerspoon / AltTab 均置 0x10
         var wid = windowID
         withUnsafeBytes(of: &wid) { bytes in
             for index in 0..<4 {
@@ -938,7 +973,8 @@ struct PlatformActionExecutor {
         onHandoffActivePrediction: ((WindowID) -> Void)?
     ) -> Bool {
         guard let windowID = request.windowID,
-              let record = snapshot.windows[windowID] else {
+            let record = snapshot.windows[windowID]
+        else {
             return false
         }
         // 沉降门先验(v2,2026-08-25):门层刚对该窗口派发过 minimize(priorWindow 内)。
@@ -973,10 +1009,11 @@ struct PlatformActionExecutor {
         // inactive,而窗口实际在 genie 中/屏外——此时提前聚焦的前台切换就是 07-05 矩阵里
         // 3/3 提拔兄弟的裸切换(owner 点击日志实锤该路径在风暴中触发过)。
         if request.kind == .activateWindow,
-           !forcedMinimizedPrior,
-           let cgWindowID = record.cgWindowID,
-           record.status == .active || record.status == .inactive,
-           NSRunningApplication(processIdentifier: record.pid)?.isActive != true {
+            !forcedMinimizedPrior,
+            let cgWindowID = record.cgWindowID,
+            record.status == .active || record.status == .inactive,
+            NSRunningApplication(processIdentifier: record.pid)?.isActive != true
+        {
             windowExecutor.focusWindowEarly(pid: record.pid, cgWindowID: cgWindowID)
             ClickLatencyTrace.mark(windowID: request.windowID?.rawValue, "earlyFocus")
         }
@@ -1000,7 +1037,10 @@ struct PlatformActionExecutor {
         }
 
         let target = AccessibilityWindowActionExecutor.WindowTarget(
-            pid: record.pid, title: record.title, bounds: record.bounds)
+            pid: record.pid,
+            title: record.title,
+            bounds: record.bounds
+        )
         // After unhide, skip the fast cgWindowID path — it may return a handle whose AX
         // element is still transitioning. Use the retry-capable captureHandle instead.
         // 命中的是哪一档，是这轮改动能不能证明有效的关键分类信息（缓存 / 快路径 / 全量链）。
@@ -1043,12 +1083,14 @@ struct PlatformActionExecutor {
         ClickLatencyTrace.mark(windowID: request.windowID?.rawValue, "handle", detail: captureTier)
 
         guard let handle else {
-            guard WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
-                requestKind: request.kind,
-                isFinderWindow: isFinderWindow,
-                minimizeAppFallbackEnabled: switches.minimizeAppFallbackEnabled,
-                knownMinimized: effectiveKnownMinimized
-            ) else {
+            guard
+                WindowHandleCapturePlan.usesAppFallbackAfterCaptureFailure(
+                    requestKind: request.kind,
+                    isFinderWindow: isFinderWindow,
+                    minimizeAppFallbackEnabled: switches.minimizeAppFallbackEnabled,
+                    knownMinimized: effectiveKnownMinimized
+                )
+            else {
                 return false
             }
             return executeAppFallback(request: request, record: record)
@@ -1066,14 +1108,21 @@ struct PlatformActionExecutor {
                 awaitOnScreenBeforeFocus: forcedMinimizedPrior
             )
         case .minimizeWindow:
-            let handoff = beginHandoff(handle: handle, record: record, snapshot: snapshot,
-                                       onHandoffActivePrediction: onHandoffActivePrediction, patience: .minimize)
+            let handoff = beginHandoff(
+                handle: handle,
+                record: record,
+                snapshot: snapshot,
+                onHandoffActivePrediction: onHandoffActivePrediction,
+                patience: .minimize
+            )
             let preSwitched = handoff.preSwitched
 
             func finishSuccessfulMinimize(_ exec: AccessibilityWindowActionExecutor.ActionExecution) -> Bool {
                 finishHandoff(handoff)
                 if switches.chipProbeEnabled {
-                    Self.chipProbeLogger.info("minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(exec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(exec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: exec.verifiedMinimized), privacy: .public)")
+                    Self.chipProbeLogger.info(
+                        "minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(exec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(exec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: exec.verifiedMinimized), privacy: .public)"
+                    )
                 }
                 return true
             }
@@ -1087,7 +1136,9 @@ struct PlatformActionExecutor {
                 if let h = windowExecutor.captureHandle(for: target, attempts: 2, retryIntervalMicroseconds: 100_000) {
                     let retryExec = windowExecutor.minimize(h)
                     if switches.chipProbeEnabled {
-                        Self.chipProbeLogger.info("minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(retryExec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(retryExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: retryExec.verifiedMinimized), privacy: .public)")
+                        Self.chipProbeLogger.info(
+                            "minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(retryExec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(retryExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: retryExec.verifiedMinimized), privacy: .public)"
+                        )
                     }
                     return retryExec.success
                 }
@@ -1104,7 +1155,9 @@ struct PlatformActionExecutor {
                     usleep(120_000)
                     let retryExec = windowExecutor.minimize(handle)
                     if switches.chipProbeEnabled {
-                        Self.chipProbeLogger.info("minimize-retry attempt=\(attempt, privacy: .public) windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(retryExec.success, privacy: .public) mechanism=\(retryExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: retryExec.verifiedMinimized), privacy: .public)")
+                        Self.chipProbeLogger.info(
+                            "minimize-retry attempt=\(attempt, privacy: .public) windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(retryExec.success, privacy: .public) mechanism=\(retryExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: retryExec.verifiedMinimized), privacy: .public)"
+                        )
                     }
                     if retryExec.success {
                         return finishSuccessfulMinimize(retryExec)
@@ -1112,14 +1165,21 @@ struct PlatformActionExecutor {
                 }
             }
             if switches.chipProbeEnabled {
-                Self.chipProbeLogger.info("minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(minExec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(minExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: minExec.verifiedMinimized), privacy: .public)")
+                Self.chipProbeLogger.info(
+                    "minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(minExec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(minExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: minExec.verifiedMinimized), privacy: .public)"
+                )
             }
             return false
         case .closeWindow:
             // Same hand-off as minimize: closing the active app's key window otherwise makes AppKit
             // raise that app's next window over whatever was directly beneath.
-            let handoff = beginHandoff(handle: handle, record: record, snapshot: snapshot,
-                                       onHandoffActivePrediction: onHandoffActivePrediction, patience: .close)
+            let handoff = beginHandoff(
+                handle: handle,
+                record: record,
+                snapshot: snapshot,
+                onHandoffActivePrediction: onHandoffActivePrediction,
+                patience: .close
+            )
             if windowExecutor.close(handle) {
                 finishHandoff(handoff)
                 return true
@@ -1165,7 +1225,10 @@ struct PlatformActionExecutor {
         patience: HandoffPatience
     ) -> Handoff {
         let verdict = windowExecutor.findBackgroundActivationTarget(
-            for: handle, record: record, snapshot: snapshot, focusedReadBudget: patience.focusedReadBudget
+            for: handle,
+            record: record,
+            snapshot: snapshot,
+            focusedReadBudget: patience.focusedReadBudget
         )
         // 接手者预测尽早回传（动作尚未执行）：越早写乐观 .active，越能覆盖极快的
         // 「收窗 1 → 点窗 2」第二击。动作失败时预测由顶替清除自愈（目标仍 .active 兑现）。
@@ -1180,7 +1243,9 @@ struct PlatformActionExecutor {
             handoff.targetPID = pid
             handoff.windowID = wid
             handoff.preSwitched = windowExecutor.switchFrontmostForHandoff(
-                toPID: pid, windowID: wid, awaitingDeactivationOf: handle.pid,
+                toPID: pid,
+                windowID: wid,
+                awaitingDeactivationOf: handle.pid,
                 deactivationCap: patience.deactivationCap
             )
         }
@@ -1194,10 +1259,13 @@ struct PlatformActionExecutor {
         }
         if !handoff.preSwitched, let targetPID = handoff.targetPID {
             usleep(Self.postMinimizeActivateDelayMicroseconds)
-            let activated = NSRunningApplication(processIdentifier: targetPID)?
+            let activated =
+                NSRunningApplication(processIdentifier: targetPID)?
                 .activate(options: [.activateIgnoringOtherApps]) ?? false
             if switches.chipProbeEnabled {
-                Self.chipProbeLogger.info("postactivate-background-fallback pid=\(targetPID, privacy: .public) activated=\(activated, privacy: .public)")
+                Self.chipProbeLogger.info(
+                    "postactivate-background-fallback pid=\(targetPID, privacy: .public) activated=\(activated, privacy: .public)"
+                )
             }
         }
     }
@@ -1210,7 +1278,8 @@ struct PlatformActionExecutor {
             // Finder persistent chip (no open windows): open a new Finder window where Finder's own
             // "New Finder windows show" setting points, as the system Dock does.
             if record.id.rawValue.hasPrefix("app-"),
-               FinderWindowRules.isFinder(bundleIdentifier: record.bundleIdentifier) {
+                FinderWindowRules.isFinder(bundleIdentifier: record.bundleIdentifier)
+            {
                 FinderNewWindowOpener.openNewWindow()
                 return true
             }
@@ -1243,9 +1312,10 @@ struct PlatformActionExecutor {
 
     private func postCommandN(toPID pid: pid_t) -> Bool {
         guard let source = CGEventSource(stateID: .combinedSessionState) else { return false }
-        let keyN: CGKeyCode = 45 // kVK_ANSI_N
+        let keyN: CGKeyCode = 45  // kVK_ANSI_N
         guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyN, keyDown: true),
-              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyN, keyDown: false) else {
+            let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyN, keyDown: false)
+        else {
             return false
         }
         keyDown.flags = .maskCommand
@@ -1259,7 +1329,8 @@ struct PlatformActionExecutor {
 private func windows(for pid: pid_t) -> [AXUIElement] {
     let appElement = AXUIElementCreateApplication(pid)
     guard let value = axCopyAttributeValue(kAXWindowsAttribute as CFString, from: appElement),
-          let elements = value as? [AXUIElement] else {
+        let elements = value as? [AXUIElement]
+    else {
         return []
     }
     return elements
@@ -1267,7 +1338,8 @@ private func windows(for pid: pid_t) -> [AXUIElement] {
 
 private func axStringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
     guard let value = axCopyAttributeValue(attribute, from: element),
-          let text = value as? String else {
+        let text = value as? String
+    else {
         return nil
     }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1276,7 +1348,8 @@ private func axStringAttribute(_ attribute: CFString, from element: AXUIElement)
 
 private func axBoolAttribute(_ attribute: CFString, from element: AXUIElement) -> Bool? {
     guard let value = axCopyAttributeValue(attribute, from: element),
-          let number = value as? NSNumber else {
+        let number = value as? NSNumber
+    else {
         return nil
     }
     return number.boolValue
@@ -1286,7 +1359,8 @@ private func axElementAttribute(_ attribute: CFString, from element: AXUIElement
     // 跨进程 AX 返回值的类型由对方进程决定，实现有 bug 的 App 可能返回别的 CF 类型。
     // 不验类型直接 bitcast 是未定义行为，强制转换会直接 trap——代价都是整条任务条崩掉，先验类型再转。
     guard let value = axCopyAttributeValue(attribute, from: element),
-          CFGetTypeID(value) == AXUIElementGetTypeID() else {
+        CFGetTypeID(value) == AXUIElementGetTypeID()
+    else {
         return nil
     }
     return (value as! AXUIElement)
@@ -1294,13 +1368,15 @@ private func axElementAttribute(_ attribute: CFString, from element: AXUIElement
 
 private func axFrame(of element: AXUIElement) -> CGRect? {
     guard let positionAX = axCopyAttributeValue(kAXPositionAttribute as CFString, from: element),
-          let sizeAX = axCopyAttributeValue(kAXSizeAttribute as CFString, from: element) else {
+        let sizeAX = axCopyAttributeValue(kAXSizeAttribute as CFString, from: element)
+    else {
         return nil
     }
 
     // 同上：位置 / 尺寸也可能不是 AXValue，先验 CF 类型再转（`FrontmostWindowGeometryObserver` 同一条守则）。
     guard CFGetTypeID(positionAX) == AXValueGetTypeID(),
-          CFGetTypeID(sizeAX) == AXValueGetTypeID() else {
+        CFGetTypeID(sizeAX) == AXValueGetTypeID()
+    else {
         return nil
     }
     let position = positionAX as! AXValue
@@ -1309,9 +1385,10 @@ private func axFrame(of element: AXUIElement) -> CGRect? {
     var point = CGPoint.zero
     var size = CGSize.zero
     guard AXValueGetType(position) == .cgPoint,
-          AXValueGetType(sizeValueRef) == .cgSize,
-          AXValueGetValue(position, .cgPoint, &point),
-          AXValueGetValue(sizeValueRef, .cgSize, &size) else {
+        AXValueGetType(sizeValueRef) == .cgSize,
+        AXValueGetValue(position, .cgPoint, &point),
+        AXValueGetValue(sizeValueRef, .cgSize, &size)
+    else {
         return nil
     }
 

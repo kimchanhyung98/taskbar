@@ -78,8 +78,8 @@ final class ProcessLivenessTests: XCTestCase {
         ]
         let envp: [UnsafeMutablePointer<CChar>?] = [nil]
         defer {
-            argv.compactMap { $0 }.forEach { free($0) }
-            envp.compactMap { $0 }.forEach { free($0) }
+            for pointer in argv.compactMap({ $0 }) { free(pointer) }
+            for pointer in envp.compactMap({ $0 }) { free(pointer) }
         }
         let spawnResult = posix_spawn(&pid, "/usr/bin/true", nil, nil, argv, envp)
         XCTAssertEqual(spawnResult, 0, "posix_spawn of /usr/bin/true should succeed")

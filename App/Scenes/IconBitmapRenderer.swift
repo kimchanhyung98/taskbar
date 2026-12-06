@@ -13,10 +13,12 @@ import AppKit
 enum IconBitmapRenderer {
     /// `appearance` selects the rendition family (the Trash is always the light one); `nil`
     /// draws in the current appearance.
-    static func render(_ source: NSImage, points: CGFloat, displayScale: CGFloat, appearance: NSAppearance?) -> NSImage? {
+    static func render(_ source: NSImage, points: CGFloat, displayScale: CGFloat, appearance: NSAppearance?) -> NSImage?
+    {
         let reps = source.representations
         let renditions = reps.map { IconRenditionChoice.Rendition(points: $0.size.width, pixels: $0.pixelsWide) }
-        guard let index = IconRenditionChoice.sourceIndex(in: renditions, points: points, displayScale: displayScale) else {
+        guard let index = IconRenditionChoice.sourceIndex(in: renditions, points: points, displayScale: displayScale)
+        else {
             return nil
         }
         let rep = reps[index]
@@ -32,9 +34,17 @@ enum IconBitmapRenderer {
             draw()
         }
         guard let sourceImage,
-              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil,
+                width: pixels,
+                height: pixels,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        else {
             return nil
         }
         context.interpolationQuality = .high
@@ -77,23 +87,37 @@ final class IconBitmapCache {
     /// `allowsRendering == false` (a height drag in progress, where every tick is a new size)
     /// returns the nearest size already rendered and lets the layer scale it; the first request
     /// for an icon still renders, so nothing is ever drawn from the unrendered source.
-    func image(name: String, points: CGFloat, displayScale: CGFloat, appearance: NSAppearance?,
-               allowsRendering: Bool, source: () -> NSImage) -> NSImage {
+    func image(
+        name: String,
+        points: CGFloat,
+        displayScale: CGFloat,
+        appearance: NSAppearance?,
+        allowsRendering: Bool,
+        source: () -> NSImage
+    ) -> NSImage {
         let appearanceName = appearance?.name.rawValue ?? ""
         let pixels = IconRenditionChoice.pixels(points: points, displayScale: displayScale)
         let key = Key(name: name, pixels: pixels, appearance: appearanceName)
         if let cached = bitmaps[key] { return cached }
         let sizesKey = name + "|" + appearanceName
         if !allowsRendering,
-           let standIn = IconRenditionChoice.standInPixels(rendered: renderedSizes[sizesKey] ?? [], target: pixels),
-           let cached = bitmaps[Key(name: name, pixels: standIn, appearance: appearanceName)] {
+            let standIn = IconRenditionChoice.standInPixels(rendered: renderedSizes[sizesKey] ?? [], target: pixels),
+            let cached = bitmaps[Key(name: name, pixels: standIn, appearance: appearanceName)]
+        {
             return cached
         }
         let original = source()
-        guard let rendered = IconBitmapRenderer.render(original, points: points, displayScale: displayScale, appearance: appearance) else {
+        guard
+            let rendered = IconBitmapRenderer.render(
+                original,
+                points: points,
+                displayScale: displayScale,
+                appearance: appearance
+            )
+        else {
             return original
         }
-        if bitmaps.count >= 256 {   // growth guard only; a session sees a few sizes per icon
+        if bitmaps.count >= 256 {  // growth guard only; a session sees a few sizes per icon
             bitmaps.removeAll()
             renderedSizes.removeAll()
         }

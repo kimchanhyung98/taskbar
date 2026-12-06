@@ -6,9 +6,11 @@ extension TrashStateStore {
         fileTrasher: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
         workQueue: AppRuntime.actionQueue,
         changeStamp: { TrashChangeStamp.live() },
-        directoryObserver: TrashDirectoryWatcher(directories: { TrashChangeStamp.liveDirectories() },
-                                                 notificationCenter: NSWorkspace.shared.notificationCenter,
-                                                 workQueue: AppRuntime.actionQueue),
+        directoryObserver: TrashDirectoryWatcher(
+            directories: { TrashChangeStamp.liveDirectories() },
+            notificationCenter: NSWorkspace.shared.notificationCenter,
+            workQueue: AppRuntime.actionQueue
+        ),
         confirmEmpty: { completion in
             // Run the modal loop from a run-loop block, never inside a main-queue block: CFRunLoop
             // does not service the main dispatch queue in a modal loop nested in one, so every
@@ -17,7 +19,9 @@ extension TrashStateStore {
                 MainActor.assumeIsolated {
                     NSApp.activate(ignoringOtherApps: true)
                     let alert = NSAlert()
-                    alert.messageText = String(localized: "Are you sure you want to permanently erase the items in the Trash?")
+                    alert.messageText = String(
+                        localized: "Are you sure you want to permanently erase the items in the Trash?"
+                    )
                     alert.informativeText = String(localized: "You can’t undo this action.")
                     alert.addButton(withTitle: String(localized: "Empty Trash")).hasDestructiveAction = true
                     alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
@@ -61,8 +65,10 @@ extension TrashDropEffects {
         displayName: { FileManager.default.displayName(atPath: $0.path) },
         playTrashSound: {
             // The global "Play user interface sound effects" switch; absent means on.
-            let enabled = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?[
-                "com.apple.sound.uiaudio.enabled"] as? Int ?? 1
+            let enabled =
+                UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?[
+                    "com.apple.sound.uiaudio.enabled"
+                ] as? Int ?? 1
             guard enabled != 0 else { return }
             TrashDropEffects.dragToTrashSound?.play()
         },
@@ -77,12 +83,17 @@ extension TrashDropEffects {
                     switch notice {
                     case let .applicationsInUse(names):
                         alert.messageText = String(
-                            format: String(localized: "The operation can’t be completed because the item “%@” is in use."),
-                            ListFormatter.localizedString(byJoining: names))
+                            format: String(
+                                localized: "The operation can’t be completed because the item “%@” is in use."
+                            ),
+                            ListFormatter.localizedString(byJoining: names)
+                        )
                         alert.informativeText = String(localized: "Quit the app, then try again.")
                     case let .ejectFailed(name):
                         alert.messageText = String(
-                            format: String(localized: "You can’t eject “%@” because it’s in use."), name)
+                            format: String(localized: "You can’t eject “%@” because it’s in use."),
+                            name
+                        )
                     }
                     alert.addButton(withTitle: String(localized: "OK"))
                     alert.runModal()
@@ -93,16 +104,20 @@ extension TrashDropEffects {
 
     /// The native Dock's own sound for a drop on its Trash.
     @MainActor private static let dragToTrashSound = NSSound(
-        contentsOfFile: "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif",
-        byReference: true)
+        contentsOfFile:
+            "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif",
+        byReference: true
+    )
 }
 
 extension TrashStateStore {
     /// "Open in Finder" from the chip menu and the popup: the existing Trash window if there is one
     /// (never a second one), otherwise the non-activating open followed by the reveal.
     static func openTrashWindow(runtime: AppRuntime, store: TrashStateStore) {
-        if let windowID = TrashWindowLookup.actionWindowID(snapshot: runtime.snapshot,
-                                                           titles: TrashWindowLookup.liveTitles) {
+        if let windowID = TrashWindowLookup.actionWindowID(
+            snapshot: runtime.snapshot,
+            titles: TrashWindowLookup.liveTitles
+        ) {
             runtime.activate(windowID: windowID)
         } else {
             store.openTrash()
@@ -118,8 +133,11 @@ extension TrashChangeStamp {
         let fileManager = FileManager.default
         var directories = [fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")]
         let keys: [URLResourceKey] = [.volumeIsLocalKey, .volumeIsRootFileSystemKey]
-        let volumes = fileManager.mountedVolumeURLs(includingResourceValuesForKeys: keys,
-                                                    options: [.skipHiddenVolumes]) ?? []
+        let volumes =
+            fileManager.mountedVolumeURLs(
+                includingResourceValuesForKeys: keys,
+                options: [.skipHiddenVolumes]
+            ) ?? []
         for volume in volumes {
             let values = try? volume.resourceValues(forKeys: Set(keys))
             guard values?.volumeIsLocal == true, values?.volumeIsRootFileSystem != true else { continue }

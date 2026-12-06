@@ -85,9 +85,10 @@ final class StripResizeGripView: NSView {
         dragActive = false
         onEvent?(.ended)
         let pointer = NSEvent.mouseLocation
-        let insideBar = window.map {
-            $0.isVisible && $0.convertToScreen(convert(bounds, to: nil)).contains(pointer)
-        } ?? false
+        let insideBar =
+            window.map {
+                $0.isVisible && $0.convertToScreen(convert(bounds, to: nil)).contains(pointer)
+            } ?? false
         onEvent?(.hover(insideBar && (shouldClaim?(pointer) ?? false) ? pointer : nil))
     }
 }
@@ -104,7 +105,7 @@ struct StripResizeGripHost: NSViewRepresentable {
     }
 
     func updateNSView(_ view: StripResizeGripView, context: Context) {
-        apply(to: view)   // keep the closures capturing current SwiftUI state
+        apply(to: view)  // keep the closures capturing current SwiftUI state
     }
 
     static func dismantleNSView(_ view: StripResizeGripView, coordinator: ()) {

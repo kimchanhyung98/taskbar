@@ -40,9 +40,11 @@ enum StripHoverResolution {
     ///
     /// 缝里的裁决按**到卡边的距离**取近，不是按到卡心的距离：宽窄不一的卡并排时，
     /// 按卡心会让窄卡多吃一块，按卡边才是那道缝的正中。
-    static func chip(at point: CGPoint,
-                     frames: [String: CGRect],
-                     gapBridge: CGFloat = defaultGapBridge) -> String? {
+    static func chip(
+        at point: CGPoint,
+        frames: [String: CGRect],
+        gapBridge: CGFloat = defaultGapBridge
+    ) -> String? {
         var best: (id: String, distance: CGFloat)?
         for (id, frame) in frames {
             guard frame.width > 0, frame.height > 0 else { continue }

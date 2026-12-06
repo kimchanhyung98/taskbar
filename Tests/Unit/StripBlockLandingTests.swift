@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 抽屉整块拖进任务条的落点判定。改造前用的是整帧 `contains`，实测（2026-08-18 拖拽日志）
@@ -7,9 +8,9 @@ import XCTest
 final class StripBlockLandingTests: XCTestCase {
     /// live 区三张原生间距的卡：宽 40、间距 2，中心在 20 / 62 / 104。
     private let live: [String: CGRect] = [
-        "a": CGRect(x: 0,   y: 0, width: 40, height: 54),
-        "b": CGRect(x: 42,  y: 0, width: 40, height: 54),
-        "c": CGRect(x: 84,  y: 0, width: 40, height: 54)
+        "a": CGRect(x: 0, y: 0, width: 40, height: 54),
+        "b": CGRect(x: 42, y: 0, width: 40, height: 54),
+        "c": CGRect(x: 84, y: 0, width: 40, height: 54),
     ]
 
     private func hit(_ x: CGFloat, _ frames: [String: CGRect]? = nil) -> String {
@@ -74,8 +75,8 @@ final class StripBlockLandingTests: XCTestCase {
     /// 距离相同时结果必须确定——字典遍历顺序不定，不定序就会两帧之间来回跳。
     func testTiesAreResolvedDeterministically() {
         let symmetric: [String: CGRect] = [
-            "z": CGRect(x: 0,  y: 0, width: 40, height: 54),
-            "a": CGRect(x: 60, y: 0, width: 40, height: 54)
+            "z": CGRect(x: 0, y: 0, width: 40, height: 54),
+            "a": CGRect(x: 60, y: 0, width: 40, height: 54),
         ]
         // x = 40 到两心距离都是 20。
         let first = hit(40, symmetric)

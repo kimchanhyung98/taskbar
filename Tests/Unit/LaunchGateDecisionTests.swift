@@ -39,12 +39,16 @@ final class LaunchGateDecisionTests: XCTestCase {
     func testRunningAccessoryProcessNeedsNoSessionOnceFinishedLaunching() {
         XCTAssertTrue(
             LaunchGateDecision.runningProcessNeedsNoSession(
-                activationPolicy: .accessory, isFinishedLaunching: true, bundleDeclaresNoWindow: false
+                activationPolicy: .accessory,
+                isFinishedLaunching: true,
+                bundleDeclaresNoWindow: false
             )
         )
         XCTAssertFalse(
             LaunchGateDecision.runningProcessNeedsNoSession(
-                activationPolicy: .accessory, isFinishedLaunching: false, bundleDeclaresNoWindow: false
+                activationPolicy: .accessory,
+                isFinishedLaunching: false,
+                bundleDeclaresNoWindow: false
             )
         )
     }
@@ -52,12 +56,16 @@ final class LaunchGateDecisionTests: XCTestCase {
     func testRunningProhibitedProcessNeedsNoSessionOnlyWithNoWindowDeclaration() {
         XCTAssertTrue(
             LaunchGateDecision.runningProcessNeedsNoSession(
-                activationPolicy: .prohibited, isFinishedLaunching: true, bundleDeclaresNoWindow: true
+                activationPolicy: .prohibited,
+                isFinishedLaunching: true,
+                bundleDeclaresNoWindow: true
             )
         )
         XCTAssertFalse(
             LaunchGateDecision.runningProcessNeedsNoSession(
-                activationPolicy: .prohibited, isFinishedLaunching: true, bundleDeclaresNoWindow: false
+                activationPolicy: .prohibited,
+                isFinishedLaunching: true,
+                bundleDeclaresNoWindow: false
             )
         )
     }
@@ -66,7 +74,9 @@ final class LaunchGateDecisionTests: XCTestCase {
         for policy in [LaunchGateDecision.ActivationPolicy.regular, .unknown] {
             XCTAssertFalse(
                 LaunchGateDecision.runningProcessNeedsNoSession(
-                    activationPolicy: policy, isFinishedLaunching: true, bundleDeclaresNoWindow: true
+                    activationPolicy: policy,
+                    isFinishedLaunching: true,
+                    bundleDeclaresNoWindow: true
                 ),
                 "\(policy)"
             )
