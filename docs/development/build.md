@@ -132,13 +132,13 @@ Sparkle feed·공개키·자동 검사 기본값은 [외부 연동](/docs/system
 기본 문자열 카탈로그는 영어 원문을 키로 사용.
 새 사용자 표시 문구는 카탈로그와 각 언어 번역에 함께 등록.[^policy][^localization]
 
-지원 코드 16개:
+지원 코드 3개:
 
 ```text
-de en es es-419 fr hi it ja ko pt-BR pt-PT ru tr vi zh-Hans zh-Hant
+en ko ja
 ```
 
-`Localizable.xcstrings`의 현재 항목은 214개.
+`Localizable.xcstrings`의 현재 항목 수는 현지화 검사 출력으로 확인.
 `InfoPlist.xcstrings`의 현재 항목은 표시 이름·이름·Apple Events 안내의 3개.[^resources]
 지원 언어는 카탈로그·Xcode `knownRegions`·`AppLanguageOption`·검사 스크립트의 `LANGUAGES`를 함께 맞추는 계약.[^localization]
 동작별 언어 선택·재시작 처리·저장값은 [설정](/docs/system/settings.md) 참조.
@@ -147,9 +147,12 @@ de en es es-419 fr hi it ja ko pt-BR pt-PT ru tr vi zh-Hans zh-Hant
 
 1. `App/`, `Core/`, `Platform/`, `UI/`에서 사용자 문자열 키 수집.
 2. 사용 키와 카탈로그 키의 누락·미사용 차이 검사.
-3. 영어를 포함한 16개 언어의 번역값 존재 여부 검사.
+3. 영어·한국어·일본어의 번역값과 정확한 지원 언어 집합 검사.
 4. 원문·번역의 형식 지정자와 순서 비교.
 5. Info.plist 현지화 키·언어 검사.
+6. 한국어·일본어에 영어 원문이 남았는지 검사. 앱 이름·OS 이름·`OK` 등 공통 표기 제외.
+
+SwiftUI의 `alert` 제목도 사용자 문자열 키 수집에 포함.
 
 연결하지 않은 디버그 화면 `App/Scenes/ContentView.swift`는 문자열 수집 예외.[^localization]
 검사 통과를 위해 원문 키·번역 placeholder의 타입과 순서를 유지.

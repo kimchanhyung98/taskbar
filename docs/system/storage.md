@@ -7,6 +7,9 @@ sources:
   - id: app-settings
     resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift, PanelGeometry.swift 및 Core/Support/InstallLineage.swift, DefaultsValueParsing.swift
     title: 앱 설정과 새 설치 판정
+  - id: language
+    resource: taskbar 저장소의 Core/Support/AppLanguageOption.swift 및 App/Entry/TaskbarApp.swift
+    title: 저장 언어의 시작 전 이전
   - id: memberships
     resource: taskbar 저장소의 App/Composition/KeptAppStore.swift, MessagingAppStore.swift 및 DrawerStore.swift
     title: 앱 소속 저장
@@ -53,6 +56,13 @@ sources:
 새 설치 판정은 개별 키가 없는 상태와 다름.
 설정 변경 후 남은 빈 배열도 명시적 상태로 보존.
 빈 배열을 미설정 상태로 취급하면 사용자가 해제한 소속이 다시 추가될 수 있음.[^memberships]
+
+## 언어 설정 이전
+
+`AppleLanguages`는 접두사 없는 macOS 앱별 언어 키.
+앱 영구 도메인의 첫 저장 언어가 영어·한국어·일본어에 해당하지 않으면 SwiftUI 앱 초기화 전에 `["en"]`으로 변경.
+지원 언어의 지역 코드와 저장값이 없거나 빈 배열인 상태는 유지.
+시스템 전역 언어를 상속해 읽은 값은 명시적 앱 설정으로 취급하지 않음.[^language]
 
 ## AppSettingsStore 키 전체
 
@@ -245,6 +255,7 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 실제 사용자 환경의 파일 접근·디스크 쓰기 성공은 별도 시스템 경계 확인 대상.
 
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
+[^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [MessagingAppStore](/App/Composition/MessagingAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
 [^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).

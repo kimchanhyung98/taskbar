@@ -5,7 +5,7 @@ description: 실제 앱의 구성 요소와 창 관찰·사용자 동작·화면
 tags: [architecture, components]
 sources:
   - id: composition
-    resource: taskbar 저장소의 App/Entry/AppDelegate.swift, App/Composition/AppComposition.swift 및 Core/Support/TaskbarPerDisplaySeed.swift
+    resource: taskbar 저장소의 App/Entry/TaskbarApp.swift, AppDelegate.swift, App/Composition/AppComposition.swift 및 Core/Support/TaskbarPerDisplaySeed.swift
     title: 앱 구성 루트와 실행 상태
   - id: observation
     resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift 및 Core/Model/DockSnapshot.swift
@@ -36,6 +36,8 @@ sources:
 # 아키텍처
 
 AppKit 패널에 SwiftUI 콘텐츠를 표시하는 macOS 앱.
+`TaskbarEntry.main()`이 상속 환경을 정리하고 지원하지 않는 저장 언어를 이전한 뒤 `TaskbarApp.main()` 호출.
+SwiftUI 앱 초기화 전에 언어 설정을 반영해 선택 표시와 실제 번역을 일치시키는 순서.[^composition]
 `AppDelegate`가 서비스·스토어·권한 흐름을 연결하고 `AppRuntime`이 창 목록과 동작 실행 상태를 관리.[^composition]
 사용자 기능은 [제품 범위](/docs/product/overview.md), 창 식별 규칙은 [창 추적](/docs/windows/tracking.md) 참조.
 
@@ -226,7 +228,7 @@ WindowLab 전용 엔진 수정으로 실제 앱의 같은 이름 동작이 자�
 같은 파일의 피드백 수명 테스트는 늦은 이전 요청 결과 차단, 표시 만료와 실행 수명 분리, 상태 정정·시각 유지·제거 확인.[^feedback-tests]
 관련 기능별 테스트와 실제 OS 확인의 경계는 [개발과 검증](/docs/development/verification.md) 참조.
 
-[^composition]: [앱 구성 루트](/App/Entry/AppDelegate.swift), [AppRuntime](/App/Composition/AppComposition.swift), [화면별 배치 초기화](/Core/Support/TaskbarPerDisplaySeed.swift).
+[^composition]: [앱 진입점](/App/Entry/TaskbarApp.swift), [앱 구성 루트](/App/Entry/AppDelegate.swift), [AppRuntime](/App/Composition/AppComposition.swift), [화면별 배치 초기화](/Core/Support/TaskbarPerDisplaySeed.swift).
 [^observation]: [AppTracker](/Platform/AppTracking/AppTracker.swift), [DockSnapshot](/Core/Model/DockSnapshot.swift).
 [^projection]: [StripItem](/UI/ReadModel/StripItem.swift), [StripProjection](/App/Scenes/StripProjection.swift).
 [^panels]: [화면 오케스트레이터](/App/Entry/TaskbarScreenOrchestrator.swift), [패널 조정](/App/Entry/PanelCoordinator.swift).
