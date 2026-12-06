@@ -471,11 +471,7 @@
 		F1C0000000000000000000A1 /* WindowListMenuPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C0000000000000000000A0 /* WindowListMenuPlan.swift */; };
 		F1C0000000000000000000A2 /* WindowListMenuPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C0000000000000000000A0 /* WindowListMenuPlan.swift */; };
 		F1C0000000000000000000B1 /* WindowListMenuPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C0000000000000000000B0 /* WindowListMenuPlanTests.swift */; };
-		F1B0000000000000000000A1 /* ScrollReverserDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0000000000000000000A0 /* ScrollReverserDecision.swift */; };
-		F1B0000000000000000000A2 /* ScrollReverserDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0000000000000000000A0 /* ScrollReverserDecision.swift */; };
-		F1B0000000000000000000B1 /* ScrollReverserMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0000000000000000000B0 /* ScrollReverserMonitor.swift */; };
 		F1B0000000000000000000C3 /* DisplayIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0000000000000000000C2 /* DisplayIdentity.swift */; };
-		F1B0000000000000000000C1 /* ScrollReverserDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0000000000000000000C0 /* ScrollReverserDecisionTests.swift */; };
 		F1A0000000000000000000A1 /* HotKeyShortcutValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000A0 /* HotKeyShortcutValidation.swift */; };
 		F1A0000000000000000000A2 /* HotKeyShortcutValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000A0 /* HotKeyShortcutValidation.swift */; };
 		F1A0000000000000000000B1 /* HotKeyGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000B0 /* HotKeyGlyphs.swift */; };
@@ -695,10 +691,7 @@
 		F1D0000000000000000000C0 /* DocumentUsageRankingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentUsageRankingTests.swift; sourceTree = "<group>"; };
 		F1C0000000000000000000A0 /* WindowListMenuPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowListMenuPlan.swift; sourceTree = "<group>"; };
 		F1C0000000000000000000B0 /* WindowListMenuPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowListMenuPlanTests.swift; sourceTree = "<group>"; };
-		F1B0000000000000000000A0 /* ScrollReverserDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollReverserDecision.swift; sourceTree = "<group>"; };
-		F1B0000000000000000000B0 /* ScrollReverserMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollReverserMonitor.swift; sourceTree = "<group>"; };
 		F1B0000000000000000000C2 /* DisplayIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayIdentity.swift; sourceTree = "<group>"; };
-		F1B0000000000000000000C0 /* ScrollReverserDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollReverserDecisionTests.swift; sourceTree = "<group>"; };
 		F1A0000000000000000000A0 /* HotKeyShortcutValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyShortcutValidation.swift; sourceTree = "<group>"; };
 		F1A0000000000000000000B0 /* HotKeyGlyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyGlyphs.swift; sourceTree = "<group>"; };
 		F1A0000000000000000000C0 /* HotKeyRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyRecorderView.swift; sourceTree = "<group>"; };
@@ -1344,8 +1337,6 @@
 				F10000000000000000000010 /* FullscreenIntentDecision.swift */,
 				F10000000000000000000011 /* FullscreenIntentMonitor.swift */,
 				F1D0000000000000000000E0 /* OverlaySpaceHost.swift */,
-				F1B0000000000000000000A0 /* ScrollReverserDecision.swift */,
-				F1B0000000000000000000B0 /* ScrollReverserMonitor.swift */,
 				F1B0000000000000000000C2 /* DisplayIdentity.swift */,
 				A00000000000000000000010 /* CoreGraphicsSource.swift */,
 				A00000000000000000000061 /* DockWindowEligibilityPolicy.swift */,
@@ -1561,7 +1552,6 @@
 				A00000000000000000000B200 /* AppNameRegistryTests.swift */,
 				F1A0000000000000000000D0 /* HotKeyShortcutValidationTests.swift */,
 				F1A0000000000000000000E0 /* HotKeyGlyphsTests.swift */,
-				F1B0000000000000000000C0 /* ScrollReverserDecisionTests.swift */,
 				F1C0000000000000000000B0 /* WindowListMenuPlanTests.swift */,
 				F1D0000000000000000000C0 /* DocumentUsageRankingTests.swift */,
 				F3A0000000000000000000B0 /* DiagnosticReportTests.swift */,
@@ -1823,8 +1813,6 @@
 					F1A0000000000000000000B1 /* HotKeyGlyphs.swift in Sources */,
 					F1A0000000000000000000C1 /* HotKeyRecorderView.swift in Sources */,
 					F2A0000000000000000000A1 /* SettingsTab.swift in Sources */,
-					F1B0000000000000000000A1 /* ScrollReverserDecision.swift in Sources */,
-					F1B0000000000000000000B1 /* ScrollReverserMonitor.swift in Sources */,
 					F1B0000000000000000000C3 /* DisplayIdentity.swift in Sources */,
 					A00000000000000000009011 /* LaunchAtLoginService.swift in Sources */,
 					A00000000000000000009E21 /* LegacyLoginItemBackend.swift in Sources */,
@@ -2067,7 +2055,6 @@
 				A00000000000000000009F02 /* GlobalHotKeyMonitor.swift in Sources */,
 				F1A0000000000000000000A2 /* HotKeyShortcutValidation.swift in Sources */,
 				F1A0000000000000000000B2 /* HotKeyGlyphs.swift in Sources */,
-				F1B0000000000000000000A2 /* ScrollReverserDecision.swift in Sources */,
 				F1C0000000000000000000A2 /* WindowListMenuPlan.swift in Sources */,
 				F1F0000000000000000000A2 /* AppLanguageOption.swift in Sources */,
 				F1D0000000000000000000A2 /* DocumentUsageRanking.swift in Sources */,
@@ -2269,7 +2256,6 @@
 					A00000000000000000000B201 /* AppNameRegistryTests.swift in Sources */,
 					F1A0000000000000000000D1 /* HotKeyShortcutValidationTests.swift in Sources */,
 					F1A0000000000000000000E1 /* HotKeyGlyphsTests.swift in Sources */,
-					F1B0000000000000000000C1 /* ScrollReverserDecisionTests.swift in Sources */,
 					F1C0000000000000000000B1 /* WindowListMenuPlanTests.swift in Sources */,
 					F1D0000000000000000000C1 /* DocumentUsageRankingTests.swift in Sources */,
 					F3A0000000000000000000B1 /* DiagnosticReportTests.swift in Sources */,

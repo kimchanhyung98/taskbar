@@ -67,8 +67,6 @@ enum DebugSwitch: String, CaseIterable, Sendable {
     case spaceMembershipRepair = "DOCK_SPACE_MEMBERSHIP_REPAIR"
     /// 常驻面板钉进私有空间（桌面互滑不发灰）
     case overlaySpace = "DOCK_OVERLAY_SPACE"
-    /// 任务条上滚轮方向反转
-    case scrollReverser = "DOCK_SCROLL_REVERSER"
     /// 最大化窗口避让
     case windowLift = "DOCK_WINDOW_LIFT"
     /// 避让用动画写 frame
@@ -113,8 +111,6 @@ enum DebugSwitch: String, CaseIterable, Sendable {
     case labelProbe = "DOCK_LABEL_PROBE"
     /// 空间切换意图追踪
     case spaceIntentTrace = "DOCK_SPACE_INTENT_TRACE"
-    /// 滚轮反转事件打印
-    case scrollReverserTrace = "DOCK_SCROLL_REVERSER_TRACE"
     /// 窗口避让追踪
     case windowLiftTrace = "DOCK_WINDOW_LIFT_TRACE"
     /// 实验：最小化失败时退回 App 级 hide
@@ -185,14 +181,14 @@ enum DebugSwitch: String, CaseIterable, Sendable {
             .handoffActivePrediction, .staleActiveGuard, .dragLanding, .liquidGlass, .liquidGlassDockRefraction,
             .liquidGlassDiagonalHighlight, .liquidGlassHighlightBoost, .stripBalancedInsets,
             .spaceIntent, .fullscreenIntent, .fullscreenSlsVerdict, .overlayWindowWatch, .spaceMembershipRepair,
-            .overlaySpace, .scrollReverser, .windowLift, .windowLiftAnim, .windowLiftTiles,
+            .overlaySpace, .windowLift, .windowLiftAnim, .windowLiftTiles,
             .menuHoverSuspend, .hoverMonitorLean, .stripHoverPoll, .resizeCursor, .barArrowCursor, .chipPressDown,
             .titleSettle,
             .finderReopenEvent:
             return .killSwitch
         case .displayTrace, .launchTrace, .chipProbe, .clickTrace,
             .hoverTrace, .edgehoverTrace, .stripWheelTrace, .chipAnimTrace, .labelProbe,
-            .spaceIntentTrace, .scrollReverserTrace, .windowLiftTrace, .minimizeAppFallback,
+            .spaceIntentTrace, .windowLiftTrace, .minimizeAppFallback,
             .simulateNoDestroy:
             return .trace
         case .reconcileAxTimeoutMs, .seedAxTimeoutMs, .dragFlightMs, .labelAnim, .inventoryLog,
