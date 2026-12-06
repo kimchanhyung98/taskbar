@@ -4,6 +4,33 @@ import XCTest
 
 @MainActor
 final class AppSettingsStoreTests: XCTestCase {
+    func testExistingProfileWithoutBadgeAttentionKeepsItOffUntilChanged() {
+        let defaults = makeDefaults()
+        let key = TaskbarIdentity.releaseID + ".badgeAttentionEnabled"
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(store.badgeAttentionEnabled)
+        XCTAssertNil(defaults.object(forKey: key))
+
+        store.setBadgeAttentionEnabled(true)
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).badgeAttentionEnabled)
+        store.setBadgeAttentionEnabled(false)
+        XCTAssertFalse(AppSettingsStore(defaults: defaults).badgeAttentionEnabled)
+    }
+
+    func testBadgeDisplayAndAttentionSettingsPersistIndependently() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertTrue(store.showsBadges)
+        XCTAssertFalse(store.badgeAttentionEnabled)
+        store.setShowsBadges(false)
+        store.setBadgeAttentionEnabled(true)
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(reloaded.showsBadges)
+        XCTAssertTrue(reloaded.badgeAttentionEnabled)
+        reloaded.setShowsBadges(true)
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).badgeAttentionEnabled)
+    }
+
     func testGeneralWindowAdjustmentDefaultsOffAndPersistsIndependently() {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)

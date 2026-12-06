@@ -105,6 +105,8 @@ final class AppSettingsStore: ObservableObject {
     /// short bar (`FrontWindowIndicatorDecision`). Off by default for everyone (owner 2026-10-16),
     /// so it sits in `register(defaults:)` like the other plain toggles — no fresh-install seed.
     @Published private(set) var frontWindowBar: Bool
+    @Published private(set) var showsBadges: Bool
+    @Published private(set) var badgeAttentionEnabled: Bool
     /// 任务条尺寸档位。面板几何与条内所有 chip 尺寸都由它派生。
     @Published private(set) var dockPanelHeight: DockPanelHeight
     @Published private(set) var windowLabelWidth: WindowLabelWidth
@@ -176,6 +178,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.register(defaults: [
             Keys.launchAtLogin: false,
             Keys.frontWindowBar: false,
+            Keys.showsBadges: true,
             Keys.fullscreenIntentEnabled: true,
             Keys.nativeDockAutoHideDelay: Self.defaultNativeDockAutoHideDelay,
             // 首次安装 = 常驻；remembered 的种子仍是有限档，见常量注释。
@@ -184,6 +187,8 @@ final class AppSettingsStore: ObservableObject {
 
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
         frontWindowBar = defaults.bool(forKey: Keys.frontWindowBar)
+        showsBadges = defaults.bool(forKey: Keys.showsBadges)
+        badgeAttentionEnabled = defaults.bool(forKey: Keys.badgeAttentionEnabled)
         // 有意**不**进上面的 register：缺键即 false = 老用户维持关。
         // 全新安装那一次由 `seedWindowLiftEnabledForFreshInstall()` 显式写成 true——
         // register 一个 true 会把**所有**从没碰过这个开关的老用户一并打开，而这个功能
@@ -328,6 +333,18 @@ final class AppSettingsStore: ObservableObject {
             ],
             forKey: Keys.edgeToggleShortcut
         )
+    }
+
+    func setShowsBadges(_ value: Bool) {
+        guard showsBadges != value else { return }
+        showsBadges = value
+        defaults.set(value, forKey: Keys.showsBadges)
+    }
+
+    func setBadgeAttentionEnabled(_ value: Bool) {
+        guard badgeAttentionEnabled != value else { return }
+        badgeAttentionEnabled = value
+        defaults.set(value, forKey: Keys.badgeAttentionEnabled)
     }
 
     func setAppearanceMode(_ value: AppearanceMode) {
@@ -643,6 +660,8 @@ private enum Keys {
     /// 작업표시줄 배치. 이전 displayMode 키는 읽지 않으며, 누락은 followMouse로 처리.
     static let taskbarScreenMode = "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"
     static let displayButtonScope = "io.github.kimchanhyung98.taskbar.taskbarScreen.buttonScope"
+    static let showsBadges = "io.github.kimchanhyung98.taskbar.showsBadges"
+    static let badgeAttentionEnabled = "io.github.kimchanhyung98.taskbar.badgeAttentionEnabled"
     /// 固定屏身份（字典：uuid / name）。切回 followMouse 时保留不删。
     static let taskbarScreenPinned = "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"
     /// A fresh install waiting to first see multiple displays. Missing key = existing user,

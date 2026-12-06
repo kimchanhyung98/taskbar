@@ -148,6 +148,7 @@ struct ChipView: View {
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
             appIcon(size: hover.bareIconSize)
+                .chipBadge(badgeText, scale: scale)
                 // 槽位高度必须等于**静息**图标尺寸：这个 ZStack 是 .top 对齐的，
                 // 槽位小于图标就会整块往下溢出（写死 36 而图标改成 40 时实测下移 4pt）。
                 .frame(
@@ -177,13 +178,6 @@ struct ChipView: View {
                     .animation(.easeInOut(duration: ChipPillMetrics.frontWindowBarAnimation), value: isFrontWindow)
             }
         }
-        // 未读角标：**必须挂在两个缩放之前**，否则图标放大 / 按下回缩时它一动不动
-        // （owner 2026-08-17 报「图标变大后数字红点是不是也要有变化」）。
-        .overlay(alignment: .topTrailing) {
-            if let badgeText {
-                ChipBadgeView(text: badgeText, scale: scale)
-            }
-        }
         // 安静档的悬停反馈：整块轻微放大。放在运行点 overlay **之后**，图标和点一起放大；
         // 放在 `chipPressScale` 之前，按下去时两个缩放叠乘，像同一块东西被按住。
         // 卡宽 40 → 封顶规则算出 1.15、被上限截回 1.10，图标卡的观感一个像素不变。
@@ -208,7 +202,8 @@ struct ChipView: View {
             onEvent: recordPressEvent
         )
         .nativeContextMenu { buildChipMenu() }
-        .help(capturedFullTitle)
+        .accessibilityValue(Text(verbatim: badgeText ?? ""))
+        .help(badgeText.map { "\(capturedFullTitle) · \($0)" } ?? capturedFullTitle)
     }
 
     // MARK: - Labeled chip
@@ -273,14 +268,7 @@ struct ChipView: View {
         let pill = HStack(spacing: ChipPillMetrics.iconSpacing * scale) {
             appIcon(size: metrics.pillIconSize)
                 .frame(width: ChipPillMetrics.iconSlot * scale, height: ChipPillMetrics.iconSlot * scale)
-                // 未读角标（2026-08-23 起常规区的卡也画）：压在药丸里那枚小图标的右上角，按
-                // `titledCardBadgeScale` 缩一档——16pt 的角标盖在 22pt 的图标上太满。
-                // 同样挂在两个缩放之前，随悬停 / 按压 / 档位一起动。
-                .overlay(alignment: .topTrailing) {
-                    if let badgeText {
-                        ChipBadgeView(text: badgeText, scale: scale * ChipPillMetrics.titledCardBadgeScale)
-                    }
-                }
+                .chipBadge(badgeText, scale: scale * ChipPillMetrics.titledCardBadgeScale)
             titleLabel(capturedDisplayTitle, color: titleColor)
         }
         .padding(.horizontal, ChipPillMetrics.horizontalPadding * scale)
@@ -338,7 +326,8 @@ struct ChipView: View {
         .nativeContextMenu { buildChipMenu() }
         // 标签在 140pt 处截断，而这张卡上的标题还去掉了应用名后缀——完整标题只剩这一个出口。
         // （悬停气泡不算：它显示的是应用名，而且新装用户默认是 `.quiet`、根本没有气泡。）
-        .help(capturedFullTitle)
+        .accessibilityValue(Text(verbatim: badgeText ?? ""))
+        .help(badgeText.map { "\(capturedFullTitle) · \($0)" } ?? capturedFullTitle)
     }
 
     private func titleLabel(_ title: String, color: Color) -> some View {

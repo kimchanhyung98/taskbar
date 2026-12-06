@@ -1,16 +1,16 @@
 import XCTest
 
-/// 角标读取计划判定矩阵：pause 优先级、各全走树原因、定点读透传、10s 自愈边界。
+/// 배지 조회의 일시 정지 우선순위, 전체·대상 조회 분기, 10초 캐시 갱신 경계 검증.
 final class BadgeReadPlanTests: XCTestCase {
     private func input(
-        messagingBundleIDs: [String] = ["com.tencent.xinWeChat"],
+        bundleIDs: [String] = ["com.tencent.xinWeChat"],
         taskbarVisible: Bool = true,
         hasCache: Bool = true,
         cacheAgeSeconds: TimeInterval = 3,
         rewalkRequested: Bool = false
     ) -> BadgeReadPlan.Input {
         BadgeReadPlan.Input(
-            messagingBundleIDs: messagingBundleIDs,
+            bundleIDs: bundleIDs,
             taskbarVisible: taskbarVisible,
             hasCache: hasCache,
             cacheAgeSeconds: cacheAgeSeconds,
@@ -18,10 +18,18 @@ final class BadgeReadPlanTests: XCTestCase {
         )
     }
 
-    func testEmptyMessagingListPausesBeforeEverything() {
-        // pause 优先于走树：没有可读对象时连缓存重建都不做（零 AX 流量）。
+    func testBatchWrapsAndContinuesWhenTheLastSampledAppQuits() {
+        let ids = ["a", "b", "c", "d", "e", "f", "g"]
+        XCTAssertEqual(BadgeReadPlan.nextBatch(in: ids, after: nil), ["a", "b", "c", "d"])
+        XCTAssertEqual(BadgeReadPlan.nextBatch(in: ids, after: "d"), ["e", "f", "g", "a"])
+        XCTAssertEqual(BadgeReadPlan.nextBatch(in: ids.filter { $0 != "d" }, after: "d"), ["e", "f", "g", "a"])
+        XCTAssertEqual(BadgeReadPlan.nextBatch(in: [], after: "d"), [])
+    }
+
+    func testEmptyBundleListPausesBeforeEverything() {
+        // 읽을 앱이 없으면 캐시 재구축도 생략하여 AX 조회 차단.
         XCTAssertEqual(
-            BadgeReadPlan.verdict(input(messagingBundleIDs: [], hasCache: false, rewalkRequested: true)),
+            BadgeReadPlan.verdict(input(bundleIDs: [], hasCache: false, rewalkRequested: true)),
             .pause
         )
     }
@@ -58,9 +66,9 @@ final class BadgeReadPlanTests: XCTestCase {
         )
     }
 
-    func testQuietTickReadsTargetedMessagingSet() {
+    func testQuietTickReadsTargetedBundleSet() {
         XCTAssertEqual(
-            BadgeReadPlan.verdict(input(messagingBundleIDs: ["a", "b"])),
+            BadgeReadPlan.verdict(input(bundleIDs: ["a", "b"])),
             .targeted(["a", "b"])
         )
     }

@@ -282,13 +282,14 @@ final class ChipPillMetricsTests: XCTestCase {
     /// 未读角标的尺寸：中档逐字等于历史字面值，其余档位整体跟着 `scale` 走。
     ///
     /// 改成缩放前这四个数是写死的，四个档位一样大——和悬停气泡是同一类漏网。
-    func testBadgeMetricsKeepTheMediumLiteralsAndScaleWithTheTier() {
-        XCTAssertEqual(ChipPillMetrics.badgeFontSize, 10)
-        XCTAssertEqual(ChipPillMetrics.badgeMinimumSize, 16)
-        XCTAssertEqual(ChipPillMetrics.badgeHorizontalPadding, 5)
-        XCTAssertEqual(ChipPillMetrics.badgeTopOffset, 5)
-        // 中档 scale 恒为 1，所以「乘 scale」在中档就是原值——这条同时锁住那个恒等式。
-        XCTAssertEqual(DockPanelHeight.native.scale, 1.0, accuracy: 0.0000001)
+    func testBadgeMetricsKeepDotsAndLongTextWithinTheIcon() {
+        XCTAssertEqual(ChipPillMetrics.badgeFontSize, 9)
+        XCTAssertEqual(ChipPillMetrics.badgeMinimumSize, 12)
+        XCTAssertEqual(ChipPillMetrics.badgeDotSize, 7)
+        XCTAssertEqual(ChipPillMetrics.badgeMaximumWidth, 20)
+        XCTAssertEqual(ChipPillMetrics.badgeHorizontalPadding, 2)
+        XCTAssertEqual(ChipPillMetrics.badgeTrailingOffset, 5)
+        XCTAssertEqual(ChipPillMetrics.badgeTopOffset, -3)
     }
 
     /// 宽度为 0（还没量到）不能算出 NaN / 无穷大。

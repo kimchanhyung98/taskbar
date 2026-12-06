@@ -122,12 +122,6 @@ struct LauncherChip: View {
             showsHover: showsHover
         )
         return face(visual: visual, hover: hover)
-            // 未读角标：**必须挂在两个缩放之前**（owner 2026-08-17）。见 `ChipBadgeView`。
-            .overlay(alignment: .topTrailing) {
-                if let badgeText {
-                    ChipBadgeView(text: badgeText, scale: scale)
-                }
-            }
             // 运行点原本挂在放大**之后**（点不跟着放大），和 `ChipView.bareIconChip` 不一致；
             // 这次一并对齐：两处都是「图标 + 点 + 角标」整体缩放。
             .chipQuietHoverScale(
@@ -167,7 +161,8 @@ struct LauncherChip: View {
                 }
             )
             .nativeContextMenu { buildLauncherMenu() }
-            .help(displayName)
+            .accessibilityValue(Text(verbatim: badgeText ?? ""))
+            .help(badgeText.map { "\(displayName) · \($0)" } ?? displayName)
             // 格子一空就清按压（理由见 `slotHidden`）。图标此刻透明，这次回弹没人看得见。
             .onChange(of: slotHidden) { hidden in
                 if hidden, isTapPressed { isTapPressed = false }
@@ -209,6 +204,7 @@ struct LauncherChip: View {
         .aspectRatio(contentMode: .fit)
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+        .chipBadge(badgeText, scale: scale)
         .offset(y: bounceUp ? -bounceLift : 0)
         .animation(.easeInOut(duration: 0.25), value: bounceUp)
     }

@@ -1,45 +1,103 @@
 import AppKit
-import OSLog
 import SwiftUI
-import UniformTypeIdentifiers
 
-// MARK: - Chip Badge
-
-/// Classic Dock-style unread badge: red capsule, white text, top-right of the chip.
-/// Renders whatever string the app put on its Dock tile ("3", "99+", "•") as-is.
-/// Not a hit target — taps fall through to the chip underneath.
-///
-/// **它由 chip 自己画（`ChipView.bareIconChip` / `LauncherChip` 的 overlay），不是由调用方
-/// 套一层 ZStack 叠上去的。** 2026-08-17 之前是后者，于是它落在 `chipQuietHoverScale` 的
-/// **外面**：安静档悬停时图标放大 10%，红点纹丝不动（owner 实测两帧都是 16×15pt），
-/// 看着像图标从红点底下鼓出来。放进 chip 里之后，悬停放大、按压回缩、档位缩放它全都跟着走。
-///
-/// 尺寸常量在 `ChipPillMetrics.badge*`，中档与历史字面值逐字相同。
+/// 개수 없는 알림은 작은 점으로, 그 밖의 Dock 배지는 제한된 폭의 문자열로 표시.
+/// 원문은 부모 칩의 도움말과 접근성 값에 유지.
 struct ChipBadgeView: View {
     let text: String
-    /// 档位系数。**故意不给默认值**——同 `scale` / `hoverStyle` 那条铁律。
     let scale: CGFloat
 
     var body: some View {
-        Text(text)
-            .font(.system(size: ChipPillMetrics.badgeFontSize * scale, weight: .bold, design: .rounded))
+        let isDot = text == "•"
+        let pointSize = ChipPillMetrics.badgeFontSize * scale
+        let systemFont = NSFont.systemFont(ofSize: pointSize, weight: .bold)
+        let font =
+            NSFont(
+                descriptor: systemFont.fontDescriptor.withDesign(.rounded) ?? systemFont.fontDescriptor,
+                size: pointSize
+            ) ?? systemFont
+        let padding = ChipPillMetrics.badgeHorizontalPadding * scale
+        let height = (isDot ? ChipPillMetrics.badgeDotSize : ChipPillMetrics.badgeMinimumSize) * scale
+        let width =
+            isDot
+            ? height
+            : min(
+                max(ceil((text as NSString).size(withAttributes: [.font: font]).width) + 2 * padding, height),
+                ChipPillMetrics.badgeMaximumWidth * scale
+            )
+        Text(verbatim: isDot ? "" : text)
+            .font(Font(font))
             .foregroundStyle(.white)
             .lineLimit(1)
-            .padding(.horizontal, ChipPillMetrics.badgeHorizontalPadding * scale)
+            .minimumScaleFactor(0.75)
+            .truncationMode(.tail)
             .frame(
-                minWidth: ChipPillMetrics.badgeMinimumSize * scale,
-                minHeight: ChipPillMetrics.badgeMinimumSize * scale
+                width: width - 2 * padding,
+                height: height
             )
+            .clipped()
+            .padding(.horizontal, padding)
             .background(
-                Capsule().fill(Color(red: 1.0, green: 0.23, blue: 0.19))  // Apple badge red
+                Capsule().fill(Color(red: 1.0, green: 0.23, blue: 0.19))  // Apple 배지의 빨간색.
             )
             .overlay(
-                // 0.5pt 是发丝线，和分隔线同理，不随档位缩放。
                 Capsule().strokeBorder(.black.opacity(0.25), lineWidth: 0.5)
             )
-            // 原生的角标大部分压在图标上，只稍稍探出圆角：卡片 40×54、可见图标方块 32.5，
-            // 这个下推量让角标中心正好落在图标右上角内侧。
-            .offset(x: 0, y: ChipPillMetrics.badgeTopOffset * scale)
+            .fixedSize()
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// 고정 앱과 작업 카드에서 아이콘의 오른쪽 위에 같은 배지 위치 적용.
+    func chipBadge(_ text: String?, scale: CGFloat) -> some View {
+        overlay(alignment: .topTrailing) {
+            if let text {
+                ChipBadgeView(text: text, scale: scale)
+                    .offset(
+                        x: (text == "•" ? 1 : ChipPillMetrics.badgeTrailingOffset) * scale,
+                        y: (text == "•" ? -1 : ChipPillMetrics.badgeTopOffset) * scale
+                    )
+            }
+        }
+    }
+}
+
+struct ChipAttentionBackground: View {
+    let phase: BadgeAttentionPhase?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if let phase {
+            Group {
+                if case .pulsing(let startedAt) = phase, !reduceMotion {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                        fill(opacity: Self.pulseOpacity(elapsed: context.date.timeIntervalSince(startedAt)))
+                    }
+                } else {
+                    fill(opacity: Self.heldOpacity)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private static let heldOpacity = 0.31
+
+    static func pulseOpacity(elapsed: TimeInterval) -> Double {
+        guard elapsed < BadgeAttentionPhase.pulseDuration else { return heldOpacity }
+        let angle = 2 * Double.pi * max(0, elapsed) / BadgeAttentionPhase.pulsePeriod
+        return 0.18 + 0.27 * (1 - cos(angle))
+    }
+
+    private func fill(opacity: Double) -> some View {
+        let tint =
+            colorScheme == .dark
+            ? Color(red: 218 / 255, green: 153 / 255, blue: 94 / 255)
+            : Color(red: 233 / 255, green: 157 / 255, blue: 86 / 255)
+        return RoundedRectangle(cornerRadius: 3).inset(by: 1).fill(tint.opacity(opacity))
     }
 }

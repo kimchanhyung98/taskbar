@@ -76,21 +76,6 @@ enum AppMembershipProjection {
         return filteredUnique(drawerIDs, excluding: []).filter { retained.contains($0) }
     }
 
-    /// 角标读取范围（2026-08-23 起与消息区解绑）：**身份** ∩ 在跑 − 抽屉。
-    /// 抽屉里的图标不画角标，条上也没有它的卡，读了也没处画，所以剔掉省一趟 AX。
-    /// 输出按字典序，让 `BadgeStore` 的「变了才重走」比较稳定。
-    static func badgeEligibleIDs(
-        isMessagingApp: (String) -> Bool,
-        drawerIDs: [String],
-        runningIDs: Set<String>
-    ) -> [String] {
-        let drawer = Set(drawerIDs)
-        return
-            runningIDs
-            .filter { !$0.isEmpty && !drawer.contains($0) && isMessagingApp($0) }
-            .sorted()
-    }
-
     static func drawerPreview(
         drawerIDs: [String],
         keptIDs: [String],
