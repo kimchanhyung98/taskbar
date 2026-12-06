@@ -165,11 +165,10 @@ final class PanelCoordinator: NSObject {
     /// A plain left press on the bar while the drawer is open; closes it on release if still a tap.
     var drawerBarPress = DrawerClickAway.Press()
     // MARK: 文件夹/中转弹窗状态（一次只有一个活的会话，外加最多一个正在收起的）
-    /// 共享弹窗当前装的内容：固定文件夹、中转站或废纸篓。
+    /// 공유 팝업 내용: 고정 폴더 또는 Shelf.
     enum PopupContent: Equatable {
         case folder(path: String)
         case shelf
-        case trash
     }
     /// One showing of the popup, from open to the end of its close animation. Every asynchronous
     /// write-back (content resize, deferred re-measure, frame tween, animation completion, menu
@@ -270,7 +269,6 @@ final class PanelCoordinator: NSObject {
     var taskbarScreenPlacementSubscription: AnyCancellable?
     var displayTopologySubscription: AnyCancellable?
     var showShelfSubscription: AnyCancellable?
-    var showTrashSubscription: AnyCancellable?
     var dockPanelHeightSubscription: AnyCancellable?
     var labelSizingSubscription: AnyCancellable?
     /// The drag session when **this** unit's grip is being dragged; nil on every other unit.

@@ -11,12 +11,11 @@ enum StripEntry: Identifiable, Hashable {
     /// id 恒为 "app-\(bid)"——与 AppTracker rebuildSnapshot() 的无窗口 fallback token 同串，
     /// 是退出↔占位切换时 live 序连续的命门。
     case keptApp(bundleID: String)
-    /// 固定文件夹区的一格（窗口区右侧、紧挨废纸篓左边，与废纸篓同一区、中间无分割线）。path 即身份。
+    /// 작업 영역 오른쪽에 표시하는 고정 폴더. 경로를 식별자로 사용.
     case pinnedFolder(path: String)
     /// 中转格：固定应用区（消息区）最右一格的暂存格，与该区同组、共用其后的分割线；不可拖拽。
     case shelf
-    case trash
-    /// Visual separator between zones. 现在最多两条（消息+中转格|窗口、窗口|文件夹+废纸篓），id 必须唯一。
+    /// Shelf·창·폴더 영역을 나누는 구분선. ID는 고유해야 함.
     case divider(id: String)
     /// 从访达拖应用或文件夹进条时、悬停期让位让出来的那个**空档**（一张卡的宽度，不画任何东西）。
     /// `key` only makes the id: the app's bundle id in the live zone, `"folder"` among the pinned folders.
@@ -36,7 +35,6 @@ enum StripEntry: Identifiable, Hashable {
         case let .keptApp(bid): return "app-\(bid)"
         case let .pinnedFolder(path): return "folder-\(path)"
         case .shelf: return "shelf"
-        case .trash: return "trash"
         case let .divider(id): return id
         case let .externalDropGhost(key): return "extghost-\(key)"
         }
@@ -45,7 +43,6 @@ enum StripEntry: Identifiable, Hashable {
 
 struct StripProjection {
     var drawerBundleIDs: [String] = []
-    var trashAbsorbedIDs: Set<WindowID> = []
     var otherDisplayIDs: Set<String> = []
     let snapshotItems: [StripItem]
     let snapshotBundleIDs: Set<String>
@@ -130,7 +127,7 @@ struct StripLayoutKey: Equatable {
             form = .launcher  // fixed-size kept-app icon chip
         case .pinnedFolder:
             form = .launcher  // fixed-size folder chip
-        case .shelf, .trash:
+        case .shelf:
             form = .launcher  // fixed-size shelf chip
         case .divider:
             form = .launcher  // fixed-size separator, no animation form change

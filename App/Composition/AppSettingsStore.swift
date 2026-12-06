@@ -102,7 +102,6 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var launchAtLogin: Bool
     /// 中转格是否显示在固定文件夹区头位。关掉后它不再渲染，暂存的文件不受影响。
     @Published private(set) var showShelf: Bool
-    @Published private(set) var showTrash: Bool
     /// Front-window bar: the running dot under the card whose window is in front stretches into a
     /// short bar (`FrontWindowIndicatorDecision`). Off by default for everyone (owner 2026-10-16),
     /// so it sits in `register(defaults:)` like the other plain toggles — no fresh-install seed.
@@ -173,7 +172,6 @@ final class AppSettingsStore: ObservableObject {
         defaults.register(defaults: [
             Keys.launchAtLogin: false,
             Keys.showShelf: true,
-            Keys.showTrash: true,
             Keys.frontWindowBar: false,
             Keys.fullscreenIntentEnabled: true,
             Keys.nativeDockAutoHideDelay: Self.defaultNativeDockAutoHideDelay,
@@ -183,7 +181,6 @@ final class AppSettingsStore: ObservableObject {
 
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
         showShelf = defaults.bool(forKey: Keys.showShelf)
-        showTrash = defaults.bool(forKey: Keys.showTrash)
         frontWindowBar = defaults.bool(forKey: Keys.frontWindowBar)
         // 有意**不**进上面的 register：缺键即 false = 老用户维持关。
         // 全新安装那一次由 `seedWindowLiftEnabledForFreshInstall()` 显式写成 true——
@@ -393,12 +390,6 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(value, forKey: Keys.showShelf)
     }
 
-    func setShowTrash(_ value: Bool) {
-        guard showTrash != value else { return }
-        showTrash = value
-        defaults.set(value, forKey: Keys.showTrash)
-    }
-
     func setFrontWindowBar(_ value: Bool) {
         guard frontWindowBar != value else { return }
         frontWindowBar = value
@@ -573,8 +564,6 @@ final class AppSettingsStore: ObservableObject {
 private enum Keys {
     static let launchAtLogin = "io.github.kimchanhyung98.taskbar.launchAtLogin"
     static let showShelf = "io.github.kimchanhyung98.taskbar.showShelf"
-    // Never read the retired io.github.kimchanhyung98.taskbar.trash.visible key.
-    static let showTrash = "io.github.kimchanhyung98.taskbar.showTrash"
     static let frontWindowBar = "io.github.kimchanhyung98.taskbar.frontWindowBar"
     /// Continuous bar height in points (since the drag-to-resize release).
     static let dockPanelHeight = "io.github.kimchanhyung98.taskbar.dockPanelHeight"

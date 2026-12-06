@@ -14,7 +14,6 @@ enum StripDropRouting {
     enum Target: Equatable {
         /// 落在中转格 → 暂存（任何文件/文件夹，引用不搬家）。
         case stash
-        case trash
         /// 落在某个固定文件夹 chip → 把来源移入该文件夹。
         case moveInto(path: String)
         /// 落在文件夹区 → 固定目录到显示序 index 位（仅目录有效，由调用方过滤）。
@@ -32,9 +31,8 @@ enum StripDropRouting {
     ///     「应用走文件分支」，而那正是本参数存在的理由——`.app` 在文件系统里就是目录，
     ///     `.moveInto` 是真实的文件移动/跨卷复制，会把用户的应用从「应用程序」里搬走。
     ///     纯函数入参而不是在这里读盘，是为了让这条安全边界能进单测。
-    ///   - isTrashItemDrag: every dragged URL is inside a Trash (`TrashPath`). **No default**, for
-    ///     the same reason as `isApplicationDrag`: an omission would compile into "stash a reference
-    ///     into the Trash" or "move a Trash item with our own file access". Checked before the app gate.
+    ///   - isTrashItemDrag: 모든 URL이 휴지통 내부인지 여부. 누락을 막기 위해 기본값을 두지 않으며,
+    ///     앱 판정보다 먼저 검사해 휴지통 항목의 직접 파일 접근을 차단.
     ///   - shelfFrame: 中转格 frame（独立 PreferenceKey 上报，**不混入 folderFrames**）。
     ///     **nil = 用户关掉了中转格**。调用方必须直接按设置传 `showShelf ? frame : nil`，
     ///     不能等 PreferenceKey 把旧帧清掉——`ShelfFramePreferenceKey.reduce` 刻意忽略 `.zero`，
@@ -42,10 +40,8 @@ enum StripDropRouting {
     ///   - folderFrames: 文件夹 chip 帧（键 = StripEntry id，即 "folder-<path>"）。
     ///   - orderedPaths: 当前固定文件夹显示序（PinnedFolderStore.folderPaths）。
     ///   - headSlack: 第一个文件夹**左侧**仍算文件夹区的余量。它是「插到第 0 位」的唯一落点——
-    ///     首个 chip 整段会先被判成 `.moveInto`，不留这段就永远插不到最前面。还没有文件夹时
-    ///     它挂在废纸篓左侧，是第一次固定的落点。
-    ///   - tailSlack: 最后一个文件夹右侧仍算文件夹区的余量。The Trash, when shown, sits right
-    ///     after the zone and wins from its left edge on, so the slack only exists without it.
+    ///     首个 chip 整段会先被判成 `.moveInto`，不留这段就永远插不到最前面。
+    ///   - tailSlack: 마지막 폴더 오른쪽에서 폴더 영역으로 인정하는 여백.
     ///   - pinEdgeFraction: the share of each chip's width, on both sides, that pins beside the chip
     ///     instead of moving into it. `0` keeps the whole chip a move-into target; a folders-only
     ///     drag (`dragPinsFolders`) passes `folderPinEdgeFraction`, or the only way to open the
@@ -58,7 +54,6 @@ enum StripDropRouting {
         isApplicationDrag: Bool,
         isTrashItemDrag: Bool,
         shelfFrame: CGRect?,
-        trashFrame: CGRect?,
         folderFrames: [String: CGRect],
         orderedPaths: [String],
         headSlack: CGFloat = defaultHeadSlack,
@@ -66,20 +61,10 @@ enum StripDropRouting {
         pinEdgeFraction: CGFloat = 0,
         openGap: OpenFolderGap? = nil
     ) -> Target {
-        // Trash items are refused everywhere on the bar, the Trash chip and app landing included.
+        // 휴지통 내부 항목은 앱 고정을 포함한 모든 작업표시줄 드롭에서 제외.
         if isTrashItemDrag { return .none }
 
-        // The Trash chip takes everything released over it, apps included: dropping an app on the
-        // Dock's Trash is how a Mac user deletes it. An app only on the chip itself — the bar's
-        // padding right of it still keeps, so a release past the end never deletes.
-        if let trashFrame, trashFrame != .zero, location.x >= trashFrame.minX,
-            !isApplicationDrag || location.x <= trashFrame.maxX
-        {
-            return .trash
-        }
-
-        // ⚠️ 安全闸，紧跟废纸篓那一句：应用永远走保留，绝不落到 .moveInto / .pin / .stash。
-        // 整条任务条都是它的落点——用户的直觉是「拖到 Dock 上」，落在窗口区必须算数。
+        // 앱 번들은 파일 이동·보관 경로로 전달하지 않음.
         if isApplicationDrag { return .keepApp }
 
         // The shelf is its own target, away from the folders (last cell of the pinned-app zone).
@@ -90,11 +75,7 @@ enum StripDropRouting {
 
         let frames = orderedPaths.compactMap { folderFrames["folder-" + $0] }
 
-        // 文件夹区左边界：首个文件夹左侧的 headSlack。还没有文件夹时退到废纸篓左缘——区里只有
-        // 废纸篓，它左边那段 headSlack 是「第一次拖目录进来固定」的唯一落点。两者都没有 →
-        // 固定区根本不存在，拒绝。
-        let trashMinX = trashFrame.flatMap { $0 != .zero ? $0.minX : nil }
-        guard let zoneMinX = frames.map(\.minX).min() ?? trashMinX else { return .none }
+        guard let zoneMinX = frames.map(\.minX).min() else { return .none }
         let headGap = openGap.map { $0.insertIndex <= 0 ? $0.width : 0 } ?? 0
         if location.x < zoneMinX - headSlack - headGap { return .none }
 
@@ -167,7 +148,7 @@ extension StripDropRouting {
         switch target {
         case let .pin(insertIndex): return insertIndex
         case .moveInto: return current
-        case .stash, .trash, .keepApp, .none: return nil
+        case .stash, .keepApp, .none: return nil
         }
     }
 
@@ -180,12 +161,9 @@ extension StripDropRouting {
         return after ? index + 1 : index
     }
 
-    /// Whether the strip answers a drag with the generic operation (no cursor badge) instead of
-    /// SwiftUI's `.copy` (the green plus). Over the Trash, where Taskbar moves the file
-    /// itself, and over a pin slot while a folder is dragged, where nothing is copied at all:
-    /// `.copy` reads as "a copy goes in", and `.move` is never an option — it tells the source
-    /// the item left, and Finder deletes an app it dragged in. A source that does not offer generic
-    /// (e.g. ⌥ held) keeps `.copy`.
+    /// 앱 고정·폴더 고정에서는 원본을 복사하지 않으므로 지원되는 경우 배지 없는 generic 응답 사용.
+    /// `.move`는 원본 앱 삭제로 해석될 수 있어 사용하지 않음.
+    /// 원본이 generic을 지원하지 않으면 `.copy` 유지.
     static func usesGenericOperation(
         hoveredTarget: Target?,
         pinsFolder: Bool,
@@ -194,7 +172,7 @@ extension StripDropRouting {
     ) -> Bool {
         guard proposedIsCopy, sourceAllowsGeneric else { return false }
         switch hoveredTarget {
-        case .trash, .keepApp: return true
+        case .keepApp: return true
         case .pin: return pinsFolder
         default: return false
         }
@@ -223,16 +201,10 @@ extension StripDropRouting {
         !(isRunning || isFinder || hasEntryOnStrip)
     }
 
-    /// Whether an app drag's make-way gap closes because the pointer is over the pinned folders or
-    /// the Trash. An app already on the bar hovers at a frozen width, where the gap's extra card is
-    /// absorbed by clipping the right end — the Trash itself, so it could not be reached.
-    ///
-    /// `pointerX` and `rightZoneMinX` are **screen** x, and `rightZoneMinX` is where that zone (the
-    /// leftmost pinned folder, else the Trash; nil = neither) starts with **no gap open**, taken when
-    /// the hover begins. Opening or closing the gap moves neither value, so the decision cannot loop —
-    /// measured against the live frames, the open gap has already pushed the zone (out of sight).
-    static func appGhostCloses(pointerX: CGFloat, target: Target, rightZoneMinX: CGFloat?) -> Bool {
-        if target == .trash { return true }
+    /// 앱 삽입 간격이 오른쪽 고정 폴더를 가리지 않도록 포인터가 해당 영역에 들어오면 간격 닫기.
+    /// 두 좌표는 화면 x값이며, 영역 시작점은 호버 시작 시 간격이 없는 프레임에서 기록.
+    /// 고정한 경계를 사용해 간격 열기·닫기로 판정이 반복되는 것을 방지.
+    static func appGhostCloses(pointerX: CGFloat, rightZoneMinX: CGFloat?) -> Bool {
         guard let rightZoneMinX else { return false }
         return pointerX >= rightZoneMinX
     }
@@ -244,40 +216,27 @@ extension StripDropRouting {
         inheritsOpenGap && previous != nil ? previous : measured
     }
 
-    /// How a committed drop splits between its entry points (pure, unit-tested). Over the Trash
-    /// everything goes to the Trash. Otherwise apps are kept, and the plain files follow their own
-    /// route — which can still be the Trash: the padding right of the chip keeps an app but trashes
-    /// a file, so a mixed drop released there sends the files the Trash way.
+    /// 앱은 고정하고 일반 파일은 파일용 드롭 대상에 전달.
     struct CommitSplit: Equatable {
-        var trash: [URL] = []
         var keepApplications: [URL] = []
         var files: (target: Target, urls: [URL])?
 
         static func == (lhs: CommitSplit, rhs: CommitSplit) -> Bool {
-            lhs.trash == rhs.trash && lhs.keepApplications == rhs.keepApplications
+            lhs.keepApplications == rhs.keepApplications
                 && lhs.files?.target == rhs.files?.target && lhs.files?.urls == rhs.files?.urls
         }
     }
 
     static func commitSplit(
-        target: Target,
         fileTarget: Target,
         urls: [URL],
         isApplication: (URL) -> Bool
     ) -> CommitSplit {
         var split = CommitSplit()
-        if target == .trash {
-            split.trash = urls
-            return split
-        }
         split.keepApplications = urls.filter(isApplication)
         let files = urls.filter { !isApplication($0) }
         guard !files.isEmpty, fileTarget != .none else { return split }
-        if fileTarget == .trash {
-            split.trash = files
-        } else {
-            split.files = (fileTarget, files)
-        }
+        split.files = (fileTarget, files)
         return split
     }
 
@@ -289,57 +248,5 @@ extension StripDropRouting {
         let resolved = loaded.compactMap { $0 }
         return (resolved.isEmpty ? pasteboard : resolved)
             .filter { !TrashPath.isInsideTrash($0, homeDirectory: homeDirectory) }
-    }
-}
-
-/// What a drop on the Trash chip does with each item (pure, unit-tested): a volume root is ejected,
-/// an app is moved to the Trash unless it is running, everything else is moved to the Trash.
-struct TrashDropPlan: Equatable {
-    var ejects: [URL] = []
-    var trashesApplications: [URL] = []
-    /// Apps left where they are because a process runs from that very bundle. Finder would move a
-    /// running app without a word, so the check is ours.
-    var refusesRunningApplications: [URL] = []
-    var trashesFiles: [URL] = []
-
-    /// - Parameters:
-    ///   - applicationURL: the bundle an item stands for (`DroppedApplication.bundleURL`), so an alias
-    ///     or a symlink to an app is checked against the app it opens. The item itself is what moves.
-    ///   - runningBundlePaths: `canonicalPath` of every running app's bundle.
-    static func build(
-        urls: [URL],
-        applicationURL: (URL) -> URL?,
-        isVolumeRoot: (URL) -> Bool,
-        runningBundlePaths: Set<String>
-    ) -> TrashDropPlan {
-        var plan = TrashDropPlan()
-        for url in urls {
-            if isVolumeRoot(url) {
-                plan.ejects.append(url)
-            } else if let bundle = applicationURL(url) {
-                if runningBundlePaths.contains(canonicalPath(bundle)) {
-                    plan.refusesRunningApplications.append(url)
-                } else {
-                    plan.trashesApplications.append(url)
-                }
-            } else {
-                plan.trashesFiles.append(url)
-            }
-        }
-        return plan
-    }
-
-    /// A mounted volume's root other than the startup disk — what the native Dock's Trash ejects.
-    /// Reads the disk: off the main thread at drop time, once per drag session while hovering.
-    static func isVolumeRoot(_ url: URL) -> Bool {
-        guard url.isFileURL, canonicalPath(url) != "/" else { return false }
-        return (try? url.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true
-    }
-
-    /// Symlinks resolved, trailing slash dropped: a running app's `bundleURL` and a dragged URL spell
-    /// the same bundle differently (`/private/var` vs `/var`, `Foo.app/` vs `Foo.app`).
-    static func canonicalPath(_ url: URL) -> String {
-        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
-        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 }

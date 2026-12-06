@@ -15,18 +15,6 @@ struct MenuGlassGlyph {
         detail: { line(&$0, 8.5, 14.5, 15.5, 14.5) }
     )
 
-    static let trash = MenuGlassGlyph(
-        back: {
-            roundedRect(&$0, 3, 4.2, 18, 3.6, 1.8)
-            roundedRect(&$0, 9, 1.8, 6, 4, 1.4)
-        },
-        front: { roundedRect(&$0, 5, 6.4, 14, 15.6, 2.8) },
-        detail: {
-            line(&$0, 10, 10.5, 10, 17.5)
-            line(&$0, 14, 10.5, 14, 17.5)
-        }
-    )
-
     static let hoverName = MenuGlassGlyph(
         back: { roundedRect(&$0, 10, 2, 12, 10, 3) },
         front: {

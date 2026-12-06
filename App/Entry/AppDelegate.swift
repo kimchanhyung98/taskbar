@@ -97,7 +97,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [NSObjectProtocol] = []
     private var badgeContextSubscription: AnyCancellable?
     private var windowLiftSettingSubscription: AnyCancellable?
-    private var trashSettingSubscription: AnyCancellable?
     /// Lives for the whole process: the guide windows need the appearance too, so it is never
     /// cancelled with the taskbar's subscriptions.
     private var appearanceSubscription: AnyCancellable?
@@ -298,8 +297,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IssueLog.shared.flush()
         SystemResizeCursor.shared.reset()  // never leave the ▲▼ or a hidden pointer behind us
         SystemCursorHider.shared.show()
-        trashSettingSubscription = nil
-        TrashStateStore.shared.stop()
         edgeToggleHotKey?.stop()
         DocumentUsageStore.shared.stop()
         permissionCoordinator?.terminationRequested()
@@ -580,11 +577,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         // 最常用文件的计数账本：目录监视 + 激活重采样都挂在任务条运行期。
         DocumentUsageStore.shared.start()
-        TrashStateStore.shared.setEnabled(settingsStore.showTrash)
-        TrashStateStore.shared.start(revealOpenedWindow: TrashStateStore.revealTrashWindow(runtime: runtime))
-        trashSettingSubscription = settingsStore.$showTrash
-            .removeDuplicates()
-            .sink { enabled in TrashStateStore.shared.setEnabled(enabled) }
         badgeStore.start()
         // 任务条真的起来了才谈得上「建议怎么配」。放在这里而不是启动那一刻，是因为
         // 用户得先看见任务条长什么样，那句「它俩都在屏幕底边会互相遮挡」才有所指。
@@ -760,8 +752,6 @@ extension AppDelegate: PermissionEffectHandler {
     }
 
     func suspendPanelsAndStores() {
-        trashSettingSubscription = nil
-        TrashStateStore.shared.stop()
         // 设置窗口也要一起收：权限一丢任务条整条被拆掉，留着一扇改任务条外观的窗
         // 既没有意义，也会挡住紧接着弹出的恢复引导。
         settingsWindowController.close()
