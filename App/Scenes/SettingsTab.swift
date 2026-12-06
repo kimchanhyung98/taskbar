@@ -1,15 +1,9 @@
 import Combine
 import Foundation
 
-/// 设置窗口的五个标签页（2026-08-24 分页、同日反馈拎出为独立标签；「Dock 栏」页 2026-09-01
-/// 整页搬进状态栏菜单，见 `Docs/27`）。标题复用原分区标题的
-/// 本地化 key；图标全部 macOS 11 起可用（对照 CoreGlyphs name_availability 核过）。
-/// 纯 Foundation/Combine——测试 target 也编译它，别引 AppKit。
 enum SettingsTab: String, CaseIterable {
     case general
     case advanced
-    case license
-    case feedback
     case diagnostics
     case about
 
@@ -17,8 +11,6 @@ enum SettingsTab: String, CaseIterable {
         switch self {
         case .general: return String(localized: "General")
         case .advanced: return String(localized: "Advanced")
-        case .license: return String(localized: "License")
-        case .feedback: return String(localized: "Feedback")
         case .diagnostics: return String(localized: "Diagnostics")
         case .about: return String(localized: "About")
         }
@@ -28,8 +20,6 @@ enum SettingsTab: String, CaseIterable {
         switch self {
         case .general: return "gearshape"
         case .advanced: return "wrench.and.screwdriver"
-        case .license: return "key"
-        case .feedback: return "paperplane"
         case .diagnostics: return "stethoscope"
         case .about: return "info.circle"
         }
@@ -108,14 +98,6 @@ final class DiagnosticsSession: ObservableObject {
         }
     }
 
-    func canSendFeedback(includingDiagnostics: Bool) -> Bool {
-        !includingDiagnostics || (isOpen && !isCollecting && !collectionFailed && report != nil)
-    }
-
-    func discardReport() {
-        invalidate()
-    }
-
     /// Flips the copy button to its confirmation for two seconds; a later copy restarts the clock.
     func markCopied() {
         copiedToken &+= 1
@@ -142,28 +124,5 @@ final class DiagnosticsSession: ObservableObject {
         report = nil
         collectedAt = nil
         showsCopied = false
-    }
-}
-
-/// Owned by the controller, like `SettingsTabState`, because
-/// closing the window drops the whole SwiftUI tree — `@State` on the root dies with it and the
-/// user reopens to an empty form. Lives until the process exits; never written to UserDefaults.
-/// The height probe shares this instance too.
-@MainActor
-final class FeedbackDraftState: ObservableObject {
-    @Published var message = ""
-    @Published var contact = ""
-    @Published var category: FeedbackCategory = .bug
-    @Published var attachments: [FeedbackAttachment] = []
-    // Report text belongs to DiagnosticsSession so closing the window cannot retain private titles.
-    @Published var includesDiagnostics = false
-
-    /// After a successful send only: a failed one keeps everything, attachments included.
-    func clear() {
-        message = ""
-        contact = ""
-        category = .bug
-        attachments = []
-        includesDiagnostics = false
     }
 }

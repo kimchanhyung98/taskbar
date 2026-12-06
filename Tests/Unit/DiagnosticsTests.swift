@@ -305,7 +305,7 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
 @MainActor
 final class DiagnosticSessionTests: XCTestCase {
     func testTabOrderAndSymbol() {
-        XCTAssertEqual(SettingsTab.allCases, [.general, .advanced, .license, .feedback, .diagnostics, .about])
+        XCTAssertEqual(SettingsTab.allCases, [.general, .advanced, .diagnostics, .about])
         XCTAssertEqual(SettingsTab.diagnostics.symbolName, "stethoscope")
         XCTAssertEqual(SettingsTab.diagnostics.title, String(localized: "Diagnostics"))
     }

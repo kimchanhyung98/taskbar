@@ -6,7 +6,6 @@ import SwiftUI
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let store: AppSettingsStore
     private let coordinator: SettingsCoordinator
-    private let licenseStore: LicenseStore
     /// 「通用」页那颗「重新打开新手引导」按钮。闭包注入：引导窗归 `AppDelegate` 开
     /// （必须直通 `showWelcomeWindow()`，见那边的注释）。
     private let onShowWelcomeGuide: () -> Void
@@ -18,22 +17,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// 所选标签（2026-08-24 分页）。controller 持有唯一一份 = 会话内记忆；
     /// 量高探针必须共享它，否则量的是别的页。有意不跨重启持久化。
     private let tabState = SettingsTabState()
-    /// Feedback drafts outlive the window for the same reason: closing drops the host, and with
-    /// it every `@State`. Deliberately not persisted across launches.
-    private let feedbackDraft = FeedbackDraftState()
     private var diagnosticsSession: DiagnosticsSession?
     private let collectDiagnostics: (Bool, @escaping (String) -> Void) -> Void
 
     init(
         store: AppSettingsStore,
         coordinator: SettingsCoordinator,
-        licenseStore: LicenseStore,
         collectDiagnostics: @escaping (Bool, @escaping (String) -> Void) -> Void,
         onShowWelcomeGuide: @escaping () -> Void
     ) {
         self.store = store
         self.coordinator = coordinator
-        self.licenseStore = licenseStore
         self.collectDiagnostics = collectDiagnostics
         self.onShowWelcomeGuide = onShowWelcomeGuide
     }
@@ -42,9 +36,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let window = window ?? makeWindow()
         let diagnostics = diagnosticsSession ?? DiagnosticsSession()
         diagnosticsSession = diagnostics
-        if feedbackDraft.includesDiagnostics, diagnostics.report == nil, !diagnostics.collectionFailed {
-            diagnostics.collect(using: collectDiagnostics)
-        }
         if tabState.selected == .diagnostics { diagnostics.loadIssues() }
         if let closedFrame {
             window.setFrame(closedFrame, display: false)
@@ -54,9 +45,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             rootView: SettingsWindowView(
                 store: store,
                 coordinator: coordinator,
-                licenseStore: licenseStore,
                 tabState: tabState,
-                feedbackDraft: feedbackDraft,
                 diagnostics: diagnostics,
                 collectDiagnostics: collectDiagnostics,
                 onShowWelcomeGuide: onShowWelcomeGuide
@@ -69,41 +58,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.toolbar?.selectedItemIdentifier = NSToolbarItem.Identifier(tabState.selected.rawValue)
 
         sessionSubscriptions.removeAll()
-        // 登录项 2026-08-24 起只在状态栏菜单，设置窗口没有会变高矮的登录行了，它那条量高订阅随之删除。
-        // 剩下两条都在「授权」页：激活成功后少掉输入框那一行，留完邮箱后订阅块塌成一行。
-        // 少了订阅，内容原地变矮不会重新量高度，只会在窗口里留一片空白。
-        licenseStore.$state
-            .dropFirst()
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.resizeToFitKeepingTopEdge() }
-            }
-            .store(in: &sessionSubscriptions)
-        // 订阅块 2026-09-01 从「关于」搬到「授权」页。留完邮箱后整块塌成一行，
-        // 这一页原地变矮——不补这条 sink 就只会在窗口里留一片空白。
-        store.$hasSubscribed
-            .dropFirst()
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.resizeToFitKeepingTopEdge() }
-            }
-            .store(in: &sessionSubscriptions)
-
         // Expanding the event log on the diagnostics pane grows it in place.
         diagnostics.$issuesExpanded
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in
                 DispatchQueue.main.async { self?.resizeToFitKeepingTopEdge() }
-            }
-            .store(in: &sessionSubscriptions)
-
-        feedbackDraft.$includesDiagnostics
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                DispatchQueue.main.async {
-                    guard self?.tabState.selected == .feedback else { return }
-                    self?.resizeToFitKeepingTopEdge()
-                }
             }
             .store(in: &sessionSubscriptions)
 
@@ -128,7 +88,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         sessionSubscriptions.removeAll()
         window.contentView = NSView()
         hostingView = nil
-        // tabState 与 feedbackDraft 有意不重置：重开回到同一标签，写了一半的反馈还在。
+        // 다시 열 때 같은 탭을 표시하도록 tabState 유지.
     }
 
     /// A window losing key keeps its first responder, so a recorder left recording would still
@@ -142,7 +102,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     // MARK: 标签页
 
-    /// 防 NSToolbar 自动校验把图标项置灰（我们的五个标签恒可点）。
+    /// 도구 모음의 탭은 항상 선택 가능.
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool { true }
 
     @objc private func selectToolbarTab(_ sender: NSToolbarItem) {
@@ -189,7 +149,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// `animated` 只有切页路径传 true（顶边左边固定、底边动画到新页高度）。
-    /// `present()` 与授权 sink 走默认 false——与一页式时代的行为一致。
+    /// present와 진단 목록 변경은 기본값 false 사용.
     private func resizeToFitKeepingTopEdge(animated: Bool = false) {
         guard let window, let diagnosticsSession else { return }
         // The probe must carry the same fixed width as the real window (`SettingsWindowView` puts
@@ -200,9 +160,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             rootView: SettingsWindowContent(
                 store: store,
                 coordinator: coordinator,
-                licenseStore: licenseStore,
                 tabState: tabState,
-                feedbackDraft: feedbackDraft,
                 diagnostics: diagnosticsSession,
                 collectDiagnostics: collectDiagnostics,
                 onShowWelcomeGuide: onShowWelcomeGuide

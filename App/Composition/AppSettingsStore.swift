@@ -136,10 +136,6 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var scrollReverserEnabled: Bool
     /// 任务条显示位置。默认 `.followMouse` = 现状（底边停留切屏）；`.pinned` 固定到某屏。
     @Published private(set) var taskbarScreenPlacement: TaskbarScreenPlacement
-    /// 这台机器上已经成功提交过邮箱订阅。只用来把设置里那段订阅区块收起来，
-    /// 免得已经留过邮箱的人被同一段话反复看见。**不是**「是否为原始用户」的凭据——
-    /// 那个凭据是 `InstallationRecord` 的首装时间戳，以及服务端那份名单。
-    @Published private(set) var hasSubscribed: Bool
     /// 这台机器已经看过首次运行的欢迎引导（建议隐藏系统 Dock 那一屏）。
     /// 一次性显示状态，和「有没有真的去隐藏」无关——用户点了「以后再说」也算看过，
     /// 不再骚扰；想改的人走状态栏菜单里那条系统 Dock 滑杆。
@@ -197,9 +193,7 @@ final class AppSettingsStore: ObservableObject {
         // register 一个 true 会把**所有**从没碰过这个开关的老用户一并打开，而这个功能
         // 会改写别人应用的窗口尺寸，不能靠一次升级静默生效。
         windowLiftEnabled = defaults.bool(forKey: Keys.windowLiftEnabled)
-        // 同样有意不进 register：缺键即 false = 还没订阅过。
-        hasSubscribed = defaults.bool(forKey: Keys.hasSubscribed)
-        // 同上：缺键即 false = 还没看过欢迎引导。
+        // 등록 기본값 없이, 키가 없으면 아직 안내를 보지 않은 상태.
         hasSeenWelcome = defaults.bool(forKey: Keys.hasSeenWelcome)
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
         // 有意不 register：缺键即 nil = 默认 ⌥⇧⌘D；坏数据（手改过、类型不对）也回落 nil。
@@ -450,12 +444,6 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(value, forKey: Keys.windowLiftEnabled)
     }
 
-    func setHasSubscribed(_ value: Bool) {
-        guard hasSubscribed != value else { return }
-        hasSubscribed = value
-        defaults.set(value, forKey: Keys.hasSubscribed)
-    }
-
     func setHasSeenWelcome(_ value: Bool) {
         guard hasSeenWelcome != value else { return }
         hasSeenWelcome = value
@@ -625,9 +613,7 @@ private enum Keys {
     /// false = already consumed.
     static let taskbarScreenPerDisplaySeedPending =
         "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"
-    /// ⚠️ 这个键名进了用户磁盘。改名 = 所有已订阅的人重新看到订阅区块。
-    static let hasSubscribed = "io.github.kimchanhyung98.taskbar.hasSubscribed"
-    /// ⚠️ 同上：改名 = 所有老用户下次启动被欢迎引导再拦一次。
+    /// 저장 키가 바뀌면 기존 사용자에게 안내가 다시 표시되므로 유지.
     static let hasSeenWelcome = "io.github.kimchanhyung98.taskbar.hasSeenWelcome"
     static let nativeDockAutoHideEnabled = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled"
     static let nativeDockAutoHideDelay = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay"

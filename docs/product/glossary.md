@@ -29,8 +29,8 @@ sources:
     resource: taskbar 저장소의 App/Composition/AppComposition.swift 및 IntentPipeline/IntentPipeline.swift
     title: 실행 세션·예상 상태·실행 피드백
   - id: settings-state
-    resource: taskbar 저장소의 App/Scenes/SettingsTab.swift, App/Composition/LicenseStore.swift 및 LaunchAtLoginService.swift
-    title: 진단·피드백·라이선스·로그인 항목 상태
+    resource: taskbar 저장소의 App/Scenes/SettingsTab.swift 및 App/Composition/LaunchAtLoginService.swift
+    title: 진단·로그인 항목 상태
   - id: tests
     resource: taskbar 저장소의 Tests/Unit/AppMembershipInvariantTests.swift 및 LaunchGateDecisionTests.swift
     title: 앱 소속·실행 판정의 불변 조건
@@ -183,13 +183,10 @@ Shelf의 정리 대상은 확실히 사라진 경로이며 접근 불가 경로�
 |---|---|---|
 | 로그인 실행 승인 대기 | macOS가 로그인 항목 허용을 요구하는 상태 | 이미 자동 실행이 보장된 상태 |
 | 진단 보고서 | 현재 설정 창 세션에서 수집한 로컬 문자열 | 서버에 보낸 피드백 |
-| 피드백 초안 | 프로세스 메모리에 보관하는 메시지·연락처·첨부 선택 | 디스크에 저장한 전송 대기열 |
-| 라이선스 활성 | 저장한 코드의 오프라인 검증을 통과한 상태 | 서버 로그인 또는 결제 확인 |
 
 진단의 창 제목 포함 선택 변경은 기존 보고서를 무효화.[^settings-state]
-설정 창을 닫으면 진단 보고서는 폐기하지만 피드백 초안은 프로세스가 끝날 때까지 유지.[^settings-state]
-라이선스 상태는 `unactivated`와 `activated` 두 가지이며 만료·시험 사용·서버 검증 대기 상태 없음.[^settings-state]
-현재 라이선스 입력 UI 비노출 조건과 네트워크 요청 계약은 [외부 연동](/docs/system/integrations.md) 참조.
+설정 창을 닫으면 진단 보고서는 폐기.[^settings-state]
+업데이트 시작 조건은 [외부 연동](/docs/system/integrations.md) 참조.
 
 ## 상태 계약을 확인하는 테스트
 
@@ -205,5 +202,5 @@ Shelf의 정리 대상은 확실히 사라진 경로이며 접근 불가 경로�
 [^files]: [폴더 저장](/App/Composition/PinnedFolderStore.swift), [Shelf 저장](/App/Composition/ShelfStore.swift).
 [^screens]: [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 배치 모델](/Core/Support/TaskbarScreenPlacement.swift).
 [^runtime-state]: [앱 실행과 예상 상태](/App/Composition/AppComposition.swift), [의도 실행 피드백](/App/Composition/IntentPipeline/IntentPipeline.swift).
-[^settings-state]: [진단과 피드백 세션](/App/Scenes/SettingsTab.swift), [라이선스 상태](/App/Composition/LicenseStore.swift), [로그인 실행 상태](/App/Composition/LaunchAtLoginService.swift).
+[^settings-state]: [진단 세션](/App/Scenes/SettingsTab.swift), [로그인 실행 상태](/App/Composition/LaunchAtLoginService.swift).
 [^tests]: [앱 소속 불변 조건](/Tests/Unit/AppMembershipInvariantTests.swift), [실행 대기 판단 테스트](/Tests/Unit/LaunchGateDecisionTests.swift).

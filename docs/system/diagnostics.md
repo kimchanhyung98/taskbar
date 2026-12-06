@@ -6,7 +6,7 @@ tags: [diagnostics, logging, privacy]
 sources:
   - id: diagnostic-ui
     resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift 및 App/Entry/SettingsWindowController.swift
-    title: 진단과 피드백 화면의 상태 수명
+    title: 진단 화면의 상태 수명
   - id: diagnostic-collector
     resource: taskbar 저장소의 App/Composition/DiagnosticSnapshotCollector.swift 및 PanelVisibilityState.swift
     title: 실행 상태와 창 목록 수집
@@ -23,7 +23,7 @@ sources:
     resource: taskbar 저장소의 App/Scenes/StripProjection.swift, DockStripView+Projection.swift 및 Platform/Finder/FinderWindowContentsReader.swift
     title: 메신저 및 Finder 사용자 데이터 로그
   - id: diagnostic-tests
-    resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift 및 FeedbackSubmitterTests.swift
+    resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift
     title: 진단 수명·크기 제한·문제 로그 테스트
 ---
 
@@ -32,7 +32,7 @@ sources:
 Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 복사하는 기능.
 최근 문제 목록은 실행 중 기록한 문제를 별도로 조회.[^diagnostic-ui][^diagnostic-collector][^issue-log]
 보고서 생성·복사 자체는 서버 전송을 실행하지 않음.
-선택적 피드백 첨부의 전송 조건은 [외부 연동](/docs/system/integrations.md) 참조.
+진단 보고서를 서버로 전송하는 기능은 없음.
 
 ## 사용자 흐름
 
@@ -42,13 +42,9 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 4. 상태가 바뀌었으면 `Collect Again`으로 다시 수집.
 5. 복사 버튼으로 현재 보고서 복사.[^diagnostic-ui]
 
-Feedback에서 `Attach Diagnostics`를 켜면 같은 진단 세션에 보고서 수집 요청.
-두 탭의 창 제목 포함 설정과 현재 보고서는 같은 상태 사용.
 Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
-첨부 토글은 켜기·끄기 모두 이전 보고서를 무효화하며 켤 때 다시 수집.
 제목 포함 토글도 이전 보고서 무효화 후 즉시 재수집.[^diagnostic-ui]
 수집 중에는 중복 수집을 시작하지 않음.
-진단을 첨부하는 피드백은 유효한 보고서가 준비될 때까지 전송 불가.[^diagnostic-ui]
 
 ## 보고서 구성
 
@@ -149,11 +145,10 @@ F1의 token·active ID·former ID 집합·minimized 중 하나라도 재조회 �
 | 이미 수집 중 | 추가 시작 요청 무시 |
 | 제목 포함 선택 변경 | 이전 보고서 무효화 후 새 조건으로 수집 |
 | 이전 수집이 늦게 완료 | 결과 무시 |
-| 빈 문자열 결과 | 수집 실패 표시와 첨부 전송 차단 |
+| 빈 문자열 결과 | 수집 실패 표시 |
 | 설정 창 닫기 | 보고서·수집 시각·제목 포함 선택 폐기 |
 | 창 다시 열기 | 새 진단 세션 생성, 제목 포함 기본 해제 |
 
-피드백의 진단 첨부 선택은 실행 중 초안에 남을 수 있음.
 창을 다시 열어도 이전의 비공개 보고서를 재사용하지 않으며 새 보고서 필요.[^diagnostic-ui]
 복사 성공 표시는 2초간 유지하며 다시 복사하면 표시 시간 갱신.
 복사 표시는 별도 token을 비교하여 이전 타이머가 새 표시를 끄지 못하도록 처리.[^diagnostic-ui]
@@ -278,7 +273,6 @@ FinderContents도 폴더 경로·원문 URL·대체 경로의 창 제목을 `pri
 | `DiagnosticSnapshotReport`·`DiagnosticsTests` | 읽기 실패와 없음 구분, 다국어 텍스트의 60KiB 제한 |
 | `DiagnosticReportTests` | 필드별 표시, 누락값과 비교 불가 상태 표현 |
 | `IssueLogTests` | 집계·보관 기간·크기 정리·파일 권한·제목 원문 제외 |
-| `FeedbackSubmitterTests` | 첨부 선택과 보고서 수명 분리, 수집 실패의 전송 차단 |
 
 단위 테스트는 보고서·세션·파일 저장 계약을 확인.[^diagnostic-tests]
 실제 다른 앱이 AX 정보를 제공하는지와 수집 시점의 표시 상태는 [개발 검증](/docs/development/verification.md)의 실행 확인 범위.
@@ -289,4 +283,4 @@ FinderContents도 폴더 경로·원문 URL·대체 경로의 창 제목을 `pri
 [^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).
 [^inventory-log]: [WindowInventoryAnomalyLog](/Platform/AppTracking/WindowInventoryAnomalyLog.swift).
 [^messaging-log]: [StripProjection](/App/Scenes/StripProjection.swift), [DockStripView+Projection](/App/Scenes/DockStripView+Projection.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift).
-[^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift), [FeedbackSubmitterTests](/Tests/Unit/FeedbackSubmitterTests.swift).
+[^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift).
