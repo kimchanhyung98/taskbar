@@ -14,24 +14,57 @@ final class TaskbarDisplaySetTests: XCTestCase {
     }
 
     func testDesiredUnitKeysSingleUnitForFollowMouseAndPinned() {
-        XCTAssertEqual(TaskbarDisplaySet.desiredUnitKeys(placement: .followMouse, connectedKeys: ["A", "B"]), [nil])
+        XCTAssertEqual(
+            TaskbarDisplaySet.desiredUnitKeys(
+                placement: .followMouse,
+                connectedKeys: ["A", "B"],
+                physicalDisplayCount: 2
+            ),
+            [nil]
+        )
         let pinned = TaskbarScreenPlacement.pinned(PinnedScreenSelection(uuid: "B", name: "LG"))
-        XCTAssertEqual(TaskbarDisplaySet.desiredUnitKeys(placement: pinned, connectedKeys: ["A", "B"]), [nil])
+        XCTAssertEqual(
+            TaskbarDisplaySet.desiredUnitKeys(placement: pinned, connectedKeys: ["A", "B"], physicalDisplayCount: 2),
+            [nil]
+        )
     }
 
     func testDesiredUnitKeysOnePerDisplayForAllScreensModes() {
         XCTAssertEqual(
-            TaskbarDisplaySet.desiredUnitKeys(placement: .allScreens, connectedKeys: ["A", "B"]),
+            TaskbarDisplaySet.desiredUnitKeys(
+                placement: .allScreens,
+                connectedKeys: ["A", "B"],
+                physicalDisplayCount: 2
+            ),
             ["A", "B"]
         )
         XCTAssertEqual(
-            TaskbarDisplaySet.desiredUnitKeys(placement: .allScreensPerDisplay, connectedKeys: ["B"]),
+            TaskbarDisplaySet.desiredUnitKeys(
+                placement: .allScreensPerDisplay,
+                connectedKeys: ["B"],
+                physicalDisplayCount: 1
+            ),
             ["B"]
         )
     }
 
-    /// 屏集合空（全拔了 / UUID 全读不到）退化为单单元，任务条不会凭空消失。
-    func testDesiredUnitKeysFallsBackToSingleUnitWhenNoDisplays() {
-        XCTAssertEqual(TaskbarDisplaySet.desiredUnitKeys(placement: .allScreens, connectedKeys: []), [nil])
+    func testHeadlessStartupAndReconnectUsePhysicalScreenCountInEveryMode() {
+        let modes: [TaskbarScreenPlacement] = [
+            .followMouse, .pinned(.init(uuid: "A", name: "A")), .allScreens, .allScreensPerDisplay,
+        ]
+        for mode in modes {
+            XCTAssertEqual(
+                TaskbarDisplaySet.desiredUnitKeys(placement: mode, connectedKeys: [], physicalDisplayCount: 0),
+                []
+            )
+            XCTAssertEqual(
+                TaskbarDisplaySet.desiredUnitKeys(placement: mode, connectedKeys: [], physicalDisplayCount: 1),
+                [nil]
+            )
+            XCTAssertEqual(
+                TaskbarDisplaySet.desiredUnitKeys(placement: mode, connectedKeys: ["A"], physicalDisplayCount: 1),
+                mode.showsOnEveryDisplay ? ["A"] : [nil]
+            )
+        }
     }
 }

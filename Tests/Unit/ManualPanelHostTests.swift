@@ -208,7 +208,11 @@ final class ManualPanelHostTests: XCTestCase {
             .allScreens, .allScreensPerDisplay,
         ]
         for mode in modes {
-            let keys = TaskbarDisplaySet.desiredUnitKeys(placement: mode, connectedKeys: ["A", "B"])
+            let keys = TaskbarDisplaySet.desiredUnitKeys(
+                placement: mode,
+                connectedKeys: ["A", "B"],
+                physicalDisplayCount: 2
+            )
             let frames: [CGRect?] = keys.map { $0 == "B" ? screens[1] : screens[0] }
             let wake = TaskbarLayoutSession.wakeUnitIndex(
                 screenFrames: frames,
@@ -241,13 +245,21 @@ final class ManualPanelHostTests: XCTestCase {
                 XCTAssertEqual(visibility.filter { !$0.autoHideInhibitors.isEmpty }.count, 1)
                 // Rebuild ends the session even when modes 3 and 4 have identical unit keys.
                 session.end()
-                _ = TaskbarDisplaySet.desiredUnitKeys(placement: nextMode, connectedKeys: ["A", "B"])
+                _ = TaskbarDisplaySet.desiredUnitKeys(
+                    placement: nextMode,
+                    connectedKeys: ["A", "B"],
+                    physicalDisplayCount: 2
+                )
                 XCTAssertTrue(visibility.allSatisfy { $0.autoHideInhibitors.isEmpty })
                 XCTAssertFalse(session.accepts(token, kind: .labelWidth))
             }
             session.begin(.labelWidth)
             session.end()
-            let unplugged = TaskbarDisplaySet.desiredUnitKeys(placement: mode, connectedKeys: ["A"])
+            let unplugged = TaskbarDisplaySet.desiredUnitKeys(
+                placement: mode,
+                connectedKeys: ["A"],
+                physicalDisplayCount: 1
+            )
             XCTAssertEqual(unplugged.count, 1)
             XCTAssertTrue(visibility.allSatisfy { $0.autoHideInhibitors.isEmpty })
             XCTAssertNil(session.active)
