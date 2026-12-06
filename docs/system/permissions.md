@@ -16,6 +16,9 @@ sources:
   - id: permission-recovery
     resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift 및 PermissionRecoveryCoordinator.swift
     title: 실행 중 권한 복구
+  - id: permission-view
+    resource: taskbar 저장소의 App/Scenes/PermissionOnboardingView.swift
+    title: 현재 앱 경로와 권한 설정 안내
   - id: finder-permission
     resource: taskbar 저장소의 Platform/Finder/FinderNewWindowOpener.swift
     title: Finder 자동화 요청
@@ -56,7 +59,8 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 그다음 `/Applications`·`~/Applications` 내부를 설치 위치로 인정.
 그 밖의 위치에서 볼륨 읽기 전용 값이 true이면 임시 실행 위치로 판정.
 해당 상태에서는 Applications로 이동하는 안내만 표시.[^permission-decision][^permission-recovery]
-프로세스 진입점의 최초 신뢰 조회와 시작 로그는 임시 위치에서도 실행.[^app-entry]
+정상 위치의 최초 신뢰 조회는 별도 직렬 큐에서 비동기로 수행.
+임시 위치는 신뢰 조회 없이 이동 안내로 진행하며 시작 로그의 trusted 값은 false로 기록.[^app-entry]
 
 - 손쉬운 사용 권한 요청과 폴링 생략.
 - 다른 인스턴스 종료·전역 단축키 등록·자동 업데이트 시작 생략.[^app-entry]
@@ -78,12 +82,17 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 
 권한 대기는 1초 주기로 확인하며 앱 활성화 시에도 다시 확인.
 8초 이상 기다리면 추가 문제 해결 안내 표시.
-폴링은 main run loop common mode, 타이머 tolerance 0.1초.
+타이머는 main run loop common mode, tolerance 0.1초.
+신뢰 조회는 `PermissionService.queryTrust()`의 전용 직렬 큐에서 수행.
+진행 중인 조회가 있으면 활성화·버튼·타이머 요청은 같은 Task를 공유.
 시작 즉시 한 번 확인하며 최초 폴링 기준 시각은 유지.
 허용 확인 시 타이머 중단과 한 번의 성공 콜백 후 콜백 제거.
-같은 모델에서 시스템 요청과 성공 알림은 각각 최대 한 번.[^permission-model]
+같은 모델에서 시스템 요청과 성공 알림은 각각 최대 한 번.
+중지한 모델은 다시 시작하지 않으며 취소 뒤 도착한 응답은 상태·콜백에 반영하지 않음.[^permission-model]
 이 대기 시간은 기존 권한 기록이 손상됐다는 판정이 아님.[^permission-decision]
 최초 권한 부여 성공 시 현재 프로세스에서 바로 작업표시줄 시작.[^permission-recovery]
+지연 안내에서는 실행 중인 앱의 번들 경로를 표시. 시스템 설정의 더하기 버튼으로 해당 사본을 선택하고 권한을 켜도록 안내.[^permission-view]
+지연 상태에 처음 진입하면 안내 창 크기도 갱신.[^permission-recovery]
 
 ## 실행 중 권한 상실
 
@@ -91,7 +100,7 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 연속 두 번 이상 권한 없음이 관측되고 첫 관측 이후 5초 이상이면 상실 확정.[^permission-decision]
 
 1. 첫 실패 관측 시 최대화 창 조정용 스냅샷 동결.
-2. 상실 확정 시 패널·스토어 중단과 복구 안내 표시.
+2. 상실 확정 시 패널·스토어 중단과 복구 안내 표시. 시스템 권한 요청은 사용자가 설정 열기를 선택할 때만 실행.
 3. 권한 회복 후 조정했던 창의 복원 시도.
 4. 전역 단축키 해제 후 새 앱 인스턴스 실행.
 5. 새 인스턴스 실행 성공 시 기존 프로세스 종료.[^permission-recovery]
@@ -100,7 +109,7 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 이전 복구 과정에서 늦게 도착한 결과는 현재 복구 단계에 반영하지 않음.[^permission-recovery]
 
 런타임 감시는 5초 주기, tolerance 1초, main run loop common mode 타이머 사용.
-실제 신뢰 조회는 별도 `permissionProbeQueue`에서 수행하며 결과만 main queue에 전달.
+실제 신뢰 조회는 대기 모델과 같은 `PermissionService.queryTrust()` 직렬 큐에서 수행하며 결과는 MainActor에서 적용.
 앱 활성화 시 즉시 확인은 현재 대기 모델에 전달하며 런타임 감시의 추가 조회는 아님.
 이전 조회가 진행 중이면 새 요청은 대기열에 넣지 않고 생략.
 따라서 5초마다 결과가 반드시 도착하거나 상실 후 정확히 5초에 중단된다는 보장은 없음.[^app-entry]
@@ -156,14 +165,16 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 | `idle` | launched, 정상 위치·미허용 | `onboarding(new episode)` | regular→안내→최초 권한 모델→시스템 요청 |
 | `running` | uncertain | `uncertain` | 창 조정 스냅샷 동결 |
 | `uncertain` | stable | `running` | 스냅샷 동결 해제 |
-| `running`·`uncertain` | lost | `suspended(new episode)` | 감시 중단→동결→런타임 중단→regular→안내→복구 권한 모델→시스템 요청 |
+| `running`·`uncertain` | lost | `suspended(new episode)` | 감시 중단→동결→런타임 중단→regular→안내→복구 권한 모델 |
 | `onboarding` | 같은 episode의 grantObserved | `running` | 권한 모델 중단→안내 닫기→accessory→앱 시작→감시 시작 |
 | `suspended` | 같은 episode의 grantObserved | `restoringWindows` | 권한 모델 중단→안내 갱신→창 복원 |
 | `restoringWindows` | 같은 episode의 windowsRestored | `relaunching` | 안내 갱신→단축키 해제→새 인스턴스 실행 |
 | `relaunching` | 같은 episode의 relaunchSucceeded | 유지 | 현재 프로세스 종료 요청 |
 | `relaunching` | 같은 episode의 relaunchFailed | `relaunchFailed(message)` | 단축키 재등록 시도→오류 안내 |
 | `relaunchFailed` | retryRequested | `relaunching`, 같은 episode | 안내 갱신→단축키 해제→새 인스턴스 실행 |
-| `onboarding`·`suspended` | recheckRequested | 유지 | 현재 모델 즉시 권한 확인 |
+| `onboarding` | openSettingsRequested | 유지 | 시스템 설정 열기 |
+| `suspended` | openSettingsRequested | 유지 | 현재 모델의 일회성 시스템 권한 요청→설정 열기 |
+| `onboarding`·`suspended` | recheckRequested | 유지 | 현재 모델 비동기 권한 확인 |
 | 모든 비종료 상태 | quitRequested | `terminating` | 감시 중단→복구 작업 취소→권한 모델 중단→프로세스 종료 요청 |
 | 모든 비종료 상태 | terminationRequested | `terminating` | 감시 중단→복구 작업 취소→권한 모델 중단 |
 | `terminating` | 모든 이벤트 | 유지 | 모두 무시 |
@@ -175,13 +186,14 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 ### 비동기 결과의 수명
 
 - 감시 start와 stop마다 별도 generation 증가와 진행 중 표시 초기화.
-- beginProbe는 겹친 요청을 거부하고 현재 generation 반환.
+- beginProbe는 감시가 중지됐거나 기존 조회가 진행 중이면 거부하고, 허용 시 현재 generation 반환.
 - completeProbe는 generation 일치와 진행 중 상태를 모두 요구.
 - 오래된 완료는 새 조회의 진행 중 표시도 해제하지 않음.
 - 권한 episode를 시작할 때 이전 구독·모델·성공 콜백 해제 후 새 모델 생성.
 - 복원·재실행 작업 시작 시 이전 `Task` 취소.
-- await 완료 후 Task 취소 여부 확인과 episode 일치 확인을 모두 적용.
-- 폴링 시작 중 동기 성공 콜백은 pendingEvents에 넣어 현재 부수효과 묶음 다음 처리.[^permission-recovery]
+- 복원·재실행 Task 시작 전과 await 완료 후 취소 여부를 확인하고, 완료 이벤트에는 episode 일치 조건도 적용.
+- 효과 실행 중 다시 들어온 이벤트는 pendingEvents에 넣어 현재 부수효과 묶음 다음 처리.
+- 앱 시작의 권한 조회 Task도 종료 요청 시 취소하여 뒤늦은 시작 차단.[^permission-recovery][^app-entry]
 
 ### 런타임 중단과 복구 대상
 
@@ -207,7 +219,11 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 - 정상 판정 후 실패 횟수와 기준 시각 초기화.
 - 복구는 창 복원 다음 단축키 해제·재실행 순서.
 - 실패한 재실행은 기존 인스턴스를 종료하지 않음.
-- 이전 세대·중복 완료와 종료 이후 결과는 무시.[^permission-tests]
+- 이전 세대·중복 완료와 종료 이후 결과는 무시.
+- 느린 권한 조회는 메인 스레드를 점유하지 않으며 중복 요청은 같은 조회 사용.
+- 런타임 복구의 시스템 요청은 설정 열기 동작에만 연결.
+- 예약된 창 복원·재실행은 종료 요청 후 시작하지 않음.
+- 지연 안내의 창 크기는 해당 상태에 진입할 때 한 번 갱신.[^permission-tests]
 
 위 항목은 주입한 권한 조회와 순수 상태 전이 테스트의 범위.
 실제 macOS 권한 데이터베이스·서명 변경·창 복원 성공의 보장은 별도 실행 확인 필요.
@@ -217,6 +233,7 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 [^permission-decision]: [AccessibilityPermissionDecision](/Platform/Permissions/AccessibilityPermissionDecision.swift).
 [^permission-model]: [AccessibilityPermissionModel](/Platform/Permissions/AccessibilityPermissionModel.swift), [PermissionService](/Platform/Permissions/PermissionService.swift).
 [^permission-recovery]: [PermissionRecoveryMachine](/Platform/Permissions/PermissionRecoveryMachine.swift), [PermissionRecoveryCoordinator](/Platform/Permissions/PermissionRecoveryCoordinator.swift).
+[^permission-view]: [PermissionOnboardingView](/App/Scenes/PermissionOnboardingView.swift).
 [^finder-permission]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [권한 설명](/Resources/InfoPlist.xcstrings).
 [^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).

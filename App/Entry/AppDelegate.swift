@@ -95,12 +95,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let permissionService = PermissionService()
     private var installLocation: AppInstallLocation = .other
     private var permissionCoordinator: PermissionRecoveryCoordinator?
+    private var launchPermissionCheck: Task<Void, Never>?
     private var permissionWatchdogTimer: Timer?
     private var permissionWatchdogGate = PermissionWatchdogGate()
-    private let permissionProbeQueue = DispatchQueue(
-        label: "\(TaskbarIdentity.bundleID).permission-probe",
-        qos: .utility
-    )
     private var cachedAccessibilityTrusted = false
     private var hasStartedApp = false
     private let permissionLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "permissions")
@@ -165,7 +162,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isReadOnlyVolume: { [permissionService] in permissionService.isReadOnlyVolume($0) }
         )
         installLocation = location
-        let trusted = permissionService.hasRequiredPermissions()
+        launchPermissionCheck = Task { [weak self, permissionService] in
+            let trusted = location.isTransient ? false : await permissionService.queryTrust()
+            guard !Task.isCancelled, let self else { return }
+            self.launchPermissionCheck = nil
+            self.finishLaunch(location: location, trusted: trusted)
+        }
+    }
+
+    private func finishLaunch(location: AppInstallLocation, trusted: Bool) {
         cachedAccessibilityTrusted = trusted
         logPermissionLaunch(installLocation: location, isTrusted: trusted)
 
@@ -264,20 +269,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // 收尾等待（stopAndRestore）期间事件循环还在跑：先切断热键输入，避免设置被继续切换，
-        // 并让协调器取消在飞的恢复任务——光设阶段拦不住已经进了 await 的 Task，
-        // 那会在退出之后还去拉起一个新实例。
+        launchPermissionCheck?.cancel()
+        launchPermissionCheck = nil
         edgeToggleHotKey?.stop()
         permissionCoordinator?.terminationRequested()
 
         guard let controller = windowLiftAvoidanceController else { return .terminateNow }
-        // 没有权限时 AX 写不动窗口，等 stopAndRestore 只是白等。
-        guard permissionService.hasRequiredPermissions() else { return .terminateNow }
         guard terminationTask == nil else { return .terminateLater }
 
         terminationTask = Task { @MainActor [weak self] in
-            await controller.stopAndRestore()
-            self?.terminationTask = nil
+            guard let self else { return }
+            if await self.permissionService.queryTrust() {
+                await controller.stopAndRestore()
+            }
+            self.terminationTask = nil
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -578,13 +583,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 这时再开一个完整设置面，只会盖在引导窗口上，而且里面的开关全都作用于一条根本没起来的
     /// 任务条（少数派用户 2026-08-03 反馈的正是这个自相矛盾的画面）。所以一律改为把引导窗口置前。
     @objc func openSettings(_ sender: Any?) {
-        guard !installLocation.isTransient,
-            hasStartedApp,
-            permissionService.hasRequiredPermissions()
-        else {
+        guard let permissionCoordinator else { return }
+        if permissionCoordinator.presentation != nil {
             showPermissionWindow()
             return
         }
+        guard hasStartedApp else { return }
         settingsWindowController.present()
     }
 
@@ -642,6 +646,7 @@ extension AppDelegate: PermissionEffectHandler {
     func startApp() {
         guard !hasStartedApp else { return }
         hasStartedApp = true
+        cachedAccessibilityTrusted = true
         startTaskbarRuntime()
     }
 
@@ -701,16 +706,11 @@ extension AppDelegate: PermissionEffectHandler {
 
     private func schedulePermissionProbe() {
         guard let generation = permissionWatchdogGate.beginProbe() else { return }
-        let permissionService = permissionService
-        permissionProbeQueue.async { [weak self] in
-            let trusted = permissionService.hasRequiredPermissions()
-            DispatchQueue.main.async { [weak self] in
-                guard let self,
-                    self.permissionWatchdogGate.completeProbe(generation: generation)
-                else { return }
-                self.cachedAccessibilityTrusted = trusted
-                self.permissionCoordinator?.sampleTrust(trusted)
-            }
+        Task { [weak self, permissionService] in
+            let trusted = await permissionService.queryTrust()
+            guard let self, self.permissionWatchdogGate.completeProbe(generation: generation) else { return }
+            self.cachedAccessibilityTrusted = trusted
+            self.permissionCoordinator?.sampleTrust(trusted)
         }
     }
 

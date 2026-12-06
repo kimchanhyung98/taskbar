@@ -13,20 +13,23 @@ import Foundation
 /// 会话/待还原状态时保持的 0.2 秒自检；1 秒慢档只用于没有快照的空闲期。
 struct PermissionWatchdogGate {
     private var generation: UInt64 = 0
+    private var isRunning = false
     private var isProbeInFlight = false
 
     mutating func start() {
         generation &+= 1
+        isRunning = true
         isProbeInFlight = false
     }
 
     mutating func stop() {
         generation &+= 1
+        isRunning = false
         isProbeInFlight = false
     }
 
     mutating func beginProbe() -> UInt64? {
-        guard !isProbeInFlight else { return nil }
+        guard isRunning, !isProbeInFlight else { return nil }
         isProbeInFlight = true
         return generation
     }
@@ -82,8 +85,7 @@ final class PermissionRecoveryCoordinator: ObservableObject {
     private var recoveryTask: Task<Void, Never>?
     private var onboardingState: PermissionOnboardingState = .waiting
 
-    /// 事件队列 + 重入闸门：`startPolling()` 可能同步就确认了授权并回调，
-    /// 那会在上一批副作用还没执行完时再次进入状态机。排队处理，顺序才是确定的。
+    /// 효과 실행 중 전달된 이벤트는 현재 효과가 끝난 뒤 순서대로 처리.
     private var pendingEvents: [PermissionEvent] = []
     private var isDispatching = false
 
@@ -128,7 +130,7 @@ final class PermissionRecoveryCoordinator: ObservableObject {
     func retryRelaunch() { dispatch(.retryRequested) }
     func quit() { dispatch(.quitRequested) }
     func terminationRequested() { dispatch(.terminationRequested) }
-    func openSettings() { handler?.openAccessibilitySettings() }
+    func openSettings() { dispatch(.openSettingsRequested) }
     func openApplications() { handler?.openApplicationsFolder() }
 
     // MARK: - 派发
@@ -165,6 +167,8 @@ final class PermissionRecoveryCoordinator: ObservableObject {
                 stopEpisode()
             case .requestSystemPrompt:
                 model?.requestSystemPromptIfNeeded()
+            case .openSettings:
+                handler?.openAccessibilitySettings()
             case .recheckNow:
                 model?.checkNow()
             case .startWatchdog:
@@ -213,8 +217,10 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         onboardingState = model.state
         modelSubscription = model.$state.sink { [weak self] state in
             guard let self else { return }
+            let becameStalled = state == .stalled && self.onboardingState != .stalled
             self.onboardingState = state
             self.refreshPresentation()
+            if becameStalled { self.handler?.updateGuideWindow() }
         }
         model.onGranted = { [weak self] in
             self?.dispatch(.grantObserved(episode: episode))
@@ -235,7 +241,7 @@ final class PermissionRecoveryCoordinator: ObservableObject {
     private func startRestore(episode: UInt64) {
         recoveryTask?.cancel()
         recoveryTask = Task { @MainActor [weak self] in
-            guard let self, let handler = self.handler else { return }
+            guard !Task.isCancelled, let self, let handler = self.handler else { return }
             await handler.restoreLiftedWindows(episode: episode)
             guard !Task.isCancelled else { return }
             self.dispatch(.windowsRestored(episode: episode))
@@ -245,7 +251,7 @@ final class PermissionRecoveryCoordinator: ObservableObject {
     private func startLaunch(episode: UInt64) {
         recoveryTask?.cancel()
         recoveryTask = Task { @MainActor [weak self] in
-            guard let self, let handler = self.handler else { return }
+            guard !Task.isCancelled, let self, let handler = self.handler else { return }
             let result = await handler.launchNewInstance(episode: episode)
             guard !Task.isCancelled else { return }
             switch result {

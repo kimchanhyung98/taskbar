@@ -31,8 +31,8 @@ struct PermissionOnboardingView: View {
             Text(message)
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(.secondary)
-            if let troubleshooting {
-                troubleshootingBox(troubleshooting)
+            if presentation == .stalled || presentation == .recoveryStalled {
+                troubleshootingBox
             }
             HStack(spacing: 8) {
                 Spacer()
@@ -58,11 +58,17 @@ struct PermissionOnboardingView: View {
         }
     }
 
-    private func troubleshootingBox(_ text: String) -> some View {
+    private var troubleshootingBox: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Switch already on but nothing happens?")
                 .font(.callout.weight(.semibold))
-            Text(text)
+            Text(
+                "In System Settings, use the plus button to select the Taskbar app at the path below, then turn it on."
+            )
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: Bundle.main.bundleURL.path)
+                .textSelection(.enabled)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(.secondary)
@@ -150,62 +156,6 @@ struct PermissionOnboardingView: View {
                 message
             )
         }
-    }
-
-    /// 「删旧条目重加」只是**条件式排障建议**：我们读不到系统的授权数据库，
-    /// 既证明不了用户有没有打开开关，也证明不了旧记录已经失配。文案必须保持不确定语气，
-    /// 也不能预设签名方式——固定证书签的包授权是跨版本有效的。
-    private var troubleshooting: String? {
-        let steps = resetSteps
-        switch presentation {
-        case .stalled:
-            return steps
-        case .recoveryStalled:
-            return steps
-                + String(
-                    localized: """
-
-
-                        If simply turning the switch back on works, Taskbar restarts itself and there is nothing else \
-                        to do; going through the cleanup above means reopening it manually afterwards.
-                        Also, windows the taskbar had moved out of its way may sit one taskbar height short — maximizing \
-                        them once puts them back.
-                        """
-                )
-        default:
-            return nil
-        }
-    }
-
-    /// macOS 27 把「辅助功能」栏改名为 Device Control and Data Access；13–26 仍叫 Accessibility。
-    /// 两份文案的 key 只差栏目名，改动其中一份时必须同步另一份。
-    private var resetSteps: String {
-        if #available(macOS 27, *) {
-            return String(
-                localized: """
-                    If the switch is already on and nothing happens, a permission record left by an older version may no \
-                    longer match this copy of Taskbar. You can reset it:
-
-                    1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the \
-                    entry cannot be removed.
-                    2. In Privacy & Security > Device Control and Data Access, select Taskbar in the list and remove it with the minus \
-                    button. There may be more than one entry; remove them all.
-                    3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted.
-                    """
-            )
-        }
-        return String(
-            localized: """
-                If the switch is already on and nothing happens, a permission record left by an older version may no \
-                longer match this copy of Taskbar. You can reset it:
-
-                1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the \
-                entry cannot be removed.
-                2. In Privacy & Security > Accessibility, select Taskbar in the list and remove it with the minus \
-                button. There may be more than one entry; remove them all.
-                3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted.
-                """
-        )
     }
 
     private var settingsPath: String {
