@@ -81,7 +81,7 @@ extension DockStripView {
     /// 成功回主线程开预览；拒授权 / 无唯一匹配 / 超时 → beep + log，不弹空窗（spike#2 已验证）。
     private func previewFinderWindow(_ item: StripItem, anchor: CGRect) {
         let logger = Logger(
-            subsystem: Bundle.main.bundleIdentifier ?? "com.caye.macosdockcc.v2",
+            subsystem: TaskbarIdentity.bundleID,
             category: "FinderWindowPreview"
         )
         let ref = FinderWindowReference(

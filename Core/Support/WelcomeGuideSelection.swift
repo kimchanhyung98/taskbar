@@ -2,7 +2,7 @@ import Foundation
 
 /// 首次引导那一屏三个勾选框的状态。
 ///
-/// 默认全勾（`recommended`）。三条同属「把系统 Dock 让给钨极」这一件事，但**允许分开勾**：
+/// 默认全勾（`recommended`）。三条同属「把系统 Dock 让给Taskbar」这一件事，但**允许分开勾**：
 /// 这是在写别人的系统偏好，该给用户拒绝其中某一条的余地（owner 2026-08-28 定）。
 struct WelcomeGuideSelection: Equatable {
     var hidesDock: Bool

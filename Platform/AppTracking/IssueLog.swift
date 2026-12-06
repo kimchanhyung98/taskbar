@@ -232,7 +232,7 @@ final class IssueLog {
         let openedAt: Date
         var entry: IssueLogEntry
     }
-    private let queue = DispatchQueue(label: "com.caye.macosdockcc.v2.issue-log", qos: .utility)
+    private let queue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).issue-log", qos: .utility)
     private let directory: URL
     private let enabled: Bool
     private let now: () -> Date
@@ -415,7 +415,7 @@ final class IssueLog {
             failed = true
             timer?.cancel()
             timer = nil
-            Logger(subsystem: "com.caye.macosdockcc.v2", category: "issue-log")
+            Logger(subsystem: TaskbarIdentity.bundleID, category: "issue-log")
                 .error("问题记录写入失败，已停用：\(String(describing: error), privacy: .public)")
         }
     }

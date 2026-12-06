@@ -9,7 +9,7 @@ import Sparkle
 ///
 /// ## 为什么必须实现 gentle reminders
 ///
-/// 钨极是 `.accessory` 应用（没有程序坞图标）。Sparkle 自己的头文件
+/// Taskbar是 `.accessory` 应用（没有程序坞图标）。Sparkle 自己的头文件
 ///（`SPUStandardUserDriverDelegate.h`）写死了这种应用的默认行为：
 ///
 /// > For background running applications, when `immediateFocus` is `NO` the standard user
@@ -70,21 +70,27 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
     /// refusal. Cleared together with `pendingUpdateVersion`.
     private var isPendingUpdateDownloaded = false
 
+    #if DEBUG
+    private let feedURL: URL? = nil
+    #else
+    private let feedURL = UpdateFeedConfiguration.feedURL(in: Bundle.main.infoDictionary ?? [:])
+    #endif
+
     private var controller: SPUStandardUpdaterController?
     private var canCheckObservation: NSKeyValueObservation?
 
     /// 已经为哪个版本抢过一次前台。**只在内存里**——不落盘就没有新的数据边界，
-    /// 代价只是重启钨极后同一个版本会再当面提醒一次，这可以接受。
+    /// 代价只是重启Taskbar后同一个版本会再当面提醒一次，这可以接受。
     private var announcedVersion: String?
 
     /// Set when an automatic download finished preparing the installer; the end of that cycle
     /// starts the background check that shows the update window (see the type comment).
     private var showsPreparedUpdateAfterCycle = false
 
-    private let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "update")
+    private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "update")
 
     /// Domain of the error thrown to abort a quiet re-sighting; Sparkle logs it once per aborted check.
-    private static let quietAbortErrorDomain = "com.caye.macosdockcc.v2.update"
+    private static let quietAbortErrorDomain = "\(TaskbarIdentity.bundleID).update"
 
     /// 自动检查更新。设置窗口那个勾选项直接读写它。
     ///
@@ -115,7 +121,7 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
     /// （它卸载就没了），而且会在系统里留下痕迹——和 `AppDelegate` 不给临时副本注册全局热键、
     /// 不向系统申请权限是同一条理由。
     func start() {
-        guard controller == nil else { return }
+        guard feedURL != nil, controller == nil else { return }
         // updaterDelegate 也是自己：状态栏那个提示要在**用户做出选择之后**才撤，
         // 而「装了 / 跳过了」「这一轮没找到更新」只有 updater 侧的回调会说。
         let controller = SPUStandardUpdaterController(
@@ -147,6 +153,7 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
     /// **提示不在这里撤**：点进来只是把更新窗口叫出来，用户可能又把它关掉；
     /// 撤的时机统一在「做了选择」或「已经没有更新」那两条回调里。
     func checkForUpdates() {
+        guard canCheckForUpdates else { return }
         controller?.checkForUpdates(nil)
     }
 }
@@ -291,16 +298,15 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
     }
 
     /// One line per scheduled check so「为什么没查更新」has evidence in Console
-    /// (`log show --predicate 'subsystem == "com.caye.macosdockcc.v2" AND category == "update"'`).
+    /// (`log show --predicate 'subsystem == "io.github.kimchanhyung98.taskbar" AND category == "update"'`).
     /// Silence here after an update was found is exactly the bug this file guards against.
     func updater(_ updater: SPUUpdater, willScheduleUpdateCheckAfterDelay delay: TimeInterval) {
         logger.info("next scheduled update check in \(Int(delay), privacy: .public)s")
     }
 
-    /// `DOCK_UPDATE_FEED_URL` points Sparkle at a test appcast (e.g. one served from localhost)
-    /// so an unpublished feed can be checked end to end; unset → `SUFeedURL` from Info.plist.
+    /// 배포 번들에서 검증한 피드만 사용.
     func feedURLString(for updater: SPUUpdater) -> String? {
-        DebugSwitch.updateFeedURL.value()
+        feedURL?.absoluteString
     }
 
     /// 用户对这次更新做了选择。装了 / 跳过了 / 稍后再说——前两种要把状态栏的提示撤掉。

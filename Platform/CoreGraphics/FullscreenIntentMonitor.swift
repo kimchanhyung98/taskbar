@@ -513,7 +513,7 @@ final class FullscreenIntentMonitor {
     }
 
     private let logger = Logger(
-        subsystem: "com.caye.macosdockcc.v2",
+        subsystem: TaskbarIdentity.bundleID,
         category: "FullscreenIntent"
     )
     private let atomicState = FullscreenIntentAtomicState()
@@ -554,7 +554,7 @@ final class FullscreenIntentMonitor {
     /// observer creation, the run-loop source, and all `@MainActor` bookkeeping stay on main. Serial so
     /// per-observer registration order is preserved. Callbacks still fire on the main run loop.
     nonisolated private static let axRegistrationQueue = DispatchQueue(
-        label: "com.caye.macosdockcc.v2.fullscreen-intent-ax-registration"
+        label: "\(TaskbarIdentity.bundleID).fullscreen-intent-ax-registration"
     )
     private var appElement: AXUIElement?
     private var focusedElement: AXUIElement?

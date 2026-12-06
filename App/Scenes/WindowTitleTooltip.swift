@@ -236,7 +236,7 @@ enum ChipPillMetrics {
     }
     /// 纯图标卡的卡宽。**中心间距 = `cardWidth + Style.chipSpacing`，两者要一起看。**
     /// 2026-08-16 实测原生 Dock 的图标中心间距是 42pt（40 的 tile + 2pt 缝），
-    /// 钨极原来是 52pt（44 + 8），稀疏了一倍；改成 40 + 2 对齐。
+    /// Taskbar原来是 52pt（44 + 8），稀疏了一倍；改成 40 + 2 对齐。
     /// 卡宽等于图标尺寸，所以图标横向没有额外余量——原生也是这样，
     /// 可见的缝来自图标资源自带的透明边距。
     static let cardWidth: CGFloat = 40
@@ -376,7 +376,7 @@ enum ChipAnimationTrace {
     private static let enabled = DebugSwitch.chipAnimTrace.isEnabled(in: ProcessInfo.processInfo.environment)
     private static let runtime = Runtime()
     private static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "com.caye.macosdockcc.v2",
+        subsystem: TaskbarIdentity.bundleID,
         category: "ChipAnimation"
     )
 
@@ -415,7 +415,7 @@ enum ChipAnimationTrace {
     }
 
     private final class Runtime: @unchecked Sendable {
-        private let queue = DispatchQueue(label: "com.caye.macosdockcc.v2.chip-animation-trace")
+        private let queue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).chip-animation-trace")
         private let fileManager = FileManager.default
         private var buffer = ChipAnimationTraceBuffer(capacity: 4_096)
         private var sessionByChip: [String: UUID] = [:]
@@ -543,7 +543,7 @@ enum ChipAnimationTrace {
             let directory =
                 library
                 .appendingPathComponent("Logs", isDirectory: true)
-                .appendingPathComponent("com.caye.macosdockcc.v2", isDirectory: true)
+                .appendingPathComponent(TaskbarIdentity.bundleID, isDirectory: true)
             try fileManager.createDirectory(
                 at: directory,
                 withIntermediateDirectories: true,

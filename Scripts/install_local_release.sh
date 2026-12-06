@@ -21,12 +21,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="$ROOT/macos-dock-cc-v2.xcodeproj"
-SCHEME="macos-dock-cc-v2"
-BUILT_NAME="macos-dock-cc-v2"
-APP_NAME="Tungsten Edge"
+PROJECT="$ROOT/Taskbar.xcodeproj"
+SCHEME="Taskbar"
+BUILT_NAME="Taskbar"
+APP_NAME="Taskbar"
 DEST="/Applications/$APP_NAME.app"
-ENTITLEMENTS="$ROOT/Resources/TungstenEdge.entitlements"
+ENTITLEMENTS="$ROOT/Resources/Taskbar.entitlements"
 DD="$ROOT/build/LocalReleaseDD"
 PRODUCTS="$DD/Build/Products/Release"
 

@@ -8,7 +8,7 @@ struct SettingsWindowView: View {
     /// 公开仓库主页。**只给「求 Star」用**——用户可见的「去下载」永远指向官网
     /// （2026-08-13 起 GitHub release 页不再附安装包，指过去是个空页面），
     /// 别顺手把下载入口也改到 GitHub 来。
-    static let repositoryURL = URL(string: "https://github.com/moonbai-studio/tungsten-edge")!
+    static let repositoryURL = URL(string: "https://github.com/kimchanhyung98/taskbar")!
 
     @ObservedObject var store: AppSettingsStore
     @ObservedObject var coordinator: SettingsCoordinator
@@ -312,7 +312,7 @@ struct SettingsWindowContent: View {
     private var fullscreenIntentNote: String {
         String(
             localized:
-                "To keep the taskbar from flashing when you switch into full screen, Tungsten Edge has to hide it before your input reaches the app. It therefore watches global left-clicks, key presses and trackpad gestures, and recognizes only four of them: the window’s green button, Control-Command-F, Control-Left/Right arrow, and a three-finger horizontal swipe. What you type is never recorded, logged, or sent anywhere. Turning this off disables the watching completely."
+                "To keep the taskbar from flashing when you switch into full screen, Taskbar has to hide it before your input reaches the app. It therefore watches global left-clicks, key presses and trackpad gestures, and recognizes only four of them: the window’s green button, Control-Command-F, Control-Left/Right arrow, and a three-finger horizontal swipe. What you type is never recorded, logged, or sent anywhere. Turning this off disables the watching completely."
         )
     }
 
@@ -425,7 +425,7 @@ struct SettingsWindowContent: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Diagnostic Report")
             Text(
-                "The windows, permissions and settings Tungsten Edge currently sees. Your home directory is shown as ~."
+                "The windows, permissions and settings Taskbar currently sees. Your home directory is shown as ~."
             )
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -445,10 +445,10 @@ struct SettingsWindowContent: View {
         VStack(alignment: .leading, spacing: 8) {
             if diagnostics.issueRows.isEmpty {
                 Text("Event Log")
-                Text("Tungsten Edge hasn't noticed anything unusual in the last two weeks.")
+                Text("Taskbar hasn't noticed anything unusual in the last two weeks.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Only problems Tungsten Edge can notice by itself are listed here.")
+                Text("Only problems Taskbar can notice by itself are listed here.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -478,7 +478,7 @@ struct SettingsWindowContent: View {
                 }
             }
             Text(
-                "Problems Tungsten Edge doesn't notice itself, such as an extra cell, won't appear here. If you see one, click Copy Report while it's still on screen."
+                "Problems Taskbar doesn't notice itself, such as an extra cell, won't appear here. If you see one, click Copy Report while it's still on screen."
             )
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -579,7 +579,7 @@ struct SettingsWindowContent: View {
         let value = CFPreferencesCopyAppValue("AppleLanguages" as CFString, bundleID) as? [String]
         return AppLanguageOption.current(
             appDomainValue: value,
-            // 真正加载的那份 .lproj——比推断系统语言准：用户在系统设置里给钨极单独设了
+            // 真正加载的那份 .lproj——比推断系统语言准：用户在系统设置里给Taskbar单独设了
             // 第三种语言时界面实际回落英文，这里就答 English。
             effectiveLocalization: Bundle.main.preferredLocalizations.first ?? "en"
         )
@@ -594,8 +594,8 @@ struct SettingsWindowContent: View {
         guard option != previous else { return }
         presentedAlert = SettingsAlert(
             title: String(localized: "Language"),
-            message: String(localized: "The language change takes effect after Tungsten Edge restarts."),
-            actionTitle: String(localized: "Restart Tungsten Edge"),
+            message: String(localized: "The language change takes effect after Taskbar restarts."),
+            actionTitle: String(localized: "Restart Taskbar"),
             action: { Self.relaunch() }
         )
     }
@@ -686,7 +686,7 @@ struct SettingsWindowContent: View {
     private var scrollReverserHelp: String {
         String(
             localized:
-                "Flips mouse-wheel scrolling system-wide, like Scroll Reverser. Trackpads and Magic Mouse are not affected. Tungsten Edge only inverts the direction values of scroll-wheel events; nothing is recorded or sent anywhere. If Scroll Reverser or Mos is also running, the two cancel out — keep only one."
+                "Flips mouse-wheel scrolling system-wide, like Scroll Reverser. Trackpads and Magic Mouse are not affected. Taskbar only inverts the direction values of scroll-wheel events; nothing is recorded or sent anywhere. If Scroll Reverser or Mos is also running, the two cancel out — keep only one."
         )
     }
 
@@ -759,7 +759,7 @@ struct SettingsWindowContent: View {
                 }
                 // 发放开始后它退回配角（输入框才是主角），所以字号跟着开关走。
                 Text(
-                    "Licensing opens with version 1.0. Tungsten Edge is completely free until then, and founding users who have confirmed their email will receive a permanent free license key."
+                    "Licensing opens with version 1.0. Taskbar is completely free until then, and founding users who have confirmed their email will receive a permanent free license key."
                 )
                 .font(LicenseStore.isIssuingLicenses ? .caption : .callout)
                 .foregroundStyle(.secondary)
@@ -1144,7 +1144,7 @@ struct SettingsWindowContent: View {
         Button {
             NSWorkspace.shared.open(SettingsWindowView.repositoryURL)
         } label: {
-            Text("Star Tungsten Edge on GitHub — a free way to help it get better.")
+            Text("Star Taskbar on GitHub — a free way to help it get better.")
         }
         .buttonStyle(.link)
         .font(.caption)

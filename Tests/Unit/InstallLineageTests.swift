@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import macos_dock_cc_v2
+@testable import Taskbar
 
 final class InstallLineageTests: XCTestCase {
     func testMissingDomainIsPristine() {
@@ -17,12 +17,12 @@ final class InstallLineageTests: XCTestCase {
 
     func testVersion075DefaultDomainIsPriorUse() {
         let domain: [String: Any] = [
-            "com.tungsten.edge.dockSize": "medium",
-            "com.tungsten.edge.hoverStyle": "standard",
-            "com.tungsten.edge.autoHide.nativeDock.delay": 1.0,
-            "com.tungsten.edge.autoHide.nativeDock.lastEnabledDelay": 1.0,
-            "com.tungsten.edge.autoHide.edge.delay": 0.1,
-            "com.tungsten.edge.autoHide.edge.lastEnabledDelay": 0.1,
+            "io.github.kimchanhyung98.taskbar.dockSize": "medium",
+            "io.github.kimchanhyung98.taskbar.hoverStyle": "standard",
+            "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay": 1.0,
+            "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay": 1.0,
+            "io.github.kimchanhyung98.taskbar.autoHide.edge.delay": 0.1,
+            "io.github.kimchanhyung98.taskbar.autoHide.edge.lastEnabledDelay": 0.1,
             "keptAppBundleIDsV3": [String](),
             "messagingBundleIDsV2": [String](),
             "messagingOptOutBundleIDsV2": [String](),

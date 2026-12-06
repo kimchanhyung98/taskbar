@@ -36,7 +36,7 @@ protocol UpdateControlling: AnyObject {
 /// 状态栏菜单与设置窗口**共用**的动作层。
 ///
 /// 职责刻意收窄到「会写到本 App 之外」的三件事：登录项、系统 Dock、检查更新。
-/// 钨极自己的本地开关（中转站 / 悬停 / 避让 / 任务条大小 / 唤醒延迟）不经这里——
+/// Taskbar自己的本地开关（中转站 / 悬停 / 避让 / 任务条大小 / 唤醒延迟）不经这里——
 /// 它们是即时生效的本地值，两套界面直接观察同一个 `AppSettingsStore` 就不会脱节。
 @MainActor
 final class SettingsCoordinator: ObservableObject {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 两条自动隐藏设置（系统 Dock + 钨极）的纯展示/去重决策（单测覆盖）。
+/// 两条自动隐藏设置（系统 Dock + Taskbar）的纯展示/去重决策（单测覆盖）。
 ///
 /// 住在 `App/Composition` 而不是 `Core/Support`：它讲的是**菜单**怎么呈现（组标题的措辞、
 /// 确认行什么时候浮出），属于应用层的表达约定，而不是 Core 那种与界面无关的判定。
@@ -15,10 +15,10 @@ enum AutoHideToggleMenuModel {
     /// 删掉显隐命令之后，它就是「把 Dock 临时叫回来」的一键入口。
     static let nativeDockSectionTitle = String(localized: "The Dock (⌥⌘D to show/hide)")
 
-    /// 钨极这一组的分组标题（不可点），与上面那条**对称**。
+    /// Taskbar这一组的分组标题（不可点），与上面那条**对称**。
     ///
-    /// 两组从前不对称——系统 Dock 有帽子、钨极没有，整个菜单只有一顶帽子在上面，于是
-    /// 「打开系统 Dock 设置…」和它下面的钨极命令看起来像一伙的（owner 2026-08-03 反馈）。
+    /// 两组从前不对称——系统 Dock 有帽子、Taskbar没有，整个菜单只有一顶帽子在上面，于是
+    /// 「打开系统 Dock 设置…」和它下面的Taskbar命令看起来像一伙的（owner 2026-08-03 反馈）。
     /// 补上这顶帽子的同时，那条可点的显隐命令被删掉了：切常驻改为拖滑块或按 ⌥⇧⌘D。
     ///
     /// 快捷键同样只以**纯文字**写进标题、不设 `keyEquivalent`（理由同上）；
@@ -26,8 +26,8 @@ enum AutoHideToggleMenuModel {
     /// `glyphs` = 当前生效组合的字形（2026-08-24 起用户可改键，不再写死 ⌥⇧⌘D）。
     static func edgeSectionTitle(isHotKeyRegistered: Bool, glyphs: String) -> String {
         isHotKeyRegistered
-            ? String(format: String(localized: "Tungsten Edge (%@ to show/hide)"), glyphs)
-            : String(localized: "Tungsten Edge")
+            ? String(format: String(localized: "Taskbar (%@ to show/hide)"), glyphs)
+            : String(localized: "Taskbar app name", defaultValue: "Taskbar")
     }
 
     /// 滑块档位的显示名。滑块本体与确认行必须共用这一份口径，

@@ -60,7 +60,7 @@ final class PinnedFolderCoverStore: ObservableObject {
     /// inside the directory, and a plain subfolder may be a privacy-protected one — Downloads, an
     /// unopened seed included.
     private var layerStamps: [String: [String: AppIconStamp?]] = [:]
-    private static let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "PinnedFolderCoverStore")
+    private static let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "PinnedFolderCoverStore")
     private var activationObserver: NSObjectProtocol?
     private lazy var layerIconChecker = AppIconFreshnessChecker(
         snapshot: { [weak self] in

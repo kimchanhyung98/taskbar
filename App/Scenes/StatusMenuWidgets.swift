@@ -89,7 +89,7 @@ struct PreferenceSliderCommitTracker {
 
 @MainActor
 final class PreferenceSliderMenuItemView: NSView {
-    /// 每一格变化。即时生效型滑块（钨极，本地值）在这里直接写 store。
+    /// 每一格变化。即时生效型滑块（Taskbar，本地值）在这里直接写 store。
     var onDelayChange: ((Double) -> Void)?
     /// 草稿落定（鼠标松手，或键盘每调一格）。确认型滑块用它刷新确认行，
     /// **绝不能拿来写任何持久状态**——草稿的全部意义就是「还没生效」。

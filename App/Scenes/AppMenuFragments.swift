@@ -27,7 +27,7 @@ final class ClosureMenuItem: NSMenuItem {
 final class MenuHostNSView: NSView {
     var builder: (() -> NSMenu)?
     /// 由外部自己负责弹出的通道（任务条 / 胶囊右键走这条）。设了它就不再走 `builder`：
-    /// 钨极菜单是 `StatusMenuController` 持有的**同一个** `NSMenu` 实例（里面的滑块是有状态的
+    /// Taskbar菜单是 `StatusMenuController` 持有的**同一个** `NSMenu` 实例（里面的滑块是有状态的
     /// 自绘 NSView，不能克隆），弹出时机也归它管，所以不把菜单对象漏出来。
     var popUpHandler: ((NSEvent, NSView) -> Void)?
     /// 命中过滤（屏幕坐标）。任务条底板用它把响应范围收窄到"两端空白 + 分割线"，
@@ -181,7 +181,7 @@ enum AppMenuBuilder {
     }
 
     /// 「最常用的文件」区（2026-08-24 由「最近使用的文件」改排序而来），inline at the menu top.
-    /// 候选 = 系统最近列表（读 20 条当排序池）∪ 钨极自己的计数账本；次数降序、同次数看最近，
+    /// 候选 = 系统最近列表（读 20 条当排序池）∪ Taskbar自己的计数账本；次数降序、同次数看最近，
     /// 没计过数的按系统最近序垫底（刚升级时与原来的「最近」一致）。顺手把本次榜首交给
     /// `DocumentUsageStore` 采样（菜单打开就是一次兜底重采样）。Opens each doc in its
     /// owning app. Adds nothing when there's no readable data.

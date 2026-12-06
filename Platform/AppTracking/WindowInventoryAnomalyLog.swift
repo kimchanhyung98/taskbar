@@ -561,7 +561,7 @@ struct WindowInventoryLogConfiguration {
             directoryURL:
                 library
                 .appendingPathComponent("Logs", isDirectory: true)
-                .appendingPathComponent("com.caye.macosdockcc.v2", isDirectory: true),
+                .appendingPathComponent(TaskbarIdentity.bundleID, isDirectory: true),
             maxFileSize: 1_048_576,
             archiveCount: 4
         )
@@ -654,7 +654,7 @@ final class WindowInventoryAnomalyLog {
     }
 
     private static let systemLogger = Logger(
-        subsystem: "com.caye.macosdockcc.v2",
+        subsystem: TaskbarIdentity.bundleID,
         category: "window-inventory-log"
     )
     private static let processWriteLock = NSLock()
@@ -688,7 +688,7 @@ final class WindowInventoryAnomalyLog {
                 Self.systemLogger.error("inventory log disabled after error: \(message, privacy: .public)")
             }
         if configuration.enabled {
-            self.queue = DispatchQueue(label: "com.caye.macosdockcc.v2.window-inventory-log", qos: .utility)
+            self.queue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).window-inventory-log", qos: .utility)
         } else {
             self.queue = nil
         }

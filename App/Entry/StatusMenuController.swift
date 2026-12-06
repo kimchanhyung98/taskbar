@@ -71,12 +71,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         action: #selector(checkForUpdates),
         keyEquivalent: ""
     )
-    /// 钨极组的分组标题，恒不可点（title 在 refreshEdgeSectionTitle 里随热键注册状态落）。
+    /// Taskbar组的分组标题，恒不可点（title 在 refreshEdgeSectionTitle 里随热键注册状态落）。
     private let edgeSectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let edgeSectionHeader = MenuStaticSectionHeaderView(title: "")
     // 中转站 / 悬停显示应用名 / 最大化避让 / 任务条大小 2026-09-01 从设置窗口搬回菜单
     // （owner 拍板，反转 2026-08-03 的分工）：它们是调外观时随手要切的，为此开一次窗不值。
-    // 四项并进钨极组（不另起帽子），与「单/多屏模式 ▸」同组。
+    // 四项并进Taskbar组（不另起帽子），与「单/多屏模式 ▸」同组。
 
     /// 分组标题，恒不可点（title 在 configureMenu 里落）。
     private let nativeDockSectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -167,13 +167,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         self.isToggleHotKeyRegistered = isToggleHotKeyRegistered
         self.connectedScreens = connectedScreens
         nativeDockSliderView = PreferenceSliderMenuItemView(accessibilityTitle: String(localized: "Dock wake delay"))
-        edgeSliderView = PreferenceSliderMenuItemView(accessibilityTitle: String(localized: "Tungsten Edge wake delay"))
+        edgeSliderView = PreferenceSliderMenuItemView(accessibilityTitle: String(localized: "Taskbar wake delay"))
         super.init()
         configureStatusItem()
         configureMenu()
         refreshCheckmarks()
         refreshUpdateItem()
-        // 钨极滑块是即时生效的本地值：⌥⇧⌘D、设置窗口都可能在菜单开着时改它，滑块要跟着动。
+        // Taskbar滑块是即时生效的本地值：⌥⇧⌘D、设置窗口都可能在菜单开着时改它，滑块要跟着动。
         // sink 用 publisher 发出的新值：@Published 在赋值完成前发布，此刻回读 store 是旧值。
         //
         // 系统 Dock 组刻意**没有**同款订阅：草稿在松手写进系统之前系统没变，滑块就不该动。
@@ -240,14 +240,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(openLoginItemsSettingsItem)
         menu.addItem(.separator())
 
-        // 钨极组排在系统 Dock 组之前——这是钨极自己的菜单，自家的设置在前。
+        // Taskbar组排在系统 Dock 组之前——这是Taskbar自己的菜单，自家的设置在前。
         // 两组都有独立的静态组标题当"帽子"：从前只有系统 Dock 有，整个菜单只有一顶帽子在上面，
-        // 于是它下面的钨极命令看起来也归它管（owner 2026-08-03 反馈）。
+        // 于是它下面的Taskbar命令看起来也归它管（owner 2026-08-03 反馈）。
         edgeSectionItem.view = edgeSectionHeader
         edgeSectionItem.isEnabled = false
         menu.addItem(edgeSectionItem)
 
-        // 钨极滑块即时生效：每拖一格就写进 store。但**光写值看不到效果**——
+        // Taskbar滑块即时生效：每拖一格就写进 store。但**光写值看不到效果**——
         // 菜单一打开就设了 `taskbarMenuOpen` 抑制器，任务条被强制保持可见、不许隐藏，
         // 于是拖到 0.5s 也纹丝不动，得关掉菜单才看见（owner 2026-08-03 报的"要取消菜单栏才生效"）。
         //
@@ -313,7 +313,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         // 任务条自身的五项（owner 2026-09-01，当天两次拍板的结果）：**独立成块、不挂组标题**，
-        // 排在两条唤醒滑块之后。先并进钨极组试过，owner 看实机后要它离开滑块自成一块。
+        // 排在两条唤醒滑块之后。先并进Taskbar组试过，owner 看实机后要它离开滑块自成一块。
         // 没有帽子，就靠上下两条分隔线与前后区分——所以这一块**不要再插别的东西**：
         // 一旦混进与任务条无关的行，读者就只能靠文案自己猜它归谁管了。
         // `taskbarScreenItem` 的显隐仍只在 `prepareMenuForPresentation` 翻转
@@ -365,7 +365,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(updateItem)
 
         let quitItem = NSMenuItem(
-            title: String(localized: "Quit Tungsten Edge"),
+            title: String(localized: "Quit Taskbar"),
             action: #selector(quit),
             keyEquivalent: "q"
         )
@@ -737,11 +737,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private static func statusItemImage(badged: Bool) -> NSImage? {
         let base =
             NSImage(named: "MenuBarIcon")
-            ?? NSImage(systemSymbolName: "rectangle.3.offgrid.fill", accessibilityDescription: "Tungsten Edge")
+            ?? NSImage(systemSymbolName: "rectangle.3.offgrid.fill", accessibilityDescription: "Taskbar")
         guard let base else { return nil }
         base.isTemplate = true
         guard badged else {
-            base.accessibilityDescription = "Tungsten Edge"
+            base.accessibilityDescription = "Taskbar"
             return base
         }
 
@@ -766,7 +766,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = String(localized: "Tungsten Edge — update available")
+        image.accessibilityDescription = String(localized: "Taskbar — update available")
         return image
     }
 
@@ -872,7 +872,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         Self.runModalInForeground(alert)
     }
 
-    /// 钨极是 `.accessory` 应用（无程序坞图标）。这类应用直接 `runModal()` 时**不会**把自己
+    /// Taskbar是 `.accessory` 应用（无程序坞图标）。这类应用直接 `runModal()` 时**不会**把自己
     /// 带到前台，弹窗会落在当前前台应用的窗口后面——用户点了菜单项却看不到任何反应，
     /// 表现和「功能坏了」完全一样（真实用户就是这么报的「检查更新失效」）。
     /// 只要前台有任何窗口就中招，也就是几乎总是中招。

@@ -2,103 +2,103 @@
   "sourceLanguage" : "en",
   "strings" : {
     "CFBundleDisplayName" : {
-      "comment" : "应用显示名。英文环境只用 Tungsten Edge，不带中文品牌名。",
+      "comment" : "应用显示名。英文环境只用 Taskbar，不带中文品牌名。",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge 钨极"
+            "value" : "Taskbar"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         }
       }
@@ -110,97 +110,97 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge 钨极"
+            "value" : "Taskbar"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge"
+            "value" : "Taskbar"
           }
         }
       }
@@ -212,7 +212,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge uses this to preview the folder shown in Finder, display whether the Trash is empty, and empty the Trash."
+            "value" : "Taskbar uses this to preview the folder shown in Finder, display whether the Trash is empty, and empty the Trash."
           }
         },
         "zh-Hans" : {
@@ -224,85 +224,85 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge會使用這項權限來預覽Finder顯示的檔案夾、顯示垃圾桶是否為空，以及清空垃圾桶。"
+            "value" : "Taskbar會使用這項權限來預覽Finder顯示的檔案夾、顯示垃圾桶是否為空，以及清空垃圾桶。"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edgeは、Finderで表示しているフォルダの内容をプレビューし、ゴミ箱が空かどうかを表示し、ゴミ箱を空にするためにこれを使用します。"
+            "value" : "Taskbarは、Finderで表示しているフォルダの内容をプレビューし、ゴミ箱が空かどうかを表示し、ゴミ箱を空にするためにこれを使用します。"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge verwendet dies, um den im Finder angezeigten Ordner in der Vorschau zu zeigen, anzuzeigen, ob der Papierkorb leer ist, und den Papierkorb zu entleeren."
+            "value" : "Taskbar verwendet dies, um den im Finder angezeigten Ordner in der Vorschau zu zeigen, anzuzeigen, ob der Papierkorb leer ist, und den Papierkorb zu entleeren."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge utilise cette autorisation pour prévisualiser le dossier affiché dans le Finder, indiquer si la corbeille est vide et vider la corbeille."
+            "value" : "Taskbar utilise cette autorisation pour prévisualiser le dossier affiché dans le Finder, indiquer si la corbeille est vide et vider la corbeille."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge usa este permiso para previsualizar la carpeta abierta en el Finder, mostrar si la papelera está vacía y vaciarla."
+            "value" : "Taskbar usa este permiso para previsualizar la carpeta abierta en el Finder, mostrar si la papelera está vacía y vaciarla."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge usa este permiso para mostrar una vista previa de la carpeta abierta en el Finder, indicar si el basurero está vacío y vaciarlo."
+            "value" : "Taskbar usa este permiso para mostrar una vista previa de la carpeta abierta en el Finder, indicar si el basurero está vacío y vaciarlo."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Tungsten Edge usa isto para pré-visualizar a pasta exibida no Finder, mostrar se o Lixo está vazio e esvaziar o Lixo."
+            "value" : "O Taskbar usa isto para pré-visualizar a pasta exibida no Finder, mostrar se o Lixo está vazio e esvaziar o Lixo."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Tungsten Edge utiliza isto para pré-visualizar a pasta apresentada no Finder, indicar se o Lixo está vazio e esvaziar o Lixo."
+            "value" : "O Taskbar utiliza isto para pré-visualizar a pasta apresentada no Finder, indicar se o Lixo está vazio e esvaziar o Lixo."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge usa questa autorizzazione per mostrare l’anteprima della cartella visualizzata nel Finder, indicare se il Cestino è vuoto e svuotarlo."
+            "value" : "Taskbar usa questa autorizzazione per mostrare l’anteprima della cartella visualizzata nel Finder, indicare se il Cestino è vuoto e svuotarlo."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge는 Finder에 표시된 폴더를 미리 보고, 휴지통이 비어 있는지 표시하고, 휴지통을 비우는 데 이 권한을 사용합니다."
+            "value" : "Taskbar는 Finder에 표시된 폴더를 미리 보고, 휴지통이 비어 있는지 표시하고, 휴지통을 비우는 데 이 권한을 사용합니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge использует это разрешение, чтобы показывать содержимое папки, открытой в Finder, определять, пуста ли Корзина, и очищать ее."
+            "value" : "Taskbar использует это разрешение, чтобы показывать содержимое папки, открытой в Finder, определять, пуста ли Корзина, и очищать ее."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge bunu, Finder’da gösterilen klasörü önizlemek, Çöp Sepeti’nin boş olup olmadığını göstermek ve Çöp Sepeti’ni boşaltmak için kullanır."
+            "value" : "Taskbar bunu, Finder’da gösterilen klasörü önizlemek, Çöp Sepeti’nin boş olup olmadığını göstermek ve Çöp Sepeti’ni boşaltmak için kullanır."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge इस अनुमति का उपयोग Finder में दिखाए गए फ़ोल्डर का प्रीव्यू दिखाने, यह दिखाने कि रद्दी ख़ाली है या नहीं, और रद्दी ख़ाली करने के लिए करता है।"
+            "value" : "Taskbar इस अनुमति का उपयोग Finder में दिखाए गए फ़ोल्डर का प्रीव्यू दिखाने, यह दिखाने कि रद्दी ख़ाली है या नहीं, और रद्दी ख़ाली करने के लिए करता है।"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tungsten Edge sử dụng quyền này để xem trước thư mục đang hiển thị trong Finder, hiển thị Thùng rác có trống hay không và dọn sạch Thùng rác."
+            "value" : "Taskbar sử dụng quyền này để xem trước thư mục đang hiển thị trong Finder, hiển thị Thùng rác có trống hay không và dọn sạch Thùng rác."
           }
         }
       }

@@ -15,7 +15,7 @@ enum HotKeyShortcutRejection: Equatable {
     case forbiddenKey
 }
 
-/// 「这个组合能不能注册成钨极的全局快捷键」的纯判定。
+/// 「这个组合能不能注册成Taskbar的全局快捷键」的纯判定。
 /// App 与测试两个 target 都编译；注册的副作用在 `GlobalHotKeyMonitor`。
 enum HotKeyShortcutValidation {
     static func validate(keyCode: UInt32, carbonModifiers: UInt32) -> HotKeyShortcutRejection? {

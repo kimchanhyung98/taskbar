@@ -15,9 +15,9 @@ struct WelcomeGuideWindowContent: View {
     }
 }
 
-/// 首次运行的一次性引导：把系统 Dock 让给钨极的三条推荐设置。
+/// 首次运行的一次性引导：把系统 Dock 让给Taskbar的三条推荐设置。
 ///
-/// 三条同属「系统 Dock 该怎么配合钨极」这**一件**事，所以放同一屏（owner 2026-08-28 定，
+/// 三条同属「系统 Dock 该怎么配合Taskbar」这**一件**事，所以放同一屏（owner 2026-08-28 定，
 /// 扩展了 2026-08-20「一屏只讲一件事」——那条挡的是把 Dock 和抽屉两个不相干主题塞一起）。
 /// 抽屉空状态的可发现性仍然是另一件事，有它自己的待办卡，不塞进来。
 ///
@@ -88,14 +88,14 @@ struct WelcomeGuideView: View {
     /// ⚠️ 取消勾选「隐藏系统 Dock」时**只变淡，不隐藏**：窗口高度是建窗时用一次性探针量死的
     /// （`AppDelegate.showWelcomeWindow`），之后永不重量，任何随勾选增删的视图都会让高度对不上。
     ///
-    /// ⚠️ `⌥⌘D` 归 macOS 所有，这里**只能当纯文字写**。钨极全局热键用的是 ⌥⇧⌘D；
+    /// ⚠️ `⌥⌘D` 归 macOS 所有，这里**只能当纯文字写**。Taskbar全局热键用的是 ⌥⇧⌘D；
     /// 把 ⌥⌘D 注册成 `keyEquivalent` 会把系统的快捷键抢过来（见 AGENTS.md 的热键规则）。
     private var comeBackNote: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Want the Dock back?")
                 .font(.callout.weight(.semibold))
             Text(
-                "Press ⌥⌘D at any time — that’s macOS’s own shortcut for showing and hiding the Dock. You can also change this later from the Tungsten Edge menu bar item."
+                "Press ⌥⌘D at any time — that’s macOS’s own shortcut for showing and hiding the Dock. You can also change this later from the Taskbar menu bar item."
             )
             .font(.callout)
             .fixedSize(horizontal: false, vertical: true)

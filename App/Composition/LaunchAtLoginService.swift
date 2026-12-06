@@ -84,7 +84,7 @@ protocol LaunchAtLoginBackend: Sendable {
 final class LaunchAtLoginService: LaunchAtLoginServicing {
     private let backend: any LaunchAtLoginBackend
     private let readerQueue = DispatchQueue(
-        label: "com.caye.macosdockcc.v2.launch-at-login-reader",
+        label: "\(TaskbarIdentity.bundleID).launch-at-login-reader",
         qos: .userInitiated
     )
 
