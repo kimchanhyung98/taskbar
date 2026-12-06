@@ -34,6 +34,11 @@ struct PermissionWatchdogGate {
         return generation
     }
 
+    mutating func invalidateInFlightProbe() {
+        generation &+= 1
+        isProbeInFlight = false
+    }
+
     mutating func completeProbe(generation completedGeneration: UInt64) -> Bool {
         guard completedGeneration == generation, isProbeInFlight else { return false }
         isProbeInFlight = false
@@ -121,6 +126,11 @@ final class PermissionRecoveryCoordinator: ObservableObject {
     /// 看门狗每次采样都喂进来。防抖判定在纯 `PermissionLossDetector` 里。
     func sampleTrust(_ trusted: Bool) {
         dispatch(.trustVerdict(detector.record(trusted: trusted, at: now())))
+    }
+
+    /// 창 회피의 자체 확인은 동결만 요청하고 상실 확정은 런타임 감시에 맡김.
+    func liftDetectedUncertainTrust() {
+        dispatch(.trustVerdict(.uncertain))
     }
 
     func applicationDidBecomeActive() {

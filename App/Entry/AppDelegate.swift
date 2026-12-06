@@ -584,19 +584,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.statusMenuController.popUpFromTaskbar(with: event, in: view)
         }
         coordinator.start()
-        let windowLiftAvoidanceController = WindowLiftAvoidanceController(host: coordinator)
+        let windowLiftAvoidanceController = WindowLiftAvoidanceController(host: coordinator) { [weak self] in
+            self?.permissionWatchdogGate.invalidateInFlightProbe()
+            self?.permissionCoordinator?.liftDetectedUncertainTrust()
+        }
         self.windowLiftAvoidanceController = windowLiftAvoidanceController
-        // 避让默认关，起步先把持久化的开关状态灌进去；start() 自己认这个标志位，
-        // 没勾选时它直接空转返回，两个定时器（空闲 1 Hz / 会话期 5 Hz 的全局扫描，
-        // 以及 20 Hz tracked probe）都不会起来。
-        windowLiftAvoidanceController.setEnabledBySetting(settingsStore.windowLiftEnabled)
-        windowLiftAvoidanceController.start()
-        // sink 用闭包参数里的新值：@Published 在赋值完成前发布，此刻回读 store 是旧值。
-        // 走 self?.windowLiftAvoidanceController 而不是强捕获控制器——权限恢复路径会把它置 nil。
+        // 창 회피 타이머가 켜지기 전에 저장된 활성화 여부를 반영.
+        windowLiftAvoidanceController.setEnabledBySetting(
+            settingsStore.windowLiftEnabled,
+            generalWindowsEnabled: settingsStore.generalWindowLiftEnabled
+        )
+        // 발행 시점에는 저장소에 이전 값이 있으므로 전달받은 값을 사용. 권한 복구 중에는 컨트롤러가 해제될 수 있음.
         windowLiftSettingSubscription = settingsStore.$windowLiftEnabled
-            .removeDuplicates()
-            .sink { [weak self] enabled in
-                self?.windowLiftAvoidanceController?.setEnabledBySetting(enabled)
+            .combineLatest(settingsStore.$generalWindowLiftEnabled)
+            .debounce(for: .zero, scheduler: DispatchQueue.main)
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .sink { [weak self] enabled, generalEnabled in
+                self?.windowLiftAvoidanceController?.setEnabledBySetting(
+                    enabled,
+                    generalWindowsEnabled: generalEnabled
+                )
             }
         // 最常用文件的计数账本：目录监视 + 激活重采样都挂在任务条运行期。
         DocumentUsageStore.shared.start()

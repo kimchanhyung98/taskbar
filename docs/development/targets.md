@@ -19,8 +19,8 @@ sources:
 
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 앱 | 91 | 77 | 35 | 1 | 0 | 0 | 204 |
-| 검사 | 38 | 73 | 30 | 1 | 101 | 2 | 245 |
+| 앱 | 91 | 77 | 37 | 1 | 0 | 0 | 206 |
+| 검사 | 38 | 73 | 31 | 1 | 102 | 2 | 247 |
 | WindowLab | 0 | 19 | 11 | 0 | 0 | 4 | 34 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
@@ -31,13 +31,13 @@ sources:
 
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
-헤더·리소스·테스트·WindowLab 소스는 이 204개 목록에 포함하지 않음.
+헤더·리소스·테스트·WindowLab 소스는 이 206개 목록에 포함하지 않음.
 미연결 `ContentView`나 WindowLab에서도 쓰는 순수 엔진이 컴파일된다는 사실만으로 실제 UI 실행 경로에 연결되었다고 해석하지 않는 계약.
 
 ## 검사 타깃
 
 1. 앱 소스 집합을 기준으로 아래 제외 목록 제거.
-2. `Tests/`의 모든 `.swift` 파일 101개 추가.
+2. `Tests/`의 모든 `.swift` 파일 102개 추가.
 3. 아래 WindowLab 지원 파일 2개 추가.
 
 추가 지원 파일:
@@ -107,6 +107,7 @@ Core/Lifecycle/Transitions/LifecycleTransitionEngine.swift
 Core/Placement/PlacementEngine.swift
 Core/Support/DirectoryWatcher.swift
 Core/Support/RecentDocumentsReader.swift
+Platform/Accessibility/WindowLiftFrameWriter.swift
 Platform/CoreGraphics/CoreGraphicsSource.swift
 Platform/CoreGraphics/DisplayIdentity.swift
 Platform/CoreGraphics/FullscreenIntentMonitor.swift

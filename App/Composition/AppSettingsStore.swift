@@ -122,6 +122,7 @@ final class AppSettingsStore: ObservableObject {
     /// 但这个功能会真的去改写**别人应用**的窗口尺寸，所以不能因为一次升级就替老用户打开，
     /// 播种走 `seedWindowLiftEnabledForFreshInstall()`，见那里的注释。
     @Published private(set) var windowLiftEnabled: Bool
+    @Published private(set) var generalWindowLiftEnabled: Bool
     /// 标准绿灯 / Control-Command-F 输入投递前预测隐藏任务条，默认开启。
     @Published private(set) var fullscreenIntentEnabled: Bool
     /// 自定义显隐任务条快捷键；nil = 默认 ⌥⇧⌘D。**只由 `SettingsCoordinator.applyEdgeToggleShortcut`
@@ -187,6 +188,7 @@ final class AppSettingsStore: ObservableObject {
         // register 一个 true 会把**所有**从没碰过这个开关的老用户一并打开，而这个功能
         // 会改写别人应用的窗口尺寸，不能靠一次升级静默生效。
         windowLiftEnabled = defaults.bool(forKey: Keys.windowLiftEnabled)
+        generalWindowLiftEnabled = defaults.bool(forKey: Keys.generalWindowLiftEnabled)
         // 등록 기본값 없이, 키가 없으면 아직 안내를 보지 않은 상태.
         hasSeenWelcome = defaults.bool(forKey: Keys.hasSeenWelcome)
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
@@ -412,6 +414,12 @@ final class AppSettingsStore: ObservableObject {
         setWindowLiftEnabled(true)
     }
 
+    func setGeneralWindowLiftEnabled(_ value: Bool) {
+        guard generalWindowLiftEnabled != value else { return }
+        generalWindowLiftEnabled = value
+        defaults.set(value, forKey: Keys.generalWindowLiftEnabled)
+    }
+
     func setWindowLiftEnabled(_ value: Bool) {
         guard windowLiftEnabled != value else { return }
         windowLiftEnabled = value
@@ -587,6 +595,7 @@ private enum Keys {
     /// written or removed — a choice made for that older look is not carried over.
     static let appearance = "io.github.kimchanhyung98.taskbar.appearance"
     static let windowLiftEnabled = "io.github.kimchanhyung98.taskbar.windowLiftEnabled"
+    static let generalWindowLiftEnabled = "io.github.kimchanhyung98.taskbar.generalWindowLiftEnabled"
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
     /// 自定义显隐快捷键（字典：keyCode / modifiers / glyphs）。缺键 = 默认 ⌥⇧⌘D。
     static let edgeToggleShortcut = "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"

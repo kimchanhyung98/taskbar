@@ -3953,6 +3953,52 @@
           }
         }
       }
+    },
+    "Keep regular windows above the taskbar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep regular windows above the taskbar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常のウインドウをタスクバーに重ねない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일반 창 겹침 방지"
+          }
+        }
+      }
+    },
+    "After you finish moving or resizing a regular window, reduce its height if it overlaps the taskbar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After you finish moving or resizing a regular window, reduce its height if it overlaps the taskbar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常のウインドウを移動したりサイズを変更したりした後、ウインドウがタスクバーに重なる場合は高さを縮めます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이동·크기 조절이 끝난 창이 작업표시줄과 겹치면 창 높이를 줄입니다."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

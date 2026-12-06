@@ -2,6 +2,20 @@ import XCTest
 
 @MainActor
 final class PermissionOnboardingTests: XCTestCase {
+    func testWatchdogInvalidationRejectsSampleFromBeforeLiftUncertainty() {
+        var gate = PermissionWatchdogGate()
+        gate.start()
+        let old = gate.beginProbe()!
+        gate.invalidateInFlightProbe()
+        let fresh = gate.beginProbe()!
+        XCTAssertFalse(gate.completeProbe(generation: old))
+        XCTAssertNil(gate.beginProbe(), "old callback must not clear the fresh probe")
+        XCTAssertTrue(gate.completeProbe(generation: fresh))
+        gate.stop()
+        gate.invalidateInFlightProbe()
+        XCTAssertNil(gate.beginProbe(), "invalidating a stopped gate must not restart it")
+    }
+
     func testPermissionWatchdogGateRejectsOverlapAndStoppedGeneration() {
         var gate = PermissionWatchdogGate()
         gate.start()
@@ -392,6 +406,42 @@ final class PermissionOnboardingTests: XCTestCase {
     }
 
     // MARK: - 协调器：episode 隔离
+
+    func testLiftSelfCheckResumesOnNextHealthyWatchdogSample() {
+        let handler = EffectSpy()
+        let coordinator = PermissionRecoveryCoordinator(
+            handler: handler,
+            permissionService: PermissionSpy(trusted: true).service,
+            installLocation: .applications
+        )
+        coordinator.launched(trusted: true)
+        coordinator.liftDetectedUncertainTrust()
+        XCTAssertEqual(coordinator.phase, .uncertain)
+        coordinator.sampleTrust(true)
+        XCTAssertEqual(coordinator.phase, .running)
+        XCTAssertEqual(handler.calls.suffix(2), ["freezeLift", "unfreezeLift"])
+    }
+
+    func testLiftSelfCheckDoesNotCountTowardsSustainedWatchdogLoss() {
+        var clock: TimeInterval = 0
+        let handler = EffectSpy()
+        let coordinator = PermissionRecoveryCoordinator(
+            handler: handler,
+            permissionService: PermissionSpy(trusted: false).service,
+            installLocation: .applications,
+            now: { clock }
+        )
+        defer { coordinator.terminationRequested() }
+        coordinator.launched(trusted: true)
+        coordinator.liftDetectedUncertainTrust()
+        clock = 5
+        coordinator.sampleTrust(false)
+        XCTAssertEqual(coordinator.phase, .uncertain)
+        XCTAssertFalse(handler.calls.contains("suspendPanelsAndStores"))
+        clock = 10
+        coordinator.sampleTrust(false)
+        XCTAssertEqual(coordinator.phase, .suspended(episode: 1))
+    }
 
     /// 최초 안내와 런타임 복구는 각각 새 모델에서 사용자 요청을 한 번만 전달.
     func testRecoveryOnlyPromptsOnceWhenUserOpensSettings() async {

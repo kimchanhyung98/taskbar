@@ -198,6 +198,13 @@ struct SettingsWindowContent: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Section {
+                    generalWindowLiftToggle
+                } footer: {
+                    Text(generalWindowLiftNote)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Section {
                     fixedWindowLabelWidthToggle
                         .toggleStyle(.switch)
                     windowLabelWidthControls
@@ -210,6 +217,9 @@ struct SettingsWindowContent: View {
             settingsPane {
                 settingRow(note: fullscreenIntentNote) {
                     fullscreenIntentToggle
+                }
+                settingRow(note: generalWindowLiftNote) {
+                    generalWindowLiftToggle
                 }
                 settingsSection("Customization") {
                     settingsGroup {
@@ -229,6 +239,23 @@ struct SettingsWindowContent: View {
             }
             .padding(Self.paneMargin)
         }
+    }
+
+    private var generalWindowLiftNote: String {
+        String(
+            localized:
+                "After you finish moving or resizing a regular window, reduce its height if it overlaps the taskbar."
+        )
+    }
+
+    private var generalWindowLiftToggle: some View {
+        Toggle(
+            "Keep regular windows above the taskbar",
+            isOn: binding(
+                get: { store.generalWindowLiftEnabled },
+                set: store.setGeneralWindowLiftEnabled
+            )
+        )
     }
 
     private var fullscreenIntentToggle: some View {

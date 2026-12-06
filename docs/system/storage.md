@@ -80,6 +80,7 @@ sources:
 | `hoverStyle` | String | `quiet`, `standard` | 누락·알 수 없는 값은 `quiet`로 저장 |
 | `appearance` | String | `system`, `light`, `dark` | 누락·알 수 없는 값은 `system`으로 사용, 재저장 없음 |
 | `windowLiftEnabled` | Bool | 기존 사용자는 `false` | `pristine`이며 키가 없을 때만 `true` 기록 |
+| `generalWindowLiftEnabled` | Bool | `false` | `bool(forKey:)` 조회, 최대화 옵션과 독립 |
 | `fullscreenIntentEnabled` | Bool | `true` | 등록 기본값 |
 | `hotKey.edgeAutoHideMode` | Dictionary | 없음=`⌥⇧⌘D` | `keyCode`, `modifiers`, `glyphs` 판독, 초기화에서 재저장 없음 |
 | `taskbarScreen.mode` | String | `followMouse`, `pinned`, `allScreens`, `allScreensPerDisplay` | 누락은 `followMouse`, 상세 규칙은 아래 표 |
