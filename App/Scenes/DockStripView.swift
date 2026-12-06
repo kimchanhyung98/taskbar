@@ -11,7 +11,6 @@ struct DockStripView: View {
     @EnvironmentObject var stripOrderStore: StripOrderStore
     @EnvironmentObject var pinnedFolderStore: PinnedFolderStore
     @EnvironmentObject var folderCoverStore: PinnedFolderCoverStore
-    @EnvironmentObject var shelfStore: ShelfStore
     @EnvironmentObject var settingsStore: AppSettingsStore
     @EnvironmentObject var displayTopologyStore: DisplayTopologyStore
 
@@ -60,8 +59,6 @@ struct DockStripView: View {
     /// A folder chip whose popup is open starts to drag: the popup closes at once, so the chip
     /// and its carrier go back to the cover before the carrier is drawn.
     var onFolderDragWillBegin: () -> Void = {}
-    /// 中转格点击 → 中转弹窗 toggle（chip 可视矩形·屏幕坐标）。PanelCoordinator 注入。
-    var onShelfPopupToggle: (CGRect) -> Void = { _ in }
     /// 「添加文件夹…」统一入口（NSOpenPanel 归 AppDelegate 管）。
     var onAddFolder: () -> Void = {}
     /// 外部文件命中固定文件夹 chip 后，上抛给 composition 层在后台执行搬运。
@@ -92,7 +89,7 @@ struct DockStripView: View {
     /// 读 isOverDropZone 在进投放区时停掉条内重排。载体面板/监视器/收尾都在它里面，本视图不碰。
     @EnvironmentObject var dragController: DragController
 
-    /// All reported geometry — chip / hover / folder frames, shelf, the content
+    /// All reported geometry — chip / hover / folder frames, the content
     /// area's screen rect — in one **reference box**. Writing it never re-evaluates the body; the
     /// accessors below keep every read site unchanged. Rationale on `StripFrameBox`.
     @State var frames = StripFrameBox()
@@ -113,10 +110,6 @@ struct DockStripView: View {
     // 2026-09-03 录屏里「没有原生丝滑」的那一下。
     /// 上一轮已渲染的标签表：算这次标签变化让内容总宽变了多少（只算真的画出标题的卡，形态 `.multi`）。
     @State private var renderedLabelTitles: [String: String] = [:]
-
-    /// 中转格 frame（"strip" 空间）。**独立上报,不塞进 folderChipFrames**（评审：那个字典专属
-    /// 文件夹 chip,后续还喂文件夹重排 hit-test,不能混 sentinel）。喂中转弹窗锚点 + drop 路由。
-    var shelfFrame: CGRect { frames.shelfFrame }
 
     /// 外部文件拖入的实时落点目标（悬停高亮用;nil = 没有外部拖拽悬停）。
     @State var externalDropTarget: StripDropRouting.Target?
@@ -289,7 +282,7 @@ struct DockStripView: View {
             // **必须挂成 `.overlay` 而不是 `.background`**：SwiftUI 的 ScrollView 背后是真的
             // `NSScrollView`，它自己就会接住命中测试，放在它下面的 host 永远收不到事件
             // （实测过：两端空白右键毫无反应）。放到上层是安全的，因为 `shouldClaim` 只在
-            // 「两端空白 + 分割线」认领，其余一律返回 nil 穿透下去，chip / 文件夹 / 中转格
+            // 「两端空白 + 分割线」认领，其余一律返回 nil 穿透下去，chip / 文件夹
             // 右键仍是各自的菜单。范围判定在纯 `StripContextMenuZone` 里（chip 之间那 8pt
             // 窄缝刻意不认，理由见那个类型）。
             //
@@ -331,16 +324,11 @@ struct DockStripView: View {
         // 任务条窗口只有 92pt 高，自绘 overlay 会被裁掉，飘不出去）。这里只保留"让出空位"的原位隐藏。
         .coordinateSpace(name: "strip")
         // 外部文件拖入（系统拖放目的地）：**必须挂在定义 "strip" coordinateSpace 的同一层**——
-        // DropDelegate 的 location 要与 folderChipFrames/shelfFrame 同源,挂到 .padding(shadowPadding)
+        // DropDelegate 的 location 要与 folderChipFrames 同源,挂到 .padding(shadowPadding)
         // 之后坐标就错位（评审拍板）。路由是纯函数 StripDropRouting.route,落点见 handleExternalDrop。
         .onDrop(
             of: [UTType.fileURL],
             delegate: StripFileDropDelegate(
-                // 关掉中转格后直接传 nil：ShelfFramePreferenceKey.reduce 刻意忽略 .zero，
-                // 旧帧不会被清掉，只看帧的话落在原位置仍会误判成暂存。
-                // Read at routing time, never copied here: the body no longer re-runs when the frames
-                // move (`StripFrameBox`), so a value captured now would route a later drop by stale geometry.
-                shelfFrame: { [frames, showShelf = settingsStore.showShelf] in showShelf ? frames.shelfFrame : nil },
                 folderFrames: { [frames] in frames.folderChipFrames },
                 orderedPaths: pinnedFolderStore.folderPaths,
                 // chip 间距随档位缩放，「插到最前面」那段 slack 也得跟着缩，否则小档时它相对更宽、
@@ -516,19 +504,9 @@ struct DockStripView: View {
             self.frames.folderChipFrames = frames
             updateLandingAnchor()
         }
-        .onPreferenceChange(ShelfFramePreferenceKey.self) {
-            HoverTrace.stripInput("shelfFrame", surface: stripSurfaceID, changed: $0 != frames.shelfFrame)
-            frames.shelfFrame = $0
-        }
         .onChange(of: pinnedFolderStore.folderPaths) { currentPaths in
-            let validIDs = Set(["shelf"] + currentPaths.map { "folder-\($0)" })
+            let validIDs = Set(currentPaths.map { "folder-\($0)" })
             animatedEntryIDs.formIntersection(validIDs)
-        }
-        // 中转格显隐会改变整个固定区的落点几何：正在进行的外部拖放悬停立即收掉，不留高亮。
-        // 入场动画只摘 "shelf" 这一个 id——整片清掉会让重新勾上时所有文件夹 chip 一起重放入场。
-        .onChange(of: settingsStore.showShelf) { visible in
-            if !visible { animatedEntryIDs.remove("shelf") }
-            externalDropHoverEnded(isLanding: false)
         }
         // No .frame(maxWidth: .infinity) here — lets NSHostingView.fittingSize reflect
         // the natural content width so AppDelegate can read it for panel sizing.
@@ -720,7 +698,7 @@ struct DockStripView: View {
             runtime.toggle(windowID: item.actionWindowID)
         case let .keptApp(bid):
             launcherTap(bid)  // 保留占位只在没有真窗口时存在
-        case .pinnedFolder, .shelf, .divider, .externalDropGhost:
+        case .pinnedFolder, .divider, .externalDropGhost:
             return  // 空档不可拖，也就不会有飞行中的载荷指向它
         }
     }
@@ -838,7 +816,7 @@ struct DockStripView: View {
                 pressedScale: nil,
                 hoverScale: hoverScale
             )
-        case .shelf, .divider, .externalDropGhost:
+        case .divider, .externalDropGhost:
             return .resting
         }
     }
@@ -1187,17 +1165,6 @@ struct DockStripView: View {
                         }
                         .onEnded { _ in dragController.endDrag() }
                 )
-        case .shelf:
-            // 中转格固定头位,不可拖拽。帧走独立的 ShelfFramePreferenceKey（评审：不混 sentinel）。
-            stripEntryView(entry, projection: projection)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: ShelfFramePreferenceKey.self,
-                            value: geo.frame(in: .named("strip"))
-                        )
-                    }
-                )
         case .divider:
             stripEntryView(entry, projection: projection)
         case .externalDropGhost:
@@ -1317,22 +1284,6 @@ struct DockStripView: View {
             .stripEntrance(
                 id: entrance ? entry.id : nil,
                 delay: delay,
-                animatedEntryIDs: $animatedEntryIDs
-            )
-        case .shelf:
-            ShelfChip(
-                itemCount: shelfStore.itemPaths.count,
-                isDropTargeted: externalDropTarget == .stash,
-                scale: dockScale,
-                hoverStyle: hoverStyle,
-                isHovered: hovered,
-                onTap: { shelfChipTapped() },
-                onClear: { shelfStore.clear() },
-                onAddFolder: onAddFolder
-            )
-            .stripEntrance(
-                id: entrance ? entry.id : nil,
-                delay: 0,
                 animatedEntryIDs: $animatedEntryIDs
             )
         case let .keptApp(bid):

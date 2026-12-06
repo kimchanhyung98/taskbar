@@ -5,7 +5,7 @@ import QuartzCore
 import SwiftUI
 import os
 
-// PanelCoordinator · folder / shelf popups: one live session at a time, each in its own
+// PanelCoordinator · folder popups: one live session at a time, each in its own
 // window (the old one shrinks back while the new one opens), open/close animation, click-away.
 /// CAMediaTimingFunction 的数值求解版：CALayer 隐式动画只能按"单一属性"整体插值，
 /// 而弹窗切换要按 centerX/bottomY/width/height 四个语义量分别插值再拼回 frame，
@@ -71,18 +71,9 @@ extension PanelCoordinator {
         }
     }
 
-    func toggleShelfPopup(anchorVisibleRect: CGRect) {
-        if openPopupContent == .shelf {
-            closeFolderPopup()
-        } else if allowsPopupOpening(.shelf) {
-            openShelfPopup(anchorVisibleRect: anchorVisibleRect)
-        }
-    }
-
     private static func cooldownKey(_ content: PopupContent) -> String {
         switch content {
         case let .folder(path): return path
-        case .shelf: return "\u{0}shelf"
         }
     }
 
@@ -179,34 +170,6 @@ extension PanelCoordinator {
                 isFolderPinned: { [weak self] url in self?.pinnedFolderStore.contains(url.path) ?? true }
             )
         )
-    }
-
-    private func openShelfPopup(anchorVisibleRect: CGRect) {
-        shelfStore.prune()  // 打开即剔除已失效的引用（文件被移走/删除）
-        // 同 openFolderPopup：首帧图标全亮,不逐个浮现。
-        FolderIconResolver.warm(paths: Array(shelfStore.itemPaths.prefix(Self.popupWarmCount)), timeout: 0.1)
-        let session = beginPopupSession(
-            content: .shelf,
-            origin: .pinnedFolder,
-            presentation: .grid,
-            anchor: anchorVisibleRect
-        )
-        let id = session.id
-        presentGridPopup(session) { [weak self, shelfStore] context in
-            NSHostingView(
-                rootView: ShelfGridPopupView(
-                    shelfStore: shelfStore,
-                    context: context,
-                    usesLiquidGlass: self?.usesLiquidGlass ?? false,
-                    onClosePopup: { [weak self] in self?.closeFolderPopup(sessionID: id) },
-                    onContentResize: { [weak self] size in
-                        self?.repositionFolderPopup(sessionID: id, animated: true, contentSize: size)
-                    },
-                    onPinFolder: { [weak self] url in self?.pinnedFolderStore.add(url.path) },
-                    isFolderPinned: { [weak self] url in self?.pinnedFolderStore.contains(url.path) ?? true }
-                )
-            )
-        }
     }
 
     /// Type icons warmed before the popup shows: one screenful on a large display.

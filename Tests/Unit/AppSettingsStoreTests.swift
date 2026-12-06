@@ -161,19 +161,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(AppSettingsStore(defaults: defaults).frontWindowBar)
     }
 
-    func testShowShelfDefaultsToOnAndPersists() {
-        let defaults = makeDefaults()
-        XCTAssertTrue(AppSettingsStore(defaults: defaults).showShelf, "默认显示中转格，升级不改变现有观感")
-
-        let store = AppSettingsStore(defaults: defaults)
-        store.setShowShelf(false)
-        XCTAssertFalse(store.showShelf)
-        XCTAssertFalse(AppSettingsStore(defaults: defaults).showShelf, "关掉后要跨重启保持")
-
-        store.setShowShelf(true)
-        XCTAssertTrue(AppSettingsStore(defaults: defaults).showShelf)
-    }
-
     @MainActor
     func testDockPanelHeightDefaultsToNativeAndPersists() {
         let defaults = makeDefaults()
@@ -321,14 +308,12 @@ final class AppSettingsStoreTests: XCTestCase {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
         store.setDockPanelHeight(DockPanelHeight(clamping: 62))
-        store.setShowShelf(false)
 
         store.setHoverStyle(.quiet)
 
         let reloaded = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.hoverStyle, .quiet)
         XCTAssertEqual(reloaded.dockPanelHeight.points, 62, "悬停档位与条高是两把独立的钥匙")
-        XCTAssertFalse(reloaded.showShelf)
     }
 
     func testHoverStyleRawValuesAreStableAcrossReleases() {

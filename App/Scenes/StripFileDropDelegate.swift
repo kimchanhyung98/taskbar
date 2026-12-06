@@ -10,11 +10,8 @@ import UniformTypeIdentifiers
 /// **应用 bundle 与普通文件在这里就分开**：`.app` 只走 `onCommitApplications`，`onCommit`（`handleExternalDrop`）从此不可能拿到应用——那是本文件存在的第二个理由，
 /// 也是「拖应用到文件夹格子上会把它从『应用程序』搬走」这个 bug 的两道闸之一。
 struct StripFileDropDelegate: DropDelegate {
-    /// Geometry is **read when a drop callback runs, never copied at construction**: the strip's
-    /// frames live in `StripFrameBox` and the body no longer rebuilds this delegate when they move,
-    /// so a captured value would route a later drop to the wrong folder.
-    /// nil = 中转格被用户关掉（不是「帧还没量到」，后者仍传 `.zero`）。
-    let shelfFrame: () -> CGRect?
+    /// 프레임은 생성 시 복사하지 않고 드롭 콜백에서 조회. 참조 상자의 좌표가 바뀌어도
+    /// 뷰는 다시 계산되지 않으므로 현재 위치를 읽어야 함.
     let folderFrames: () -> [String: CGRect]
     let orderedPaths: [String]
     var headSlack: CGFloat = StripDropRouting.defaultHeadSlack
@@ -59,7 +56,6 @@ struct StripFileDropDelegate: DropDelegate {
             location: info.location,
             isApplicationDrag: isApplicationDrag,
             isTrashItemDrag: DragPasteboardInspector.containsOnlyTrashItems(),
-            shelfFrame: shelfFrame(),
             folderFrames: folderFrames(),
             orderedPaths: orderedPaths,
             headSlack: headSlack,

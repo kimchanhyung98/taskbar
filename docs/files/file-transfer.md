@@ -29,7 +29,7 @@ sources:
 
 # 파일 드롭과 이동
 
-파일 URL과 놓은 위치를 입력으로 받아 참조 보관·폴더 고정·앱 고정·파일 이동을 구분하는 기능.[^routing]
+파일 URL과 놓은 위치를 입력으로 받아 폴더 고정·앱 고정·파일 이동을 구분하는 기능.[^routing]
 같은 디렉터리도 기존 폴더의 중앙에서는 파일 작업, 폴더 고정 위치에서는 경로 등록 수행.
 드롭 수락과 실제 파일 작업 성공은 별도 결과.[^routing][^mover]
 
@@ -37,13 +37,12 @@ sources:
 
 | 대상 | 실행 결과 | 원본 변경 |
 |---|---|---|
-| `stash` | Shelf 앞에 경로 참조 추가 | 없음 |
 | `pin(index)` | 지정 위치에 디렉터리 경로 등록·재배치 | 없음 |
 | `keepApp` | 앱 보존과 작업표시줄 위치 설정 | 없음 |
 | `moveInto(path)` | 대상 폴더에 이동 또는 복사 | 볼륨 조건에 따름 |
 | `none` | 드롭 거부 | 없음 |
 
-앱 고정은 [앱 소속과 보존](/docs/apps/membership.md), 참조 보관은 [Shelf](/docs/files/shelf.md) 참조.
+앱 고정은 [앱 소속과 보존](/docs/apps/membership.md) 참조.
 폴더 순서 저장은 [고정 폴더](/docs/files/folders.md) 참조.
 
 ## 드래그 입력과 종류 판정
@@ -102,14 +101,9 @@ content type을 얻지 못한 경우에만 확장자 `app`을 대소문자 구�
 
 1. 휴지통 항목만 있는 입력이면 `none`.
 2. 앱 드래그는 작업표시줄 어디서든 `keepApp`.
-3. Shelf가 켜져 있으나 프레임이 아직 0이면 `none`.
-4. 유효한 Shelf 프레임 안이면 `stash`.
-5. 폴더 영역과 허용 여백 밖이면 `none`.
-6. 폴더 중앙 구간 안이면 해당 경로의 `moveInto`.
-7. 나머지 유효 폴더 영역이면 `pin(index)`.
-
-Shelf가 꺼져 있으면 프레임을 `nil`로 전달하므로 오래된 좌표를 사용하지 않음.
-Shelf 좌표가 준비되지 않은 경우에도 앞서 판정한 앱 고정 경로는 유지.[^routing]
+3. 폴더 영역과 허용 여백 밖이면 `none`.
+4. 폴더 중앙 구간 안이면 해당 경로의 `moveInto`.
+5. 나머지 유효 폴더 영역이면 `pin(index)`.
 
 ## 폴더 중앙·가장자리·삽입 위치
 
@@ -119,7 +113,8 @@ Shelf 좌표가 준비되지 않은 경우에도 앞서 판정한 앱 고정 경
 
 폴더 영역 왼쪽 기준은 첫 폴더의 왼쪽 끝.
 고정 폴더가 없으면 폴더 고정 드롭 영역 없음.
-첫 폴더는 Shelf 메뉴의 **Add Folder…**로 추가 가능.
+첫 폴더는 Finder 창 내용 미리보기에서 디렉터리의 **Pin to Taskbar** 메뉴로 추가 가능.
+새 설치의 Downloads 기본 등록은 [고정 폴더](/docs/files/folders.md) 참조.
 영역 앞쪽 허용 여백의 기본값은 8이며 작업표시줄에서는 배율을 곱해 전달.
 뒤쪽 허용 여백의 기본값은 24.
 호버 중 열린 삽입 간격이 처음·끝에 있으면 그 폭만큼 해당 경계 확장.[^routing]
@@ -245,7 +240,7 @@ Shelf 좌표가 준비되지 않은 경우에도 앞서 판정한 앱 고정 경
 
 ## 앱 밖으로 파일 전달
 
-폴더·Shelf에서 드래그한 항목은 `NSItemProvider(object: url as NSURL)`로 원본 파일 URL 전달.
+폴더에서 드래그한 항목은 `NSItemProvider(object: url as NSURL)`로 원본 파일 URL 전달.
 파일 내용 사본이나 별도 `suggestedName`을 등록하지 않음.
 실제 외부 앱의 복사·이동은 해당 수신 앱이 결정.[^provider]
 작업표시줄이 제시하는 `.copy` 또는 generic 드래그 응답만으로 실제 복사·이동을 판단하지 않음.[^routing]
@@ -262,7 +257,7 @@ Shelf 좌표가 준비되지 않은 경우에도 앞서 판정한 앱 고정 경
 | `FileMover` | 볼륨 판단·실제 이동·임시 복사·결과 분류 |
 | `FileMovingFileSystem` | 파일 시스템 호출과 테스트 대체 구현의 경계 |
 
-`StripDropRoutingTests`는 입력 출처 우선순위·혼합 드롭·휴지통 원본 제외·숨긴 Shelf·폴더 가장자리 확인.
+`StripDropRoutingTests`는 입력 출처 우선순위·혼합 드롭·휴지통 원본 제외·폴더 가장자리 확인.
 `FolderDropPlanTests`는 자기 포함·중복·부모와 자식 선택·심볼릭 링크 경계 확인.
 `FileMoverTests`는 같은 볼륨 이동·볼륨 ID 누락·충돌 경쟁·임시 정리·부분 실패 후 계속 처리 확인.
 `FileDragItemProviderTests`는 ZIP·텍스트·폴더의 원본 URL과 이름 전달 확인.[^tests]

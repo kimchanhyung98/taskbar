@@ -38,9 +38,6 @@ extension PanelCoordinator {
                     self?.toggleFolderPopup(path: path, anchorVisibleRect: anchorRect, origin: origin)
                 },
                 onFolderDragWillBegin: { [weak self] in self?.closeFolderPopup(immediately: true) },
-                onShelfPopupToggle: { [weak self] anchorRect in
-                    self?.toggleShelfPopup(anchorVisibleRect: anchorRect)
-                },
                 onAddFolder: { [weak self] in self?.onAddFolder() },
                 onMoveExternalFiles: { [weak self] urls, path in
                     self?.moveExternalFiles(urls, into: path)
@@ -71,7 +68,7 @@ extension PanelCoordinator {
                 }
             ).environmentObject(runtime).environmentObject(drawerStore)
                 .environmentObject(badgeStore).environmentObject(stripOrderStore).environmentObject(pinnedFolderStore)
-                .environmentObject(folderCoverStore).environmentObject(shelfStore).environmentObject(dragController)
+                .environmentObject(folderCoverStore).environmentObject(dragController)
                 .environmentObject(keptAppStore).environmentObject(runningApplicationStore).environmentObject(
                     appMembershipController
                 ).environmentObject(settingsStore).environmentObject(displayTopologyStore)

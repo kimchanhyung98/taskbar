@@ -3,7 +3,7 @@ import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 
-// DockStripView · 点击 / 手势动作：文件夹、中转站、内容预览、消息应用兜底。
+// DockStripView · 点击 / 手势动作：文件夹、内容预览、消息应用兜底。
 // 2026-09-05 从 DockStripView.swift 按 extension 拆出，只搬不改。
 extension DockStripView {
     /// Kept launcher uses the same shared membership projection (strip surface).
@@ -135,18 +135,6 @@ extension DockStripView {
             logger.error("finder-window-preview target failed: \(String(describing: error), privacy: .public)")
             NSSound.beep()
         }
-    }
-
-    /// 中转格点击：同 folderShowPreview 的坐标换算,锚点用独立的 shelfFrame。
-    func shelfChipTapped() {
-        guard shelfFrame != .zero, stripRootScreenRect != .zero else { return }
-        let screenRect = CGRect(
-            x: stripRootScreenRect.minX + shelfFrame.minX,
-            y: stripRootScreenRect.maxY - shelfFrame.maxY,
-            width: shelfFrame.width,
-            height: shelfFrame.height
-        )
-        onShelfPopupToggle(screenRect)
     }
 
     static func reopenMainWindow(bundleID: String) {

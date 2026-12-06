@@ -807,7 +807,7 @@ final class MenuToggleTile: NSView {
 
     private let spec: MenuToggleTileSpec
     private let iconView = NSHostingView(
-        rootView: MenuGlassIconView(glyph: .shelf, size: 24, tint: .clear, darkGlass: .clear, isDark: false)
+        rootView: MenuGlassIconView(glyph: .hoverName, size: 24, tint: .clear, darkGlass: .clear, isDark: false)
     )
     private let titleLabel: NSTextField
     private let titleLines: Int

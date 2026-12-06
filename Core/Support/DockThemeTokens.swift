@@ -115,56 +115,13 @@ enum DockTooltipSurface: Equatable {
 }
 
 /// 与外观无关的形状常量。原先 `cornerRadius: 16` 在 `DockStripView` 的 private `Style` 里，
-/// 导致 `DrawerView` / `FolderGridPopupView` / `ShelfGridPopupView` 各自硬写一遍 16。
+/// 导致 `DrawerView` / `FolderGridPopupView` 各自硬写一遍 16。
 enum DockShape {
     /// 所有悬浮面板（任务条 / 抽屉 / 胶囊 / 两个弹窗）的圆角。
     static let panelCornerRadius: CGFloat = 16
 }
 
-/// 中转格图标的实心配色。
-///
-/// **不能用 `DockTint`**：那个只有黑 / 白两种基色，而这块要的是一张「看起来像原生应用图标」
-/// 的彩色瓷砖。三档候选放在这里而不是主题表里——它们是同一个位置的互斥选项，不是三个独立数值。
-enum DockShelfTileStyle: String, CaseIterable {
-    /// 深色收纳袋 + 露出上沿的白纸，矢量自绘（`ShelfTrayArt`）。owner 2026-08-16 指定的样子。
-    case tray
-    /// 石墨渐变 + 白托盘符号。tray 画得不像时的退路（owner 说的「先用石墨灰」）。
-    case graphite
-    /// 系统蓝渐变 + 白符号。像一枚第一方工具图标，和右边的文件夹区同色系。
-    case blue
-    /// 近白渐变 + 深灰符号。最不抢眼，浅色壁纸下靠符号和投影立住。
-    case light
-
-    static func resolve(_ raw: String?) -> DockShelfTileStyle {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            let style = DockShelfTileStyle(rawValue: raw)
-        else { return .tray }
-        return style
-    }
-
-    /// 是不是那张自绘插画（`tray`）。其余三档都是「纯色瓷砖 + SF 符号」。
-    var isIllustration: Bool { self == .tray }
-
-    /// (上, 下) 渐变端点与符号色，全部是不透明 RGB。`tray` 不走这条路，返回它自己的近似色
-    /// 只为让「符号与底对比够」这类不变量对四档统一成立。
-    var colors: (top: DockRGB, bottom: DockRGB, glyph: DockRGB) {
-        switch self {
-        case .tray:
-            return (DockRGB(0.30, 0.30, 0.30), DockRGB(0.19, 0.19, 0.19), DockRGB(0.97, 0.97, 0.97))
-        case .graphite:
-            return (DockRGB(0.45, 0.47, 0.51), DockRGB(0.27, 0.29, 0.33), DockRGB(1, 1, 1))
-        case .blue:
-            return (DockRGB(0.36, 0.66, 0.98), DockRGB(0.13, 0.45, 0.90), DockRGB(1, 1, 1))
-        case .light:
-            return (DockRGB(0.99, 0.99, 1.00), DockRGB(0.88, 0.89, 0.92), DockRGB(0.26, 0.28, 0.32))
-        }
-    }
-
-    /// 投放命中时整块提亮（原来是"底板加浓"，实心块上要反过来）。
-    static let dropTargetLift: Double = 0.12
-}
-
-/// 不透明 RGB。故意最小化——只有中转格瓷砖用得到，别拿它去替代 `DockTint`。
+/// 툴팁 배경에 사용하는 불투명 RGB 색상.
 struct DockRGB: Equatable {
     let red: Double
     let green: Double
@@ -176,12 +133,6 @@ struct DockRGB: Equatable {
         self.blue = blue
     }
 
-    /// 朝白色插值，用于投放命中的提亮。
-    func lightened(by amount: Double) -> DockRGB {
-        let t = min(max(amount, 0), 1)
-        return DockRGB(red + (1 - red) * t, green + (1 - green) * t, blue + (1 - blue) * t)
-    }
-
     /// 感知亮度（Rec. 709）。只给单测用，用来断言符号和瓷砖别撞到一起。
     var luminance: Double { 0.2126 * red + 0.7152 * green + 0.0722 * blue }
 }
@@ -190,7 +141,7 @@ struct DockRGB: Equatable {
 
 struct DockThemeTokens: Equatable {
 
-    // MARK: 面板（任务条 / 抽屉 / 抽屉胶囊 / 文件夹弹窗 / 中转弹窗 共用）
+    // MARK: 面板（任务条 / 抽屉 / 抽屉胶囊 / 文件夹弹窗 共用）
 
     /// 面板描边的**上沿**。苹果原生玻璃是「上沿亮、下沿几乎没有」，模拟来自上方的光；
     /// 改造前是均匀一圈白 0.15，浅色下就变成用户说的那圈「明显的方格」灰框。
@@ -282,15 +233,6 @@ struct DockThemeTokens: Equatable {
     /// 任务条分区之间的竖分隔线。
     let zoneDivider: DockTint
 
-    // MARK: 中转格
-
-    /// 中转格瓷砖的配色。**必须不透明**——它是条上唯一一个不是应用图标的 chip，
-    /// 半透明的话玻璃底下一暗就消失（owner 2026-08-16 报过）。见 `ShelfChip.shelfIcon`。
-    /// 用 `DOCK_SHELF_TILE=blue|graphite|light` 现场换档，不用重编译。
-    let shelfTile: DockShelfTileStyle
-    /// 投放命中时底板外扩的光晕。
-    let shelfDropGlow: DockTint
-
     // MARK: 抽屉胶囊
 
     /// 抽屉为空时的四宫格占位符号。
@@ -305,14 +247,14 @@ struct DockThemeTokens: Equatable {
     /// 真缩略图封面的细描边（图标封面不描边）。
     let folderThumbHairline: DockTint
 
-    // MARK: Folder / shelf / Trash popup
+    // MARK: Folder popup
 
     // Native readings, not taste. macOS 27's stack grid follows the appearance: light glass with
     // near-black text in light mode, dark glass with white text in dark mode. The drawer forces the
     // dark column whatever the appearance (`StackPopupAppearance.alwaysDark`).
     /// Title and cell names.
     let stackPopupText: DockTint
-    /// The status line (empty shelf, Trash state, unreadable folder).
+    /// 폴더를 읽을 수 없을 때 표시하는 상태 문구.
     let stackPopupNote: DockTint
     /// 「Open in Finder」 ring. Dark: composited plus-lighter, the native glyph reads backdrop + 124.
     /// Light: composited plus-darker, black 0.5 takes 127 off the backdrop (native (18,69,101) on
@@ -422,9 +364,6 @@ extension DockThemeTokens {
         runningDot: .black(0.5),
         zoneDivider: .black(0.12),
 
-        shelfTile: .tray,
-        shelfDropGlow: .black(0.1),
-
         capsuleGlyph: .black(0.55),
         capsuleStashGlow: .black(0.1),
 
@@ -505,9 +444,6 @@ extension DockThemeTokens {
         // the translucent white that lands on the same value over a typical dark plate (36).
         runningDot: .white(0.57),
         zoneDivider: .white(0.18),
-
-        shelfTile: light.shelfTile,
-        shelfDropGlow: .white(0.25),
 
         capsuleGlyph: .white(0.6),
         capsuleStashGlow: .white(0.18),

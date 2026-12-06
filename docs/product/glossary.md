@@ -20,7 +20,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/RunningApplicationStore.swift 및 Core/Support/LaunchGateDecision.swift
     title: 실행 상태와 실행 대기
   - id: files
-    resource: taskbar 저장소의 App/Composition/PinnedFolderStore.swift 및 ShelfStore.swift
+    resource: taskbar 저장소의 App/Composition/PinnedFolderStore.swift
     title: 폴더 고정과 파일 참조
   - id: screens
     resource: taskbar 저장소의 Core/Support/StripDisplayFilter.swift 및 TaskbarScreenPlacement.swift
@@ -165,12 +165,8 @@ Finder도 보존·서랍 배치 가능.[^membership]
 ## 파일 참조
 
 고정 폴더는 폴더 경로와 표시 설정의 등록.
-Shelf는 파일·폴더 경로를 저장하는 임시 보관 목록.
-두 기능 모두 등록만으로 원본 파일을 복제하지 않음.[^files]
-Shelf의 임시 보관은 시간 만료를 뜻하지 않으며 목록은 재실행 뒤에도 유지.[^files]
-Shelf에서 항목 제거·목록 비우기는 원본 파일 삭제와 별개.[^files]
-`missing`은 실제 경로 부재, 접근 불가는 존재 확인 또는 읽기가 허용되지 않은 상태.[^files]
-Shelf의 정리 대상은 확실히 사라진 경로이며 접근 불가 경로는 유지.[^files]
+등록만으로 원본 파일을 복제하지 않음.[^files]
+고정 해제는 원본 파일 삭제와 별개.[^files]
 원본 파일을 이동·복사하는 동작은 [파일 이동과 드롭](/docs/files/file-transfer.md)에서 별도 구분.
 
 ## 설정·진단·연동 상태
@@ -195,7 +191,7 @@ Shelf의 정리 대상은 확실히 사라진 경로이며 접근 불가 경로�
 [^tracking]: [실제 창 자리와 스냅샷 생성](/Platform/AppTracking/AppTracker.swift).
 [^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift).
 [^running]: [실행 앱 상태](/App/Composition/RunningApplicationStore.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
-[^files]: [폴더 저장](/App/Composition/PinnedFolderStore.swift), [Shelf 저장](/App/Composition/ShelfStore.swift).
+[^files]: [폴더 저장](/App/Composition/PinnedFolderStore.swift).
 [^screens]: [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 배치 모델](/Core/Support/TaskbarScreenPlacement.swift).
 [^runtime-state]: [앱 실행과 예상 상태](/App/Composition/AppComposition.swift), [의도 실행 피드백](/App/Composition/IntentPipeline/IntentPipeline.swift).
 [^settings-state]: [진단 세션](/App/Scenes/SettingsTab.swift), [로그인 실행 상태](/App/Composition/LaunchAtLoginService.swift).

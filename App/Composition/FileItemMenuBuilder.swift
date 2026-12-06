@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 ///
 /// 关闭语义（评审拍板，勿改回「全部关」或「全部不关」）：
 /// - 打开 / 打开方式 / 在访达中显示 → 动作后**关弹窗**（与点击格子打开文件的既有行为一致）；
-/// - 拷贝 / 复制路径 / 固定到 Dock 栏 / 移出中转 → **不关**；
+/// - 拷贝 / 复制路径 / 固定到 Dock 栏 → **不关**；
 /// - 移到废纸篓 → **不关**（DirectoryWatcher 自动刷新网格，用户常连删多个）。
 ///
 /// 明确不做：快速查看（nonactivating 面板做不了 key window）、显示简介、重命名。
@@ -18,25 +18,17 @@ enum FileItemMenuBuilder {
         var closePopup: () -> Void
         /// 目录条目「固定到 Dock 栏」；nil = 不显示（非目录或已固定）。
         var pinFolder: (() -> Void)?
-        /// 中转弹窗「移出中转」；nil = 非中转弹窗。
-        var removeFromShelf: (() -> Void)?
-        /// 移到废纸篓成功后的额外收尾（中转弹窗同步移出暂存条目）。
-        var onTrashed: (() -> Void)?
 
         init(
             url: URL,
             isDirectory: Bool,
             closePopup: @escaping () -> Void,
-            pinFolder: (() -> Void)? = nil,
-            removeFromShelf: (() -> Void)? = nil,
-            onTrashed: (() -> Void)? = nil
+            pinFolder: (() -> Void)? = nil
         ) {
             self.url = url
             self.isDirectory = isDirectory
             self.closePopup = closePopup
             self.pinFolder = pinFolder
-            self.removeFromShelf = removeFromShelf
-            self.onTrashed = onTrashed
         }
     }
 
@@ -73,22 +65,15 @@ enum FileItemMenuBuilder {
                 pasteboard.setString(url.path, forType: .string)
             }
         )
-        if context.pinFolder != nil || context.removeFromShelf != nil {
+        if let pinFolder = context.pinFolder {
             menu.addItem(.separator())
-            if let pinFolder = context.pinFolder {
-                menu.addItem(ClosureMenuItem(String(localized: "Pin to Taskbar")) { pinFolder() })
-            }
-            if let removeFromShelf = context.removeFromShelf {
-                menu.addItem(ClosureMenuItem(String(localized: "Remove from Shelf")) { removeFromShelf() })
-            }
+            menu.addItem(ClosureMenuItem(String(localized: "Pin to Taskbar")) { pinFolder() })
         }
         menu.addItem(.separator())
-        let onTrashed = context.onTrashed
         menu.addItem(
             ClosureMenuItem(String(localized: "Move to Trash")) {
                 do {
                     try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                    onTrashed?()
                 } catch {
                     NSSound.beep()  // 失败（权限/只读卷等）不弹框,与访达的静默拒绝一致
                 }

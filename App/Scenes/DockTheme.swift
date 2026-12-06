@@ -32,13 +32,6 @@ extension DockThemeTokens {
         DockEffectSwitches.saturation(from: DockEffectSwitches.environment, candidate: panelBackdropSaturation)
     }
 
-    /// 实际生效的中转格瓷砖配色：`DOCK_SHELF_TILE=blue|graphite|light` 覆盖 token 值
-    /// （认不出的名字回落到 `.blue`，不崩）。三档是同一个位置的互斥选项，现场换档不重编译。
-    var effectiveShelfTile: DockShelfTileStyle {
-        guard let raw = DebugSwitch.shelfTile.value(in: DockEffectSwitches.environment) else { return shelfTile }
-        return DockShelfTileStyle.resolve(raw)
-    }
-
     /// 厚度层到底画不画：**先看开关**，再看纯条件（`drawsPanelThickness`，颜色与线宽都得非零）。
     /// 深色两层保险——候选值本来就是 0，开关打开也不画。
     var drawsEffectiveThickness: Bool {
@@ -156,24 +149,6 @@ enum DockEffectSwitches {
 
 extension DockRGB {
     var color: Color { Color(red: red, green: green, blue: blue) }
-}
-
-extension DockShelfTileStyle {
-    /// 瓷砖的上→下渐变。`lifted` = 外部文件悬停命中，整块朝白提一点。
-    func gradient(lifted: Bool) -> LinearGradient {
-        let c = colors
-        let amount = lifted ? Self.dropTargetLift : 0
-        return LinearGradient(
-            colors: [
-                c.top.lightened(by: amount).color,
-                c.bottom.lightened(by: amount).color,
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
-    var glyphColor: Color { colors.glyph.color }
 }
 
 extension DockTint {
@@ -352,7 +327,7 @@ extension View {
     /// 应用一个 `DockShadow`（x 恒为 0）。**拍拖动副本时一律不画**（理由与实测见
     /// `EnvironmentValues.isDragCarrierSnapshot`）。
     ///
-    /// 注意这里已经**没有图标投影这一路了**：图标 / 中转格 / 文件夹封面都不带外投影
+    /// 注意这里已经**没有图标投影这一路了**：图标 / 文件夹封面都不带外投影
     /// （owner 2026-08-19，对齐原生 Dock）。剩下的用户是面板、弹窗、气泡和文字光晕。
     func dockShadow(_ shadow: DockShadow) -> some View {
         modifier(DockShadowModifier(shadow: shadow))

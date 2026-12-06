@@ -100,7 +100,7 @@ flowchart TD
 화면 연결 변경과 전체 화면 조건은 [화면 배치](/docs/windows/displays.md) 참조.
 
 `AppMembershipController`는 고정 앱·서랍 스토어의 변경을 연결.
-설정·고정 폴더·Shelf·순서 등은 각각의 스토어에서 관리.[^composition]
+설정·고정 폴더·순서 등은 각각의 스토어에서 관리.[^composition]
 저장 대상은 [로컬 저장과 복원](/docs/system/storage.md), 통신 경로는 [외부 연동](/docs/system/integrations.md) 참조.
 
 ## 앱과 WindowLab의 경계

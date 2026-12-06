@@ -76,7 +76,7 @@ extension DockStripView {
         // 多屏 ④：按屏过滤**只在这里、只在顺序层之后**。上面喂给 `reconciled` 的 `liveOrderIDs` 和
         // `reconcileLiveOrder` 喂给 `sync` 的都是全集——各屏一致，共享顺序层才不会把别的屏的卡
         // 打成缺席（5s 后踢出记忆）、拖动重排也不会当帧截断。启动器类（保留占位、`app-*` 兜底卡、
-        // 文件夹、中转站）每屏都在；归属未知 / 所在屏已拔 → 只落主屏。
+        // 文件夹）每屏都在；归属未知 / 所在屏已拔 → 只落主屏。
         let displayFilter: StripDisplayFilter = {
             guard settingsStore.taskbarScreenPlacement == .allScreensPerDisplay, let displayUUID else {
                 return .unfiltered
@@ -167,10 +167,9 @@ extension DockStripView {
             if p.source == .folder { return StripEntry.pinnedFolder(path: p.id).id }
             return Self.stripEntryID(for: p)
         }()
-        // 중간 보관함, 일반 작업, 파일 관리 영역 사이에 구분선 표시.
-        let headEntries = settingsStore.showShelf ? [StripEntry.shelf] : []
+        // 일반 작업과 고정 폴더 영역 사이에 구분선 표시.
         let tailEntries = pinnedEntries
-        var zones = [headEntries, liveWithGhost, tailEntries]
+        var zones = [liveWithGhost, tailEntries]
             .map { zone in zone.filter { $0.id != collapsedEntryID } }
             .filter { !$0.isEmpty }
         var entries: [StripEntry] = []

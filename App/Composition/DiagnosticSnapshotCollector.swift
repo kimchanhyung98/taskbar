@@ -51,7 +51,7 @@ enum DiagnosticSnapshotCollector {
         }
         let settingLines = [
             "placement=\(placement) autoHide=\(store.edgeAutoHideEnabled) wakeDelay=\(store.edgeAutoHideDelay)",
-            "height=\(store.dockPanelHeight) shelf=\(store.showShelf) hover=\(store.hoverStyle)",
+            "height=\(store.dockPanelHeight) hover=\(store.hoverStyle)",
             "windowLift=\(store.windowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled) frontWindow=\(store.frontWindowBar)",
             "language=\(DiagnosticText.clean(Bundle.main.preferredLocalizations.first ?? "en")) selection=\(DiagnosticText.clean((CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesCurrentApplication) as? [String])?.joined(separator: ",") ?? "system"))",
             "kept=\(kept.bundleIDs.count) drawer=\(drawer.bundleIDs.count) pinnedFolders=\(folders.folderPaths.count)",
@@ -114,9 +114,6 @@ enum DiagnosticSnapshotCollector {
                             bid = bundleID
                         case .pinnedFolder:
                             extras.append(prefix + " kind=pinnedFolder")
-                            continue
-                        case .shelf:
-                            extras.append(prefix + " kind=shelf")
                             continue
                         case .divider, .externalDropGhost: continue
                         }

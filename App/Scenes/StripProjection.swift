@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// One slot in the strip: a concrete window chip, an app-level leading entry,
-/// a pinned folder/shelf entry, or a zone divider.
+/// a pinned folder entry, or a zone divider.
 enum StripEntry: Identifiable, Hashable {
     case window(StripItem)
     /// 「在程序坞中保留」的应用：运行时照常窗口卡片；退出后收敛成一个 app 图标留在原位。
@@ -13,9 +13,7 @@ enum StripEntry: Identifiable, Hashable {
     case keptApp(bundleID: String)
     /// 작업 영역 오른쪽에 표시하는 고정 폴더. 경로를 식별자로 사용.
     case pinnedFolder(path: String)
-    /// 中转格：固定应用区（消息区）最右一格的暂存格，与该区同组、共用其后的分割线；不可拖拽。
-    case shelf
-    /// Shelf·창·폴더 영역을 나누는 구분선. ID는 고유해야 함.
+    /// 창·폴더 영역을 나누는 구분선. ID는 고유해야 함.
     case divider(id: String)
     /// 从访达拖应用或文件夹进条时、悬停期让位让出来的那个**空档**（一张卡的宽度，不画任何东西）。
     /// `key` only makes the id: the app's bundle id in the live zone, `"folder"` among the pinned folders.
@@ -34,7 +32,6 @@ enum StripEntry: Identifiable, Hashable {
         case let .window(item): return item.id
         case let .keptApp(bid): return "app-\(bid)"
         case let .pinnedFolder(path): return "folder-\(path)"
-        case .shelf: return "shelf"
         case let .divider(id): return id
         case let .externalDropGhost(key): return "extghost-\(key)"
         }
@@ -127,8 +124,6 @@ struct StripLayoutKey: Equatable {
             form = .launcher  // fixed-size kept-app icon chip
         case .pinnedFolder:
             form = .launcher  // fixed-size folder chip
-        case .shelf:
-            form = .launcher  // fixed-size shelf chip
         case .divider:
             form = .launcher  // fixed-size separator, no animation form change
         case .externalDropGhost:
