@@ -48,7 +48,7 @@ Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
 | 영역 | 포함 항목 |
 |---|---|
 | Basic | 앱·macOS 버전, 하드웨어, 언어, 화면 모양과 표시 상태 진단 |
-| Permissions | 손쉬운 사용과 Finder 자동화 조회 결과 |
+| Permissions | 손쉬운 사용 권한 조회 결과 |
 | Settings | 화면 배치·숨김·크기·주요 토글과 고정 목록 개수 |
 | Taskbar state | 디스플레이·패널 상태와 최근 표시 변화 |
 | Strip entries | 화면에 투영한 작업·앱 항목과 식별 정보 |
@@ -58,7 +58,7 @@ Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
 
 원문 보고서의 항목 이름과 데이터 라벨은 영어 유지.[^diagnostic-report]
 앱 목록은 현재 추적 목록에 더해 아직 추적되지 않은 일반 실행 앱도 포함.
-Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-collector]
+권한 영역은 손쉬운 사용 신뢰 상태를 수집.[^diagnostic-collector]
 
 ### 필드 사전
 
