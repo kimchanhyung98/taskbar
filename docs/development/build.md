@@ -138,7 +138,7 @@ Sparkle feed·공개키·자동 검사 기본값은 [외부 연동](/docs/system
 de en es es-419 fr hi it ja ko pt-BR pt-PT ru tr vi zh-Hans zh-Hant
 ```
 
-`Localizable.xcstrings`의 현재 항목은 326개.
+`Localizable.xcstrings`의 현재 항목은 243개.
 `InfoPlist.xcstrings`의 현재 항목은 표시 이름·이름·Apple Events 안내의 3개.[^resources]
 지원 언어는 카탈로그·Xcode `knownRegions`·`AppLanguageOption`·검사 스크립트의 `LANGUAGES`를 함께 맞추는 계약.[^localization]
 동작별 언어 선택·재시작 처리·저장값은 [설정](/docs/system/settings.md) 참조.

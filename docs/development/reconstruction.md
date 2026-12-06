@@ -97,7 +97,7 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | Shelf | 임시 참조·중복·부팅 세션·원본 열기·삭제·외부 드래그 | [Shelf](/docs/files/shelf.md) |
 | 휴지통 | 권한별 상태·열기·비우기·감시·Finder 카드 흡수 | [휴지통](/docs/files/trash.md) |
 | 파일 작업 | 제공자 읽기·정규화·동일 볼륨 이동·다른 볼륨 복사·충돌 | [파일 이동](/docs/files/file-transfer.md) |
-| 설정 화면 | 6개 탭·메뉴·세션 상태·부작용 조정·로그인 항목·원래 Dock | [설정](/docs/system/settings.md) |
+| 설정 화면 | 4개 탭·메뉴·세션 상태·부작용 조정·로그인 항목·원래 Dock | [설정](/docs/system/settings.md) |
 | 입력·첫 실행 | Carbon 단축키·휠 반전·환경 정리·설치 이력·안내 | [입력과 첫 실행](/docs/system/input.md) |
 | 권한 복구 | 설치 위치·AX 권한·watchdog·복구 세대·재실행 | [권한과 복구](/docs/system/permissions.md) |
 | 저장 | defaults 키·JSON 필드·파일 경로·오류·마이그레이션 | [저장](/docs/system/storage.md) |
