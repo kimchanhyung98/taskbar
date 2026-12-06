@@ -441,8 +441,7 @@ struct SettingsWindowContent: View {
 
     /// 界面语言（2026-08-24 加，2026-09-01 由三档收成两档、删掉「跟随系统」，见 `Docs/27`）。
     /// 写**应用自己域**的 `AppleLanguages`（与 macOS 13+ 逐 App 语言同一个键），重启生效。
-    /// 读现状必须走 `CFPreferencesCopyAppValue`——`array(forKey:)` 会继承全局域，
-    /// 分不清「没设过」和「显式设置」（`AppLanguageOption` 注释是权威）。
+    /// 앱 영구 도메인만 읽어 시스템에서 상속한 언어와 직접 선택한 언어 구분.
     ///
     /// ⚠️ 没设过语言的人键是不存在的，此时选单显示的是**推断值**（当前实际加载的那份
     /// `.lproj`）。**这条读取路径绝不许回写**：一回写就等于替所有从没选过的用户把语言钉死。
@@ -462,8 +461,9 @@ struct SettingsWindowContent: View {
     }
 
     private static func currentLanguageOption() -> AppLanguageOption {
-        let bundleID = (Bundle.main.bundleIdentifier ?? "") as CFString
-        let value = CFPreferencesCopyAppValue("AppleLanguages" as CFString, bundleID) as? [String]
+        let value = Bundle.main.bundleIdentifier.flatMap {
+            UserDefaults.standard.persistentDomain(forName: $0)?["AppleLanguages"] as? [String]
+        }
         return AppLanguageOption.current(
             appDomainValue: value,
             // 真正加载的那份 .lproj——比推断系统语言准：用户在系统设置里给Taskbar单独设了

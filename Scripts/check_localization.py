@@ -15,12 +15,12 @@ INFOPLIST_CATALOG = ROOT / 'Resources/InfoPlist.xcstrings'
 DIRS = ['App', 'Core', 'Platform', 'UI']
 # 英文也要有显式值：源语言块缺失时 String Catalog 不生成 en.lproj/Localizable.strings，
 # 系统设置里逐 App 语言那一栏会灰掉（规则见 .claude/rules/localization.md）。
-LANGUAGES = ['en', 'zh-Hans', 'zh-Hant', 'ja', 'de', 'fr', 'es', 'es-419', 'pt-BR', 'pt-PT', 'it', 'ko', 'ru', 'tr', 'hi', 'vi']
+LANGUAGES = ['en', 'ko', 'ja']
 
 STR = r'"((?:[^"\\]|\\.)*)"'
 # 全文匹配（允许构造器后换行），用 match.start() 反查行号
 RE_LOCALIZED = re.compile(r'String\(\s*localized:\s*(?!""")' + STR)
-RE_SWIFTUI = re.compile(r'\b(?:Text|Button|Toggle|Label|Picker|TextField)\(\s*' + STR)
+RE_SWIFTUI = re.compile(r'\b(?:Text|Button|Toggle|Label|Picker|TextField|alert)\(\s*' + STR)
 # 用户可见的中文字面量（用来统计剩余工作量）
 RE_CHINESE = re.compile(STR)
 
@@ -144,6 +144,16 @@ def main():
     print(f'代码引用 {len(used)} 个 key ｜ catalog {len(catalog)} 条 × {len(LANGUAGES)} 种语言 ｜ 源码剩余中文字面量 {len(chinese)} 处\n')
 
     ok = True
+    shared_text = {'OK', 'Taskbar app name', 'Windows 10', 'Windows 11', 'CFBundleDisplayName', 'CFBundleName'}
+    for name, entries in [('Localizable', catalog), ('InfoPlist', infoplist)]:
+        for key, entry in entries.items():
+            if set(entry.get('localizations', {})) != set(LANGUAGES):
+                ok = False
+                print(f'❌ {name}: 지원 언어와 카탈로그 언어 불일치: {key}')
+            for lang in ['ko', 'ja']:
+                if key not in shared_text and value_of(entry, lang) in (key, value_of(entry, 'en')):
+                    ok = False
+                    print(f'❌ {name}: {lang} 번역에 영어 원문이 남음: {key}')
     if missing:
         ok = False
         print(f'❌ catalog 缺 {len(missing)} 条（非英文用户会看到英文）：')

@@ -46,7 +46,7 @@ sources:
 | 앱 식별 | Release는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접미사 | 설치·배포용 서명 조건 확인 |
 | 최소 OS·SDK | 실행 대상 macOS 12, 현재 CI Xcode 26 | 같은 SDK 또는 호환성을 확인한 빌드 환경 |
 | 아이콘·이미지 | `Resources` 원본 사용 | 리소스 파일, 시각 디자인 세부는 문서 범위에서 제외 |
-| 번역 | 영어 원문 키·16개 언어 카탈로그 | 동일 문구가 필요하면 카탈로그 원본 |
+| 번역 | 영어 원문 키·영어·한국어·일본어 카탈로그 | 동일 문구가 필요하면 카탈로그 원본 |
 | 업데이트 | 기본 번들의 Sparkle feed·공개키 미설정 | taskbar 배포 목적지·서명 키·업데이트 정책 결정 |
 | 서명·공증 | 개발·배포 인증서와 Keychain 자격 필요 | 인증서 개인키·공증 자격 |
 
@@ -79,7 +79,7 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 
 | 구현 단위 | 필요한 책임 | 기준 문서 |
 |---|---|---|
-| 앱 진입·수명 | `TaskbarApp`, `AppDelegate`, 서비스 생성·시작·중단·종료 | [아키텍처](/docs/development/architecture.md) |
+| 앱 진입·수명 | `TaskbarEntry`, `TaskbarApp`, `AppDelegate`, 서비스 생성·시작·중단·종료 | [아키텍처](/docs/development/architecture.md) |
 | 공통 상태 | 원본 창·카드·슬롯·예상 상태·동작 요청 | [데이터 계약](/docs/development/data-contracts.md) |
 | 프로세스·창 수집 | `AppTracker`, `AppWindowObserver`, CG 목록, PID 세대·이벤트·주기 조정 | [창 추적](/docs/windows/tracking.md) |
 | OS 창 실행 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, Finder 창 열기 | [손쉬운 사용](/docs/windows/accessibility.md) |
