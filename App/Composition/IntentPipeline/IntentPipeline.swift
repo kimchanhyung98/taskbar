@@ -1,49 +1,97 @@
+import AppKit
 import Foundation
 import os
 
+/// 사용자 의도를 실행 요청으로 바꾸고 창별 실행 피드백을 스냅샷과 대조.
 @MainActor
 final class IntentPipeline {
-    private let actionPlanning: LifecycleActionPlanner
     private(set) var feedbackState = IntentFeedbackState()
     private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "intent-pipeline")
 
-    init(actionPlanning: LifecycleActionPlanner) {
-        self.actionPlanning = actionPlanning
+    private var pendingToggle: (id: WindowID, task: Task<Void, Never>)?
+    private let isAppFrontmost: (pid_t) -> Bool
+    private let readWindowFrontmost: @Sendable (WindowRecord) -> Bool
+
+    init(
+        isAppFrontmost: @escaping (pid_t) -> Bool = { NSRunningApplication(processIdentifier: $0)?.isActive == true },
+        readWindowFrontmost: @escaping @Sendable (WindowRecord) -> Bool = {
+            PlatformActionExecutor.isWindowFrontmost($0)
+        }
+    ) {
+        self.isAppFrontmost = isAppFrontmost
+        self.readWindowFrontmost = readWindowFrontmost
     }
 
+    func cancelPendingPlan() {
+        pendingToggle?.task.cancel()
+        pendingToggle = nil
+    }
+
+    /// 전면 창만 최소화한다. AX·CG 응답이 늦으면 최신 입력과 같은 창에 대해서만 결과를 사용한다.
     func plan(
-        intent: UserIntent,
-        snapshot: DockSnapshot,
-        optimisticStates: [String: OptimisticWindowState] = [:]
-    ) -> PlatformActionRequest {
-        actionPlanning.plan(intent: intent, snapshot: snapshot, optimisticStates: optimisticStates)
+        _ intent: UserIntent,
+        state: @escaping @MainActor () -> (snapshot: DockSnapshot, optimistic: [String: OptimisticWindowState]),
+        perform: @escaping @MainActor (PlatformActionRequest) -> Void
+    ) {
+        let repeated = pendingToggle?.id == intent.windowID
+        cancelPendingPlan()
+        let initial = state()
+        let plan = LifecycleActionPlanner.plan(
+            intent: intent,
+            snapshot: initial.snapshot,
+            optimisticStates: initial.optimistic
+        )
+        guard case .verifyFrontmost(let target) = plan, target.cgWindowID != nil, !repeated, isAppFrontmost(target.pid)
+        else {
+            perform(plan.resolved(isFrontmost: false))
+            return
+        }
+
+        let task = Task.detached(priority: .userInitiated) { [readWindowFrontmost] in
+            guard !Task.isCancelled else { return }
+            let uncovered = readWindowFrontmost(target)
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                self.pendingToggle = nil
+                let latest = state()
+                guard let current = latest.snapshot.windows[target.id],
+                    current.pid == target.pid, current.cgWindowID == target.cgWindowID,
+                    current.status != .closedPending, current.status != .disappeared
+                else { return }
+                let updated = LifecycleActionPlanner.plan(
+                    intent: intent,
+                    snapshot: latest.snapshot,
+                    optimisticStates: latest.optimistic
+                )
+                perform(updated.resolved(isFrontmost: uncovered && self.isAppFrontmost(target.pid)))
+            }
+        }
+        pendingToggle = (target.id, task)
     }
 
-    func canBegin(intent: UserIntent) -> Bool {
-        feedbackState.canBegin(windowID: intent.windowID.rawValue)
+    func accept(_ intent: UserIntent) -> Bool {
+        feedbackState.accept(windowID: intent.windowID.rawValue, action: intent.action)
     }
 
-    func registerPending(intent: UserIntent, request: PlatformActionRequest) {
+    /// 토글 의도도 실제 계획한 동작으로 기록해 후속 스냅샷의 성공 조건과 일치시킴.
+    func registerPending(intent: UserIntent, request: PlatformActionRequest) -> IntentFeedbackState.RequestID {
         feedbackState.begin(
             windowID: intent.windowID.rawValue,
-            action: feedbackAction(for: request, fallback: intent.action),
+            action: feedbackAction(for: request),
             at: Date()
         )
     }
 
-    func registerExecutionResult(intent: UserIntent, request: PlatformActionRequest, success: Bool) {
-        let action = feedbackAction(for: request, fallback: intent.action)
-        if success {
-            feedbackState.markSucceededImmediatelyIfNeeded(
-                windowID: intent.windowID.rawValue,
-                action: action,
-                at: Date()
-            )
-        } else {
-            feedbackState.markFailed(windowID: intent.windowID.rawValue, action: action, at: Date())
-        }
+    /// 즉시 실패를 반영하되 스냅샷으로 확인할 동작의 성공은 후속 조정까지 대기.
+    func registerExecutionResult(_ requestID: IntentFeedbackState.RequestID, success: Bool) {
+        feedbackState.finish(requestID, success: success, at: Date())
     }
 
+    func resetFeedback() {
+        feedbackState = IntentFeedbackState()
+    }
+
+    /// 창별 실제 상태로 피드백을 갱신하고 처리 중 상태를 벗어난 경우만 기록.
     func reconcile(with snapshot: DockSnapshot) {
         let before = feedbackState.entriesByWindowID
         feedbackState.reconcile(snapshot: snapshot, now: Date())
@@ -56,10 +104,8 @@ final class IntentPipeline {
         }
     }
 
-    private func feedbackAction(
-        for request: PlatformActionRequest,
-        fallback: UserIntentAction
-    ) -> UserIntentAction {
+    /// 요청 종류를 실제 실행 동작으로 변환해 토글 의도와 결과를 분리.
+    private func feedbackAction(for request: PlatformActionRequest) -> UserIntentAction {
         switch request.kind {
         case .activateWindow:
             return .activate
@@ -101,39 +147,52 @@ enum FeedbackTickPolicy {
 
 struct IntentFeedbackState {
     private(set) var entriesByWindowID: [String: Entry] = [:]
+    private var inFlightByWindowID: [String: RequestID] = [:]
 
-    func canBegin(windowID: String) -> Bool {
-        guard let entry = entriesByWindowID[windowID] else { return true }
-        return entry.phase != .pending
+    struct RequestID: Hashable, Sendable {
+        let windowID: String
+        fileprivate let generation: UUID
     }
 
-    mutating func begin(windowID: String, action: UserIntentAction, at timestamp: Date) {
-        let entry = Entry(
-            windowID: windowID,
+    func isExecuting(_ requestID: RequestID) -> Bool {
+        inFlightByWindowID[requestID.windowID] == requestID
+    }
+
+    /// 닫기·종료는 이전 동작의 확인을 기다린다. 허용한 새 입력은 계획 중에도 이전 실행을 대체한다.
+    mutating func accept(windowID: String, action: UserIntentAction) -> Bool {
+        if (action == .close || action == .quit) && entriesByWindowID[windowID]?.phase == .pending {
+            return false
+        }
+        inFlightByWindowID.removeValue(forKey: windowID)
+        return true
+    }
+
+    /// 새 동작이 기존 창의 피드백을 대체하며 처리 중 제한 시간도 새로 시작.
+    @discardableResult
+    mutating func begin(windowID: String, action: UserIntentAction, at timestamp: Date) -> RequestID {
+        let requestID = RequestID(windowID: windowID, generation: UUID())
+        inFlightByWindowID[windowID] = requestID
+        entriesByWindowID[windowID] = Entry(
             action: action,
             phase: .pending,
             updatedAt: timestamp
         )
-        entriesByWindowID[windowID] = entry
+        return requestID
     }
 
-    mutating func markSucceededImmediatelyIfNeeded(
-        windowID: String,
-        action: UserIntentAction,
-        at timestamp: Date
-    ) {
-        // newWindow opens a *new* window (a different windowID), so it can never be
-        // confirmed by reconciling this chip's snapshot status. Treat a successful
-        // executor return as immediate success, same as activate.
-        if action == .activate || action == .newWindow {
-            update(windowID: windowID, phase: .success, at: timestamp)
+    /// 현재 요청의 실패는 즉시 기록하고, 활성화·새 창 이외의 성공은 실제 스냅샷에서 확인.
+    mutating func finish(_ requestID: RequestID, success: Bool, at timestamp: Date) {
+        guard isExecuting(requestID) else { return }
+        inFlightByWindowID.removeValue(forKey: requestID.windowID)
+        guard let entry = entriesByWindowID[requestID.windowID] else { return }
+        if !success {
+            update(windowID: requestID.windowID, phase: .failure, at: timestamp)
+        } else if entry.action == .activate || entry.action == .newWindow {
+            update(windowID: requestID.windowID, phase: .success, at: timestamp)
         }
     }
 
-    mutating func markFailed(windowID: String, action: UserIntentAction, at timestamp: Date) {
-        update(windowID: windowID, phase: .failure, at: timestamp)
-    }
-
+    /// 실제 창 상태로 성공을 확인하고 처리 중 4초·종료 상태 1.5초 경계를 적용.
     mutating func reconcile(snapshot: DockSnapshot, now: Date) {
         for (windowID, entry) in entriesByWindowID {
             if entry.phase == .pending,
@@ -143,6 +202,7 @@ struct IntentFeedbackState {
                 continue
             }
 
+            // 닫은 창은 스냅샷에서 완전히 제거된 경우도 성공으로 처리.
             guard
                 let typedWindowID = snapshot.orderedWindowIDs.first(where: { $0.rawValue == windowID })
                     ?? snapshot.windows.keys.first(where: { $0.rawValue == windowID })
@@ -179,8 +239,7 @@ struct IntentFeedbackState {
                     update(windowID: windowID, phase: .success, at: now)
                 }
             case .newWindow:
-                // Success was marked immediately on executor return; nothing to
-                // reconcile here (the new window is a separate windowID).
+                // 별도 ID로 생긴 새 창은 실행기 반환 시 이미 성공 처리.
                 break
             }
         }
@@ -190,17 +249,8 @@ struct IntentFeedbackState {
         }
     }
 
-    /// 只在**相位真的变了**时才写。
-    ///
-    /// 为什么要这道门：`reconcile` 每轮都会对已兑现的条目重跑一次判定，窗口只要保持在目标
-    /// 状态（最小化 / 隐藏 / 激活），原先就会把 `updatedAt` 一轮一轮盖成 now——那条 success
-    /// 永远走不到 1.5s 过期，条目字典永不清空。旧的常驻计时器把这一点掩盖了（反正它一直在
-    /// 转）；改成按需运行后，这会让计时器永远停不下来，整个优化不生效。
-    ///
-    /// 但只能冻结「同相位重复刷新」，**不能**跳过所有终态：AX 动作可能已经生效而即时回读仍
-    /// 返回 false（`AccessibilitySource.minimize` 按下按钮后立刻读 `kAXMinimizedAttribute`，
-    /// 最小化是动画操作，这一读经常还没跟上），于是先被记成 failure，要靠后续真实快照纠正成
-    /// success。`failure → success` 这条升级路径必须留着。
+    /// 단계가 바뀔 때만 시각을 갱신해 같은 성공 결과가 1.5초 만료를 계속 미루는 일 방지.
+    /// 최소화 애니메이션 중 즉시 읽기는 실패할 수 있으므로 후속 스냅샷의 실패→성공 정정은 허용.
     private mutating func update(windowID: String, phase: FeedbackPhase, at timestamp: Date) {
         guard var entry = entriesByWindowID[windowID], entry.phase != phase else { return }
         entry.phase = phase
@@ -209,7 +259,6 @@ struct IntentFeedbackState {
     }
 
     struct Entry: Hashable {
-        let windowID: String
         let action: UserIntentAction
         var phase: FeedbackPhase
         var updatedAt: Date

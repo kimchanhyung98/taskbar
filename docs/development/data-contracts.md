@@ -205,7 +205,9 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 `PlatformActionRequest`의 필드는 `kind: ActionKind`, `windowID: WindowID?`.
 `ActionKind` 값은 `activateWindow`, `minimizeWindow`, `closeWindow`, `hideApp`, `quitApp`, `newWindow`.[^actions]
 직접 의도는 같은 목적의 OS 요청으로 변환.
-`toggle`만 원본 상태·예상 상태·현재 앱 전면 여부를 함께 판단.[^actions]
+`toggle`만 원본 상태·예상 상태·현재 앱 전면 여부를 함께 판단.
+계획 결과는 즉시 요청인 `ready` 또는 실제 창을 재확인할 `verifyFrontmost(WindowRecord)`.
+전면 확인은 AX 포커스와 CG 가림 상태를 읽고 현재 창 식별자를 대조한 뒤 최소화·활성화로 확정.[^actions]
 실제 AX 호출의 성공·실패 계약은 [손쉬운 사용과 창 제어](/docs/windows/accessibility.md) 참조.
 
 ## WindowLab 관찰·중간 결과

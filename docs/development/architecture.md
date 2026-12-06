@@ -85,9 +85,9 @@ flowchart TD
 ## 사용자 동작에서 OS 실행까지
 
 1. 카드 동작을 `AppRuntime`의 `toggle`, `activate`, `minimize` 등으로 전달.[^composition]
-2. `IntentPipeline`에서 `LifecycleActionPlanner`로 `PlatformActionRequest` 생성.[^actions]
+2. `LifecycleActionPlanner`에서 즉시 요청 또는 전면 확인 계획 생성. `IntentPipeline`이 필요한 비동기 조회와 현재 창 대조 후 `PlatformActionRequest` 확정.[^actions]
 3. `PlatformActionExecutor`에서 AX·앱 제어 기능 호출.[^actions]
-4. 실행 결과와 후속 창 스냅샷으로 대기·성공·실패 상태 조정.[^actions]
+4. 실행 식별자가 유효한 결과만 반영하고, 후속 창 스냅샷으로 대기·성공·실패 상태 조정.[^actions]
 
 낙관적 표시 상태는 창 스냅샷과 별도 보관.
 실제 관찰 결과나 만료 조건에 따라 정리하며, 사용자 동작 계획에도 반영.[^composition]
@@ -131,11 +131,13 @@ flowchart TD
 
 `AppRuntime`과 앱 구성의 UI 상태는 `@MainActor`에서 관리.
 AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue` 사용.
-후속 결과는 주 실행 컨텍스트로 돌아와 피드백·예상 상태와 조정.[^composition]
+토글의 전면 확인은 별도 Task에서 읽고 메인 액터에서 최신 창·입력 상태와 대조.
+후속 실행 결과와 포커스 예측은 주 실행 컨텍스트에서 같은 RequestID가 유효할 때만 반영.[^composition][^actions]
 
 `AppRuntime.start()`는 구독이 이미 있으면 중복 시작을 생략.
 `stop()`은 창 추적·스냅샷 구독·피드백 타이머·제목 보류 타이머를 중단.
-보류한 창 동작과 앱 실행 대기 세션도 정리.[^composition]
+진행 중 전면 확인 계획·보류한 창 동작·앱 실행 대기 세션도 정리.
+실행 식별자와 피드백·예상 상태를 초기화해 이전 결과가 재시작 뒤 반영되지 않게 처리.[^composition]
 
 피드백 타이머는 런타임이 실행 중이고 피드백 또는 예상 상태가 있을 때만 유지.
 상태가 비면 타이머 종료.
@@ -221,7 +223,7 @@ WindowLab 전용 엔진 수정으로 실제 앱의 같은 이름 동작이 자�
 ## 확인 범위
 
 `FeedbackTickPolicyTests`는 실행·중단 상태와 남은 피드백 조합에 따른 타이머 유지 조건 확인.
-같은 파일의 피드백 수명 테스트는 늦은 성공 관찰, 결과 시각 유지, 만료 후 제거 확인.[^feedback-tests]
+같은 파일의 피드백 수명 테스트는 늦은 이전 요청 결과 차단, 표시 만료와 실행 수명 분리, 상태 정정·시각 유지·제거 확인.[^feedback-tests]
 관련 기능별 테스트와 실제 OS 확인의 경계는 [개발과 검증](/docs/development/verification.md) 참조.
 
 [^composition]: [앱 구성 루트](/App/Entry/AppDelegate.swift), [AppRuntime](/App/Composition/AppComposition.swift), [화면별 배치 초기화](/Core/Support/TaskbarPerDisplaySeed.swift).

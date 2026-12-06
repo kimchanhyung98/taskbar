@@ -23,101 +23,296 @@ final class FinderP0Tests: XCTestCase {
         XCTAssertEqual(merged, .minimized)
     }
 
-    func testToggleUsesSnapshotStatus() {
+    func testToggleRequiresActiveStateAndCurrentFrontmostWindow() {
         let id = WindowID(rawValue: "cg-1")
-        // 前台轴走注入桩（真实读数对测试假 pid 永远 false，无法覆盖 minimize 分支）。
-        let frontmostPlanner = LifecycleActionPlanner(isAppFrontmost: { _ in true })
-        let backgroundPlanner = LifecycleActionPlanner(isAppFrontmost: { _ in false })
-        let activeSnapshot = snapshot(windowID: id, status: .active)
-        let inactiveSnapshot = snapshot(windowID: id, status: .inactive)
-        let minimizedSnapshot = snapshot(windowID: id, status: .minimized)
+        let active = LifecycleActionPlanner.plan(intent: .toggle(id), snapshot: snapshot(windowID: id, status: .active))
+        XCTAssertEqual(active.resolved(isFrontmost: true).kind, .minimizeWindow)
+        XCTAssertEqual(active.resolved(isFrontmost: false).kind, .activateWindow)
 
-        XCTAssertEqual(
-            frontmostPlanner.plan(intent: .toggle(id), snapshot: activeSnapshot).kind,
-            .minimizeWindow
-        )
-        // active 但非前台 → 仍是 activate（带到前台），不是 minimize。
-        XCTAssertEqual(
-            backgroundPlanner.plan(intent: .toggle(id), snapshot: activeSnapshot).kind,
-            .activateWindow
-        )
-        XCTAssertEqual(
-            backgroundPlanner.plan(intent: .toggle(id), snapshot: inactiveSnapshot).kind,
-            .activateWindow
-        )
-        XCTAssertEqual(
-            backgroundPlanner.plan(intent: .toggle(id), snapshot: minimizedSnapshot).kind,
-            .activateWindow
-        )
+        for status in [WindowStatus.inactive, .minimized, .hidden] {
+            let plan = LifecycleActionPlanner.plan(
+                intent: .toggle(id),
+                snapshot: snapshot(windowID: id, status: status)
+            )
+            guard case .ready(let request) = plan else { return XCTFail("복원에는 전면 확인이 필요하지 않음") }
+            XCTAssertEqual(request.kind, .activateWindow)
+        }
     }
 
-    /// 可打断（2026-06-13）：快照还停在 active（没翻面）时，乐观态说已 minimized →
-    /// 下一次 toggle 必须规划 activate（还原），而不是重复 minimize。这是连点
-    /// 严格交替的根。
     func testToggleAlternatesViaOptimisticStateWhileSnapshotIsStale() {
         let id = WindowID(rawValue: "cg-optimistic")
-        let planner = LifecycleActionPlanner(isAppFrontmost: { _ in true })
-        let staleActiveSnapshot = snapshot(windowID: id, status: .active)
-
-        let afterMinimize = [
-            id.rawValue: OptimisticWindowState(status: .minimized, createdAt: Date())
-        ]
-        XCTAssertEqual(
-            planner.plan(intent: .toggle(id), snapshot: staleActiveSnapshot, optimisticStates: afterMinimize).kind,
-            .activateWindow
-        )
-
-        let afterActivate = [
-            id.rawValue: OptimisticWindowState(status: .active, createdAt: Date())
-        ]
-        XCTAssertEqual(
-            planner.plan(intent: .toggle(id), snapshot: staleActiveSnapshot, optimisticStates: afterActivate).kind,
-            .minimizeWindow
-        )
+        let stale = snapshot(windowID: id, status: .active)
+        for status in [WindowStatus.minimized, .active] {
+            let plan = LifecycleActionPlanner.plan(
+                intent: .toggle(id),
+                snapshot: stale,
+                optimisticStates: [id.rawValue: OptimisticWindowState(status: status, createdAt: Date())]
+            )
+            XCTAssertEqual(
+                plan.resolved(isFrontmost: true).kind,
+                status == .minimized ? .activateWindow : .minimizeWindow
+            )
+            XCTAssertEqual(plan.resolved(isFrontmost: false).kind, .activateWindow)
+        }
     }
 
-    /// 回归（2026-07-05）：激活 B1 后 4s 内切去别的 App，乐观 .active 残留未兑现；
-    /// 此时再点 B1 卡片，App 已非前台（即时读 false）→ 必须规划 activate（提前），
-    /// 绝不能被残留乐观态带成 minimize（曾把该激活的点击直接最小化）。
+    @MainActor
     func testToggleWithStaleOptimisticActiveButAppNotFrontmostPlansActivate() {
         let id = WindowID(rawValue: "cg-stale-optimistic")
-        let planner = LifecycleActionPlanner(isAppFrontmost: { _ in false })
-        let lingering = [
-            id.rawValue: OptimisticWindowState(status: .active, createdAt: Date())
-        ]
-
+        let pipeline = IntentPipeline(
+            isAppFrontmost: { _ in false },
+            readWindowFrontmost: { _ in
+                XCTFail("백그라운드 앱에는 AX 조회가 필요하지 않음")
+                return true
+            }
+        )
+        let lingering = [id.rawValue: OptimisticWindowState(status: .active, createdAt: Date())]
         for status in [WindowStatus.active, .inactive] {
-            XCTAssertEqual(
-                planner.plan(
-                    intent: .toggle(id),
-                    snapshot: snapshot(windowID: id, status: status),
-                    optimisticStates: lingering
-                ).kind,
-                .activateWindow
-            )
+            var current = snapshot(windowID: id, status: status)
+            current.windows[id]?.cgWindowID = 1
+            var request: PlatformActionRequest?
+            pipeline.plan(.toggle(id), state: { (current, lingering) }, perform: { request = $0 })
+            XCTAssertEqual(request?.kind, .activateWindow)
         }
     }
 
     func testToggleDoesNotMinimizeAppLevelFallbacks() {
         let id = WindowID(rawValue: "app-com.electron.lark")
-        let planner = LifecycleActionPlanner()
-        let activeSnapshot = snapshot(windowID: id, status: .active)
+        for status in [WindowStatus.active, .inactive, .minimized, .hidden] {
+            let plan = LifecycleActionPlanner.plan(
+                intent: .toggle(id),
+                snapshot: snapshot(windowID: id, status: status)
+            )
+            guard case .ready(let request) = plan else { return XCTFail("앱 항목에는 창 전면 판정이 필요하지 않음") }
+            XCTAssertEqual(request.kind, .activateWindow)
+        }
+    }
 
-        XCTAssertEqual(
-            planner.plan(intent: .toggle(id), snapshot: activeSnapshot).kind,
-            .activateWindow
+    @MainActor
+    func testToggleRechecksWindowStatusAfterReadingFrontmostOffMainThread() async {
+        let id = WindowID(rawValue: "cg-verified")
+        var current = snapshot(windowID: id, status: .active)
+        current.windows[id]?.cgWindowID = 1
+        let started = expectation(description: "전면 조회 시작")
+        let completed = expectation(description: "최신 상태로 실행")
+        let resume = XCTestExpectation(description: "전면 조회 결과 반환")
+        let pipeline = IntentPipeline(
+            isAppFrontmost: { _ in true },
+            readWindowFrontmost: { _ in
+                XCTAssertFalse(Thread.isMainThread)
+                started.fulfill()
+                XCTAssertEqual(XCTWaiter.wait(for: [resume], timeout: 3), .completed)
+                return true
+            }
+        )
+        pipeline.plan(
+            .toggle(id),
+            state: { (current, [:]) },
+            perform: { request in
+                XCTAssertTrue(Thread.isMainThread)
+                XCTAssertEqual(request.kind, .activateWindow)
+                completed.fulfill()
+            }
+        )
+        await fulfillment(of: [started], timeout: 3)
+        current.windows[id]?.status = .minimized
+        resume.fulfill()
+        await fulfillment(of: [completed], timeout: 3)
+    }
+
+    @MainActor
+    func testForegroundCheckDropsReplacedAndClosingWindows() async {
+        let id = WindowID(rawValue: "cg-replaced")
+        var original = snapshot(windowID: id, status: .active)
+        original.windows[id]?.cgWindowID = 1
+        let pipeline = IntentPipeline(isAppFrontmost: { _ in true }, readWindowFrontmost: { _ in true })
+        for status in [WindowStatus.active, .closedPending, .disappeared] {
+            var latest = original
+            if status == .active {
+                latest.windows[id]?.cgWindowID = 2
+            } else {
+                latest.windows[id]?.status = status
+            }
+            let rechecked = expectation(description: "조회 후 현재 창 재검사")
+            var requested = false
+            var performed = false
+            pipeline.plan(
+                .toggle(id),
+                state: {
+                    if requested {
+                        rechecked.fulfill()
+                        return (latest, [:])
+                    }
+                    requested = true
+                    return (original, [:])
+                },
+                perform: { _ in performed = true }
+            )
+            await fulfillment(of: [rechecked], timeout: 3)
+            XCTAssertFalse(performed)
+        }
+    }
+
+    @MainActor
+    func testRepeatToggleWhileCheckingForegroundKeepsWindowVisible() async {
+        let id = WindowID(rawValue: "cg-repeat")
+        var current = snapshot(windowID: id, status: .active)
+        current.windows[id]?.cgWindowID = 1
+        let started = expectation(description: "첫 클릭의 전면 조회")
+        let obsolete = expectation(description: "첫 클릭의 늦은 최소화")
+        obsolete.isInverted = true
+        let resume = XCTestExpectation(description: "전면 조회 결과 반환")
+        let pipeline = IntentPipeline(
+            isAppFrontmost: { _ in true },
+            readWindowFrontmost: { _ in
+                started.fulfill()
+                XCTAssertEqual(XCTWaiter.wait(for: [resume], timeout: 3), .completed)
+                return true
+            }
+        )
+        pipeline.plan(.toggle(id), state: { (current, [:]) }, perform: { _ in obsolete.fulfill() })
+        await fulfillment(of: [started], timeout: 3)
+        var latest: PlatformActionRequest?
+        pipeline.plan(.toggle(id), state: { (current, [:]) }, perform: { latest = $0 })
+        XCTAssertEqual(latest?.kind, .activateWindow)
+        resume.fulfill()
+        await fulfillment(of: [obsolete], timeout: 0.1)
+    }
+
+    func testFrontmostWindowRequiresMatchingFocusAndVisibleIdentity() {
+        var target = snapshot(windowID: WindowID(rawValue: "cg-1"), status: .active).windows.values.first!
+        target.cgWindowID = 1
+        let visible = cgWindow(id: 1, pid: 1, frame: CGRect(x: 20, y: 20, width: 400, height: 300))
+        for focusedID: CGWindowID? in [nil, 2] {
+            XCTAssertFalse(
+                LifecycleActionPlanner.isFocusedAndUncovered(
+                    target,
+                    focusedWindowID: focusedID,
+                    windows: [visible],
+                    excludingPID: 999
+                )
+            )
+        }
+        XCTAssertFalse(
+            LifecycleActionPlanner.isFocusedAndUncovered(
+                target,
+                focusedWindowID: 1,
+                windows: [],
+                excludingPID: 999
+            )
+        )
+        var wrongOwner = visible
+        wrongOwner[kCGWindowOwnerPID as String] = 2
+        XCTAssertFalse(
+            LifecycleActionPlanner.isFocusedAndUncovered(
+                target,
+                focusedWindowID: 1,
+                windows: [wrongOwner],
+                excludingPID: 999
+            )
+        )
+        target.cgWindowID = nil
+        XCTAssertFalse(
+            LifecycleActionPlanner.isFocusedAndUncovered(
+                target,
+                focusedWindowID: 1,
+                windows: [visible],
+                excludingPID: 999
+            )
         )
     }
 
-    // hidden 状态 toggle 应规划 activateWindow，而非其他动作（确保 unhide 路径
-    // 对应正确的 intent，不因 hidden 状态退化成 minimizeWindow 等）。
+    func testOverlappingFrontWindowPreventsMinimizeForSameAndOtherApps() {
+        var target = snapshot(windowID: WindowID(rawValue: "cg-1"), status: .active).windows.values.first!
+        target.cgWindowID = 1
+        let visible = cgWindow(id: 1, pid: 1, frame: CGRect(x: 20, y: 20, width: 400, height: 300))
+        for pid: Int32 in [1, 2] {
+            for layer in [0, 3] {
+                let covering = cgWindow(
+                    id: 2,
+                    pid: pid,
+                    frame: CGRect(x: 410, y: 310, width: 100, height: 100),
+                    layer: layer
+                )
+                XCTAssertFalse(
+                    LifecycleActionPlanner.isFocusedAndUncovered(
+                        target,
+                        focusedWindowID: 1,
+                        windows: [covering, visible],
+                        excludingPID: 999
+                    )
+                )
+                XCTAssertTrue(
+                    LifecycleActionPlanner.isFocusedAndUncovered(
+                        target,
+                        focusedWindowID: 1,
+                        windows: [visible, covering],
+                        excludingPID: 999
+                    )
+                )
+            }
+        }
+    }
+
+    func testUncoveredWindowIgnoresOtherScreenAndTransparentDesktopOrTaskbarWindows() {
+        var target = snapshot(windowID: WindowID(rawValue: "cg-1"), status: .active).windows.values.first!
+        target.cgWindowID = 1
+        target.bounds = CGRect(x: -500, y: 20, width: 400, height: 300)
+        let currentFrame = CGRect(x: 20, y: 20, width: 400, height: 300)
+        let windows = [
+            cgWindow(id: 2, pid: 2, frame: CGRect(x: -500, y: 20, width: 400, height: 300)),
+            cgWindow(id: 3, pid: 3, frame: currentFrame, alpha: 0),
+            cgWindow(id: 4, pid: 4, frame: currentFrame, layer: -1),
+            cgWindow(id: 5, pid: 999, frame: currentFrame, layer: 3),
+            cgWindow(id: 1, pid: 1, frame: currentFrame),
+        ]
+        XCTAssertTrue(
+            LifecycleActionPlanner.isFocusedAndUncovered(
+                target,
+                focusedWindowID: 1,
+                windows: windows,
+                excludingPID: 999
+            )
+        )
+    }
+
+    func testMissingWindowGeometryDoesNotAuthorizeMinimize() {
+        var target = snapshot(windowID: WindowID(rawValue: "cg-1"), status: .active).windows.values.first!
+        target.cgWindowID = 1
+        let visible = cgWindow(id: 1, pid: 1, frame: CGRect(x: 20, y: 20, width: 400, height: 300))
+        var unreadTarget = visible
+        unreadTarget.removeValue(forKey: kCGWindowBounds as String)
+        var unreadCover = cgWindow(id: 2, pid: 2, frame: CGRect(x: 30, y: 30, width: 200, height: 200))
+        unreadCover.removeValue(forKey: kCGWindowBounds as String)
+        for windows in [[unreadTarget], [unreadCover, visible]] {
+            XCTAssertFalse(
+                LifecycleActionPlanner.isFocusedAndUncovered(
+                    target,
+                    focusedWindowID: 1,
+                    windows: windows,
+                    excludingPID: 999
+                )
+            )
+        }
+    }
+
+    private func cgWindow(id: UInt32, pid: Int32, frame: CGRect, layer: Int = 0, alpha: Double = 1) -> [String: Any] {
+        [
+            kCGWindowNumber as String: id,
+            kCGWindowOwnerPID as String: pid,
+            kCGWindowBounds as String: frame.dictionaryRepresentation,
+            kCGWindowLayer as String: layer,
+            kCGWindowAlpha as String: alpha,
+        ]
+    }
+
+    // 숨긴 창을 클릭하면 창 활성화를 계획.
     func testToggleOnHiddenWindowPlansActivate() {
         let id = WindowID(rawValue: "cg-hidden")
-        let planner = LifecycleActionPlanner()
         let hiddenSnapshot = snapshot(windowID: id, status: .hidden)
 
         XCTAssertEqual(
-            planner.plan(intent: .toggle(id), snapshot: hiddenSnapshot).kind,
+            LifecycleActionPlanner.plan(intent: .toggle(id), snapshot: hiddenSnapshot).resolved(isFrontmost: true).kind,
             .activateWindow
         )
     }
@@ -135,19 +330,34 @@ final class FinderP0Tests: XCTestCase {
     func testActivateFeedbackSucceedsImmediatelyWhenExecutionSucceeds() {
         let id = WindowID(rawValue: "cg-activate")
         var feedback = IntentFeedbackState()
-        feedback.begin(windowID: id.rawValue, action: .activate, at: Date())
+        let requestID = feedback.begin(windowID: id.rawValue, action: .activate, at: Date())
 
-        feedback.markSucceededImmediatelyIfNeeded(windowID: id.rawValue, action: .activate, at: Date())
+        feedback.finish(requestID, success: true, at: Date())
 
         XCTAssertEqual(feedback.entriesByWindowID[id.rawValue]?.phase, .success)
+    }
+
+    @MainActor
+    func testRuntimeFeedbackResetInvalidatesExecutionAcrossRestart() {
+        let pipeline = IntentPipeline()
+        let id = WindowID(rawValue: "cg-restart")
+        let activate = PlatformActionRequest(kind: .activateWindow, windowID: id)
+        let old = pipeline.registerPending(intent: .activate(id), request: activate)
+        pipeline.resetFeedback()
+        XCTAssertFalse(pipeline.feedbackState.isExecuting(old))
+
+        let current = pipeline.registerPending(intent: .activate(id), request: activate)
+        pipeline.registerExecutionResult(old, success: false)
+        XCTAssertTrue(pipeline.feedbackState.isExecuting(current))
+        XCTAssertEqual(pipeline.feedbackState.entriesByWindowID[id.rawValue]?.phase, .pending)
     }
 
     func testActivateFeedbackDoesNotFlipBackToFailureAfterInactiveObservation() {
         let id = WindowID(rawValue: "cg-activate")
         var feedback = IntentFeedbackState()
         let now = Date()
-        feedback.begin(windowID: id.rawValue, action: .activate, at: now)
-        feedback.markSucceededImmediatelyIfNeeded(windowID: id.rawValue, action: .activate, at: now)
+        let requestID = feedback.begin(windowID: id.rawValue, action: .activate, at: now)
+        feedback.finish(requestID, success: true, at: now)
 
         feedback.reconcile(
             snapshot: snapshot(windowID: id, status: .inactive),
@@ -2054,10 +2264,9 @@ final class FinderP0Tests: XCTestCase {
                 orderedWindowIDs: records.map(\.id)
             )
         }
-        let planner = LifecycleActionPlanner(isAppFrontmost: { _ in true })
         let optimisticW2Active = ["cg-inflight-2": OptimisticWindowState(status: .active, createdAt: Date())]
 
-        // 纯函数：兄弟乐观 .active 未兑现 → 在飞
+        // 같은 앱의 다른 창에서 활성화가 확인되기 전까지는 전환 중.
         XCTAssertTrue(
             OptimisticWindowState.siblingActivationInFlight(
                 windowID: w1.rawValue,
@@ -2065,7 +2274,7 @@ final class FinderP0Tests: XCTestCase {
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 1, status: .inactive)])
             )
         )
-        // 兄弟已兑现（快照 .active）→ 不在飞
+        // 스냅샷에서 활성화가 확인되면 전환 완료.
         XCTAssertFalse(
             OptimisticWindowState.siblingActivationInFlight(
                 windowID: w1.rawValue,
@@ -2073,7 +2282,7 @@ final class FinderP0Tests: XCTestCase {
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
             )
         )
-        // 兄弟属别的 pid → 不相干
+        // 다른 프로세스의 활성화는 독립적으로 취급.
         XCTAssertFalse(
             OptimisticWindowState.siblingActivationInFlight(
                 windowID: w1.rawValue,
@@ -2081,7 +2290,7 @@ final class FinderP0Tests: XCTestCase {
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 2, status: .inactive)])
             )
         )
-        // 自己的乐观态不算兄弟
+        // 현재 창의 예측은 다른 창의 전환에서 제외.
         XCTAssertFalse(
             OptimisticWindowState.siblingActivationInFlight(
                 windowID: w1.rawValue,
@@ -2089,57 +2298,55 @@ final class FinderP0Tests: XCTestCase {
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .active)])
             )
         )
-        // 规划接线：W1 快照 active + 前台，但 W2 激活在飞 → 降级为 activate
+        // 같은 앱의 두 번째 창으로 포커스가 이동 중이라면 첫 창 클릭은 활성화로 처리.
         XCTAssertEqual(
-            planner.plan(
+            LifecycleActionPlanner.plan(
                 intent: .toggle(w1),
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 1, status: .inactive)]),
                 optimisticStates: optimisticW2Active
-            ).kind,
+            ).resolved(isFrontmost: true).kind,
             .activateWindow
         )
-        // 无在飞兄弟 → 收起判定原样（护栏不扰动正常 toggle）
+        // 전환 중인 다른 창이 없으면 기본 클릭 동작을 유지.
         XCTAssertEqual(
-            planner.plan(
+            LifecycleActionPlanner.plan(
                 intent: .toggle(w1),
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 1, status: .inactive)])
-            ).kind,
+            ).resolved(isFrontmost: true).kind,
             .minimizeWindow
         )
-        // 乐观陈旧路径：W1 的乐观 .active 是**更旧的**残留 + W2 在飞（用户后点了 W2）
-        // → 焦点正流向 W2，照旧降级（08-25 语义，2026-08-26 起以时间先后为准）
+        // 두 번째 창의 요청이 첫 창의 활성 예측보다 최신이면 포커스 이동 중으로 판정.
         let base = Date()
         var both = ["cg-inflight-2": OptimisticWindowState(status: .active, createdAt: base)]
         both["cg-inflight-1"] = OptimisticWindowState(status: .active, createdAt: base.addingTimeInterval(-1.0))
         XCTAssertEqual(
-            planner.plan(
+            LifecycleActionPlanner.plan(
                 intent: .toggle(w1),
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive)]),
                 optimisticStates: both
-            ).kind,
+            ).resolved(isFrontmost: true).kind,
             .activateWindow
         )
-        // 时序裁决（2026-08-26）：W1 自己的乐观 .active 比 W2 的**更新**（批量还原后用户
-        // 最近点的就是 W1）→ 第二击是同窗严格交替，不降级、正常收起
+        // 첫 창의 재활성화가 가장 최근이면 같은 창의 연속 클릭으로 보고 최소화.
         var ownNewer = ["cg-inflight-2": OptimisticWindowState(status: .active, createdAt: base)]
         ownNewer["cg-inflight-1"] = OptimisticWindowState(status: .active, createdAt: base.addingTimeInterval(1.0))
         XCTAssertEqual(
-            planner.plan(
+            LifecycleActionPlanner.plan(
                 intent: .toggle(w1),
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive)]),
                 optimisticStates: ownNewer
-            ).kind,
+            ).resolved(isFrontmost: true).kind,
             .minimizeWindow
         )
-        // 同刻（时间戳相等）→ 保守降级
+        // 동일한 시각이면 활성화를 우선.
         var tied = ["cg-inflight-2": OptimisticWindowState(status: .active, createdAt: base)]
         tied["cg-inflight-1"] = OptimisticWindowState(status: .active, createdAt: base)
         XCTAssertEqual(
-            planner.plan(
+            LifecycleActionPlanner.plan(
                 intent: .toggle(w1),
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive)]),
                 optimisticStates: tied
-            ).kind,
+            ).resolved(isFrontmost: true).kind,
             .activateWindow
         )
     }

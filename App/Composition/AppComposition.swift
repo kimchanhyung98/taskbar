@@ -86,7 +86,7 @@ final class AppRuntime: ObservableObject {
     func diagnosticApps() -> [AppEntry] { tracker.diagnosticApps() }
     var diagnosticAdmissions: [pid_t: DiagnosticAdmissionRecord] { tracker.lastAdmissionVerdictByPID }
     private let displayTableProvider: @MainActor () -> WindowDisplayAttribution.Table
-    private let intentPipeline = IntentPipeline(actionPlanning: LifecycleActionPlanner())
+    private let intentPipeline = IntentPipeline()
     private let actionExecutor = PlatformActionExecutor()
     private let isAccessibilityTrusted: () -> Bool
     private var snapshotSubscription: AnyCancellable?
@@ -149,6 +149,7 @@ final class AppRuntime: ObservableObject {
     private var isRunning: Bool { snapshotSubscription != nil }
 
     func stop() {
+        intentPipeline.cancelPendingPlan()
         tracker.stop()
         snapshotSubscription?.cancel()
         snapshotSubscription = nil
@@ -159,6 +160,9 @@ final class AppRuntime: ObservableObject {
         for held in heldActionsByWindowID.values { held.workItem.cancel() }
         heldActionsByWindowID.removeAll()
         recentMinimizeDispatchAtByWindowID.removeAll()
+        intentPipeline.resetFeedback()
+        publishFeedbackEntries()
+        if !optimisticStatesByWindowID.isEmpty { optimisticStatesByWindowID = [:] }
         pendingAppearanceFind = nil
         appearanceGeneration &+= 1
         stopLaunchSessions()
@@ -351,29 +355,19 @@ final class AppRuntime: ObservableObject {
     // MARK: - Private
 
     private func trigger(_ intent: UserIntent) {
-        // 手感诊断的时间窗起点（默认关，`DOCK_HOVER_TRACE=1`）。没有它，日志里一堆主线程卡顿
-        // 不知道该算在谁头上——owner 报的是「点击 / 最小化之后的动作卡」，先得能圈出「之后」。
+        // 사용자 입력 이후의 메인 스레드 지연을 구분하기 위한 추적 시작 시점.
         HoverTrace.action("\(intent.action)", phase: "begin")
         defer { HoverTrace.action("\(intent.action)", phase: "dispatched") }
-        // 同窗口若有被沉降门扣住的动作，任何新 intent 都先取消它（最新意图获胜）。
-        cancelHeldAction(for: intent)
-        // 可打断（2026-06-13）：显隐类动作不再锁 pending —— 执行本身是几十毫秒的
-        // 一次性 AX 调用，没有需要取消的并发；一致性靠乐观 overlay 驱动规划 +
-        // 真实快照最终对账。只有 close / quit（窗口会消失）保持锁到确认。
-        switch intent.action {
-        case .close, .quit:
-            guard intentPipeline.canBegin(intent: intent) else { return }
-        default:
-            break
-        }
-        let request = intentPipeline.plan(
-            intent: intent,
-            snapshot: snapshot,
-            optimisticStates: optimisticStatesByWindowID
+        guard acceptIntent(intent) else { return }
+        intentPipeline.plan(
+            intent,
+            state: { (self.snapshot, self.optimisticStatesByWindowID) },
+            perform: { self.executePlannedIntent(intent, request: $0) }
         )
+    }
 
-        // ChipProbe: log the planner's actual decision inputs at tap time (main thread, no AX).
-        // freshActive = 新建实例即时读（规划用的就是它）；不打滞后的 frontmostApplication，会误导诊断。
+    private func executePlannedIntent(_ intent: UserIntent, request: PlatformActionRequest) {
+        // AX 조회 없이 계획 수립에 실제 사용한 활성 상태를 기록.
         if Self.chipProbeEnabled,
             case .toggle(let wid) = intent,
             let record = snapshot.windows[wid]
@@ -396,16 +390,16 @@ final class AppRuntime: ObservableObject {
             )
         }
 
-        // 还原出身判定用规划时的有效状态（乐观优先），与 planner 的 status 轴同口径。
+        // 복원 여부는 계획에 사용한 상태를 기준으로 판정. 예측 상태가 우선.
         let effectiveStatusAtPlan: WindowStatus? = request.windowID.flatMap { wid in
             optimisticStatesByWindowID[wid.rawValue]?.status ?? snapshot.windows[wid]?.status
         }
         applyOptimisticState(for: request, wasMinimizedAtPlan: effectiveStatusAtPlan == .minimized)
-        intentPipeline.registerPending(intent: intent, request: request)
+        let requestID = intentPipeline.registerPending(intent: intent, request: request)
         publishFeedbackEntries()
         updateFeedbackTimer()
 
-        routeThroughSettleGate(intent: intent, request: request)
+        routeThroughSettleGate(request: request, requestID: requestID)
     }
 
     /// 用户动作的执行队列。并发（保持与旧 `Task.detached` 相同的并行度：连点两下不互相排队），
@@ -417,42 +411,33 @@ final class AppRuntime: ObservableObject {
         attributes: .concurrent
     )
 
-    // MARK: - Minimize Settle Gate
+    // MARK: - 최소화 전환 중 후속 동작 보류와 재개
 
-    /// 同窗口连点的「最小化沉降门」（v2,2026-08-25）：刚对某窗口派发过 minimize 时,它的
-    /// activate 在这里等**快照确认 `.minimized`**(= 写已落地的证明,人手双击时通常已到,
-    /// 感知零延迟)即放行,unminimize 落在 genie 中段反向打断动画;未确认兜底 1.0s 照放。
-    /// 安全不靠等待:放行时带 `dispatchPrior` 先验(2.0s 锚窗口)→ 执行层强制走 07-05 v3
-    /// 实测安全的还原序、跳过 earlyFocus、封死 app 级兜底,「屏外先切前台」三条提拔路径全堵。
-    /// 判定在 `MinimizeSettleGate`(纯函数,有单测)。只门 activate、不门跨 chip。
+    /// 같은 창을 최소화한 직후에는 스냅샷 확인 또는 1초 제한까지 재활성화를 보류.
+    /// 최근 2초 안에 최소화를 요청한 경우 복원 순서를 유지해 다른 창이 전면에 나오는 일을 방지.
     private struct HeldAction {
-        let intent: UserIntent
         let request: PlatformActionRequest
-        /// 这次 hold 锚定的 minimize 派发时刻。hold 存活期间锚不会变：同窗口任何新
-        /// intent 都会先取消 hold（最新意图获胜），所以 flush 直接用它重跑判定。
+        /// 같은 창에서 다음 입력을 받으면 대기 요청을 취소하므로 기준 최소화 시각은 고정.
         let anchor: Date
-        let generation: UInt64
+        let requestID: IntentFeedbackState.RequestID
         var workItem: DispatchWorkItem
     }
 
     private var recentMinimizeDispatchAtByWindowID: [String: Date] = [:]
     private var heldActionsByWindowID: [String: HeldAction] = [:]
-    private var settleGateGeneration: UInt64 = 0
 
-    private func routeThroughSettleGate(intent: UserIntent, request: PlatformActionRequest) {
+    /// 최소화 직후의 활성화만 확인 또는 제한 시간까지 보류하고 다른 요청은 즉시 전달.
+    private func routeThroughSettleGate(request: PlatformActionRequest, requestID: IntentFeedbackState.RequestID) {
         guard Self.settleGateEnabled, let windowID = request.windowID?.rawValue else {
-            dispatchToExecutor(intent: intent, request: request)
+            dispatchToExecutor(request, requestID: requestID)
             return
         }
         if request.kind == .minimizeWindow {
-            // app-* 卡不产生 minimizeWindow（planner 只给它 hideApp / activateWindow），
-            // 前缀判断只是防御。锚只由时间修剪(priorWindow),**绝不因 minimize 执行结果
-            // failure 清除**——动画期成功例行被立即回读记成失败(FeedbackTickPolicy 规则
-            // 明载),失败清锚会恰在动画中段解除设防。
+            // 최소화 애니메이션 중에는 AX 재조회가 실제 성공을 실패로 보고할 수 있으므로 기준 시각은 시간 만료로만 해제.
             if !windowID.hasPrefix("app-") {
                 recentMinimizeDispatchAtByWindowID[windowID] = Date()
             }
-            dispatchToExecutor(intent: intent, request: request)
+            dispatchToExecutor(request, requestID: requestID)
             return
         }
         let verdict = MinimizeSettleGate.verdict(
@@ -463,44 +448,46 @@ final class AppRuntime: ObservableObject {
         )
         switch verdict {
         case .dispatchNow:
-            dispatchToExecutor(intent: intent, request: request)
+            dispatchToExecutor(request, requestID: requestID)
         case .hold(let until):
             ClickLatencyTrace.mark(windowID: windowID, "settleGate", detail: "hold")
-            holdAction(intent: intent, request: request, windowID: windowID, until: until)
+            holdAction(request, requestID: requestID, until: until)
         }
     }
 
-    private func holdAction(intent: UserIntent, request: PlatformActionRequest, windowID: String, until: Date) {
+    /// 최소화 기준 시각과 새 세대를 묶어 같은 창의 오래된 예약 실행 차단.
+    private func holdAction(_ request: PlatformActionRequest, requestID: IntentFeedbackState.RequestID, until: Date) {
+        let windowID = requestID.windowID
         guard let anchor = recentMinimizeDispatchAtByWindowID[windowID] else {
-            // verdict 只在有锚时返回 hold；走到这里说明状态被并发改动，保守直接派发。
-            dispatchToExecutor(intent: intent, request: request)
+            // 판정 이후 기준 시각이 사라졌으면 즉시 실행.
+            dispatchToExecutor(request, requestID: requestID)
             return
         }
-        settleGateGeneration &+= 1
-        let generation = settleGateGeneration
-        let workItem = makeFlushWorkItem(windowID: windowID, generation: generation)
+        let workItem = makeFlushWorkItem(requestID)
         heldActionsByWindowID[windowID] = HeldAction(
-            intent: intent,
             request: request,
             anchor: anchor,
-            generation: generation,
+            requestID: requestID,
             workItem: workItem
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow), execute: workItem)
     }
 
-    private func makeFlushWorkItem(windowID: String, generation: UInt64) -> DispatchWorkItem {
+    /// 예약된 실행을 메인 액터로 전달하고 최종 세대 확인은 실제 실행 직전에 수행.
+    private func makeFlushWorkItem(_ requestID: IntentFeedbackState.RequestID) -> DispatchWorkItem {
         DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
-                self?.flushHeldAction(windowID: windowID, generation: generation)
+                self?.flushHeldAction(requestID)
             }
         }
     }
 
-    private func flushHeldAction(windowID: String, generation: UInt64) {
+    /// 현재 런타임의 같은 세대 요청만 재평가하여 실행하거나 최종 기한에 다시 예약.
+    private func flushHeldAction(_ requestID: IntentFeedbackState.RequestID) {
+        let windowID = requestID.windowID
         guard isRunning,
             let held = heldActionsByWindowID[windowID],
-            held.generation == generation
+            held.requestID == requestID
         else { return }
         let verdict = MinimizeSettleGate.verdict(
             requestKind: held.request.kind,
@@ -513,23 +500,20 @@ final class AppRuntime: ObservableObject {
             heldActionsByWindowID.removeValue(forKey: windowID)
             let confirmed = snapshot.windows[WindowID(rawValue: windowID)]?.status == .minimized
             ClickLatencyTrace.mark(windowID: windowID, "settleGateFlush", detail: confirmed ? "confirmed" : "cap")
-            dispatchToExecutor(intent: held.intent, request: held.request)
+            dispatchToExecutor(held.request, requestID: requestID)
         case .hold(let until):
-            // 沉降期已过但快照还没确认 → 判定把 deadline 推到硬上限，重排一次即可
-            //（deadline 单调不回退，MinimizeSettleGateTests 锁住）。
+            // 대기 시간이 지났어도 스냅샷이 확인되지 않았으면 최종 기한에 다시 검사.
             held.workItem.cancel()
-            let workItem = makeFlushWorkItem(windowID: windowID, generation: generation)
+            let workItem = makeFlushWorkItem(requestID)
             heldActionsByWindowID[windowID]?.workItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow), execute: workItem)
         }
     }
 
-    /// 快照更新 / 反馈 tick 时重评：快照确认 + 沉降期已过的 held 立即放行，
-    /// 不用等 workItem 到点；顺带修剪过期的 minimize 锚。
+    /// 스냅샷이나 피드백 갱신 때 대기 요청을 재평가해 확인된 활성화를 즉시 실행.
     private func reevaluateHeldActions(now: Date = Date()) {
         if !recentMinimizeDispatchAtByWindowID.isEmpty {
-            // 锚的寿命 = 先验窗口(2.0s,锚的第二职责),不是 hold 上限——v1 用 maxHold 修剪,
-            // 访达 887ms 动画期间锚先过期,正是「快速连点仍漏兄弟」的洞之一。
+            // 복원 순서 판정에 쓰이는 2초 동안 기준 시각을 유지.
             recentMinimizeDispatchAtByWindowID = recentMinimizeDispatchAtByWindowID.filter {
                 now.timeIntervalSince($0.value) < MinimizeSettleGate.priorWindow
             }
@@ -547,55 +531,39 @@ final class AppRuntime: ObservableObject {
             heldActionsByWindowID.removeValue(forKey: windowID)
             let confirmed = snapshot.windows[WindowID(rawValue: windowID)]?.status == .minimized
             ClickLatencyTrace.mark(windowID: windowID, "settleGateFlush", detail: confirmed ? "confirmed" : "cap")
-            dispatchToExecutor(intent: held.intent, request: held.request)
+            dispatchToExecutor(held.request, requestID: held.requestID)
         }
     }
 
-    /// 同窗口新 intent 到来时取消 held（最新意图获胜）。close / quit 需要把从未执行的
-    /// held 诚实置 failure，否则它留下的 pending 条目会挡掉 canBegin。其余 intent 的
-    /// registerPending 会直接覆盖同 windowID 的反馈条目，无需额外处理。
-    private func cancelHeldAction(for intent: UserIntent) {
-        guard let held = heldActionsByWindowID.removeValue(forKey: intent.windowID.rawValue) else { return }
-        held.workItem.cancel()
-        switch intent.action {
-        case .close, .quit:
-            intentPipeline.registerExecutionResult(intent: held.intent, request: held.request, success: false)
-        default:
-            break
+    /// 보류 중인 복원은 새 입력으로 대체할 수 있다. 중복 확인 전에 보류 요청을 해제한다.
+    private func acceptIntent(_ intent: UserIntent) -> Bool {
+        if let held = heldActionsByWindowID.removeValue(forKey: intent.windowID.rawValue) {
+            held.workItem.cancel()
+            intentPipeline.registerExecutionResult(held.requestID, success: false)
         }
+        return intentPipeline.accept(intent)
     }
 
-    /// 把动作交给执行队列。**快照在调用时刻现取**：立即派发时它与 trigger 同一轮
-    ///（µs 级新鲜）；被沉降门扣住的动作 flush 时在这里拿到已翻面的新快照，执行层
-    /// 才能走 `knownMinimized` 肯定快路径，而不是拿着陈旧快照误入 app 级兜底。
-    private func dispatchToExecutor(intent: UserIntent, request: PlatformActionRequest) {
+    /// 실행할 시점에 스냅샷을 다시 읽어 대기 중 확인된 최소화 상태를 복원에 반영.
+    private func dispatchToExecutor(_ request: PlatformActionRequest, requestID: IntentFeedbackState.RequestID) {
         let executor = actionExecutor
         let capturedSnapshot = snapshot
-        // 沉降门先验(v2):主线程读锚表算好随闭包带走——单一咽喉,四个派发口自动一致。
-        // activate 且锚在先验窗口(2.0s)内 → 执行层强制走还原分支 + 跳过 earlyFocus +
-        // 封死 app 兜底。开关关闭时锚表恒空,先验自然恒 false。
+        // 모든 실행 경로가 메인 스레드에서 같은 기준으로 최근 최소화 여부를 판정.
         let forcedMinimizedPrior =
             request.kind == .activateWindow
             && MinimizeSettleGate.dispatchPrior(
                 minimizeDispatchedAt: request.windowID.flatMap { recentMinimizeDispatchAtByWindowID[$0.rawValue] },
                 now: Date()
             )
-        // **不用 `Task.detached`**（2026-08-11）：那会把用户点击丢进 Swift 协作线程池，而
-        // `AppTracker` 的两处后台 AX 读也在同一个池里——事件读每 pid 一发，5 秒补扫更是个
-        // **串行 for 循环**（最多 N × 100ms 占住一个池线程）。AX 调用是阻塞式的，本来就不该
-        // 占协作线程；点击排在盘点读后面更是白等。改用自己的 `.userInitiated` 并发队列。
-        // 收起交接的接手者预测（2026-08-26）：执行层算出交接目标的瞬间回传（早于 minimize
-        // 落地），主线程给接手窗口写带过渡宽限的乐观 .active——快照兑现前点它的卡才能正确
-        // 规划成收起（「收窗 1 后快点窗 2 收不起来」）。绝不覆盖已存在的乐观条目（用户动作
-        // 优先于系统预测）。误预测由顶替清除自愈（真接手者被快照证实即顶掉本预测）。
+        // 창이 최소화되기 전에 다음 활성 창을 예측해야 연속 클릭을 올바르게 처리할 수 있음.
+        // 사용자가 직접 만든 예측이 우선하며 다음 스냅샷에서 실제 활성 창을 확인.
         let onHandoffActivePrediction: ((WindowID) -> Void)? =
             ((request.kind == .minimizeWindow || request.kind == .closeWindow) && Self.handoffActivePredictionEnabled)
             ? { [weak self] windowID in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
+                    guard let self, self.intentPipeline.feedbackState.isExecuting(requestID) else { return }
                     guard self.optimisticStatesByWindowID[windowID.rawValue] == nil else { return }
-                    // 写入时对当下快照复核：交接判定用的是派发时快照，风暴中可能已过时——
-                    // 快照说接手者 minimized/hidden 就不写（写了也会被证伪清除，不如不写）。
+                    // 실행 요청 뒤 상태가 바뀔 수 있으므로 현재도 표시 가능한 창만 다음 활성 창으로 예측.
                     guard let current = self.snapshot.windows[windowID],
                         current.status != .minimized, current.status != .hidden
                     else { return }
@@ -608,13 +576,10 @@ final class AppRuntime: ObservableObject {
                 }
             }
             : nil
-        // 回调只在下面的执行闭包里调用一次；它自身只捕获 weak self 并开 Task 回主 actor，
-        // 跨队列传递是安全的。标 nonisolated(unsafe) 而不给闭包类型加 @Sendable：后者会让
-        // 闭包里的 `Task { @MainActor in }` 在 Xcode 26 上重载歧义。
+        // 실행 큐에서 한 번 호출하는 콜백. 상태 변경은 메인 액터에 전달.
         nonisolated(unsafe) let handoffPrediction = onHandoffActivePrediction
         Self.actionQueue.async { [weak self] in
-            // 第一个里程碑就量「派发到真正开始跑」这一段——线程池被后台 AX 读占满时，
-            // 用户点击就卡在这里，而这段延迟从末端状态是完全看不出来的。
+            // 실행 결과에서 알 수 없는 큐 대기 시간을 별도로 측정.
             ClickLatencyTrace.mark(windowID: request.windowID?.rawValue, "execStart")
             let success = executor.execute(
                 request,
@@ -625,10 +590,9 @@ final class AppRuntime: ObservableObject {
             ClickLatencyTrace.end(windowID: request.windowID?.rawValue, success: success)
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.intentPipeline.registerExecutionResult(intent: intent, request: request, success: success)
+                self.intentPipeline.registerExecutionResult(requestID, success: success)
                 self.publishFeedbackEntries()
-                // 这个回调可能在 stop() 之后才回到主线程；updateFeedbackTimer 里的
-                // isRunning 门保证它不会把已经停掉的计时器复活。
+                // 런타임 중지 후 도착한 콜백은 타이머를 재시작할 수 없음.
                 self.updateFeedbackTimer()
             }
         }

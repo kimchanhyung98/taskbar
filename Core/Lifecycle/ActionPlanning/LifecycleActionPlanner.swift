@@ -1,4 +1,4 @@
-import AppKit
+import CoreGraphics
 import Foundation
 
 enum UserIntentAction: String, Hashable, Sendable {
@@ -48,52 +48,45 @@ enum UserIntent: Hashable, Sendable {
     }
 }
 
-final class LifecycleActionPlanner {
-    /// 前台轴检查，默认 = 新建 NSRunningApplication 实例的即时 isActive 读
-    ///（SkyLight 切换后立即翻面，Docs/22 §11 POSTACTIVATE 实证；测试注入桩）。
-    private let isAppFrontmost: (pid_t) -> Bool
-    /// 陈旧 active 护栏杀开关（默认开）。关掉即回「快照/乐观 active + 前台 = 收起」旧判定。
+enum LifecycleActionPlanner {
+    enum Plan {
+        case ready(PlatformActionRequest)
+        case verifyFrontmost(WindowRecord)
+
+        func resolved(isFrontmost: Bool) -> PlatformActionRequest {
+            switch self {
+            case .ready(let request): return request
+            case .verifyFrontmost(let record):
+                return PlatformActionRequest(kind: isFrontmost ? .minimizeWindow : .activateWindow, windowID: record.id)
+            }
+        }
+    }
+
+    /// 비활성화하면 다른 창의 활성화 진행 여부를 검사하지 않음.
     private static let staleActiveGuardEnabled =
         DebugSwitch.staleActiveGuard.isEnabled(in: ProcessInfo.processInfo.environment)
 
-    init(
-        isAppFrontmost: @escaping (pid_t) -> Bool = {
-            NSRunningApplication(processIdentifier: $0)?.isActive == true
-        }
-    ) {
-        self.isAppFrontmost = isAppFrontmost
-    }
-
-    func plan(
+    /// 명시적 동작은 그대로 전달하고 토글만 현재 상태로 해석.
+    static func plan(
         intent: UserIntent,
         snapshot: DockSnapshot,
         optimisticStates: [String: OptimisticWindowState] = [:]
-    ) -> PlatformActionRequest {
+    ) -> Plan {
         switch intent {
         case let .toggle(id):
+            // 스냅샷에 없는 창을 누르면 우선 활성화 시도.
             guard let record = snapshot.windows[id] else {
-                return PlatformActionRequest(kind: .activateWindow, windowID: id)
+                return .ready(PlatformActionRequest(kind: .activateWindow, windowID: id))
             }
-            // 乐观态优先（仅 status 轴）：上一个动作刚发出、快照还没翻面时，按预测态规划，
-            // 连点才能严格交替（minimize → activate → …）而不是重复上一个动作。
+            // 스냅샷 갱신 전 연속 클릭도 번갈아 처리하도록 직전 동작의 예측 상태 우선.
             let optimistic = optimisticStates[id.rawValue]
             let status = optimistic?.status ?? record.status
-            // 前台轴永远即时读，不许被乐观态覆盖（2026-07-05）：乐观 isAppFrontmost=true
-            // 在「激活后 4s 内切去别的 App 再点回卡片」时残留不清（快照永远等不到 .active
-            // 来兑现它），曾把该激活的点击误规划成 minimize。即时读本来就永远正确。
-            let appIsFrontmost = isAppFrontmost(record.pid)
             if record.id.rawValue.hasPrefix("app-") {
-                // Finder persistent chip: never hide — always open/focus to match system Dock behavior.
-                if FinderTaskbarPolicy.isFinder(record.bundleIdentifier) {
-                    return PlatformActionRequest(kind: .activateWindow, windowID: id)
-                }
-                return PlatformActionRequest(kind: appIsFrontmost ? .hideApp : .activateWindow, windowID: id)
+                return .ready(PlatformActionRequest(kind: .activateWindow, windowID: id))
             }
-            if status == .active && appIsFrontmost {
-                // 陈旧 active 护栏（2026-08-25）：兄弟窗口的激活还在飞（乐观 .active 未兑现）
-                // 时，本窗口的 active 读数大概率是焦点交接迟滞的残影——来回快点两个可见窗口，
-                // 点后台窗曾被误收起。降级为多余 activate，与 supersededByActiveSibling 同一
-                // 哲学；兄弟兑现或 4s 超时后乐观态清除，判定自动恢复，同窗口连点交替不受影响。
+            // 앱·포커스 창·가림 여부를 클릭 시점에 확인하지 못하면 먼저 앞으로 올림.
+            if status == .active {
+                // 같은 앱의 다른 창으로 포커스를 옮기는 중이면 오래된 활성 상태로 최소화하지 않음.
                 if Self.staleActiveGuardEnabled,
                     OptimisticWindowState.siblingActivationInFlight(
                         windowID: id.rawValue,
@@ -101,23 +94,59 @@ final class LifecycleActionPlanner {
                         snapshot: snapshot
                     )
                 {
-                    return PlatformActionRequest(kind: .activateWindow, windowID: id)
+                    return .ready(PlatformActionRequest(kind: .activateWindow, windowID: id))
                 }
-                return PlatformActionRequest(kind: .minimizeWindow, windowID: id)
+                return .verifyFrontmost(record)
             }
-            return PlatformActionRequest(kind: .activateWindow, windowID: id)
+            return .ready(PlatformActionRequest(kind: .activateWindow, windowID: id))
         case let .activate(id):
-            return PlatformActionRequest(kind: .activateWindow, windowID: id)
+            return .ready(PlatformActionRequest(kind: .activateWindow, windowID: id))
         case let .minimize(id):
-            return PlatformActionRequest(kind: .minimizeWindow, windowID: id)
+            return .ready(PlatformActionRequest(kind: .minimizeWindow, windowID: id))
         case let .hide(id):
-            return PlatformActionRequest(kind: .hideApp, windowID: id)
+            return .ready(PlatformActionRequest(kind: .hideApp, windowID: id))
         case let .close(id):
-            return PlatformActionRequest(kind: .closeWindow, windowID: id)
+            return .ready(PlatformActionRequest(kind: .closeWindow, windowID: id))
         case let .quit(id):
-            return PlatformActionRequest(kind: .quitApp, windowID: id)
+            return .ready(PlatformActionRequest(kind: .quitApp, windowID: id))
         case let .newWindow(id):
-            return PlatformActionRequest(kind: .newWindow, windowID: id)
+            return .ready(PlatformActionRequest(kind: .newWindow, windowID: id))
         }
+    }
+
+    /// 현재 CG 프레임 앞에 겹치는 창이 있거나 포커스·화면 정보를 확인할 수 없으면 최소화하지 않음.
+    static func isFocusedAndUncovered(
+        _ record: WindowRecord,
+        focusedWindowID: CGWindowID?,
+        windows: [[String: Any]],
+        excludingPID: pid_t
+    ) -> Bool {
+        guard let targetID = record.cgWindowID, targetID != 0, focusedWindowID == targetID,
+            let targetIndex = windows.firstIndex(where: {
+                ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == targetID
+                    && ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == record.pid
+            }),
+            let targetBounds = windows[targetIndex][kCGWindowBounds as String] as? [String: Any],
+            let targetFrame = CGRect(dictionaryRepresentation: targetBounds as CFDictionary),
+            !targetFrame.isEmpty, !targetFrame.isInfinite,
+            let targetAlpha = windows[targetIndex][kCGWindowAlpha as String] as? NSNumber,
+            targetAlpha.doubleValue > 0
+        else { return false }
+
+        // CG 목록은 맨 앞 창부터 정렬되므로 작업표시줄 자체를 제외하고 대상 앞의 창만 검사.
+        for window in windows[..<targetIndex] {
+            guard let ownerPID = window[kCGWindowOwnerPID as String] as? NSNumber else { return false }
+            if ownerPID.int32Value == excludingPID { continue }
+            guard let layer = window[kCGWindowLayer as String] as? NSNumber,
+                let alpha = window[kCGWindowAlpha as String] as? NSNumber
+            else { return false }
+            if layer.intValue < 0 || alpha.doubleValue == 0 { continue }
+            guard let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), !frame.isInfinite
+            else { return false }
+            let overlap = targetFrame.intersection(frame)
+            if !overlap.isNull && !overlap.isEmpty { return false }
+        }
+        return true
     }
 }

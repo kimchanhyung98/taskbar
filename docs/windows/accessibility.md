@@ -164,6 +164,14 @@ PID가 0 이하이거나 CG ID가 0이면 저장·조회 거부.
 Finder 종료의 영구 슬롯 유지 경로와 `AppTracker.stop()`은 공유 AX 캐시 전체 초기화를 호출하지 않음.
 따라서 캐시 존재만으로 유효성을 신뢰하지 않고 실행 때 CG ID 재검증.[^cache]
 
+## 토글의 전면 창 확인
+
+`PlatformActionExecutor.isWindowFrontmost`는 대상 CG ID가 있어야 수행.
+앱의 AX 포커스 창과 그 CG ID를 읽고 대상 번호와 비교. 앱·창 요소의 messaging timeout은 각각 0.1초이며 읽기 시도는 각 1회.
+현재 화면의 CG 목록에서 PID·CG ID가 일치하는 대상과 유효한 프레임·양의 alpha를 요구.
+대상 앞에 겹치는 창이 있거나 필요한 속성을 읽지 못하면 확인 실패. Taskbar 자신의 창, 음수 layer, alpha 0인 창은 가림에서 제외.
+앱 전면 여부와 조회 후 창의 동일성은 상위 `IntentPipeline`이 확인.[^executor]
+
 ## 활성화·최소화 해제
 
 다른 앱의 `.active`·`.inactive` 창 활성화는 핸들 조회 전에 CG ID로 조기 포커스 요청.
