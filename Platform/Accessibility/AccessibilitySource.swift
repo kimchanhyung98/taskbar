@@ -452,7 +452,7 @@ struct AccessibilityWindowActionExecutor {
             if preActivateForRestore, let wid = knownCGWindowID {
                 postSkyLightFrontSwitchOnly(pid: handle.pid, windowID: wid)
             }
-            _ = setMinimized(false, for: handle)
+            guard setMinimized(false, for: handle) else { return false }
             // 回屏等待(2026-08-25 midMin/midMinWait 探针,仅连点先验路径):unminimize 落在
             // genie 尾段时窗口有约 40-100ms 离屏空窗,聚焦(含前台切换)若在空窗内被处理,
             // AppKit 会把可见兄弟**持久**提拔(访达 gap300 实测 1/3 踩中:+381ms B2 压 A1,
@@ -1073,7 +1073,7 @@ struct PlatformActionExecutor {
             _ = app.unhide()
             let deadline = Date().addingTimeInterval(0.2)
             while app.isHidden, Date() < deadline { usleep(20_000) }
-            justUnhid = isFinderWindow
+            justUnhid = true
         }
 
         let target = AccessibilityWindowActionExecutor.WindowTarget(
@@ -1113,8 +1113,8 @@ struct PlatformActionExecutor {
             fallback: {
                 let h = windowExecutor.captureHandle(
                     for: target,
-                    attempts: isFinderWindow ? 3 : 1,
-                    retryIntervalMicroseconds: isFinderWindow ? 150_000 : 0
+                    attempts: isFinderWindow || justUnhid ? 3 : 1,
+                    retryIntervalMicroseconds: isFinderWindow || justUnhid ? 150_000 : 0
                 )
                 if h != nil { captureTier = "fallback" }
                 return h
