@@ -48,8 +48,8 @@ jobs:
             -derivedDataPath build/DerivedData \
             -destination 'platform=macOS' \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee build/xcodebuild-test.log | grep -E 'error:|warning: unre|Executed [0-9]+ tests|\*\* TEST' || true
-          grep -E 'Executed [0-9]+ tests, with 0 failures' build/xcodebuild-test.log
+            2>&1 | tee build/xcodebuild-test.log | grep -E 'error:|warning: unre|Executed [0-9]+ tests|\*\* TEST'
+          grep -F '** TEST SUCCEEDED **' build/xcodebuild-test.log
 
       # Conformance-availability warnings do not fail a build, but they crash at launch on
       # the deployment target (macOS 12): CGRect/CGPoint/CGSize Hashable is macOS 15+, and
