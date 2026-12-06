@@ -79,7 +79,7 @@ flowchart TD
 
 `DockSnapshot`은 `WindowID`별 기록과 표시 순서의 공통 스냅샷.[^observation]
 `AppRuntime.start()`가 `AppTracker.snapshot`을 직접 구독.[^composition]
-`StripItem`은 같은 탭 그룹을 카드 단위로 묶고, `StripProjection`은 고정 앱·메시지 앱·서랍·화면 조건을 반영.[^projection]
+`StripItem`은 같은 탭 그룹을 카드 단위로 묶고, `StripProjection`은 고정 앱·서랍·화면 조건을 반영.[^projection]
 표시를 위한 분류·필터는 원본 창 목록과 구분.
 
 ## 사용자 동작에서 OS 실행까지
@@ -99,7 +99,7 @@ flowchart TD
 전역 입력 감지와 드래그 조정은 오케스트레이터에서 공유.[^panels]
 화면 연결 변경과 전체 화면 조건은 [화면 배치](/docs/windows/displays.md) 참조.
 
-`AppMembershipController`는 고정 앱·서랍·메시지 앱 스토어의 변경을 연결.
+`AppMembershipController`는 고정 앱·서랍 스토어의 변경을 연결.
 설정·고정 폴더·Shelf·순서 등은 각각의 스토어에서 관리.[^composition]
 저장 대상은 [로컬 저장과 복원](/docs/system/storage.md), 통신 경로는 [외부 연동](/docs/system/integrations.md) 참조.
 
@@ -119,7 +119,7 @@ flowchart TD
 | 실행·숨김 앱 집합 | `RunningApplicationStore` | 창 없는 고정 앱의 표시에도 사용 |
 | 사용자 동작의 예상 상태 | `AppRuntime` | 동작 요청 시 기록, 관찰 결과와 조정 |
 | 동작 대기·결과 | `IntentPipeline` | 중복 요청 판단과 표시 피드백 |
-| 보존·서랍·왼쪽 고정 | 각 스토어 | 공통 사용자 명령은 `AppMembershipController`에서 연결 |
+| 보존·서랍 | 각 스토어 | 공통 사용자 명령은 `AppMembershipController`에서 연결 |
 | 화면별 표시 목록 | `StripProjection` | 공통 창 목록과 앱 설정의 표시용 계산 |
 | 패널 인스턴스·표시 상태 | `TaskbarScreenOrchestrator`, `PanelCoordinator` | 디스플레이 구성과 표시 수명 관리 |
 
@@ -167,19 +167,18 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 
 권한 조정 객체가 런타임 시작을 허용한 뒤 아래 순서 적용.[^composition]
 
-1. 최초 활성화 진단 준비 및 무효 앱 소속 정리.
+1. 최초 활성화 진단 준비.
 2. `RunningApplicationStore` 시작.
 3. `AppRuntime` 시작.
-4. 실행 앱 집합과 창 스냅샷을 결합한 메신저 자동 등록 구독 연결.
-5. 왼쪽 고정·서랍·실행 앱 집합을 결합한 배지 대상 구독 연결.
-6. 공통 저장소를 주입한 `TaskbarScreenOrchestrator` 생성.
-7. 서랍 토글·크기 조절 세션·폴더 추가·문맥 메뉴 콜백 연결.
-8. 오케스트레이터의 화면별 패널 시작.
-9. 창 피하기 컨트롤러 구성 및 설정 구독 연결.
-10. 최근 문서 사용 기록 감시 시작.
-11. 휴지통 저장소 시작 및 표시 설정 구독 연결.
-12. 배지 감시 시작.
-13. 필요한 경우 첫 실행 안내 표시.
+4. 서랍·실행 앱 집합과 기존 메신저 분류로 배지 대상 구독 연결.
+5. 공통 저장소를 주입한 `TaskbarScreenOrchestrator` 생성.
+6. 서랍 토글·크기 조절 세션·폴더 추가·문맥 메뉴 콜백 연결.
+7. 오케스트레이터의 화면별 패널 시작.
+8. 창 피하기 컨트롤러 구성 및 설정 구독 연결.
+9. 최근 문서 사용 기록 감시 시작.
+10. 휴지통 저장소 시작 및 표시 설정 구독 연결.
+11. 배지 감시 시작.
+12. 필요한 경우 첫 실행 안내 표시.
 
 배지 대상 구독은 배지 감시 시작 전에 연결하는 계약.[^composition]
 `@Published` 콜백에서는 전달된 새 값을 사용.
@@ -191,7 +190,7 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 
 | 경계 | 정리·복원 순서 |
 |---|---|
-| 권한 상실 중단 | 휴지통 감시 → 설정·환영 창 → 메신저·배지 구독 → 서랍 콜백 → 최근 문서 감시 → 패널 → 배지 → 창 런타임 → 실행 앱 감시 정리 |
+| 권한 상실 중단 | 휴지통 감시 → 설정·환영 창 → 배지 구독 → 서랍 콜백 → 최근 문서 감시 → 패널 → 배지 → 창 런타임 → 실행 앱 감시 정리 |
 | 권한 복귀 | 보존한 창 피하기 정보를 이용한 복원 시도 후 컨트롤러 해제, 같은 번들의 새 인스턴스 실행 요청 |
 | 종료 요청 | 단축키 입력 중단, 권한 복구 작업 취소, 권한과 피하기 컨트롤러가 있으면 창 복원 완료 대기 |
 | 최종 종료 | 문제 로그 flush, 커서 복원, 휴지통·입력·최근 문서 감시 중단, 피하기 컨트롤러 중단, 별도 Space 해제, 창 런타임 중단 |

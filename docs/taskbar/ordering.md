@@ -23,14 +23,14 @@ sources:
     resource: taskbar 저장소의 App/Composition/AppMembershipController.swift
     title: 드래그 완료 시 앱 보존 처리
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/KeptAppPositionTests.swift 및 MessagingWindowOrderingTests.swift 및 StripBlockLandingTests.swift 및 DragConversionPlanTests.swift
+    resource: taskbar 저장소의 Tests/Unit/KeptAppPositionTests.swift 및 StripBlockLandingTests.swift 및 DragConversionPlanTests.swift
     title: 순서 복원과 영역 이동 회귀 테스트
 ---
 
 # 작업 순서와 드래그
 
 작업 영역의 카드 순서를 기억하고, 새 창·종료·서랍 이동이 있어도 이미 정한 상대 순서를 유지하는 구성.
-일반 작업 영역, 왼쪽 고정 영역, 서랍의 순서는 각각 별도 관리.[^order-store]
+일반 작업 영역과 서랍의 순서는 각각 별도 관리.[^order-store]
 앱을 어느 영역에 둘지는 [앱 구성](/docs/apps/membership.md)에서 정의.
 
 ## 새 카드의 배치 순서
@@ -41,27 +41,24 @@ sources:
 | 순위 | 조건 | 위치 |
 |---|---|---|
 | 1 | 같은 앱의 카드가 이미 있음 | 같은 앱의 마지막 카드 뒤 |
-| 2 | 같은 앱 카드가 없고 왼쪽 고정 앱의 별도 창임 | 작업 영역 앞쪽의 해당 그룹 뒤 |
-| 3 | 같은 앱 카드가 없고 일반 고정 앱의 저장 순서가 있음 | 고정 앱별 저장 순서에 맞는 위치 |
-| 4 | 위 조건에 해당하지 않음 | 작업 영역 끝 |
+| 2 | 같은 앱 카드가 없고 고정 앱의 저장 순서가 있음 | 고정 앱별 저장 순서에 맞는 위치 |
+| 3 | 위 조건에 해당하지 않음 | 작업 영역 끝 |
 
-왼쪽 고정 앱의 별도 창도 사용자가 이미 다른 위치로 옮겼으면 다시 앞쪽으로 보내지 않음.
 기존 카드의 순서 보존이 새 카드의 배치 규칙보다 우선.[^ordering][^tests]
 
 예를 들어 A 앱의 두 카드 뒤에 B 카드가 있으면, 새 A 창은 기존 A 카드 뒤에 추가.
 A 카드 자체를 사용자가 옮겼다면 다음 조회에서도 그 배치를 유지.[^ordering]
 
-순서 계산의 입력은 기억한 카드 ID 배열, 현재 카드 ID 배열, 카드별 앱 키, 앞쪽 배치 앱 집합, 보존 앱별 순위.[^ordering]
+순서 계산의 입력은 기억한 카드 ID 배열, 현재 카드 ID 배열, 카드별 앱 키, 보존 앱별 순위.[^ordering]
 출력은 현재 카드의 정렬 배열과 새 카드마다 적용한 위치·판정 이유.[^ordering]
 현재 집합에 포함된 기억한 ID를 먼저 보존한 뒤, 기억하지 않은 현재 ID를 입력 순서대로 삽입.[^ordering]
 같은 앱의 새 창 여러 개는 현재 입력 순서를 유지하며 마지막 같은 앱 카드 뒤에 연속 삽입.[^ordering]
-앱 키가 없는 새 카드는 같은 앱·앞쪽 배치·보존 순위를 적용할 수 없으므로 끝에 추가.[^ordering]
+앱 키가 없는 새 카드는 같은 앱·보존 순위를 적용할 수 없으므로 끝에 추가.[^ordering]
 
-앞쪽 배치 대상은 표시 여부와 관계없는 왼쪽 고정 소속 전체.[^projection]
-보존 앱 순위 대상은 보존 목록에서 왼쪽 고정 소속을 뺀 배열.[^projection]
+보존 앱 순위 대상은 전체 보존 목록.[^projection]
 순위가 있는 새 앱은 현재 결과의 마지막 `기존 순위 ≤ 새 순위` 카드 뒤에 삽입.[^ordering]
 그 카드가 없으면 첫 `기존 순위 > 새 순위` 카드 앞에 삽입.[^ordering]
-순위가 있는 기존 카드가 하나도 없으면 앞쪽 배치 대상의 마지막 카드 뒤, 그것도 없으면 맨 앞에 삽입.[^ordering]
+순위가 있는 기존 카드가 하나도 없으면 맨 앞에 삽입.[^ordering]
 기존 카드를 전부 순위순으로 다시 정렬하지 않으므로 사용자가 섞어 둔 임시 앱 위치는 유지.[^ordering]
 
 ## 작업 영역 안의 재정렬
@@ -123,7 +120,7 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 
 서랍 안에 있어 작업 영역에서 보이지 않는 고정 앱의 자리도 저장 목록에 유지.
 현재 보이는 앱을 드래그할 때는 해당 앱들이 차지하는 순서만 교체.[^order-store]
-왼쪽 영역과 서랍의 저장 키·정렬은 [메신저](/docs/apps/messaging.md)와 [서랍](/docs/apps/drawer.md) 참조.
+서랍의 저장 키·정렬은 [서랍](/docs/apps/drawer.md) 참조.
 
 정확한 순서 복원은 저장된 부팅 키가 존재하고 `kern.boottime` 초 값이 현재 부팅 값과 같을 때만 수행.[^order-store]
 일반 `cgw-*` 식별자는 이 순서 저장 필터에 포함하지 않음.[^ordering]
@@ -147,7 +144,7 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 열린 서랍 본문에 들어가면 임시로 서랍 소속을 추가하고 현재 드래그 출처를 서랍으로 전환.[^drag]
 본문에서 다시 나오면 추가한 소속을 제거하고 원래 출처 복구.[^drag]
 서랍 버튼에 바로 놓으면 해당 앱을 서랍 앞쪽에 배치.[^drag]
-일반 카드나 왼쪽 고정 앱을 바탕화면에 놓는 동작만으로 보존·소속을 제거하지 않음.[^drag]
+일반 카드를 바탕화면에 놓는 동작만으로 보존·소속을 제거하지 않음.[^drag]
 폴더를 밖으로 놓는 해제 동작은 [고정 폴더](/docs/files/folders.md)의 별도 규칙 적용.
 
 ## 서랍에서 작업표시줄로
@@ -166,10 +163,6 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 드래그를 되돌리면 임시로 추가한 카드 순서와 부재 기억 제거.
 이 임시 순서가 5초 보관 규칙으로 다시 나타나지 않도록 함께 정리.[^order-store]
 
-왼쪽 고정 앱은 일반 작업 영역이 아닌 왼쪽 고정 영역으로 복귀.
-실행 중이거나 보존된 앱일 때 복귀 가능.
-보존 상태 변경은 앞 절의 공통 상태 변경 규칙 적용.[^membership]
-
 ### 서랍에서 꺼낼 수 있는 조건
 
 다음 순서의 첫 일치 조건 사용.[^drag]
@@ -177,14 +170,11 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 | 순서 | 입력 조건 | 결과 |
 |---|---|---|
 | 1 | 빈 번들 ID | 거부 |
-| 2 | 왼쪽 고정 소속이며 실행 중 또는 보존 상태 | 왼쪽 고정 영역 복귀 |
-| 3 | 왼쪽 고정 소속이며 위 두 조건 모두 거짓 | 거부 |
-| 4 | 일반 앱이며 실제 창 존재 | 실제 창 묶음 배치 |
-| 5 | 일반 앱이며 스냅샷 항목 또는 보존 상태 존재 | 앱 단위 항목 배치 |
-| 6 | 나머지 | 거부 |
+| 2 | 실제 창 존재 | 실제 창 묶음 배치 |
+| 3 | 스냅샷 항목 또는 보존 상태 존재 | 앱 단위 항목 배치 |
+| 4 | 나머지 | 거부 |
 
-왼쪽 고정 소속 판정을 실제 창 존재 판정보다 먼저 적용.[^drag]
-일반 앱의 실행 프로세스 존재만으로는 5번 조건을 충족하지 않음.[^drag]
+실행 프로세스 존재만으로는 3번 조건을 충족하지 않음.[^drag]
 
 임시 일반 영역 복귀 시 서랍 소속을 제거하고, 앱 ID·기준 카드 ID·앞뒤 위치를 정렬 저장소에 보관.[^drag][^order-store]
 다음 동기화에서 해당 앱의 `app-*`가 아닌 카드들을 묶음으로 선택.[^order-store]
@@ -206,13 +196,8 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 포인터와 중심의 가로 거리가 같은 후보는 카드 ID 사전순으로 선택.[^landing]
 중심과 같은 X는 앞쪽 삽입으로 판정.[^landing]
 
-왼쪽 고정 복귀 영역은 해당 아이콘 프레임의 합집합이며, 비어 있으면 작업표시줄 왼쪽 56pt 영역 사용.[^projection]
-그 영역에서 사방 8pt 확장 범위 진입 시 복귀하고, 사방 24pt 확장 범위를 벗어나거나 서랍 드롭 영역에 들어가면 복구.[^projection]
-왼쪽 고정 앱은 일반 작업 영역이나 바탕화면에 놓았다는 이유로 서랍에서 꺼내지 않음.[^drag]
-
 마우스 해제 시 일반 영역으로 변환한 서랍 앱은 변환 확정.[^drag]
-아직 변환하지 않은 일반 서랍 앱은 작업표시줄 드롭 영역에서만 서랍 소속 제거.[^drag]
-이미 왼쪽 고정 영역으로 복귀한 앱은 해당 위치에서 해제하면 복귀 확정.[^drag]
+아직 변환하지 않은 서랍 앱은 작업표시줄 드롭 영역에서만 서랍 소속 제거.[^drag]
 최종 소속 적용 뒤 최초 출발 영역을 기준으로 보존 활성화 여부 판단.[^drag]
 현재 임시 출처가 서랍으로 바뀌어도 최초 출발 영역은 별도 유지.[^drag]
 
@@ -237,9 +222,8 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 | 테스트 | 확인 범위 |
 |---|---|
 | `KeptAppPositionTests` | 종료·재실행 시 위치, 같은 부팅과 다른 부팅의 복원, 뒤늦은 창 추가 |
-| `MessagingWindowOrderingTests` | 새 별도 창의 앞쪽 배치와 사용자가 옮긴 위치 유지 |
 | `StripBlockLandingTests` | 카드 반쪽·사이·양 끝·빈 영역의 삽입 위치 |
-| `DragConversionPlanTests` | 일반·왼쪽 고정 앱의 서랍 복귀 조건과 보존 설정 변화 |
+| `DragConversionPlanTests` | 앱의 서랍 복귀 조건과 보존 설정 변화 |
 
 테스트는 순서 계산과 상태 전이의 계약을 확인.
 실제 드래그와 창의 화면 이동은 [실행 검증](/docs/development/verification.md)의 확인 대상.[^tests]
@@ -250,4 +234,4 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 [^drag]: [DragConversionPlan](/Core/Support/DragConversionPlan.swift), [DragController](/App/Composition/DragController.swift).
 [^landing]: [StripBlockLanding](/Core/Support/StripBlockLanding.swift), [StripPointerBox](/Core/Support/StripPointerBox.swift).
 [^membership]: [AppMembershipController](/App/Composition/AppMembershipController.swift).
-[^tests]: [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [MessagingWindowOrderingTests](/Tests/Unit/MessagingWindowOrderingTests.swift), [StripBlockLandingTests](/Tests/Unit/StripBlockLandingTests.swift), [DragConversionPlanTests](/Tests/Unit/DragConversionPlanTests.swift).
+[^tests]: [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [StripBlockLandingTests](/Tests/Unit/StripBlockLandingTests.swift), [DragConversionPlanTests](/Tests/Unit/DragConversionPlanTests.swift).

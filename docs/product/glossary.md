@@ -15,7 +15,7 @@ sources:
     title: 실제 창 자리와 스냅샷 직렬화
   - id: membership
     resource: taskbar 저장소의 App/Composition/AppMembershipController.swift
-    title: 앱 보존·배치·왼쪽 고정의 관계
+    title: 앱 보존·배치의 관계
   - id: running
     resource: taskbar 저장소의 App/Composition/RunningApplicationStore.swift 및 Core/Support/LaunchGateDecision.swift
     title: 실행 상태와 실행 대기
@@ -45,7 +45,7 @@ sources:
 
 | 용어 | 의미 | 코드상 대응 |
 |---|---|---|
-| 앱 | 보존·배치·메신저 설정의 대상 | bundle ID |
+| 앱 | 보존·배치·배지 판단의 대상 | bundle ID |
 | 프로세스 | 현재 실행 중인 앱 인스턴스 | PID와 프로세스 시작 시각 |
 | 창 기록 | 수집한 창의 상태·위치·동작 대상 | `WindowRecord` |
 | 물리 창 자리 | 탭을 바꾸더라도 같은 카드를 유지할 추적 단위 | `WindowEntry.token` |
@@ -117,18 +117,14 @@ CG 창 ID·자리 token·창 카드 순서를 재실행을 넘는 영구 창 식
 |---|---|---|
 | 앱 보존 | 앱 종료 후에도 실행 아이콘 유지 | 켜져 있으면 유지 |
 | 일반 고정 앱 | 작업 영역에 배치된 보존 앱 | 작업 영역의 실행 아이콘 |
-| 왼쪽 고정 앱 | 왼쪽 영역의 앱별 아이콘으로 통합 | 보존 설정이 켜진 경우 유지 |
 | 서랍 배치 | 앱을 서랍 목록에 배치 | 보존 설정이 켜진 경우 유지 |
-| 메신저 분류 | 메신저 감지와 배지 대상 판단 | 분류만으로 종료 후 아이콘을 유지하지 않음 |
+| 메신저 분류 | 배지 대상 판단 | 분류만으로 종료 후 아이콘을 유지하지 않음 |
 
-보존·왼쪽 고정·서랍 소속은 동시에 설정 가능.[^membership]
+보존·서랍 소속은 동시에 설정 가능.[^membership]
 서랍 배치는 작업표시줄 표시보다 우선.[^membership]
-왼쪽 고정을 해제해도 보존과 서랍 소속은 유지.[^membership]
 서랍의 표시 대상은 `서랍 소속 ∩ (보존 앱 ∪ 실행 앱)`.[^membership]
-왼쪽 영역의 표시 대상은 `(왼쪽 고정 소속 − 서랍 소속) ∩ (보존 앱 ∪ 실행 앱)`.[^membership]
 배지 조회 대상은 `실행 앱 − 서랍 소속` 중 메신저로 분류한 앱.[^membership]
-배지 조회 자격과 왼쪽 영역의 배치는 동일한 집합이 아님.[^membership]
-Finder는 보존·서랍 배치가 가능하지만 왼쪽 고정 등록에서는 제외.[^membership]
+Finder도 보존·서랍 배치 가능.[^membership]
 메뉴와 드래그의 설정 변경 차이는 [앱 보존과 배치](/docs/apps/membership.md) 참조.
 
 ## 화면 배치와 표시 범위
@@ -190,7 +186,7 @@ Shelf의 정리 대상은 확실히 사라진 경로이며 접근 불가 경로�
 
 ## 상태 계약을 확인하는 테스트
 
-`AppMembershipInvariantTests`는 공개 변경 명령을 반복 적용해도 보존·서랍·왼쪽 고정의 조합 규칙이 유지되는지 확인.
+`AppMembershipInvariantTests`는 공개 변경 명령을 반복 적용해도 보존·서랍의 조합 규칙이 유지되는지 확인.
 `LaunchGateDecisionTests`는 새 창, 프로세스 종료·재사용, 창 없는 앱, 시간 초과의 판정 우선순위 확인.[^tests]
 이 테스트는 실제 앱별 창 생성 성공이나 화면 전환을 증명하지 않음.
 

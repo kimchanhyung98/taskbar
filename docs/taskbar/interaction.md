@@ -150,7 +150,7 @@ OS 실행 결과와 이후 스냅샷을 받아 다시 조정.[^runtime][^feedbac
 
 Finder에는 최근 폴더와 Finder 전용 명령 제공.
 다른 앱에는 읽을 수 있는 최근 문서 제공.
-앱 보존과 왼쪽 고정 메뉴의 조합은 [앱 구성](/docs/apps/membership.md)에서 정의.[^chip-menu]
+앱 보존 메뉴은 [앱 구성](/docs/apps/membership.md)에서 정의.[^chip-menu]
 
 오른쪽 클릭과 Control+왼쪽 클릭은 같은 네이티브 메뉴 경로 사용.[^chip-menu]
 창 카드 메뉴의 순서는 앱 대표 진입점의 창 목록, 최근 항목, Finder 전용 항목, 새 창, 최소화·복원, 숨김·표시, 소속, 창 닫기, 앱 종료.[^chip-menu]
