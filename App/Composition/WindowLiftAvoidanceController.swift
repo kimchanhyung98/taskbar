@@ -6,219 +6,41 @@ import os
 
 private let windowLiftAXMessagingTimeout: TimeInterval = 0.1
 
-struct WindowLiftCGCandidate: Equatable {
-    let key: WindowLiftAvoidance.WindowKey
-    let quartzFrame: CGRect
-}
-
-struct WindowLiftCGScanResult {
-    /// 每块屏（按传入的 `screenCGFrames` 下标）各自的前台大窗候选；没有的屏不在字典里。
-    let candidatesByScreenIndex: [Int: WindowLiftCGCandidate]
-    let onScreenFrames: [WindowLiftAvoidance.WindowKey: CGRect]
-    let liveWindowKeys: Set<WindowLiftAvoidance.WindowKey>?
-}
-
-/// 避让宿主：给出「哪些屏有一条常驻且可见的任务条」的几何，每屏一份（③④ 下由编排层汇总各单元）。
+/// 작업표시줄이 상시 표시된 화면마다 창 조정에 사용할 영역 제공.
 @MainActor
 protocol WindowLiftAvoidanceHost: AnyObject {
     func windowLiftAvoidanceContexts() -> [WindowLiftAvoidanceContext]
 }
 
-enum WindowLiftCGWindowProbe {
-    static func frontmostLargeWindow(
-        on screenCGFrame: CGRect,
-        excludingPID selfPID: pid_t
-    ) -> WindowLiftCGCandidate? {
-        guard
-            let list = CGWindowListCopyWindowInfo(
-                [.optionOnScreenOnly, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]]
-        else {
-            return nil
-        }
-        return frontmostLargeWindow(in: list, on: screenCGFrame, excludingPID: selfPID)
-    }
-
-    static func capture(
-        on contexts: [WindowLiftAvoidanceContext],
-        excludingPID selfPID: pid_t,
-        includeLiveWindowKeys: Bool,
-        includesTiles: Bool,
-        trackedKeys: Set<WindowLiftAvoidance.WindowKey>
-    ) -> WindowLiftCGScanResult {
-        let onScreenList =
-            CGWindowListCopyWindowInfo(
-                [.optionOnScreenOnly, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]] ?? []
-
-        var onScreenFrames: [WindowLiftAvoidance.WindowKey: CGRect] = [:]
-        for info in onScreenList {
-            guard let key = windowKey(in: info),
-                let bounds = windowBounds(in: info)
-            else { continue }
-            onScreenFrames[key] = bounds
-        }
-
-        let liveWindowKeys: Set<WindowLiftAvoidance.WindowKey>?
-        if includeLiveWindowKeys,
-            let fullList = CGWindowListCopyWindowInfo(
-                [.optionAll, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]]
-        {
-            liveWindowKeys = Set(fullList.compactMap(windowKey(in:)))
-        } else {
-            liveWindowKeys = nil
-        }
-
-        // One CG list, filtered once per screen. The lift scan has its own gate
-        // (`WindowLiftAvoidance.isLiftCandidate`); `frontmostLargeWindow` below stays the
-        // fullscreen probe's 0.7-only filter.
-        var candidates: [Int: WindowLiftCGCandidate] = [:]
-        for (index, context) in contexts.enumerated() {
-            if let candidate = frontmostLiftCandidate(
-                in: onScreenList,
-                context: context,
-                excludingPID: selfPID,
-                includesTiles: includesTiles,
-                trackedKeys: trackedKeys
-            ) {
-                candidates[index] = candidate
-            }
-        }
-        return WindowLiftCGScanResult(
-            candidatesByScreenIndex: candidates,
-            onScreenFrames: onScreenFrames,
-            liveWindowKeys: liveWindowKeys
-        )
-    }
-
-    static func liveWindowKeys() -> Set<WindowLiftAvoidance.WindowKey>? {
-        guard
-            let list = CGWindowListCopyWindowInfo(
-                [.optionAll, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]]
-        else {
-            return nil
-        }
-        return Set(list.compactMap(windowKey(in:)))
-    }
-
-    static func frames(
-        for keys: Set<WindowLiftAvoidance.WindowKey>
-    ) -> [WindowLiftAvoidance.WindowKey: CGRect] {
-        guard !keys.isEmpty else { return [:] }
-
-        var frames: [WindowLiftAvoidance.WindowKey: CGRect] = [:]
-        for key in keys {
-            guard
-                let list = CGWindowListCopyWindowInfo(
-                    [.optionOnScreenAboveWindow, .optionIncludingWindow, .excludeDesktopElements],
-                    key.cgWindowID
-                ) as? [[String: Any]],
-                let info = list.first(where: { windowKey(in: $0) == key }),
-                let bounds = windowBounds(in: info)
-            else {
-                continue
-            }
-            frames[key] = bounds
-        }
-        return frames
-    }
-
-    static func frame(for key: WindowLiftAvoidance.WindowKey) -> CGRect? {
-        frames(for: [key])[key]
-    }
-
-    private static func frontmostLargeWindow(
-        in list: [[String: Any]],
-        on screenCGFrame: CGRect,
-        excludingPID selfPID: pid_t
-    ) -> WindowLiftCGCandidate? {
-        for info in list {
-            guard number(in: info, key: kCGWindowLayer)?.intValue == 0,
-                let key = windowKey(in: info),
-                key.pid != selfPID,
-                let bounds = windowBounds(in: info),
-                bounds.intersects(screenCGFrame),
-                bounds.width > screenCGFrame.width * 0.7,
-                bounds.width >= 80,
-                bounds.height >= 40,
-                (number(in: info, key: kCGWindowAlpha)?.doubleValue ?? 1) > 0
-            else {
-                continue
-            }
-            return WindowLiftCGCandidate(key: key, quartzFrame: bounds)
-        }
-        return nil
-    }
-
-    private static func frontmostLiftCandidate(
-        in list: [[String: Any]],
-        context: WindowLiftAvoidanceContext,
-        excludingPID selfPID: pid_t,
-        includesTiles: Bool,
-        trackedKeys: Set<WindowLiftAvoidance.WindowKey>
-    ) -> WindowLiftCGCandidate? {
-        for info in list {
-            guard number(in: info, key: kCGWindowLayer)?.intValue == 0,
-                let key = windowKey(in: info),
-                key.pid != selfPID,
-                let bounds = windowBounds(in: info),
-                bounds.intersects(context.screenCGFrame),
-                bounds.width >= 80,
-                bounds.height >= 40,
-                (number(in: info, key: kCGWindowAlpha)?.doubleValue ?? 1) > 0,
-                WindowLiftAvoidance.isLiftCandidate(
-                    quartzFrame: bounds,
-                    isTracked: trackedKeys.contains(key),
-                    context: context,
-                    includesTiles: includesTiles
-                )
-            else {
-                continue
-            }
-            return WindowLiftCGCandidate(key: key, quartzFrame: bounds)
-        }
-        return nil
-    }
-
-    private static func windowKey(in info: [String: Any]) -> WindowLiftAvoidance.WindowKey? {
-        guard let pid = number(in: info, key: kCGWindowOwnerPID)?.int32Value,
-            let windowID = number(in: info, key: kCGWindowNumber)?.uint32Value,
-            windowID != 0
-        else {
-            return nil
-        }
-        return WindowLiftAvoidance.WindowKey(pid: pid, cgWindowID: windowID)
-    }
-
-    private static func windowBounds(in info: [String: Any]) -> CGRect? {
-        guard let dictionary = info[kCGWindowBounds as String] as? [String: Any] else {
-            return nil
-        }
-        return CGRect(dictionaryRepresentation: dictionary as CFDictionary)
-    }
-
-    private static func number(in info: [String: Any], key: CFString) -> NSNumber? {
-        info[key as String] as? NSNumber
-    }
-}
-
 @MainActor
 final class WindowLiftAvoidanceController {
+    /// 세션 종료 후에도 쓰기 작업과 복원 큐가 공유하는 실제 적용 프레임.
+    @MainActor private final class GeneralWindowWrite {
+        var appliedFrame: CGRect?
+    }
+
     private struct ManagedFrames {
+        let kind: WindowLiftAvoidance.Kind
+        var generalWrite: GeneralWindowWrite?
         let nativeAppKit: CGRect
         let targetAppKit: CGRect
         let nativeQuartz: CGRect
         let targetQuartz: CGRect
         let primaryScreenHeight: CGFloat
-        /// Set only on a user-zoom-toggle restore: the remembered pre-maximize frame to write
-        /// instead of `nativeQuartz`.
-        var userRestoreQuartz: CGRect? = nil
+    }
+
+    @MainActor private final class PendingRestoration {
+        let frames: ManagedFrames
+        /// 복원 등록 뒤 PID가 재사용됐는지 확인하는 데 쓰는 프로세스 시작 시각.
+        let processStart: timeval?
+        let userFrame: CGRect?
+        var progress: WindowLiftAvoidance.FrameRestoreProgress?
+
+        init(frames: ManagedFrames, processStart: timeval?, userFrame: CGRect? = nil) {
+            self.frames = frames
+            self.processStart = processStart
+            self.userFrame = userFrame
+        }
     }
 
     private enum ValidationStage: String {
@@ -240,22 +62,12 @@ final class WindowLiftAvoidanceController {
         case unsupported(ValidationStage)
     }
 
-    private struct WriteAnomaly {
-        let reason: AXWindowFrameWriteFailure
-        let rollback: AXWindowFrameRollbackResult
-        let decision: WindowLiftAvoidance.AnimationWriteFailureDecision
-        let progress: Double
-    }
-
-    /// What `clearManagedSession` leaves behind for the window it clears.
+    /// 세션을 정리한 뒤 같은 창을 다시 조정할 수 있는 조건.
     private enum SuppressionRequest {
         case none
-        /// Hold the window until its native frame reappears; `userEra` additionally lets a new
-        /// eligible frame release it (`Geometry.suppressionReleasesOnNewFrame`).
+        /// 원래 프레임이 돌아올 때까지 재조정 보류. 사용자 조작으로 판단한 경우 새 분할·일반 창 배치도 허용.
         case untilNative(userEra: Bool)
-        /// `untilNative(userEra: false)` for a clear that was the app answering our lift: the
-        /// cleared session's standoff rounds ride along, so a native return soon after counts as
-        /// one more round (`WindowLiftAvoidance.isDetourReturn`).
+        /// 앱이 창 크기를 되돌린 경우 재시도 횟수를 보존. 잠시 다른 프레임을 거쳐 돌아와도 같은 회차로 처리.
         case afterAppAnswer
     }
 
@@ -265,24 +77,14 @@ final class WindowLiftAvoidanceController {
     }
 
     private enum OperationOutcome {
-        case completed(CGRect, reliftCount: Int, anomalies: [WriteAnomaly])
-        case externalFrame(CGRect, anomalies: [WriteAnomaly])
-        case reliftLimitReached(CGRect, reliftCount: Int, anomalies: [WriteAnomaly])
-        case failed(
-            reason: AXWindowFrameWriteFailure,
-            rollback: AXWindowFrameRollbackResult,
-            progress: Double,
-            reliftCount: Int,
-            anomalies: [WriteAnomaly]
-        )
         case transientValidation(ValidationStage)
         case unsupportedValidation(ValidationStage)
-        case cancelled
+        case write(WindowLiftFrameWriter.Outcome)
     }
 
     private static let trackedProbeInterval = WindowLiftAvoidance.trackedSessionProbeInterval
-    /// For the static restore path, which cannot reach the instance logger.
-    private static let restoreLogger = Logger(
+    /// 인스턴스 없이 실행하는 복원 작업의 로그.
+    nonisolated private static let restoreLogger = Logger(
         subsystem: TaskbarIdentity.bundleID,
         category: "WindowLiftAvoidance"
     )
@@ -307,22 +109,18 @@ final class WindowLiftAvoidanceController {
     private var states: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.SessionState] = [:]
     private var managedFrames: [WindowLiftAvoidance.WindowKey: ManagedFrames] = [:]
     private var suppressedFrames: [WindowLiftAvoidance.WindowKey: ManagedFrames] = [:]
-    /// Suppressed keys whose session was cleared by a user-era external frame
-    /// (`WindowLiftAvoidance.externalFrameIsUserEra`). Always a subset of `suppressedFrames.keys`:
-    /// written only through `setSuppression` / `clearSuppression` / `clearAllSuppressions`.
+    /// 사용자 조작으로 세션이 끝나 재조정을 보류한 창. 항상 suppressedFrames의 일부이며 두 기록을 함께 갱신.
     private var userEraSuppressedKeys: Set<WindowLiftAvoidance.WindowKey> = []
-    /// Suppressed keys cleared by `.afterAppAnswer`. Subset of `suppressedFrames.keys`, disjoint from
-    /// `userEraSuppressedKeys`, same three writers.
+    /// 앱이 창을 되돌려 재조정을 보류한 창의 회차. 사용자 조작으로 분류한 창은 제외.
     private var detourCarries: [WindowLiftAvoidance.WindowKey: DetourCarry] = [:]
     private var observationWatermarks: [WindowLiftAvoidance.WindowKey: UInt64] = [:]
     private var validationGenerations: [WindowLiftAvoidance.WindowKey: UInt64] = [:]
     private var lastTraceClassifications: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.FrameClassification] = [:]
-    /// 宿主上一次给出的上下文集合（每屏一份）。集合一变 = 还原全部已抬窗口、重扫（今天换屏行为的推广）。
+    /// 마지막으로 관찰한 화면별 작업표시줄 영역. 영역 구성이 바뀌면 모든 관리 창을 복원하고 다시 탐색.
     private var lastContexts: [WindowLiftAvoidanceContext] = []
-    /// 每个会话归属的那块屏的上下文（多屏下各会话不同屏）。随 `states` 增删，探测时按它分别处理。
+    /// 창마다 세션이 시작된 화면을 기억해 후속 관찰에도 같은 좌표계와 작업표시줄 영역을 적용.
     private var sessionContexts: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidanceContext] = [:]
-    /// Each on-screen window's last settled non-eligible frame — what the system zoom's undo would
-    /// return to, had our lift not poisoned it. Fed by every scan, used by `restoreUserFrame`.
+    /// 세션 밖에서 안정된 마지막 사용자 프레임. 제목 표시줄을 다시 이중 클릭하면 이 크기로 복원.
     private var userFrames: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.UserFrameMemory] = [:]
     private var clickSampler = WindowLiftAvoidance.ClickCounterSampler()
     private var lastDoubleClick: WindowLiftAvoidance.DoubleClick?
@@ -332,73 +130,72 @@ final class WindowLiftAvoidanceController {
     private var restoreGeneration: UInt64 = 0
     private var scanInFlight = false
     private var usesAnimatedLift = false
-    /// `DOCK_WINDOW_LIFT_TILES`: bottom-docked tiles lift too. Off = maximized windows only.
+    /// 최대화 창 조정에 하단 분할 창을 포함할지 결정하는 DOCK_WINDOW_LIFT_TILES 값.
     private var includesTiles = false
     private var traceEnabled = false
     private var periodicPollCount: UInt64 = 0
     private var eventPollCount: UInt64 = 0
     private var trailingEventPollCount: UInt64 = 0
     private var isEnabled = false
-    /// 用户设置（菜单「最大化窗口避开任务条」）。**默认关**，由 `AppDelegate` 起步时按
-    /// 持久化值灌一次、之后订阅同步。放在控制器自己身上而不是只在调用方拦——
-    /// `endPermissionUncertainty()` 内部会调 `start()`，只在外面拦的话一次权限抖动
-    /// 就能把用户关掉的功能重新打开。
+    /// 최대화·분할 창 설정은 기본적으로 꺼짐. 권한 복구로 재시작할 때도 AppDelegate가 동기화한 사용자 설정을 따름.
     private var isEnabledBySetting = false
+    private var generalWindowsEnabled = false
+    private var mouseMonitor: Any?
+    private var generalDrag: (key: WindowLiftAvoidance.WindowKey, initialFrame: CGRect, dragCount: UInt32)?
 
-    /// 冻结期间：只丢任务引用，绝不动 `states` / `managedFrames` / `suppressedFrames` /
-    /// `pendingRestorations`。撤权之后 AX 写不动窗口，这时候清掉快照等于永久丢失还原能力。
+    private var modes: WindowLiftAvoidance.Modes {
+        .init(maximized: isEnabledBySetting, tiles: isEnabledBySetting && includesTiles, general: generalWindowsEnabled)
+    }
+
+    /// 접근성 권한이 불확실한 동안 쓰기를 멈추고 세션·재조정 보류·복원 큐를 보존.
     private var isPermissionFrozen = false
     private var freezeGeneration: UInt64 = 0
-    /// 待还原窗口归控制器所有：还原成功一项才移除。以前这批数据是拷进局部变量
-    /// 再交给 detached task 的，中途失权时新的冻结机制根本接管不到。
-    private var pendingRestorations: [WindowLiftAvoidance.WindowKey: ManagedFrames] = [:]
-    /// 入列时的进程启动时间，用来在长时间冻结后识别 pid 复用。
-    private var pendingRestorationStartTimes: [WindowLiftAvoidance.WindowKey: timeval] = [:]
-    /// 被取消但还没跑完的写任务。取消的 AX 调用没法半路打断，恢复前必须排空，
-    /// 否则迟到的 rollback 会盖掉还原结果。
+    /// 복원이 끝났거나 창 소유권이 바뀐 항목만 제거. 권한 상실로 미뤄진 항목은 큐에 유지.
+    private var pendingRestorations: [WindowLiftAvoidance.WindowKey: PendingRestoration] = [:]
+    /// 취소 후에도 AX 호출의 응답을 기다리는 작업. 이전 작업의 롤백이 복원을 덮지 않도록 완료까지 대기.
     private var pendingDrains: [Task<Void, Never>] = []
     private let isTrustedProbe: () -> Bool
+    private let onPermissionUncertain: () -> Void
 
-    private enum RestoreOutcome: Equatable {
-        /// 已还原、或已确认不需要还原（用户动过、窗口没了、pid 被复用）。
-        case handled
-        /// 这一轮够不着（多半是还没拿到辅助功能权限），留着下次再还。
-        case unreachable
-    }
-
-    init(host: WindowLiftAvoidanceHost, isTrustedProbe: @escaping () -> Bool = { AXIsProcessTrusted() }) {
+    init(
+        host: WindowLiftAvoidanceHost,
+        isTrustedProbe: @escaping () -> Bool = { AXIsProcessTrusted() },
+        onPermissionUncertain: @escaping () -> Void
+    ) {
         self.host = host
         self.isTrustedProbe = isTrustedProbe
+        self.onPermissionUncertain = onPermissionUncertain
     }
 
-    // MARK: - 权限冻结
+    // MARK: - 손쉬운 사용 권한 확인
 
-    /// 权限第一次读不到时调用。用户界面此刻还没有任何变化，但快照必须立刻锁住。
+    /// 첫 권한 조회 실패 때 창 스냅샷을 보존하고 감시 중단.
     func beginPermissionUncertainty() {
         enterFreeze(reason: "permissionUncertain")
     }
 
-    /// 误报路径：权限又读到了。**分级解冻**——先排空旧 writer、提升代次拒绝迟到回调、
-    /// 按当前情况收敛被冻结的会话，最后才恢复轮询。直接清冻结位会留下一个
-    /// writer 已死、却永远不会重新发起写入的 `.writing` 会话（纯 reducer 对后续观察
-    /// 只更新代次），那个窗口就再也不动了。
+    /// 이전 쓰기의 완료를 기다린 뒤 최신 권한 확인 결과에 따라 세션을 정리하고 감시 재개.
     func endPermissionUncertainty() {
         guard isPermissionFrozen else { return }
         freezeGeneration &+= 1
         let generation = freezeGeneration
         let drains = pendingDrains
-        pendingDrains.removeAll()
 
         Task { @MainActor [weak self] in
             for task in drains { await task.value }
             guard let self, self.freezeGeneration == generation, self.isPermissionFrozen else { return }
+            self.pendingDrains.removeAll()
             self.isPermissionFrozen = false
             self.convergeFrozenSessions()
-            self.start()
+            if self.isEnabledBySetting || self.generalWindowsEnabled {
+                self.start()
+            } else {
+                self.stop()
+            }
         }
     }
 
-    /// 权限刚刚恢复、准备重启进程之前调用：排空 → 解冻 → 还原 → 等还原跑完。
+    /// 권한 복구 후 프로세스 재시작 전에 이전 쓰기와 복원 작업의 완료까지 대기.
     func restoreAndStopForPermissionRecovery() async {
         freezeGeneration &+= 1
         let drains = pendingDrains
@@ -412,12 +209,14 @@ final class WindowLiftAvoidanceController {
         }
     }
 
+    /// 감시와 쓰기를 중단하고 진행 중인 AX 작업은 해제 전에 기다릴 목록으로 이동.
     private func enterFreeze(reason: String) {
+        // 해제를 기다리는 중에 새 미승인 결과가 들어오면 이전 해제 요청을 무효화.
+        freezeGeneration &+= 1
         guard !isPermissionFrozen else { return }
         isPermissionFrozen = true
-        // 已经排进主队列的 poll() 只看这个字段，必须一并关掉。
+        // 이미 메인 큐에 들어간 탐색 요청도 실행되지 않도록 비활성화.
         isEnabled = false
-        freezeGeneration &+= 1
         pollTimer?.invalidate()
         pollTimer = nil
         pollTimerInterval = nil
@@ -427,6 +226,13 @@ final class WindowLiftAvoidanceController {
         scanTask = nil
         scanInFlight = false
         stopTrackedProbe()
+        if let restoreTask {
+            restoreGeneration &+= 1
+            restoreTask.cancel()
+            pendingDrains.append(restoreTask)
+            self.restoreTask = nil
+        }
+        updateGeneralMouseMonitor()
         geometryObserver?.stop()
         geometryObserver = nil
         for observer in workspaceObservers {
@@ -451,14 +257,21 @@ final class WindowLiftAvoidanceController {
         )
     }
 
-    /// 解冻收敛：writer 已经被取消的 `.writing` 会话不可能自己走完，就地清掉。
-    /// 用 `.untilNative` 清，免得下一轮把「已经被抬起的位置」当成原生位置再抬一次。
+    /// 권한 중단 시점에 실제 적용이 확인된 일반 창은 조정 완료로 처리하고, 남은 쓰기는 원래 프레임까지 재조정 보류.
     private func convergeFrozenSessions() {
         let stalled = states.compactMap { key, state -> WindowLiftAvoidance.WindowKey? in
             if case .writing = state { return key }
             return nil
         }
         for key in stalled {
+            if let frame = managedFrames[key]?.generalWrite?.appliedFrame, case let .writing(attempt) = states[key] {
+                finishOperation(
+                    for: key,
+                    generation: attempt.generation,
+                    outcome: .write(.completed(frame, reliftCount: attempt.reliftCount, anomalies: []))
+                )
+                continue
+            }
             clearManagedSession(
                 for: key,
                 cancelWriter: false,
@@ -468,19 +281,16 @@ final class WindowLiftAvoidanceController {
         }
     }
 
-    /// 冻结期间禁止一切会抹掉会话数据的操作。
+    /// 권한이 불확실하면 복원에 필요한 세션 기록 유지.
     private func canMutateSessions() -> Bool { !isPermissionFrozen }
 
-    /// 破坏性入口的统一闸门，顺手做一次**静默**的受信自检（绝不带 prompt）。
-    ///
-    /// 快照保护必须是控制器自己的事：看门狗 5 秒采样一次；只要有会话、抑制帧或还原任务，
-    /// 这里仍保持 0.2 秒轮询。1 秒慢档只在没有任何快照要保护的空闲期启用。
-    /// 撤权之后到看门狗看见第一次 false 之间那 0–5 秒里，只要用户切一次屏，
-    /// `reconcileContext` 就会先清掉快照再去还原——而此刻 AX 已经写不动了。
+    /// 별도 권한 안내 없이 신뢰 상태 재확인. 5초 주기의 권한 감시보다 먼저 화면이 바뀌어도 복원 기록 보호.
+    /// 관리 중인 창이 있으면 0.2초, 유휴 상태에서는 1초 간격으로 확인.
     private func ensureTrustedOrFreeze() -> Bool {
         if isPermissionFrozen { return false }
         guard isTrustedProbe() else {
             enterFreeze(reason: "selfCheck")
+            onPermissionUncertain()
             return false
         }
         return true
@@ -490,26 +300,29 @@ final class WindowLiftAvoidanceController {
         MainActor.assumeIsolated { stop() }
     }
 
-    /// 用户设置的开关。关 → `stop()`（顺带把已抬起的窗口还原回原生尺寸）；
-    /// 开 → 重新起轮询。
-    ///
-    /// 冻结期间不重新起：`enterFreeze` 已经把 workspace 观察者拆了、`isEnabled` 清了，
-    /// 这时候 `start()` 只会挂一个空转定时器并装回冻结期不该有的观察者。解冻时
-    /// `endPermissionUncertainty()` 自己会调 `start()`，那条路径现在也认这个标志位。
-    func setEnabledBySetting(_ enabled: Bool) {
-        guard isEnabledBySetting != enabled else { return }
+    /// 창 종류별 설정을 동기화하고 꺼진 종류만 복원. 권한 확인 중에는 새 설정을 기억했다가 확인 후 적용.
+    func setEnabledBySetting(_ enabled: Bool, generalWindowsEnabled: Bool = false) {
+        guard isEnabledBySetting != enabled || self.generalWindowsEnabled != generalWindowsEnabled else { return }
         isEnabledBySetting = enabled
-        if enabled {
-            guard !isPermissionFrozen else { return }
-            start()
-        } else {
+        self.generalWindowsEnabled = generalWindowsEnabled
+        guard !isPermissionFrozen else { return }
+        guard enabled || generalWindowsEnabled else {
             stop()
+            return
+        }
+        if isEnabled {
+            restoreDisabledKinds()
+            updateGeneralMouseMonitor()
+            poll()
+        } else {
+            start()
         }
     }
 
-    func start(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        guard !isEnabled else { return }
-        guard isEnabledBySetting else { return }
+    /// 현재 설정에 맞춰 화면 감시를 시작. 권한 복귀 뒤에는 비활성 종류의 창부터 복원.
+    private func start(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        guard !isEnabled, !isPermissionFrozen else { return }
+        guard isEnabledBySetting || generalWindowsEnabled else { return }
         guard DebugSwitch.windowLift.isEnabled(in: environment) else {
             logger.info("window lift disabled by DOCK_WINDOW_LIFT=0")
             return
@@ -523,6 +336,8 @@ final class WindowLiftAvoidanceController {
         eventPollCount = 0
         trailingEventPollCount = 0
         subscribeWorkspaceNotifications()
+        restoreDisabledKinds()
+        updateGeneralMouseMonitor()
 
         let geometryObserver = FrontmostWindowGeometryObserver()
         geometryObserver.onEvent = { [weak self] _ in
@@ -543,8 +358,7 @@ final class WindowLiftAvoidanceController {
     }
 
     func stop() {
-        // 冻结之后 isEnabled 和 pollTimer 都已经清掉，只看这两个条件会让 stop() 空转、
-        // 待还原的窗口永远回不去——所以还得看有没有欠着的还原。
+        // 권한 확인 중에 감시가 이미 꺼졌어도 보존한 세션과 남은 복원 항목 처리.
         guard
             isEnabled || pollTimer != nil || geometryObserver != nil
                 || !states.isEmpty || !pendingRestorations.isEmpty
@@ -560,6 +374,7 @@ final class WindowLiftAvoidanceController {
         scanTask = nil
         scanInFlight = false
         stopTrackedProbe()
+        updateGeneralMouseMonitor()
         geometryObserver?.stop()
         geometryObserver = nil
         for observer in workspaceObservers {
@@ -573,6 +388,7 @@ final class WindowLiftAvoidanceController {
         lastDoubleClick = nil
     }
 
+    /// 정상 종료에서는 취소한 쓰기, 마우스 해제, 후속 복원 작업까지 대기.
     func stopAndRestore() async {
         stop()
         while let task = restoreTask {
@@ -580,6 +396,51 @@ final class WindowLiftAvoidanceController {
         }
     }
 
+    /// 다른 앱의 창에서 발생한 드래그만 감시. 일반 창 기능이 꺼지거나 중단되면 모니터 해제.
+    private func updateGeneralMouseMonitor() {
+        guard isEnabled, generalWindowsEnabled else {
+            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+            mouseMonitor = nil
+            generalDrag = nil
+            return
+        }
+        guard mouseMonitor == nil else { return }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) {
+            [weak self] event in
+            MainActor.assumeIsolated { self?.observeGeneralMouseEvent(event) }
+        }
+    }
+
+    /// 같은 창에서 실제 드래그와 프레임 변경을 함께 확인한 경우에만 사용자 조작으로 처리.
+    private func observeGeneralMouseEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown {
+            generalDrag = nil
+            guard !managedFrames.isEmpty || !suppressedFrames.isEmpty else { return }
+            let number =
+                event.windowNumber > 0
+                ? event.windowNumber : NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+            guard let windowID = CGWindowID(exactly: number) else { return }
+            let tracked =
+                managedFrames.first { $0.key.cgWindowID == windowID && $0.value.kind == .general }
+                ?? suppressedFrames.first { $0.key.cgWindowID == windowID && $0.value.kind == .general }
+            guard let key = tracked?.key, let frame = WindowLiftCGWindowProbe.frame(for: key) else { return }
+            generalDrag = (
+                key, frame, CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDragged)
+            )
+            return
+        }
+        defer { generalDrag = nil }
+        guard let drag = generalDrag,
+            CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDragged) != drag.dragCount,
+            let frame = WindowLiftCGWindowProbe.frame(for: drag.key),
+            WindowLiftAvoidance.generalWindowObservation(at: frame, target: drag.initialFrame, userDraggedWindow: true)
+                == .relinquish
+        else { return }
+        clearManagedSession(for: drag.key, cancelWriter: true, reason: "userResizedGeneralWindow")
+        poll()
+    }
+
+    /// 활성 앱이 바뀌면 이전 앱의 쓰기를 취소하고 새 앱의 창 이벤트를 구독.
     private func subscribeWorkspaceNotifications() {
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers.append(
@@ -618,6 +479,7 @@ final class WindowLiftAvoidanceController {
         host?.windowLiftAvoidanceContexts() ?? []
     }
 
+    /// 화면 구성을 먼저 맞춘 뒤 한 번에 한 스캔만 실행. 결과는 스캔을 시작한 세대로 구분.
     private func poll() {
         guard isEnabled, ensureTrustedOrFreeze() else { return }
         let contexts = hostContexts()
@@ -631,14 +493,14 @@ final class WindowLiftAvoidanceController {
         let observationGeneration = nextGeneration
         let tracked = !states.isEmpty || !suppressedFrames.isEmpty
         let selfPID = pid_t(ProcessInfo.processInfo.processIdentifier)
-        let includesTiles = includesTiles
+        let modes = modes
         let trackedKeys = Set(states.keys)
         scanTask = Task.detached { [weak self] in
             let result = WindowLiftCGWindowProbe.capture(
                 on: contexts,
                 excludingPID: selfPID,
                 includeLiveWindowKeys: tracked,
-                includesTiles: includesTiles,
+                modes: modes,
                 trackedKeys: trackedKeys
             )
             guard !Task.isCancelled else { return }
@@ -653,6 +515,7 @@ final class WindowLiftAvoidanceController {
         }
     }
 
+    /// 추적·보류·복원 중에는 빠르게 확인하고 유휴 상태에서는 타이머 간격을 늘림.
     private func updatePollTimerLifecycle() {
         guard isEnabled else {
             pollTimer?.invalidate()
@@ -687,8 +550,7 @@ final class WindowLiftAvoidanceController {
         pollTimer = timer
         pollTimerInterval = interval
 
-        // The old fixed 0.2s timer always supplied one more convergence scan after a
-        // transient validation/session clear. Preserve that behavior when dropping to idle.
+        // 0.2초 감시에서 유휴 주기로 바뀔 때 한 번 더 탐색해 일시적 검증 실패 뒤의 변화를 확인.
         if previousInterval == WindowLiftAvoidance.globalDetectionInterval,
             interval == WindowLiftAvoidance.PollCadence.idleInterval
         {
@@ -700,6 +562,7 @@ final class WindowLiftAvoidanceController {
         pollTimerInterval == WindowLiftAvoidance.globalDetectionInterval
     }
 
+    /// 유휴 감시 중에만 AX 알림을 병합해 전체 스캔 요청. 빠른 감시 중에는 기존 주기 사용.
     private func requestEventPoll() {
         guard isEnabled, !usesFastPollCadence else { return }
         let action = eventPollCoalescer.request(
@@ -764,6 +627,7 @@ final class WindowLiftAvoidanceController {
         )
     }
 
+    /// 진행 중인 세션이 있고 복원이 없을 때만 개별 창을 짧은 주기로 감시.
     private func updateTrackedProbeLifecycle() {
         guard isEnabled, !states.isEmpty, restoreTask == nil else {
             stopTrackedProbe()
@@ -828,6 +692,7 @@ final class WindowLiftAvoidanceController {
         }
     }
 
+    /// 늦게 도착한 프레임이 바뀐 화면 구성이나 이미 끝난 감시에 반영되지 않게 검증.
     private func handleTrackedProbeResult(
         _ quartzFrames: [WindowLiftAvoidance.WindowKey: CGRect],
         contexts: [WindowLiftAvoidanceContext],
@@ -843,7 +708,7 @@ final class WindowLiftAvoidanceController {
         guard restoreTask == nil else { return }
 
         for (key, quartzFrame) in quartzFrames {
-            // 会话归属的屏必须仍在集合里；不在（那块屏的条藏了 / 拔了）的由 reconcileContexts 已整体还原。
+            // 작업표시줄이 숨거나 화면 연결이 끊어진 경우 화면 재조정 단계에서 창을 복원.
             guard let context = sessionContexts[key], contexts.contains(context) else { continue }
             _ = handleTrackedObservation(
                 quartzFrame,
@@ -855,6 +720,7 @@ final class WindowLiftAvoidanceController {
         updateTrackedProbeLifecycle()
     }
 
+    /// 세션별 관찰 순서를 유지하며 사용자·앱이 바꾼 프레임과 예상 조정 경로를 구분.
     @discardableResult
     private func handleTrackedObservation(
         _ quartzFrame: CGRect,
@@ -864,6 +730,31 @@ final class WindowLiftAvoidanceController {
     ) -> Bool {
         guard let state = states[key], let frames = managedFrames[key] else { return false }
         guard acceptObservation(for: key, generation: observationGeneration) else { return true }
+
+        if frames.kind == .general {
+            // 일반 창은 한 번만 크기를 변경하므로 확인된 프레임만 소유. 이후 사용자나 다른 앱의 변경을 보존.
+            if case .writing = state { return true }
+            if generalDrag?.key == key && CGEventSource.buttonState(.combinedSessionState, button: .left) {
+                return true
+            }
+            if case let .lifted(session) = state,
+                ProcessInfo.processInfo.systemUptime - session.settledAt < WindowLiftAvoidance.globalDetectionInterval
+            {
+                return true
+            }
+            let applied = frames.generalWrite?.appliedFrame ?? frames.nativeQuartz
+            if WindowLiftAvoidance.generalWindowObservation(at: quartzFrame, target: applied, userDraggedWindow: false)
+                == .suppress
+            {
+                clearManagedSession(
+                    for: key,
+                    cancelWriter: false,
+                    reason: "externalGeneralFrame",
+                    suppression: .untilNative(userEra: false)
+                )
+            }
+            return true
+        }
 
         let appKitFrame = WindowLiftAvoidance.appKitFrame(
             fromQuartz: quartzFrame,
@@ -880,8 +771,7 @@ final class WindowLiftAvoidanceController {
             validationGenerations[key] == attempt.generation,
             classification == .external
         {
-            // The bounded CG/AX confirmation owns zoom-tail movement until it either stabilizes or
-            // returns candidateMoved. No AX write has happened yet, so never suppress this frame.
+            // 쓰기 전 확대 애니메이션은 CG·AX 재검증에 맡겨 움직이는 후보를 조기에 제외하지 않음.
             return true
         }
 
@@ -920,8 +810,7 @@ final class WindowLiftAvoidanceController {
         return true
     }
 
-    /// 上下文**集合**一变（某块屏的条显隐 / 换档 / 拔插屏）→ 还原全部已抬窗口、下一轮重扫（≤0.2s 重抬）。
-    /// 这是单屏时代「换屏即还原」行为的推广；按屏做增量还原留待有人报「另一块屏的窗口跟着跳」时再做。
+    /// 화면별 작업표시줄 표시 상태·영역·연결이 달라지면 기존 창을 모두 복원한 뒤 새 구성에서 다시 탐색.
     private func reconcileContexts(_ contexts: [WindowLiftAvoidanceContext]) {
         guard canMutateSessions() else { return }
         guard contexts != lastContexts else { return }
@@ -949,11 +838,10 @@ final class WindowLiftAvoidanceController {
         scanTask = nil
         scanInFlight = false
         defer { finishEventPollAfterScan() }
-        // 已经排队的扫描回调也要过闸门：光给几个清理函数加 guard 挡不住在飞的工作。
+        // 메인 큐에 도착한 결과도 권한 중단 이후에는 세션에 반영하지 않음.
         guard canMutateSessions() else { return }
         guard hostContexts() == contexts else { return }
-        // A restore queued after this scan started (user zoom toggle) owns the window now; a
-        // candidate captured before the restore wrote would start a lift against it.
+        // 스캔 도중 복원이 시작되면 복원 전 프레임으로 새 조정을 시작하지 않도록 결과를 건너뜀.
         guard restoreTask == nil else { return }
 
         if let liveWindowKeys = result.liveWindowKeys {
@@ -969,32 +857,32 @@ final class WindowLiftAvoidanceController {
         )
         rememberUserFrames(result.onScreenFrames, contexts: contexts)
 
-        // 每块屏各自的候选；跨屏窗口只归面积主体所在的那块屏。只有前台 app 的窗口会抬，
-        // 所以按屏序取第一个能过全部闸的候选即可。
+        // 여러 화면에 걸친 창은 면적 기준으로 한 화면에만 배정. 화면 순서대로 처음 조건을 충족한 활성 앱 창을 처리.
         let screenCGFrames = contexts.map(\.screenCGFrame)
         for (index, context) in contexts.enumerated() {
-            guard let candidate = result.candidatesByScreenIndex[index],
-                WindowLiftAvoidance.owningContextIndex(for: candidate.quartzFrame, screenCGFrames: screenCGFrames)
-                    == index,
-                !reconciledKeys.contains(candidate.key)
-            else { continue }
-            if handleScanCandidate(
-                candidate,
-                context: context,
-                observationGeneration: observationGeneration
-            ) {
-                return
+            for candidate in result.candidatesByScreenIndex[index] where !reconciledKeys.contains(candidate.key) {
+                guard
+                    WindowLiftAvoidance.owningContextIndex(
+                        for: candidate.quartzFrame,
+                        screenCGFrames: screenCGFrames
+                    ) == index
+                else { continue }
+                if handleScanCandidate(candidate, context: context, observationGeneration: observationGeneration) {
+                    return
+                }
             }
         }
     }
 
-    /// 返回 true = 这个候选已被处理（抬起或已在会话里），后面的屏不用再看。
+    /// 후보를 조정하거나 기존 세션에서 처리하면 같은 스캔의 나머지 후보 탐색을 종료.
     private func handleScanCandidate(
         _ candidate: WindowLiftCGCandidate,
         context: WindowLiftAvoidanceContext,
         observationGeneration: UInt64
     ) -> Bool {
-        guard
+        guard pendingRestorations[candidate.key] == nil,
+            let app = NSRunningApplication(processIdentifier: candidate.key.pid), app.isActive, !app.isTerminated,
+            app.activationPolicy == .regular || app.activationPolicy == .accessory,
             acceptObservation(
                 for: candidate.key,
                 generation: observationGeneration
@@ -1006,6 +894,8 @@ final class WindowLiftAvoidanceController {
             fromQuartz: candidate.quartzFrame,
             primaryScreenHeight: context.primaryScreenHeight
         )
+        let kind = context.geometry.liftKind(for: appKitFrame, modes: modes)
+        guard kind != .general || !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return false }
         var detourReturn: (carry: DetourCarry, frames: ManagedFrames)?
         if let suppressed = suppressedFrames[candidate.key] {
             let classification = WindowLiftAvoidance.frameClassification(
@@ -1014,16 +904,19 @@ final class WindowLiftAvoidanceController {
                 targetFrame: suppressed.targetAppKit
             )
             traceClassification(classification, for: candidate.key)
-            guard
-                classification == .native
-                    || context.geometry.suppressionReleasesOnNewFrame(
-                        appKitFrame,
-                        suppressedNative: suppressed.nativeAppKit,
-                        userEra: userEraSuppressedKeys.contains(candidate.key),
-                        includesTiles: includesTiles
-                    )
-            else {
-                return false
+            // 타일링 앱이 한참 뒤에 일반 창 배치를 되돌려도 같은 창을 계속 재조정하지 않음.
+            if suppressed.kind == .general {
+                guard let kind, kind != .general else { return false }
+            } else {
+                guard
+                    classification == .native
+                        || context.geometry.suppressionReleasesOnNewFrame(
+                            appKitFrame,
+                            suppressedNative: suppressed.nativeAppKit,
+                            userEra: userEraSuppressedKeys.contains(candidate.key),
+                            modes: modes
+                        )
+                else { return false }
             }
             if classification == .native,
                 let carry = detourCarries[candidate.key],
@@ -1045,12 +938,8 @@ final class WindowLiftAvoidanceController {
         guard
             let targetFrame = context.geometry.liftTargetFrame(
                 for: appKitFrame,
-                includesTiles: includesTiles
-            ),
-            let app = NSRunningApplication(processIdentifier: candidate.key.pid),
-            app.isActive,
-            !app.isTerminated,
-            app.activationPolicy == .regular || app.activationPolicy == .accessory
+                modes: modes
+            )
         else {
             return false
         }
@@ -1073,9 +962,7 @@ final class WindowLiftAvoidanceController {
                 targetFrame: targetFrame,
                 standoffRounds: detourReturn.carry.standoffRounds
             )
-            // A capped return parks the window in `.abandoned` without a write; the tracked
-            // observation needs its frames to see the user's later external frame, or the cap
-            // never clears.
+            // 재시도 한도에 도달해도 창 프레임은 보존. 다음 사용자 조작을 감지해야 보류 해제 가능.
             managedFrames[candidate.key] = detourReturn.frames
         } else {
             event = .maximizedDetected(
@@ -1098,6 +985,7 @@ final class WindowLiftAvoidanceController {
         return true
     }
 
+    /// 전체 스캔에서도 기존 세션의 관찰부터 처리해 같은 창을 새 후보로 중복 등록하지 않도록 함.
     private func reconcileTrackedFrames(
         _ quartzFrames: [WindowLiftAvoidance.WindowKey: CGRect],
         contexts: [WindowLiftAvoidanceContext],
@@ -1120,6 +1008,7 @@ final class WindowLiftAvoidanceController {
         return reconciled
     }
 
+    /// 창마다 처리한 최신 세대보다 오래된 관찰 제외.
     private func acceptObservation(
         for key: WindowLiftAvoidance.WindowKey,
         generation: UInt64
@@ -1137,7 +1026,7 @@ final class WindowLiftAvoidanceController {
     ) {
         sessionContexts[candidate.key] = context
         if transition.action == .clear {
-            // Read the era off the state the external frame is about to clear.
+            // 프레임 변경 시점이 사용자 조작에 해당하는지 세션을 지우기 전에 판단.
             let userEra = WindowLiftAvoidance.externalFrameIsUserEra(
                 state: states[candidate.key] ?? .idle,
                 at: ProcessInfo.processInfo.systemUptime
@@ -1173,6 +1062,7 @@ final class WindowLiftAvoidanceController {
         }
     }
 
+    /// 같은 창의 이전 AX 작업을 기다린 뒤 안정된 프레임을 검증하고 새 쓰기 시작.
     private func beginWrite(
         candidate: WindowLiftCGCandidate,
         nativeFrame: CGRect,
@@ -1182,7 +1072,8 @@ final class WindowLiftAvoidanceController {
         isRelift: Bool
     ) {
         let key = candidate.key
-        guard case let .writing(attempt) = states[key],
+        guard let kind = context.geometry.liftKind(for: nativeFrame, modes: modes),
+            case let .writing(attempt) = states[key],
             attempt.generation == generation
         else {
             return
@@ -1195,7 +1086,10 @@ final class WindowLiftAvoidanceController {
             fromAppKit: targetFrame,
             primaryScreenHeight: context.primaryScreenHeight
         )
+        let generalWrite = kind == .general ? GeneralWindowWrite() : nil
         managedFrames[key] = ManagedFrames(
+            kind: kind,
+            generalWrite: generalWrite,
             nativeAppKit: nativeFrame,
             targetAppKit: targetFrame,
             nativeQuartz: nativeQuartz,
@@ -1205,6 +1099,9 @@ final class WindowLiftAvoidanceController {
         validationGenerations[key] = generation
 
         let animate = usesAnimatedLift
+        let mouseDownCount =
+            kind == .general
+            ? CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown) : nil
         let reader = AXWindowReader()
         var drains = writeDrainTasks.removeValue(forKey: key) ?? []
         if let previousWriter = writeTasks.removeValue(forKey: key) {
@@ -1217,7 +1114,7 @@ final class WindowLiftAvoidanceController {
             }
             guard !Task.isCancelled else {
                 await MainActor.run { [weak self] in
-                    self?.finishOperation(for: key, generation: generation, outcome: .cancelled)
+                    self?.finishOperation(for: key, generation: generation, outcome: .write(.cancelled))
                 }
                 return
             }
@@ -1231,7 +1128,7 @@ final class WindowLiftAvoidanceController {
             }
             guard mayBegin, !Task.isCancelled else {
                 await MainActor.run { [weak self] in
-                    self?.finishOperation(for: key, generation: generation, outcome: .cancelled)
+                    self?.finishOperation(for: key, generation: generation, outcome: .write(.cancelled))
                 }
                 return
             }
@@ -1240,11 +1137,12 @@ final class WindowLiftAvoidanceController {
             let validation = await Self.validatedHandle(
                 reader: reader,
                 candidate: candidate,
-                detectedAt: detectedAt
+                detectedAt: detectedAt,
+                requiresMainWindow: kind == .general
             )
             guard !Task.isCancelled else {
                 await MainActor.run { [weak self] in
-                    self?.finishOperation(for: key, generation: generation, outcome: .cancelled)
+                    self?.finishOperation(for: key, generation: generation, outcome: .write(.cancelled))
                 }
                 return
             }
@@ -1277,27 +1175,29 @@ final class WindowLiftAvoidanceController {
                 self?.canBeginAXWrite(
                     for: key,
                     generation: generation,
-                    context: context
+                    context: context,
+                    mouseDownCount: mouseDownCount
                 ) ?? false
             }
             guard mayContinue, !Task.isCancelled else {
                 await MainActor.run { [weak self] in
-                    self?.finishOperation(for: key, generation: generation, outcome: .cancelled)
+                    self?.finishOperation(for: key, generation: generation, outcome: .write(.cancelled))
                 }
                 return
             }
 
-            let outcome = await Self.write(
+            let writer = WindowLiftFrameWriter(
                 reader: reader,
                 element: handle.element,
                 nativeFrame: nativeQuartz,
                 targetFrame: targetQuartz,
-                animated: animate,
-                initialReliftCount: attempt.reliftCount,
-                primaryScreenHeight: context.primaryScreenHeight
+                primaryScreenHeight: context.primaryScreenHeight,
+                messagingTimeout: windowLiftAXMessagingTimeout
             )
+            let outcome = await writer.write(kind: kind, animated: animate, initialReliftCount: attempt.reliftCount)
             await MainActor.run { [weak self] in
-                self?.finishOperation(for: key, generation: generation, outcome: outcome)
+                if case let .completed(frame, _, _) = outcome { generalWrite?.appliedFrame = frame }
+                self?.finishOperation(for: key, generation: generation, outcome: .write(outcome))
             }
         }
         writeTasks[key] = task
@@ -1313,10 +1213,12 @@ final class WindowLiftAvoidanceController {
         updateTrackedProbeLifecycle()
     }
 
+    /// CG·AX 프레임의 안정성, 창 역할, 최소화·전체 화면 상태와 크기 쓰기 권한을 순서대로 확인.
     nonisolated private static func validatedHandle(
         reader: AXWindowReader,
         candidate: WindowLiftCGCandidate,
-        detectedAt: TimeInterval
+        detectedAt: TimeInterval,
+        requiresMainWindow: Bool
     ) async -> ValidationOutcome {
         let schedule = WindowLiftAvoidance.PollSchedule.standard
         var lastTransientStage: ValidationStage = .handleUnavailable
@@ -1355,6 +1257,11 @@ final class WindowLiftAvoidanceController {
                 continue
             }
             guard role == (kAXWindowRole as String) else { return .unsupported(.unsupportedRole) }
+            if requiresMainWindow {
+                let subrole = reader.stringAttribute(kAXSubroleAttribute as CFString, from: element, maxAttempts: 1)
+                guard AXTaskbarWindowRules.isMainWindow(role: role, subrole: subrole, bounds: confirmedCGFrame)
+                else { return .unsupported(.unsupportedRole) }
+            }
             if reader.boolAttribute("AXFullScreen" as CFString, from: element, maxAttempts: 1) == true {
                 guard index == schedule.deadlines.index(before: schedule.deadlines.endIndex) else {
                     lastTransientStage = .fullscreen
@@ -1411,10 +1318,7 @@ final class WindowLiftAvoidanceController {
                 continue
             }
 
-            // The zero-deadline pass only captures the first synchronized sample. A write may
-            // start once a later (≥100ms) confirmation fully agrees with the detected frame.
-            // 早期采样的抖动不再一票否决整轮（旧行为逼出整整一个 0.2s 重扫周期）：
-            // 写循环的停滞/轨迹判定已能安全吸收残余移动。
+            // 처음에는 기준값만 수집. 감지 후 100ms 이상 지난 CG·AX 표본이 모두 일치할 때 쓰기 허용.
             guard index > schedule.deadlines.startIndex else {
                 lastTransientStage = .frameMismatch
                 continue
@@ -1422,653 +1326,6 @@ final class WindowLiftAvoidanceController {
             return .ready(handle)
         }
         return .transient(lastTransientStage)
-    }
-
-    nonisolated private static func write(
-        reader: AXWindowReader,
-        element: AXUIElement,
-        nativeFrame: CGRect,
-        targetFrame: CGRect,
-        animated: Bool,
-        initialReliftCount: Int,
-        primaryScreenHeight: CGFloat
-    ) async -> OperationOutcome {
-        if !animated {
-            let result = reader.setSize(
-                targetFrame.size,
-                for: element,
-                messagingTimeout: windowLiftAXMessagingTimeout,
-                verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-                onlyIfCurrentMatches: nativeFrame,
-                restoreOnFailureTo: nil
-            )
-            if Task.isCancelled {
-                if case let .success(actualFrame) = result {
-                    rollbackCancelledWrite(
-                        reader: reader,
-                        element: element,
-                        nativeFrame: nativeFrame,
-                        attemptedFrame: actualFrame
-                    )
-                }
-                return .cancelled
-            }
-            switch result {
-            case let .success(actualFrame):
-                return completedOrRolledBack(
-                    reader: reader,
-                    element: element,
-                    actualFrame: actualFrame,
-                    nativeFrame: nativeFrame,
-                    targetFrame: targetFrame,
-                    reliftCount: initialReliftCount,
-                    anomalies: [],
-                    primaryScreenHeight: primaryScreenHeight
-                )
-
-            case let .failure(reason, rollback):
-                let decision = animationFailureDecision(
-                    for: reason,
-                    nativeFrame: nativeFrame,
-                    targetFrame: targetFrame,
-                    reliftCount: initialReliftCount,
-                    lastAcknowledgedFrame: nativeFrame,
-                    primaryScreenHeight: primaryScreenHeight
-                )
-                let anomaly = WriteAnomaly(
-                    reason: reason,
-                    rollback: rollback,
-                    decision: decision,
-                    progress: 1
-                )
-                switch decision {
-                case let .complete(actualFrame):
-                    return completedOrRolledBack(
-                        reader: reader,
-                        element: element,
-                        actualFrame: actualFrame,
-                        nativeFrame: nativeFrame,
-                        targetFrame: targetFrame,
-                        reliftCount: initialReliftCount,
-                        anomalies: [anomaly],
-                        primaryScreenHeight: primaryScreenHeight
-                    )
-                case let .continueFromActual(actualFrame):
-                    // 停滞：写入可能尚未被窗口应用（1x 屏迟到应用）。等一拍再确认一次，
-                    // 仍未到位才清会话交还给下一轮扫描。
-                    try? await Task.sleep(nanoseconds: 150_000_000)
-                    if !Task.isCancelled,
-                        let settledFrame = reader.frame(
-                            of: element,
-                            messagingTimeout: windowLiftAXMessagingTimeout
-                        ),
-                        WindowLiftAvoidance.framesMatch(settledFrame, targetFrame)
-                    {
-                        return .completed(settledFrame, reliftCount: initialReliftCount, anomalies: [anomaly])
-                    }
-                    return .externalFrame(actualFrame, anomalies: [anomaly])
-                case let .clearSession(frame),
-                    let .restartFromNative(frame, _):
-                    // Instant mode owns exactly one AX write. A mismatch that did not mutate the
-                    // window clears this attempt and lets the next CG observation start cleanly.
-                    return .externalFrame(frame, anomalies: [anomaly])
-                case let .reliftLimitReached(frame, count):
-                    return .reliftLimitReached(
-                        frame,
-                        reliftCount: count,
-                        anomalies: [anomaly]
-                    )
-                case .abandonWriteFailed:
-                    return .failed(
-                        reason: reason,
-                        rollback: rollback,
-                        progress: 1,
-                        reliftCount: initialReliftCount,
-                        anomalies: [anomaly]
-                    )
-                }
-            }
-        }
-
-        let frameInterval = 1.0 / WindowLiftAvoidance.animationFramesPerSecond
-        var segmentStartFrame = nativeFrame
-        var segmentProgressStart = 0.0
-        let animationStartedAt = ProcessInfo.processInfo.systemUptime
-        var nextDeadline = animationStartedAt + frameInterval
-        var expectedFrame = nativeFrame
-        var reliftCount = initialReliftCount
-        var anomalies: [WriteAnomaly] = []
-        // 最终帧允许有限次停滞重试：慢应用屏上写入生效晚于回读。
-        var finalStallRetries = 0
-        let maxFinalStallRetries = 3
-
-        while true {
-            let now = ProcessInfo.processInfo.systemUptime
-            let animationElapsed = now - animationStartedAt
-            if animationElapsed >= WindowLiftAvoidance.animationDuration {
-                let result = reader.setSize(
-                    targetFrame.size,
-                    for: element,
-                    messagingTimeout: windowLiftAXMessagingTimeout,
-                    verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-                    onlyIfCurrentMatches: expectedFrame,
-                    restoreOnFailureTo: nil
-                )
-                if Task.isCancelled {
-                    if case let .success(actualFrame) = result {
-                        rollbackCancelledWrite(
-                            reader: reader,
-                            element: element,
-                            nativeFrame: nativeFrame,
-                            attemptedFrame: actualFrame
-                        )
-                    }
-                    return .cancelled
-                }
-                switch result {
-                case let .success(actualFrame):
-                    return completedOrRolledBack(
-                        reader: reader,
-                        element: element,
-                        actualFrame: actualFrame,
-                        nativeFrame: nativeFrame,
-                        targetFrame: targetFrame,
-                        reliftCount: reliftCount,
-                        anomalies: anomalies,
-                        primaryScreenHeight: primaryScreenHeight
-                    )
-
-                case let .failure(reason, rollback):
-                    let decision = animationFailureDecision(
-                        for: reason,
-                        nativeFrame: nativeFrame,
-                        targetFrame: targetFrame,
-                        reliftCount: reliftCount,
-                        lastAcknowledgedFrame: expectedFrame,
-                        primaryScreenHeight: primaryScreenHeight
-                    )
-                    switch decision {
-                    case let .complete(actualFrame):
-                        return completedOrRolledBack(
-                            reader: reader,
-                            element: element,
-                            actualFrame: actualFrame,
-                            nativeFrame: nativeFrame,
-                            targetFrame: targetFrame,
-                            reliftCount: reliftCount,
-                            anomalies: anomalies,
-                            primaryScreenHeight: primaryScreenHeight
-                        )
-                    case let .continueFromActual(actualFrame):
-                        // 最终帧停滞/轨迹内：等一拍重写，有限次后才判失败。
-                        if finalStallRetries < maxFinalStallRetries {
-                            finalStallRetries += 1
-                            expectedFrame = actualFrame
-                            try? await Task.sleep(
-                                nanoseconds: UInt64(frameInterval * 1_000_000_000)
-                            )
-                            continue
-                        }
-                        let anomaly = WriteAnomaly(
-                            reason: reason,
-                            rollback: rollback,
-                            decision: decision,
-                            progress: 1
-                        )
-                        recordBounded(anomaly, in: &anomalies)
-                        let finalRollback = rollbackAfterAnimationFailure(
-                            rollback,
-                            reader: reader,
-                            element: element,
-                            nativeFrame: nativeFrame,
-                            currentManagedFrame: actualFrame
-                        )
-                        return .failed(
-                            reason: reason,
-                            rollback: finalRollback,
-                            progress: 1,
-                            reliftCount: reliftCount,
-                            anomalies: anomalies
-                        )
-                    case let .clearSession(frame):
-                        recordBounded(
-                            WriteAnomaly(
-                                reason: reason,
-                                rollback: rollback,
-                                decision: decision,
-                                progress: 1
-                            ),
-                            in: &anomalies
-                        )
-                        return .externalFrame(frame, anomalies: anomalies)
-                    case let .restartFromNative(frame, nextReliftCount):
-                        recordBounded(
-                            WriteAnomaly(
-                                reason: reason,
-                                rollback: rollback,
-                                decision: decision,
-                                progress: 1
-                            ),
-                            in: &anomalies
-                        )
-                        let safeRollback = rollbackAfterAnimationFailure(
-                            rollback,
-                            reader: reader,
-                            element: element,
-                            nativeFrame: nativeFrame,
-                            currentManagedFrame: frame
-                        )
-                        return .failed(
-                            reason: reason,
-                            rollback: safeRollback,
-                            progress: 1,
-                            reliftCount: nextReliftCount,
-                            anomalies: anomalies
-                        )
-                    case let .reliftLimitReached(frame, count):
-                        recordBounded(
-                            WriteAnomaly(
-                                reason: reason,
-                                rollback: rollback,
-                                decision: decision,
-                                progress: 1
-                            ),
-                            in: &anomalies
-                        )
-                        return .reliftLimitReached(frame, reliftCount: count, anomalies: anomalies)
-                    case .abandonWriteFailed:
-                        recordBounded(
-                            WriteAnomaly(
-                                reason: reason,
-                                rollback: rollback,
-                                decision: decision,
-                                progress: 1
-                            ),
-                            in: &anomalies
-                        )
-                        let safeRollback = rollbackAfterAnimationFailure(
-                            rollback,
-                            reader: reader,
-                            element: element,
-                            nativeFrame: nativeFrame,
-                            currentManagedFrame: expectedFrame
-                        )
-                        return .failed(
-                            reason: reason,
-                            rollback: safeRollback,
-                            progress: 1,
-                            reliftCount: reliftCount,
-                            anomalies: anomalies
-                        )
-                    }
-                }
-            }
-
-            let sleepDuration = max(0, nextDeadline - now)
-            if sleepDuration > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(sleepDuration * 1_000_000_000))
-            }
-            guard !Task.isCancelled else {
-                rollbackCancelledWrite(
-                    reader: reader,
-                    element: element,
-                    nativeFrame: nativeFrame,
-                    attemptedFrame: expectedFrame
-                )
-                return .cancelled
-            }
-
-            let elapsed = ProcessInfo.processInfo.systemUptime - animationStartedAt
-            guard elapsed < WindowLiftAvoidance.animationDuration else { continue }
-            let overallProgress = max(0, elapsed / WindowLiftAvoidance.animationDuration)
-            let progress = WindowLiftAvoidance.rebasedAnimationProgress(
-                overallProgress,
-                startingAt: segmentProgressStart
-            )
-            let attemptedFrame = monotonicAttemptedFrame(
-                scheduled: WindowLiftAvoidance.interpolatedFrame(
-                    from: segmentStartFrame,
-                    to: targetFrame,
-                    progress: progress
-                ),
-                current: expectedFrame,
-                target: targetFrame
-            )
-            // 尺寸取整：1x 屏只能表示整数点，小数请求会被取整/忽略，撞上 2pt 验证容差。
-            let attemptedSize = CGSize(
-                width: attemptedFrame.width.rounded(),
-                height: attemptedFrame.height.rounded()
-            )
-            let result = reader.setSize(
-                attemptedSize,
-                for: element,
-                messagingTimeout: windowLiftAXMessagingTimeout,
-                verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-                onlyIfCurrentMatches: expectedFrame,
-                restoreOnFailureTo: nil
-            )
-            if Task.isCancelled {
-                if case let .success(actualFrame) = result {
-                    rollbackCancelledWrite(
-                        reader: reader,
-                        element: element,
-                        nativeFrame: nativeFrame,
-                        attemptedFrame: actualFrame
-                    )
-                }
-                return .cancelled
-            }
-            switch result {
-            case let .success(actualFrame):
-                expectedFrame = actualFrame
-                guard !Task.isCancelled else {
-                    rollbackCancelledWrite(
-                        reader: reader,
-                        element: element,
-                        nativeFrame: nativeFrame,
-                        attemptedFrame: actualFrame
-                    )
-                    return .cancelled
-                }
-            case let .failure(reason, rollback):
-                let decision = animationFailureDecision(
-                    for: reason,
-                    nativeFrame: nativeFrame,
-                    targetFrame: targetFrame,
-                    reliftCount: reliftCount,
-                    lastAcknowledgedFrame: expectedFrame,
-                    primaryScreenHeight: primaryScreenHeight
-                )
-                if case let .continueFromActual(actualFrame) = decision {
-                    // 停滞或轨迹内自愈：不算异常，进度表下一帧自然补上步长。
-                    expectedFrame = actualFrame
-                } else {
-                    let anomaly = WriteAnomaly(
-                        reason: reason,
-                        rollback: rollback,
-                        decision: decision,
-                        progress: overallProgress
-                    )
-                    recordBounded(anomaly, in: &anomalies)
-                    switch decision {
-                    case let .complete(actualFrame):
-                        return completedOrRolledBack(
-                            reader: reader,
-                            element: element,
-                            actualFrame: actualFrame,
-                            nativeFrame: nativeFrame,
-                            targetFrame: targetFrame,
-                            reliftCount: reliftCount,
-                            anomalies: anomalies,
-                            primaryScreenHeight: primaryScreenHeight
-                        )
-                    case .continueFromActual:
-                        break
-                    case let .clearSession(frame):
-                        return .externalFrame(frame, anomalies: anomalies)
-                    case let .restartFromNative(frame, nextReliftCount):
-                        segmentStartFrame = frame
-                        expectedFrame = frame
-                        reliftCount = nextReliftCount
-                        segmentProgressStart = overallProgress
-                        continue
-                    case let .reliftLimitReached(frame, count):
-                        return .reliftLimitReached(frame, reliftCount: count, anomalies: anomalies)
-                    case .abandonWriteFailed:
-                        let safeRollback = rollbackAfterAnimationFailure(
-                            rollback,
-                            reader: reader,
-                            element: element,
-                            nativeFrame: nativeFrame,
-                            currentManagedFrame: expectedFrame
-                        )
-                        return .failed(
-                            reason: reason,
-                            rollback: safeRollback,
-                            progress: overallProgress,
-                            reliftCount: reliftCount,
-                            anomalies: anomalies
-                        )
-                    }
-                }
-            }
-
-            let elapsedAfterWrite = max(
-                0,
-                ProcessInfo.processInfo.systemUptime - animationStartedAt
-            )
-            let completedSlots = floor(elapsedAfterWrite / frameInterval)
-            nextDeadline = animationStartedAt + (completedSlots + 1) * frameInterval
-        }
-    }
-
-    nonisolated private static func completedOrRolledBack(
-        reader: AXWindowReader,
-        element: AXUIElement,
-        actualFrame: CGRect,
-        nativeFrame: CGRect,
-        targetFrame: CGRect,
-        reliftCount: Int,
-        anomalies: [WriteAnomaly],
-        primaryScreenHeight: CGFloat
-    ) -> OperationOutcome {
-        let actualAppKit = WindowLiftAvoidance.appKitFrame(
-            fromQuartz: actualFrame,
-            primaryScreenHeight: primaryScreenHeight
-        )
-        let targetAppKit = WindowLiftAvoidance.appKitFrame(
-            fromQuartz: targetFrame,
-            primaryScreenHeight: primaryScreenHeight
-        )
-        guard
-            !WindowLiftAvoidance.framesMatch(
-                actualAppKit,
-                targetAppKit,
-                tolerance: WindowLiftAvoidance.verificationTolerance
-            )
-        else {
-            return .completed(actualFrame, reliftCount: reliftCount, anomalies: anomalies)
-        }
-
-        let reason = AXWindowFrameWriteFailure.verificationMismatch(
-            expected: targetFrame,
-            actual: actualFrame
-        )
-        let rollback = rollbackManagedFrame(
-            reader: reader,
-            element: element,
-            nativeFrame: nativeFrame,
-            currentFrame: actualFrame
-        )
-        var finalAnomalies = anomalies
-        recordBounded(
-            WriteAnomaly(
-                reason: reason,
-                rollback: rollback,
-                decision: .abandonWriteFailed,
-                progress: 1
-            ),
-            in: &finalAnomalies
-        )
-        return .failed(
-            reason: reason,
-            rollback: rollback,
-            progress: 1,
-            reliftCount: reliftCount,
-            anomalies: finalAnomalies
-        )
-    }
-
-    nonisolated private static func animationFailureDecision(
-        for reason: AXWindowFrameWriteFailure,
-        nativeFrame: CGRect,
-        targetFrame: CGRect,
-        reliftCount: Int,
-        lastAcknowledgedFrame: CGRect,
-        primaryScreenHeight: CGFloat
-    ) -> WindowLiftAvoidance.AnimationWriteFailureDecision {
-        let failure: WindowLiftAvoidance.AnimationWriteFailure
-        switch reason {
-        // verificationMismatch 同样携带真实 actual：慢应用屏（1x 外接屏）上写后立刻回读
-        // 常拿到旧值，按 terminal 处理会在第一帧 ~2pt 缓动步长上必然放弃。
-        case let .initialFrameMismatch(_, actualFrame),
-            let .verificationMismatch(_, actualFrame):
-            failure = .initialFrameMismatch(
-                actualFrame: WindowLiftAvoidance.appKitFrame(
-                    fromQuartz: actualFrame,
-                    primaryScreenHeight: primaryScreenHeight
-                )
-            )
-        default:
-            failure = .terminalWriteFailure
-        }
-        let appKitDecision = WindowLiftAvoidance.animationWriteFailureDecision(
-            failure,
-            nativeFrame: WindowLiftAvoidance.appKitFrame(
-                fromQuartz: nativeFrame,
-                primaryScreenHeight: primaryScreenHeight
-            ),
-            targetFrame: WindowLiftAvoidance.appKitFrame(
-                fromQuartz: targetFrame,
-                primaryScreenHeight: primaryScreenHeight
-            ),
-            reliftCount: reliftCount,
-            lastAcknowledgedFrame: WindowLiftAvoidance.appKitFrame(
-                fromQuartz: lastAcknowledgedFrame,
-                primaryScreenHeight: primaryScreenHeight
-            )
-        )
-        func quartz(_ frame: CGRect) -> CGRect {
-            WindowLiftAvoidance.quartzFrame(
-                fromAppKit: frame,
-                primaryScreenHeight: primaryScreenHeight
-            )
-        }
-        switch appKitDecision {
-        case let .complete(frame):
-            return .complete(actualFrame: quartz(frame))
-        case let .continueFromActual(frame):
-            return .continueFromActual(actualFrame: quartz(frame))
-        case let .clearSession(frame):
-            return .clearSession(preservingFrame: quartz(frame))
-        case let .restartFromNative(frame, nextReliftCount):
-            return .restartFromNative(
-                nativeFrame: quartz(frame),
-                nextReliftCount: nextReliftCount
-            )
-        case let .reliftLimitReached(frame, count):
-            return .reliftLimitReached(
-                actualFrame: quartz(frame),
-                reliftCount: count
-            )
-        case .abandonWriteFailed:
-            return .abandonWriteFailed
-        }
-    }
-
-    nonisolated private static func recordBounded(
-        _ anomaly: WriteAnomaly,
-        in anomalies: inout [WriteAnomaly]
-    ) {
-        if anomalies.count < 4 {
-            anomalies.append(anomaly)
-        } else {
-            // Keep the beginning of the episode and always preserve the newest decision/result.
-            anomalies[anomalies.count - 1] = anomaly
-        }
-    }
-
-    /// A recovered trajectory mismatch may already be ahead of the elapsed-time sample. Do not
-    /// grow the window back toward the native frame while the schedule catches up.
-    nonisolated private static func monotonicAttemptedFrame(
-        scheduled: CGRect,
-        current: CGRect,
-        target: CGRect
-    ) -> CGRect {
-        func component(_ scheduled: CGFloat, _ current: CGFloat, _ target: CGFloat) -> CGFloat {
-            if target < current { return max(target, min(scheduled, current)) }
-            if target > current { return min(target, max(scheduled, current)) }
-            return target
-        }
-        return CGRect(
-            origin: scheduled.origin,
-            size: CGSize(
-                width: component(scheduled.width, current.width, target.width),
-                height: component(scheduled.height, current.height, target.height)
-            )
-        )
-    }
-
-    nonisolated private static func rollbackManagedFrame(
-        reader: AXWindowReader,
-        element: AXUIElement,
-        nativeFrame: CGRect,
-        currentFrame: CGRect
-    ) -> AXWindowFrameRollbackResult {
-        switch reader.setFrame(
-            nativeFrame,
-            for: element,
-            messagingTimeout: windowLiftAXMessagingTimeout,
-            verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-            onlyIfCurrentMatches: currentFrame,
-            restoreOnFailureTo: currentFrame
-        ) {
-        case let .success(actualFrame):
-            return .restored(actualFrame: actualFrame)
-        case let .failure(reason, _):
-            return .failed(
-                reason: reason,
-                actualFrame: reader.frame(
-                    of: element,
-                    messagingTimeout: windowLiftAXMessagingTimeout
-                )
-            )
-        }
-    }
-
-    nonisolated private static func rollbackAfterAnimationFailure(
-        _ rollback: AXWindowFrameRollbackResult,
-        reader: AXWindowReader,
-        element: AXUIElement,
-        nativeFrame: CGRect,
-        currentManagedFrame: CGRect
-    ) -> AXWindowFrameRollbackResult {
-        guard rollback == .notRequested,
-            !WindowLiftAvoidance.framesMatch(currentManagedFrame, nativeFrame)
-        else {
-            return rollback
-        }
-        return rollbackManagedFrame(
-            reader: reader,
-            element: element,
-            nativeFrame: nativeFrame,
-            currentFrame: currentManagedFrame
-        )
-    }
-
-    nonisolated private static func rollbackCancelledWrite(
-        reader: AXWindowReader,
-        element: AXUIElement,
-        nativeFrame: CGRect,
-        attemptedFrame: CGRect
-    ) {
-        let currentFrame = reader.frame(of: element, messagingTimeout: windowLiftAXMessagingTimeout)
-        guard
-            case let .restore(frame) = WindowLiftAvoidance.rollbackDecision(
-                originalFrame: nativeFrame,
-                attemptedFrame: attemptedFrame,
-                currentFrame: currentFrame
-            )
-        else {
-            return
-        }
-        _ = reader.setFrame(
-            frame,
-            for: element,
-            messagingTimeout: windowLiftAXMessagingTimeout,
-            verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-            onlyIfCurrentMatches: attemptedFrame
-        )
     }
 
     private func canContinueOperation(
@@ -2086,24 +1343,31 @@ final class WindowLiftAvoidanceController {
         return true
     }
 
+    /// 검증 도중 일반 창에서 새 클릭이 생겼거나 작업 세대가 바뀐 경우 AX 쓰기를 시작하지 않음.
     private func canBeginAXWrite(
         for key: WindowLiftAvoidance.WindowKey,
         generation: UInt64,
-        context: WindowLiftAvoidanceContext
+        context: WindowLiftAvoidanceContext,
+        mouseDownCount: UInt32?
     ) -> Bool {
+        if let mouseDownCount {
+            guard !CGEventSource.buttonState(.combinedSessionState, button: .left),
+                CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown) == mouseDownCount
+            else { return false }
+        }
         guard validationGenerations[key] == generation else { return false }
         validationGenerations.removeValue(forKey: key)
         return canContinueOperation(for: key, generation: generation, context: context)
     }
 
+    /// 현재 세대의 결과만 반영하고 화면 반응에 따라 세션 유지·종료·재조정 보류를 결정.
     private func finishOperation(
         for key: WindowLiftAvoidance.WindowKey,
         generation: UInt64,
         outcome: OperationOutcome
     ) {
         guard canMutateSessions() else {
-            // 取消写任务会走到这里。冻结期间不许它顺手把会话清掉——
-            // `.cancelled` / `.transientValidation` 分支都通向 clearManagedSession。
+            // 권한 확인 중에 끝난 쓰기는 대기 목록으로 옮기고 세션 기록은 보존.
             if let writer = writeTasks.removeValue(forKey: key) { pendingDrains.append(writer) }
             return
         }
@@ -2117,16 +1381,14 @@ final class WindowLiftAvoidanceController {
         let finishedAt = ProcessInfo.processInfo.systemUptime
 
         switch outcome {
-        case .cancelled:
+        case .write(.cancelled):
             clearManagedSession(for: key, cancelWriter: false, reason: "cancelled")
 
         case let .transientValidation(stage):
             logger.notice(
                 "lift validation transient pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) stage=\(stage.rawValue, privacy: .public)"
             )
-            // Validation has not written the window yet. A moving zoom candidate must return to
-            // idle so the next global sample can establish a fresh native frame — except mid
-            // standoff, where a plain clear would hand the next lift a fresh budget.
+            // 검증 단계에서는 창을 쓰지 않았으므로 새 기준 프레임으로 다시 탐색. 앱과의 반복 조정 횟수는 유지.
             clearManagedSession(
                 for: key,
                 cancelWriter: false,
@@ -2148,7 +1410,7 @@ final class WindowLiftAvoidanceController {
                 "lift validation unsupported pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) stage=\(stage.rawValue, privacy: .public)"
             )
 
-        case let .externalFrame(actualQuartzFrame, anomalies):
+        case let .write(.externalFrame(actualQuartzFrame, anomalies)):
             logWriteAnomalies(anomalies, for: key, terminal: false)
             if let frames = managedFrames[key] {
                 let actualAppKit = WindowLiftAvoidance.appKitFrame(
@@ -2169,7 +1431,7 @@ final class WindowLiftAvoidanceController {
                     )
                 }
             }
-            // An external frame during our own write is never the user era.
+            // 쓰기가 진행되는 동안 관찰한 외부 변경은 앱의 응답으로 분류.
             clearManagedSession(
                 for: key,
                 cancelWriter: false,
@@ -2177,7 +1439,7 @@ final class WindowLiftAvoidanceController {
                 suppression: .afterAppAnswer
             )
 
-        case let .reliftLimitReached(_, reliftCount, anomalies):
+        case let .write(.reliftLimitReached(_, reliftCount, anomalies)):
             logWriteAnomalies(anomalies, for: key, terminal: true)
             let transition = WindowLiftAvoidance.reduce(
                 state: states[key] ?? .idle,
@@ -2192,7 +1454,7 @@ final class WindowLiftAvoidanceController {
                 "lift abandoned pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) reason=reliftLimitReached count=\(reliftCount, privacy: .public)"
             )
 
-        case let .failed(reason, rollback, progress, reliftCount, anomalies):
+        case let .write(.failed(reason, rollback, progress, reliftCount, anomalies)):
             logWriteAnomalies(anomalies, for: key, terminal: true)
             let transition = WindowLiftAvoidance.reduce(
                 state: states[key] ?? .idle,
@@ -2207,9 +1469,12 @@ final class WindowLiftAvoidanceController {
                 "lift write failed pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) progress=\(progress, format: .fixed(precision: 3), privacy: .public) reason=\(String(describing: reason), privacy: .public) rollback=\(String(describing: rollback), privacy: .public)"
             )
 
-        case let .completed(actualQuartzFrame, reliftCount, anomalies):
+        case let .write(.completed(actualQuartzFrame, reliftCount, anomalies)):
             logWriteAnomalies(anomalies, for: key, terminal: false)
             guard let frames = managedFrames[key] else { return }
+            if frames.kind == .general {
+                observationWatermarks[key] = nextGeneration
+            }
             let actualAppKit = WindowLiftAvoidance.appKitFrame(
                 fromQuartz: actualQuartzFrame,
                 primaryScreenHeight: frames.primaryScreenHeight
@@ -2239,7 +1504,7 @@ final class WindowLiftAvoidanceController {
     }
 
     private func logWriteAnomalies(
-        _ anomalies: [WriteAnomaly],
+        _ anomalies: [WindowLiftFrameWriter.Anomaly],
         for key: WindowLiftAvoidance.WindowKey,
         terminal: Bool
     ) {
@@ -2284,6 +1549,33 @@ final class WindowLiftAvoidanceController {
         }
     }
 
+    /// 설정에서 꺼진 창 종류만 복원 큐로 넘겨 나머지 종류의 조정 상태를 유지.
+    private func restoreDisabledKinds() {
+        func isDisabled(_ frames: ManagedFrames) -> Bool {
+            frames.kind == .general ? !generalWindowsEnabled : !isEnabledBySetting
+        }
+        var drains: [Task<Void, Never>] = []
+        for (key, frames) in managedFrames where isDisabled(frames) {
+            queueRestoration(frames, for: key)
+            clearManagedSession(for: key, cancelWriter: true, reason: "windowKindDisabled")
+            drains += writeDrainTasks.removeValue(forKey: key) ?? []
+        }
+        for (key, frames) in suppressedFrames where isDisabled(frames) { clearSuppression(for: key) }
+        launchRestoreTask(cancelledWrites: drains)
+    }
+
+    /// 확인된 일반 창 크기 또는 적용 중인 쓰기만 원래 프레임과 함께 복원 큐에 보존.
+    private func queueRestoration(_ frames: ManagedFrames, for key: WindowLiftAvoidance.WindowKey) {
+        if frames.kind == .general, frames.generalWrite?.appliedFrame == nil {
+            // 검증을 마치고 실제 쓰기를 시작한 창은 기존 작업이 끝난 뒤 적용 여부 확인.
+            guard case .writing = states[key], validationGenerations[key] == nil else { return }
+        }
+        pendingRestorations[key] = PendingRestoration(
+            frames: frames,
+            processStart: ProcessLiveness.startTime(pid: key.pid)
+        )
+    }
+
     private func restoreSettledWindowsAndClearSessions() {
         guard canMutateSessions() else { return }
 
@@ -2292,14 +1584,12 @@ final class WindowLiftAvoidanceController {
         writeTasks.removeAll()
         writeDrainTasks.removeAll()
 
-        // 待还原数据入列即归控制器所有，还原成功一项才移除——这样中途失权时
-        // 冻结机制接管得到这批数据，恢复授权后还能接着还。
+        // 먼저 복원 큐에 등록해 도중에 권한이 사라져도 원래 창 프레임 보존.
         for (key, state) in states {
             guard let frames = managedFrames[key] else { continue }
             switch state {
             case .writing, .lifted, .abandoned:
-                pendingRestorations[key] = frames
-                pendingRestorationStartTimes[key] = ProcessLiveness.startTime(pid: key.pid)
+                queueRestoration(frames, for: key)
             case .idle:
                 break
             }
@@ -2316,67 +1606,77 @@ final class WindowLiftAvoidanceController {
         launchRestoreTask(cancelledWrites: cancelledWrites)
     }
 
-    /// One pass over `pendingRestorations`, after `cancelledWrites` have drained. Scans and the
-    /// tracked probe pause while it runs (`restoreTask`), so nothing re-lifts a window mid-restore.
+    /// 취소한 쓰기를 기다린 뒤 복원 큐 처리. 복원 중에는 전체 탐색과 개별 창 감시 일시 중지.
     private func launchRestoreTask(cancelledWrites: [Task<Void, Never>]) {
-        guard !pendingRestorations.isEmpty || !cancelledWrites.isEmpty, restoreTask == nil else {
+        pendingDrains.append(contentsOf: cancelledWrites)
+        guard !pendingRestorations.isEmpty || !pendingDrains.isEmpty, restoreTask == nil else {
             updatePollTimerLifecycle()
             return
         }
 
+        let drains = pendingDrains
+        pendingDrains.removeAll()
         restoreGeneration &+= 1
         let generation = restoreGeneration
         let items = pendingRestorations
-        let startTimes = pendingRestorationStartTimes
         let animate = usesAnimatedLift
         let trace = traceEnabled
         restoreTask = Task.detached { [weak self] in
-            // A cancelled AX call cannot be interrupted mid-message. Drain every old writer before
-            // allowing the next context to scan, so a late rollback cannot overwrite a new lift.
-            for task in cancelledWrites {
-                await task.value
-            }
+            // 이미 시작된 AX 호출은 취소 후에도 끝날 수 있으므로 이전 쓰기와 롤백이 마칠 때까지 대기.
+            for task in drains { await task.value }
 
             let reader = AXWindowReader()
-            let liveWindowKeys = WindowLiftCGWindowProbe.liveWindowKeys()
-            for (key, frames) in items {
-                guard !Task.isCancelled else { break }
-                let outcome = await Self.restoreOne(
-                    key: key,
-                    frames: frames,
-                    expectedStartTime: startTimes[key],
-                    reader: reader,
-                    liveWindowKeys: liveWindowKeys,
-                    animated: animate,
-                    trace: trace
-                )
-                guard outcome == .handled else { continue }
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    self.pendingRestorations.removeValue(forKey: key)
-                    self.pendingRestorationStartTimes.removeValue(forKey: key)
-                    if let userFrame = frames.userRestoreQuartz {
-                        // Pin the memory to the requested frame, not the landing (see the init).
-                        self.userFrames[key] = WindowLiftAvoidance.UserFrameMemory(
-                            confirmed: WindowLiftAvoidance.appKitFrame(
-                                fromQuartz: userFrame,
-                                primaryScreenHeight: frames.primaryScreenHeight
-                            ),
-                            at: ProcessInfo.processInfo.systemUptime
-                        )
-                        if self.traceEnabled {
-                            self.logger.info(
-                                "lift trace user frame pinned pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public)"
+            await WindowLiftAvoidance.drainRestorations(
+                for: Set(items.keys),
+                mouseIsDown: { CGEventSource.buttonState(.combinedSessionState, button: .left) }
+            ) { [weak self] keys in
+                let liveWindowKeys = WindowLiftCGWindowProbe.liveWindowKeys()
+                var deferred: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.RestoreOutcome] = [:]
+                for key in keys {
+                    guard let request = items[key] else { continue }
+                    guard !Task.isCancelled else { break }
+                    let outcome = await Self.restoreOne(
+                        key: key,
+                        request: request,
+                        reader: reader,
+                        liveWindowKeys: liveWindowKeys,
+                        animated: animate,
+                        trace: trace
+                    )
+                    guard outcome == .handled || outcome == .restored else {
+                        deferred[key] = outcome
+                        continue
+                    }
+                    await MainActor.run { [weak self] in
+                        guard let self, self.restoreGeneration == generation, self.pendingRestorations[key] === request
+                        else { return }
+                        self.pendingRestorations.removeValue(forKey: key)
+                        if outcome == .restored, let userFrame = request.userFrame {
+                            // 한두 포인트의 적용 오차가 다음 복원에 누적되지 않도록 요청한 프레임을 기억.
+                            self.userFrames[key] = WindowLiftAvoidance.UserFrameMemory(
+                                confirmed: WindowLiftAvoidance.appKitFrame(
+                                    fromQuartz: userFrame,
+                                    primaryScreenHeight: request.frames.primaryScreenHeight
+                                ),
+                                at: ProcessInfo.processInfo.systemUptime
                             )
+                            if self.traceEnabled {
+                                self.logger.info(
+                                    "lift trace user frame pinned pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public)"
+                                )
+                            }
                         }
                     }
                 }
+                return deferred
             }
             await MainActor.run { [weak self] in
                 guard let self, self.restoreGeneration == generation else { return }
                 self.restoreTask = nil
-                // A user-frame restore queued while this pass ran gets its own pass.
-                if self.pendingRestorations.keys.contains(where: { items[$0] == nil }) {
+                // 현재 복원 도중 추가된 사용자 프레임이나 쓰기 작업은 다음 차례에 처리.
+                if !self.pendingDrains.isEmpty
+                    || self.pendingRestorations.contains(where: { items[$0.key] !== $0.value })
+                {
                     self.launchRestoreTask(cancelledWrites: [])
                     return
                 }
@@ -2387,10 +1687,9 @@ final class WindowLiftAvoidanceController {
         updatePollTimerLifecycle()
     }
 
-    // MARK: - User zoom toggle
+    // MARK: - 사용자 창 확대·복원
 
-    /// Each tracked-probe tick samples the session-wide left-mouse-down counter; two downs within
-    /// the double-click interval (or in one tick) are a double-click at the pointer's location.
+    /// 창 감시 주기마다 왼쪽 버튼 누름 횟수를 읽어 이중 클릭 간격 안에 발생한 두 번의 누름 감지.
     private func sampleClicks() {
         let count = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
         guard
@@ -2409,8 +1708,7 @@ final class WindowLiftAvoidanceController {
         }
     }
 
-    /// Every scan's on-screen list feeds the per-window user-frame memory: windows with no session
-    /// and a non-eligible frame. Entries leave with the window (off screen, closed).
+    /// 세션·복원 대상 밖의 안정된 일반 프레임을 기억하고 화면에서 사라진 창의 기록 정리.
     private func rememberUserFrames(
         _ quartzFrames: [WindowLiftAvoidance.WindowKey: CGRect],
         contexts: [WindowLiftAvoidanceContext]
@@ -2433,7 +1731,7 @@ final class WindowLiftAvoidanceController {
                 fromQuartz: quartzFrame,
                 primaryScreenHeight: context.primaryScreenHeight
             )
-            guard !context.geometry.isLiftEligible(frame, includesTiles: includesTiles) else { continue }
+            guard !context.geometry.isLiftEligible(frame, modes: modes) else { continue }
             let before = userFrames[key]?.confirmed
             let candidateBefore = userFrames[key]?.candidate
             if userFrames[key] == nil {
@@ -2454,16 +1752,13 @@ final class WindowLiftAvoidanceController {
         }
     }
 
-    /// A lifted window shows its native (maximized) frame again right after a double-click in its
-    /// title region: that is the system zoom re-maximizing it instead of undoing the zoom (our
-    /// lifted frame is "not zoomed"). Answer with the undo the user asked for. Only `.lifted`
-    /// qualifies — during `.writing` the click that maximized the window cannot be told apart.
+    /// 조정 완료 후 제목 영역을 이중 클릭해 다시 최대화되면 이전 사용자 크기로 복원. 조정 중의 첫 최대화 클릭은 제외.
     private func restoreUserFrameIfZoomToggled(
         for key: WindowLiftAvoidance.WindowKey,
         state: WindowLiftAvoidance.SessionState,
         frames: ManagedFrames
     ) -> Bool {
-        guard case let .lifted(session) = state,
+        guard frames.kind != .general, case let .lifted(session) = state,
             WindowLiftAvoidance.isUserZoomToggle(
                 lastDoubleClick,
                 liftedFrame: frames.targetAppKit,
@@ -2486,8 +1781,7 @@ final class WindowLiftAvoidanceController {
         return true
     }
 
-    /// Puts the window where the system zoom's undo would have: its remembered pre-maximize frame.
-    /// Rides the stop-path restore queue so no scan lifts it again before the write lands.
+    /// 최대화 전 사용자 프레임을 복원 큐로 보내 쓰기가 끝나기 전 같은 창의 재조정 방지.
     private func restoreUserFrame(
         _ userFrame: CGRect,
         for key: WindowLiftAvoidance.WindowKey,
@@ -2496,37 +1790,30 @@ final class WindowLiftAvoidanceController {
         guard canMutateSessions() else { return }
         clearManagedSession(for: key, cancelWriter: true, reason: "userZoomToggle")
         let cancelledWrites = writeDrainTasks.removeValue(forKey: key) ?? []
-        pendingRestorations[key] = ManagedFrames(
-            nativeAppKit: frames.nativeAppKit,
-            targetAppKit: frames.targetAppKit,
-            nativeQuartz: frames.nativeQuartz,
-            targetQuartz: frames.targetQuartz,
-            primaryScreenHeight: frames.primaryScreenHeight,
-            userRestoreQuartz: WindowLiftAvoidance.quartzFrame(
+        pendingRestorations[key] = PendingRestoration(
+            frames: frames,
+            processStart: ProcessLiveness.startTime(pid: key.pid),
+            userFrame: WindowLiftAvoidance.quartzFrame(
                 fromAppKit: userFrame,
                 primaryScreenHeight: frames.primaryScreenHeight
             )
         )
-        pendingRestorationStartTimes[key] = ProcessLiveness.startTime(pid: key.pid)
         logger.notice(
             "lift user zoom toggle pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) restore=\(String(describing: userFrame), privacy: .public)"
         )
         launchRestoreTask(cancelledWrites: cancelledWrites)
     }
 
-    /// 长时间冻结之后才还原，中间什么都可能变过，所以每一项都要重新验一遍：
-    /// 进程有没有被换掉（pid 复用）、窗口还在不在（cgWindowID 复用）、
-    /// 用户有没有自己动过。任何一条对不上就丢弃，绝不硬改。
+    /// 복원 직전에 프로세스 시작 시각, CG 창 ID, 현재 프레임을 확인해 다른 프로세스나 사용자가 변경한 창 보호.
     nonisolated private static func restoreOne(
         key: WindowLiftAvoidance.WindowKey,
-        frames: ManagedFrames,
-        expectedStartTime: timeval?,
+        request: PendingRestoration,
         reader: AXWindowReader,
         liveWindowKeys: Set<WindowLiftAvoidance.WindowKey>?,
         animated: Bool,
         trace: Bool
-    ) async -> RestoreOutcome {
-        if let expected = expectedStartTime {
+    ) async -> WindowLiftAvoidance.RestoreOutcome {
+        if let expected = request.processStart {
             guard let current = ProcessLiveness.startTime(pid: key.pid),
                 current.tv_sec == expected.tv_sec,
                 current.tv_usec == expected.tv_usec
@@ -2535,7 +1822,13 @@ final class WindowLiftAvoidanceController {
             }
         }
         if liveWindowKeys?.contains(key) == false { return .handled }
+        let frames = request.frames
+        let applied = await frames.generalWrite?.appliedFrame
+        if frames.kind == .general, applied == nil { return .handled }
 
+        let mouseDownCount =
+            frames.kind == .general
+            ? CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown) : nil
         guard
             let handle = reader.captureHandle(
                 forPID: key.pid,
@@ -2547,152 +1840,87 @@ final class WindowLiftAvoidanceController {
                 messagingTimeout: windowLiftAXMessagingTimeout
             )
         else {
-            // 多半是还没拿到辅助功能权限。留在队列里，等授权回来再还。
+            // 권한이나 AX 응답 문제로 읽을 수 없으면 현재 프레임을 유지하고 재시도 대상으로 반환.
             return .unreachable
         }
 
-        let currentAppKitFrame = WindowLiftAvoidance.appKitFrame(
-            fromQuartz: currentAXFrame,
-            primaryScreenHeight: frames.primaryScreenHeight
-        )
-        switch WindowLiftAvoidance.frameClassification(
-            of: currentAppKitFrame,
-            nativeFrame: frames.nativeAppKit,
-            targetFrame: frames.targetAppKit
-        ) {
-        case .target, .managedTrajectory:
-            break
-        case .native:
-            // The native frame is where a plain restore wants the window; a user-zoom-toggle
-            // restore finds it there and still has to move it.
-            guard frames.userRestoreQuartz != nil else { return .handled }
-        case .external:
-            return .handled
-        }
-
-        if let userFrame = frames.userRestoreQuartz, animated {
-            await animateUserRestore(
-                reader: reader,
-                element: handle.element,
-                key: key,
-                from: currentAXFrame,
-                to: userFrame,
-                trace: trace
+        if let applied {
+            guard WindowLiftAvoidance.generalWindowCanRestore(current: currentAXFrame, applied: applied) else {
+                return .handled
+            }
+            guard !CGEventSource.buttonState(.combinedSessionState, button: .left),
+                CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown) == mouseDownCount
+            else { return .waitingForMouseRelease }
+            let result = reader.setSize(
+                frames.nativeQuartz.size,
+                for: handle.element,
+                messagingTimeout: windowLiftAXMessagingTimeout,
+                verificationTolerance: 0.5,
+                onlyIfCurrentMatches: applied
             )
-            return .handled
-        }
-        let result = reader.setFrame(
-            frames.userRestoreQuartz ?? frames.nativeQuartz,
-            for: handle.element,
-            messagingTimeout: windowLiftAXMessagingTimeout,
-            verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-            onlyIfCurrentMatches: currentAXFrame,
-            restoreOnFailureTo: currentAXFrame
-        )
-        if trace, frames.userRestoreQuartz != nil {
-            restoreLogger.info(
-                "lift user zoom restore mode=instant pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) result=\(String(describing: result), privacy: .public)"
-            )
-        }
-        return .handled
-    }
-
-    /// The system's undo-zoom is animated; so is ours. Every write is preconditioned on the last
-    /// frame we confirmed. A mismatch whose actual frame already sits on the end frame is done; one
-    /// still inside the start→end envelope is the app applying late (stall ≠ failure, as in the lift
-    /// loop) and the animation continues; one outside it is a takeover by the user or the app and
-    /// the animation stops without forcing the end frame. Scans and the tracked probe are paused
-    /// for the whole run (`restoreTask`); how long that is depends on the app's AX responsiveness.
-    nonisolated private static func animateUserRestore(
-        reader: AXWindowReader,
-        element: AXUIElement,
-        key: WindowLiftAvoidance.WindowKey,
-        from start: CGRect,
-        to end: CGRect,
-        trace: Bool
-    ) async {
-        enum Step { case proceed, done, takeover }
-        let duration = WindowLiftAvoidance.userRestoreAnimationDuration
-        let frameInterval = 1.0 / WindowLiftAvoidance.animationFramesPerSecond
-        let startedAt = ProcessInfo.processInfo.systemUptime
-        var nextDeadline = startedAt + frameInterval
-        var lastAcknowledged = start
-        var writtenFrames = 0
-
-        func absorb(_ result: AXWindowFrameWriteResult) -> Step {
             switch result {
-            case let .success(actual):
-                lastAcknowledged = actual
-                writtenFrames += 1
-                return WindowLiftAvoidance.framesMatch(actual, end) ? .done : .proceed
-            case let .failure(.initialFrameMismatch(_, actual), _),
-                let .failure(.verificationMismatch(_, actual), _):
-                switch WindowLiftAvoidance.userRestoreObservation(actual, from: start, to: end) {
-                case .reached:
-                    lastAcknowledged = actual
-                    return .done
-                case .late:
-                    lastAcknowledged = actual
-                    return .proceed
-                case .takeover:
-                    return .takeover
-                }
+            case .success, .failure(reason: .initialFrameMismatch, rollback: _):
+                return .handled
+            case let .failure(reason: .verificationMismatch(_, actual), rollback: _):
+                // 적용된 프레임이 남은 경우에만 다시 복원. 다른 크기로 바뀐 창은 앱이나 사용자의 변경으로 처리.
+                return WindowLiftAvoidance.generalWindowCanRestore(current: actual, applied: applied)
+                    ? .unreachable : .handled
             case .failure:
-                // Unreadable or unwritable this frame: skip it, the loop is time-bounded.
-                return .proceed
+                return .unreachable
             }
-        }
-        func finish(_ step: Step) {
-            guard trace else { return }
-            let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
-            restoreLogger.info(
-                "lift user zoom restore mode=animated outcome=\(step == .done ? "done" : "takeover", privacy: .public) pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) frames=\(writtenFrames, privacy: .public) elapsed=\(elapsed, privacy: .public) last=\(String(describing: lastAcknowledged), privacy: .public)"
-            )
-        }
-        func write(_ frame: CGRect) -> Step {
-            absorb(
-                reader.setFrame(
-                    frame,
-                    for: element,
-                    messagingTimeout: windowLiftAXMessagingTimeout,
-                    verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-                    onlyIfCurrentMatches: lastAcknowledged,
-                    restoreOnFailureTo: nil
-                )
-            )
         }
 
-        while ProcessInfo.processInfo.systemUptime - startedAt < duration {
-            let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
-            let frame = WindowLiftAvoidance.userRestoreFrame(
-                from: start,
-                to: end,
-                progress: elapsed / duration
+        let userFrame = request.userFrame
+        let target = userFrame ?? frames.nativeQuartz
+        var progress: WindowLiftAvoidance.FrameRestoreProgress
+        if var checkpoint = await request.progress {
+            guard checkpoint.observe(currentAXFrame) else { return .handled }
+            progress = checkpoint
+        } else {
+            let current = WindowLiftAvoidance.appKitFrame(
+                fromQuartz: currentAXFrame,
+                primaryScreenHeight: frames.primaryScreenHeight
             )
-            let step = write(frame)
-            if step != .proceed {
-                finish(step)
-                return
+            if !WindowLiftAvoidance.framesMatch(currentAXFrame, target),
+                WindowLiftAvoidance.frameClassification(
+                    of: current,
+                    nativeFrame: frames.nativeAppKit,
+                    targetFrame: frames.targetAppKit
+                ) == .external
+            {
+                return .handled
             }
-            let sleepDuration = nextDeadline - ProcessInfo.processInfo.systemUptime
-            nextDeadline += frameInterval
-            if sleepDuration > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(sleepDuration * 1_000_000_000))
+            progress = .init(from: currentAXFrame, to: target)
+        }
+
+        let outcome = await progress.restore(animated: userFrame != nil && animated) { frame, expected in
+            switch reader.setFrame(
+                frame,
+                for: handle.element,
+                messagingTimeout: windowLiftAXMessagingTimeout,
+                verificationTolerance: WindowLiftAvoidance.verificationTolerance,
+                onlyIfCurrentMatches: expected
+            ) {
+            case let .success(actual):
+                return .applied(actual)
+            case let .failure(.initialFrameMismatch(_, actual), _):
+                return .notWritten(current: actual)
+            case let .failure(.verificationMismatch(_, actual), _):
+                return .unverified(current: actual)
+            case .failure(.writeFailed, _), .failure(.verificationUnavailable, _):
+                return .unverified(current: nil)
+            case .failure:
+                return .notWritten(current: nil)
             }
         }
-        for attempt in 0..<3 {
-            let step = write(end)
-            if step != .proceed {
-                finish(step)
-                return
-            }
-            if attempt < 2 {
-                try? await Task.sleep(nanoseconds: 50_000_000)
-            }
+        let finished = progress
+        await MainActor.run { request.progress = finished }
+        if trace, userFrame != nil {
+            restoreLogger.info(
+                "lift user zoom restore pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) reached=\(finished.reachedTarget, privacy: .public) outcome=\(String(describing: outcome), privacy: .public)"
+            )
         }
-        restoreLogger.notice(
-            "lift user zoom restore incomplete pid=\(key.pid, privacy: .public) wid=\(key.cgWindowID, privacy: .public) frames=\(writtenFrames, privacy: .public) last=\(String(describing: lastAcknowledged), privacy: .public)"
-        )
+        return outcome
     }
 
     private func store(
@@ -2720,7 +1948,7 @@ final class WindowLiftAvoidanceController {
         updatePollTimerLifecycle()
     }
 
-    /// Every entry into `.abandoned` passes through `store`, so this is the one place a stop is logged.
+    /// 포기 상태에 들어간 시점마다 원인을 한 번만 기록.
     private func recordStop(_ reason: WindowLiftAvoidance.AbandonReason, for key: WindowLiftAvoidance.WindowKey) {
         let screen = sessionContexts[key].flatMap { context in
             NSScreen.screens.first { $0.frame == context.geometry.screenFrame }
@@ -2740,6 +1968,7 @@ final class WindowLiftAvoidanceController {
         )
     }
 
+    /// 세션 종료 뒤 도착하는 이전 관찰을 막고 요청 사유에 맞춰 재조정 보류 기록을 갱신.
     private func clearManagedSession(
         for key: WindowLiftAvoidance.WindowKey,
         cancelWriter: Bool,
@@ -2747,7 +1976,7 @@ final class WindowLiftAvoidanceController {
         suppression: SuppressionRequest = .none
     ) {
         guard canMutateSessions() else {
-            // 冻结期间只丢任务引用，会话数据一概不动。
+            // 권한이 불확실하면 쓰기 작업만 분리하고 세션·복원 데이터 유지.
             if let writer = writeTasks.removeValue(forKey: key) {
                 if cancelWriter { writer.cancel() }
                 pendingDrains.append(writer)

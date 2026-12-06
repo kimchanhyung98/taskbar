@@ -123,6 +123,11 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         dispatch(.trustVerdict(detector.record(trusted: trusted, at: now())))
     }
 
+    /// 창 회피의 자체 확인은 동결만 요청하고 상실 확정은 런타임 감시에 맡김.
+    func liftDetectedUncertainTrust() {
+        dispatch(.trustVerdict(.uncertain))
+    }
+
     func applicationDidBecomeActive() {
         model?.applicationDidBecomeActive()
     }

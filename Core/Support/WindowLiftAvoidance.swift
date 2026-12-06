@@ -3,52 +3,39 @@ import Darwin
 import Foundation
 
 struct WindowLiftAvoidanceContext: Equatable {
-    /// AppKit global geometry used to calculate the lifted target frame.
+    /// 창의 목표 프레임을 계산할 AppKit 전역 좌표.
     let geometry: WindowLiftAvoidance.Geometry
-    /// CG/Quartz global geometry used by the front-to-back window scan.
+    /// 앞쪽 창부터 검사할 때 사용하는 CG 전역 좌표.
     let screenCGFrame: CGRect
     let visibleCGFrame: CGRect
-    /// Flip reference between CG/AX top-left and AppKit bottom-left coordinates.
+    /// 왼쪽 위가 원점인 CG·AX 좌표와 왼쪽 아래가 원점인 AppKit 좌표를 변환할 때 쓰는 주 화면 높이.
     let primaryScreenHeight: CGFloat
 }
 
-/// “最大化窗口避让任务栏”的纯几何、节奏和会话决策。
-///
-/// 几何接口统一使用 AppKit 全局坐标（左下原点）；CGWindow/AX 的窗口 frame 在进入这里前
-/// 通过 `appKitFrame(fromQuartz:primaryScreenHeight:)` 转换。
+/// 작업표시줄과 겹치는 창의 크기·감시 주기·세션 전이를 결정. 기하 계산은 AppKit 전역 좌표를 사용.
 enum WindowLiftAvoidance {
     static let detectionTolerance: CGFloat = 12
     static let verificationTolerance: CGFloat = 2
     static let clearance: CGFloat = 2
     static let animationDuration: TimeInterval = 0.5
-    /// The user-zoom-toggle restore (maximized → remembered frame): shorter than the lift, close to
-    /// the system's own zoom animation, so the undo reads as one motion after the system's bulge.
-    /// An interpolation plan, not a bound — each frame's AX round-trips add on top.
+    /// 사용자가 최대화를 해제할 때의 보간 시간. 프레임별 AX 왕복 시간만큼 실제 소요 시간 증가 가능.
     static let userRestoreAnimationDuration: TimeInterval = 0.25
     static let animationFramesPerSecond: Double = 30
     static let globalDetectionInterval: TimeInterval = 0.2
     static let trackedSessionProbeInterval: TimeInterval = 0.05
     static let maximumReliftCount = 1
-    /// 抢顶型应用在 ~450ms 内抢回铺满（Docs/05）；超过这个窗口的铺满重现按用户操作处理。
-    /// 这是 L↔M 缩放记忆死锁的解药：缩放记忆被污染后窗口只在 native↔target 间往复、
-    /// 永不产生 external 帧，时间尺度是唯一可靠的"应用 vs 用户"区分器。
-    /// 取 ~450ms 的 2.2 倍余量；同时也是 abandoned 超时重开的等待——调大会直接放大
-    /// "连续缩放后要等几秒才抬"的观感（owner 2026-07-16 反馈）。
+    /// 앱이 약 450ms 안에 원래 크기를 다시 적용하는 경우를 고려해 1초 안의 복귀를 앱의 응답으로 분류. 포기한 세션의 재시작에도 같은 기준 적용.
     static let appReassertWindow: TimeInterval = 1.0
-    /// 连续对峙轮数上限：abandoned 超时重开的次数；达到后这一轮彻底不再抬（owner 2026-09-18）。
-    /// 平铺式窗口管理器（AeroSpace 等）会立刻把铺满的窗口摆回去，旧行为是到顶后降为慢频
-    /// 重开、抬一下又被摆回，用户看到窗口底边周期性跳动；改成到顶即停手，让窗口安静地被条
-    /// 压住底边。不永久锁死整机：external 帧（窗口不再铺满 / 换窗 / 关窗）是万能出口，清会话
-    /// 后下一次铺满从零重来。
+    /// 창 관리자가 반복해서 최대화를 되돌리면 두 회차에서 중단. 외부 프레임이 관찰되거나 창이 사라지면 기록 해제.
     static let maximumStandoffRounds = 2
-    /// Size floor of a bottom-docked tile, as fractions of the visible frame. System halves and
-    /// quarters, and third / quarter columns from snapping tools, all clear it.
+    /// 하단 분할 창의 최소 크기를 사용 가능 영역의 비율로 지정. 시스템의 반쪽·모서리 분할과 3·4열 배치를 허용.
     static let tileMinimumWidthFraction: CGFloat = 0.25
     static let tileMinimumHeightFraction: CGFloat = 0.30
 
     enum PollCadence {
         static let idleInterval: TimeInterval = 1.0
 
+        /// 관리할 창·복원 작업이 있을 때는 0.2초, 유휴 상태에서는 1초 간격으로 검사.
         static func interval(
             hasSessions: Bool,
             hasSuppressedFrames: Bool,
@@ -90,6 +77,7 @@ enum WindowLiftAvoidance {
             lastStartedAt = nil
         }
 
+        /// 스캔 중 들어온 요청을 보존하고 최근 탐색과의 최소 간격이 지나면 한 번만 실행.
         private mutating func drain(at now: TimeInterval, scanInFlight: Bool) -> Action {
             guard !scanInFlight else { return .none }
             if let lastStartedAt {
@@ -102,14 +90,24 @@ enum WindowLiftAvoidance {
         }
     }
 
-    /// cgWindowID 只在窗口仍存活的本轮会话内使用；控制器必须按 CG 全表定期 prune。
+    /// CG 창 ID는 해당 창이 살아 있는 동안만 유효하므로 전체 CG 목록에서 사라진 키는 정리.
     struct WindowKey: Hashable {
         let pid: pid_t
         let cgWindowID: CGWindowID
     }
 
+    struct Modes: Equatable {
+        let maximized: Bool
+        let tiles: Bool
+        let general: Bool
+    }
+
+    enum Kind: Equatable {
+        case maximized, tile, general
+    }
+
     struct Geometry: Equatable {
-        /// AppKit global coordinates (bottom-left origin).
+        /// 왼쪽 아래를 원점으로 하는 AppKit 전역 좌표.
         let screenFrame: CGRect
         let visibleFrame: CGRect
         let taskbarTop: CGFloat
@@ -126,14 +124,7 @@ enum WindowLiftAvoidance {
             )
         }
 
-        /// A window the system (or the user) parked against the bottom of the visible frame without
-        /// filling it: a left / right half, a bottom half or quarter, a full-height column. Its
-        /// bottom edge sits under the taskbar exactly like a maximized window's.
-        ///
-        /// Bottom edge flush, at least one more edge flush (top / left / right), nothing outside the
-        /// visible frame, and no smaller than `tileMinimumWidthFraction` × `tileMinimumHeightFraction`
-        /// of it — the floor keeps a small window resting in a corner from being squashed.
-        /// `detectionTolerance` already covers the 8pt "tiled windows have margins" inset.
+        /// 하단과 다른 한 변이 사용 가능 영역에 맞닿고 창 전체가 그 안에 있는 분할 창 감지. 8pt 타일 여백은 허용 오차에 포함하고 모서리의 작은 창은 최소 크기로 제외.
         func isBottomDockedTile(
             _ frame: CGRect,
             tolerance: CGFloat = WindowLiftAvoidance.detectionTolerance
@@ -160,21 +151,30 @@ enum WindowLiftAvoidance {
                 || abs(frame.maxX - visible.maxX) <= tolerance
         }
 
-        /// What the scan may lift: a frame filling the visible frame, plus bottom-docked tiles when
-        /// `includesTiles` (`DOCK_WINDOW_LIFT_TILES`). No default on purpose — the controller's
-        /// kill switch must reach every call.
-        func isLiftEligible(_ frame: CGRect, includesTiles: Bool) -> Bool {
-            fillsVisibleFrame(frame) || (includesTiles && isBottomDockedTile(frame))
+        /// 최대화·분할·일반 창을 차례로 분류해 비활성화한 종류가 일반 창으로 다시 선택되는 경우 방지.
+        func liftKind(for frame: CGRect, modes: Modes) -> Kind? {
+            if fillsVisibleFrame(frame) { return modes.maximized ? .maximized : nil }
+            if isBottomDockedTile(frame) { return modes.tiles ? .tile : nil }
+            guard modes.general, mostlyBelongsToScreen(frame),
+                WindowLiftAvoidance.isValid(frame: visibleFrame), taskbarTop.isFinite,
+                taskbarTop > screenFrame.minY, frame.minY < taskbarTop,
+                frame.maxY > max(visibleFrame.minY, taskbarTop + WindowLiftAvoidance.clearance)
+                    + WindowLiftAvoidance.verificationTolerance
+            else { return nil }
+            return .general
         }
 
-        /// `adjustedFrame(for:)` widened to bottom-docked tiles: same target bottom, same fixed
-        /// top / left / width.
+        func isLiftEligible(_ frame: CGRect, modes: Modes) -> Bool {
+            liftKind(for: frame, modes: modes) != nil
+        }
+
+        /// 조정 대상 창의 위쪽·왼쪽과 너비를 유지하고 아래쪽만 올린 목표 프레임 계산.
         func liftTargetFrame(
             for frame: CGRect,
-            includesTiles: Bool,
+            modes: Modes,
             clearance: CGFloat = WindowLiftAvoidance.clearance
         ) -> CGRect? {
-            guard isLiftEligible(frame, includesTiles: includesTiles),
+            guard isLiftEligible(frame, modes: modes),
                 clearance.isFinite,
                 clearance >= 0,
                 taskbarTop.isFinite
@@ -187,25 +187,20 @@ enum WindowLiftAvoidance {
             )
         }
 
-        /// A suppressed window shows a frame that is not its old native one: may it start a fresh
-        /// lift? A tile's native frame is not unique (left half → right half, a margin toggle), so
-        /// "wait for the exact native frame" alone would leave a re-tiled window under the taskbar
-        /// for good. Released only when the external frame that cleared the session was the user's
-        /// (`externalFrameIsUserEra`), the new frame is eligible, and it is not maximized → maximized
-        /// (that pair keeps the exact-native rule it always had).
+        /// 사용자 조작으로 새 분할·일반 창 배치가 생기면 조정 재개. 최대화 창이 다시 최대화된 경우에는 원래 프레임과의 일치를 요구.
         func suppressionReleasesOnNewFrame(
             _ frame: CGRect,
             suppressedNative: CGRect,
             userEra: Bool,
-            includesTiles: Bool
+            modes: Modes
         ) -> Bool {
-            guard includesTiles, userEra, isLiftEligible(frame, includesTiles: true) else {
+            guard userEra, modes.tiles || modes.general, let kind = liftKind(for: frame, modes: modes) else {
                 return false
             }
-            return !(fillsVisibleFrame(suppressedNative) && fillsVisibleFrame(frame))
+            return kind != .maximized || !fillsVisibleFrame(suppressedNative)
         }
 
-        /// 保持窗口顶、左、宽不变，只把底边收至系统保留区和Taskbar任务栏之上。
+        /// 창의 위쪽·왼쪽과 너비를 유지하고 아래쪽을 시스템 예약 영역과 작업표시줄 위에 배치.
         func adjustedFrame(
             for maximizedFrame: CGRect,
             clearance: CGFloat = WindowLiftAvoidance.clearance
@@ -229,6 +224,7 @@ enum WindowLiftAvoidance {
             )
         }
 
+        /// 창 면적의 절반 이상이 이 화면에 걸쳐 있을 때만 해당 화면에서 조정.
         private func mostlyBelongsToScreen(_ frame: CGRect) -> Bool {
             guard WindowLiftAvoidance.isValid(frame: frame),
                 WindowLiftAvoidance.isValid(frame: screenFrame)
@@ -241,6 +237,7 @@ enum WindowLiftAvoidance {
         }
     }
 
+    /// 창의 네 가장자리가 사용 가능 영역과 허용 오차 안에서 일치하는지 확인.
     static func fillsVisibleFrame(
         _ frame: CGRect,
         visible: CGRect,
@@ -259,7 +256,7 @@ enum WindowLiftAvoidance {
             && abs(frame.maxY - visible.maxY) <= tolerance
     }
 
-    /// 低层几何 helper；调用方负责先做最大化判定。
+    /// 최대화 여부를 이미 판정한 호출 경로에서 하단 여백을 반영한 프레임 계산.
     static func adjustedFrame(
         for frame: CGRect,
         taskbarTopY: CGFloat,
@@ -302,7 +299,7 @@ enum WindowLiftAvoidance {
         case external
     }
 
-    /// Classifies an observed frame in fixed priority order. The order matters near either endpoint.
+    /// 허용 오차로 범위가 겹쳐도 목표·원래·조정 경로·외부 프레임 순서로 판정.
     static func frameClassification(
         of frame: CGRect,
         nativeFrame: CGRect,
@@ -335,7 +332,7 @@ enum WindowLiftAvoidance {
         return .external
     }
 
-    /// Used by the bounded 0/100/250ms confirmation pass before an AX write begins.
+    /// AX 쓰기 전 0·100·250ms 검증에서 두 관찰값의 오차 확인.
     static func samplesAreStable(
         _ sample: CGRect,
         comparedTo reference: CGRect,
@@ -344,8 +341,7 @@ enum WindowLiftAvoidance {
         framesMatch(sample, reference, tolerance: tolerance)
     }
 
-    /// Requires the detected CG frame, the delayed CG confirmation, and AX's frame to agree
-    /// without allowing pairwise drift to accumulate beyond the verification tolerance.
+    /// 첫 CG 프레임, 재조회한 CG 프레임, AX 프레임을 쌍마다 비교해 허용 오차가 누적되는 경우 제외.
     static func samplesAreStable(
         initialCGFrame: CGRect,
         confirmedCGFrame: CGRect,
@@ -357,10 +353,10 @@ enum WindowLiftAvoidance {
             && framesMatch(confirmedCGFrame, confirmedAXFrame, tolerance: tolerance)
     }
 
-    // MARK: - AX synchronization retry schedule
+    // MARK: - AX 상태 동기화 재시도 주기
 
     struct PollSchedule: Equatable {
-        /// Absolute deadlines relative to CG detection; zero means the first AX attempt is immediate.
+        /// CG 감지 시점부터의 절대 기한. 0이면 첫 AX 조회를 즉시 시작.
         let deadlines: [TimeInterval]
 
         static let standard = PollSchedule(deadlines: [0, 0.1, 0.25])
@@ -379,32 +375,31 @@ enum WindowLiftAvoidance {
         }
     }
 
-    // MARK: - Lift session
+    // MARK: - 창 위치 조정 상태
 
     struct WriteAttempt: Equatable {
-        /// Detached AX operation generation; write completion must match this value exactly.
+        /// 비동기 AX 쓰기 결과는 시작 시 부여한 세대와 일치할 때만 반영.
         let generation: UInt64
-        /// Newest CG observation consumed while the detached writer is still active.
+        /// 쓰기 중에 처리한 가장 최근 CG 관찰 세대.
         let latestObservationGeneration: UInt64
         let nativeFrame: CGRect
         let targetFrame: CGRect
-        /// Number of application frame takeovers already answered in this maximize session.
+        /// 이 최대화 세션에서 앱이 되돌린 프레임에 대응해 재조정한 횟수.
         let reliftCount: Int
-        /// abandoned 超时重开的累计轮数，随会话透传（external 清会话时随状态一起归零）。
+        /// 포기 후 재시작한 누적 회차. 외부 프레임으로 세션이 끝나면 초기화.
         let standoffRounds: Int
 
         var isRelift: Bool { reliftCount > 0 }
     }
 
     struct LiftedSession: Equatable {
-        /// Latest accepted observation generation, not a persistent window identity.
+        /// 이 창에서 받아들인 최신 관찰 세대. 창의 생존 기간과 별개로 갱신.
         let generation: UInt64
         let nativeFrame: CGRect
-        /// 意图写入目标（非实际落点）：实际落点在 ±2pt 容差内浮动，若存实际值，
-        /// 超时重开的新会话会以上一轮落点为目标，误差逐轮复利、底边越抬越高。
+        /// 실제 적용값에 생기는 ±2pt 오차가 다음 회차 목표에 누적되지 않도록 요청한 프레임 보존.
         let adjustedFrame: CGRect
         let reliftCount: Int
-        /// 抬起写完成时刻（writeFinished 的 at）；铺满重现与它比对区分抢顶 vs 用户操作。
+        /// 조정 완료 시각. 원래 크기가 돌아올 때까지 걸린 시간으로 앱의 응답과 사용자 조작 구분.
         let settledAt: TimeInterval
         let standoffRounds: Int
     }
@@ -420,7 +415,7 @@ enum WindowLiftAvoidance {
         let adjustedFrame: CGRect
         let reliftCount: Int
         let reason: AbandonReason
-        /// 进入放弃态的时刻。后续观察不得刷新它，否则放弃态永不过期。
+        /// 포기 상태에 들어간 시각. 이후 관찰에서도 보존해 재시작 기한이 밀리지 않게 함.
         let abandonedAt: TimeInterval
         let standoffRounds: Int
     }
@@ -432,21 +427,16 @@ enum WindowLiftAvoidance {
         case abandoned(AbandonedSession)
     }
 
-    /// `at` 一律用 `ProcessInfo.systemUptime` 时间轴；reduce 保持纯函数，时间只从事件进来。
+    /// 모든 이벤트 시각은 systemUptime 기준. 상태 전이는 이벤트로 전달된 시간만 사용.
     enum Event: Equatable {
         case maximizedDetected(generation: UInt64, at: TimeInterval, nativeFrame: CGRect, targetFrame: CGRect)
         case writeFinished(generation: UInt64, at: TimeInterval, actualFrame: CGRect, reliftCount: Int)
         case writeFailed(generation: UInt64, at: TimeInterval, reliftCount: Int)
         case reliftLimitReached(generation: UInt64, at: TimeInterval, reliftCount: Int)
-        /// The controller sends this only for a live frame that no longer fills visibleFrame.
+        /// 살아 있는 창이 사용 가능 영역을 채우지 않게 되었을 때 전달하는 관찰값.
         case nonMaximizedObserved(generation: UInt64, at: TimeInterval, frame: CGRect)
         case windowUnavailable(generation: UInt64)
-        /// A window whose session an app-era external frame cleared is back on its native frame
-        /// within `appReassertWindow` of that clear (`isDetourReturn`): the app answered our lift
-        /// through a detour frame instead of snapping straight back. `standoffRounds` is what the
-        /// cleared session carried; this return counts one more round, never a fresh session —
-        /// otherwise the detour hands every bounce a fresh standoff budget and the window jitters
-        /// for good.
+        /// 앱이 잠시 다른 프레임을 거쳐 제한 시간 안에 원래 크기로 돌아온 경우. 이전 회차를 이어받아 매번 새 재시도 기회가 생기는 현상 방지.
         case detourReturnObserved(
             generation: UInt64,
             at: TimeInterval,
@@ -468,10 +458,7 @@ enum WindowLiftAvoidance {
         let action: Action
     }
 
-    /// 首次铺满写一次；应用抢回铺满后只补写一次；再次抢回则放弃。
-    /// 时间尺度判定：铺满在写完/放弃后 `appReassertWindow` 内重现 = 应用抢顶（补抬/放弃）；
-    /// 之后重现 = 用户操作（全新会话）。缩放记忆被污染的窗口只在 native↔target 间往复、
-    /// 永不产生 external 帧，超时重开是它唯一的出口；`maximumStandoffRounds` 封顶防慢动作拉锯。
+    /// 첫 최대화 후 앱이 즉시 원래 크기를 적용하면 한 번만 재조정. 시간 경계 밖의 최대화는 다시 시작하되 포기 후 재시도에는 회차 한도 적용.
     static func reduce(state: SessionState, event: Event) -> Transition {
         switch event {
         case let .maximizedDetected(generation, at, nativeFrame, targetFrame):
@@ -490,7 +477,7 @@ enum WindowLiftAvoidance {
                 )
 
             case let .writing(attempt):
-                // The detached writer owns trajectory recovery and relift while this attempt is active.
+                // 쓰기가 진행 중이면 관찰 세대만 갱신하고 조정 경로 복구와 재조정은 진행 중인 쓰기에 맡김.
                 guard generation > attempt.latestObservationGeneration else {
                     return Transition(state: state, action: .none)
                 }
@@ -504,7 +491,7 @@ enum WindowLiftAvoidance {
                     return Transition(state: state, action: .none)
                 }
                 guard at - session.settledAt <= appReassertWindow else {
-                    // 用户在写完许久后重新最大化：全新会话，补抬额度与对峙轮数归零。
+                    // 조정 완료 후 충분히 지난 최대화는 새 사용자 조작으로 처리해 재조정 횟수와 회차 초기화.
                     return beginWrite(
                         generation: generation,
                         nativeFrame: nativeFrame,
@@ -527,7 +514,7 @@ enum WindowLiftAvoidance {
                     return Transition(state: state, action: .none)
                 }
                 if shouldReopenAbandoned(session, at: at) {
-                    // 对峙窗口已过、未到顶：按用户操作超时重开，记一轮对峙；到顶后停手。
+                    // 포기 상태의 대기 시간이 지난 뒤 한도가 남아 있으면 재조정 회차를 하나 늘려 다시 시작.
                     return beginWrite(
                         generation: generation,
                         nativeFrame: nativeFrame,
@@ -628,7 +615,7 @@ enum WindowLiftAvoidance {
                         action: .none
                     )
                 case .native:
-                    // The detached writer classifies and consumes a native snap serially.
+                    // 쓰기 중 원래 크기가 돌아오면 이미 실행 중인 AX 작업에서 순차 처리.
                     return Transition(
                         state: writingAttempt(attempt, observing: generation),
                         action: .none
@@ -653,7 +640,7 @@ enum WindowLiftAvoidance {
                         return Transition(state: state, action: .none)
                     }
                     guard at - session.settledAt <= appReassertWindow else {
-                        // 用户把窗口重新缩放回铺满（缩放记忆污染时不经过 external）：全新会话。
+                        // 충분한 시간이 지나 다시 최대화되면 중간 프레임이 관찰되지 않아도 새 세션으로 처리.
                         return beginWrite(
                             generation: generation,
                             nativeFrame: session.nativeFrame,
@@ -671,7 +658,7 @@ enum WindowLiftAvoidance {
                         standoffRounds: session.standoffRounds
                     )
                 case .target, .managedTrajectory:
-                    // 抬起后安稳超过对峙窗口 = 这一轮拉锯结束，对峙轮数痊愈归零。
+                    // 조정 완료 후 앱의 즉각적인 재배치 없이 안정된 경우 반복 조정 회차 초기화.
                     let healedRounds =
                         at - session.settledAt > appReassertWindow
                         ? 0 : session.standoffRounds
@@ -760,17 +747,12 @@ enum WindowLiftAvoidance {
         }
     }
 
-    /// Whether a suppressed window seen back on its native frame is the app's answer to our lift
-    /// (same time-scale rule as the reducer: within `appReassertWindow` of the app-era clear) rather
-    /// than the user maximizing it again.
+    /// 앱의 응답으로 보류된 창이 제한 시간 안에 원래 크기로 되돌아왔는지 확인.
     static func isDetourReturn(clearedAt: TimeInterval, at: TimeInterval) -> Bool {
         at - clearedAt <= appReassertWindow
     }
 
-    /// Whether the external frame that is about to clear `state` counts as the user's own action.
-    /// Same time-scale rule as the reducer: an app or a window manager answers our lift within
-    /// `appReassertWindow` of the settle; anything later is the user. A write still in flight never
-    /// qualifies.
+    /// 쓰기가 끝난 뒤 앱의 응답 시간 범위를 벗어난 외부 프레임을 사용자 조작으로 분류. 진행 중인 쓰기는 제외.
     static func externalFrameIsUserEra(state: SessionState, at: TimeInterval) -> Bool {
         switch state {
         case let .lifted(session):
@@ -782,40 +764,30 @@ enum WindowLiftAvoidance {
         }
     }
 
-    /// The CG scan's per-window gate for lift candidates. `frontmostLargeWindow` (the fullscreen
-    /// probe) keeps its own 0.7-only filter; with `includesTiles == false` this is that same filter.
-    ///
-    /// A tracked window must stay a candidate: a lifted tile is no longer bottom-docked nor wide,
-    /// and without this the next scan would walk past it and lift whatever sits behind it.
+    /// 전체 화면 감지와 구분해 조정 후보 선별. 기존 최대화 모드의 너비 기준을 유지하고 이미 조정한 분할·일반 창도 계속 추적.
     static func isLiftCandidate(
         quartzFrame: CGRect,
         isTracked: Bool,
         context: WindowLiftAvoidanceContext,
-        includesTiles: Bool
+        modes: Modes
     ) -> Bool {
-        if quartzFrame.width > context.screenCGFrame.width * 0.7 { return true }
-        guard includesTiles else { return false }
+        if modes.maximized, !modes.general, quartzFrame.width > context.screenCGFrame.width * 0.7 { return true }
+        guard modes.tiles || modes.general else { return false }
         if isTracked { return true }
-        return context.geometry.isBottomDockedTile(
-            appKitFrame(fromQuartz: quartzFrame, primaryScreenHeight: context.primaryScreenHeight)
-        )
+        let frame = appKitFrame(fromQuartz: quartzFrame, primaryScreenHeight: context.primaryScreenHeight)
+        return context.geometry.isLiftEligible(frame, modes: modes)
     }
 
-    // MARK: - User zoom toggle (double-click on a lifted window's title bar)
+    // MARK: - 사용자의 창 확대·복원 판정
 
-    /// A frame must sit still this long before it counts as the window's remembered user frame;
-    /// the system zoom animates through intermediate frames that must never be remembered.
+    /// 확대 애니메이션의 중간 프레임을 사용자 크기로 저장하지 않도록 안정된 상태를 확인하는 시간.
     static let userFrameConfirmationInterval: TimeInterval = 0.5
-    /// How long after a double-click a maximized reappearance still counts as the system zoom
-    /// answering that click (zoom animation + our own detection latency).
+    /// 이중 클릭 이후 최대화 애니메이션과 감지 지연을 감안해 같은 조작으로 인정할 시간.
     static let zoomToggleClickWindow: TimeInterval = 1.5
-    /// Height of the strip under a window's top edge where a double-click zooms it: the title bar,
-    /// Chrome's tab strip, Safari's unified toolbar.
+    /// 제목 표시줄·브라우저 탭·통합 도구 막대에서 이중 클릭으로 확대할 수 있는 창 상단 영역 높이.
     static let zoomToggleRegionHeight: CGFloat = 100
 
-    /// The frame a window had before it was maximized, as the system zoom's own undo memory would
-    /// have kept it — except that our lift poisons that memory (the lifted frame is "not zoomed",
-    /// so the next zoom saves *it*), which is why we keep our own copy.
+    /// 창 겹침 조정이 시스템의 최대화 해제 크기를 바꿀 수 있어 최대화 이전의 안정된 프레임을 별도 보관.
     struct UserFrameMemory: Equatable {
         private(set) var confirmed: CGRect?
         private(set) var candidate: CGRect
@@ -826,26 +798,21 @@ enum WindowLiftAvoidance {
             candidateSince = now
         }
 
-        /// Seeded right after a user restore with the frame we *asked* for. An app may land a point
-        /// off (Chrome answers 800 with 801); remembering the landing instead would move the target
-        /// by that point on every toggle. Later observations within tolerance keep this frame.
+        /// 사용자가 복원한 직후에는 요청값을 기준으로 기억. 앱이 800pt 요청을 801pt로 적용해도 오차가 반복 누적되지 않도록 함.
         init(confirmed frame: CGRect, at now: TimeInterval) {
             confirmed = frame
             candidate = frame
             candidateSince = now
         }
 
+        /// 후보가 안정된 동안만 확인 시간을 누적해 확대·복원 도중의 일시적인 프레임 제외.
         mutating func observe(_ frame: CGRect, at now: TimeInterval) {
             if framesMatch(frame, candidate) {
                 if now - candidateSince >= userFrameConfirmationInterval {
                     confirmed = candidate
                 }
             } else {
-                // A new candidate within tolerance of the confirmed frame snaps onto it: the
-                // window server reports a restore's frames a beat late, so the first scan after
-                // a pin still sees the previous animation frame and would otherwise reseat the
-                // candidate on the landing (801 for a requested 800), drifting the target a point
-                // per toggle.
+                // 늦게 도착한 애니메이션 프레임 뒤에 관찰한 값이 기준 오차 안이면 요청했던 사용자 크기로 고정.
                 candidate = confirmed.map { framesMatch(frame, $0) ? $0 : frame } ?? frame
                 candidateSince = now
             }
@@ -853,19 +820,17 @@ enum WindowLiftAvoidance {
     }
 
     struct DoubleClick: Equatable {
-        /// AppKit global coordinates.
+        /// AppKit 전역 좌표의 클릭 위치.
         let location: CGPoint
         let at: TimeInterval
     }
 
-    /// Turns samples of the session-wide left-mouse-down counter into double-clicks. Sampling
-    /// (50ms, with the tracked-window probe) instead of a resident global event monitor keeps the
-    /// system's event stream out of this process (`menus.md`: a resident tap lags our own menus).
+    /// 창 감시 주기인 50ms마다 왼쪽 버튼 누름 횟수를 비교해 이중 클릭 감지. 상시 이벤트 감시로 인한 메뉴 지연 방지.
     struct ClickCounterSampler: Equatable {
         private(set) var lastCount: UInt32?
         private(set) var pendingClick: DoubleClick?
 
-        /// Returns the double-click when this sample completes one.
+        /// 한 표본에 두 번의 클릭이 들어오거나 연속 표본의 클릭이 시간 조건을 충족하면 이중 클릭 반환.
         mutating func sample(
             count: UInt32,
             location: CGPoint,
@@ -889,19 +854,14 @@ enum WindowLiftAvoidance {
             return nil
         }
 
-        /// Forget the baseline: clicks made while sampling was paused must not pile up into one.
+        /// 감시가 멈춘 동안 발생한 클릭이 다음 이중 클릭으로 합산되지 않도록 기준값 초기화.
         mutating func reset() {
             lastCount = nil
             pendingClick = nil
         }
     }
 
-    /// Did the user just double-click the title region of a window we hold at `liftedFrame`?
-    /// The system zoom then re-maximizes it (our lifted frame is "not zoomed") instead of undoing
-    /// the zoom; the caller answers by restoring the remembered user frame.
-    ///
-    /// `settledAt` is the lift's own settle time: the double-click that maximized the window in
-    /// the first place lands in the same title region and must not read as its own undo.
+    /// 창 조정이 끝난 뒤 제목 영역에 발생한 이중 클릭만 최대화 해제로 인정. 처음 최대화한 클릭을 다시 처리하지 않도록 완료 시각과 비교.
     static func isUserZoomToggle(
         _ doubleClick: DoubleClick?,
         liftedFrame: CGRect,
@@ -920,7 +880,7 @@ enum WindowLiftAvoidance {
         return doubleClick.location.y >= liftedFrame.maxY - zoomToggleRegionHeight
     }
 
-    // MARK: - Animation
+    // MARK: - 창 프레임 애니메이션
 
     static func easeInOutCubic(_ progress: Double) -> Double {
         guard progress.isFinite else { return 0 }
@@ -945,8 +905,7 @@ enum WindowLiftAvoidance {
         )
     }
 
-    /// One frame of the user-zoom-toggle restore: all four components move, every value integral
-    /// (1x displays round or drop fractional requests, which then trips the verification tolerance).
+    /// 최대화 해제 시 위치와 크기를 함께 보간. 1배율 화면에서 반올림 오차가 생기지 않게 정수 단위로 요청.
     static func userRestoreFrame(from start: CGRect, to end: CGRect, progress: Double) -> CGRect {
         let frame = interpolatedFrame(from: start, to: end, progress: progress)
         return CGRect(
@@ -957,42 +916,98 @@ enum WindowLiftAvoidance {
         )
     }
 
-    enum UserRestoreObservation: Equatable {
-        case reached
-        case late
-        case takeover
+    enum RestoreWrite {
+        case applied(CGRect)
+        case notWritten(current: CGRect?)
+        case unverified(current: CGRect?)
     }
 
-    /// What a frame observed during the user restore means. `reached` wins even when the write's
-    /// precondition failed: a late app can land on the end frame before our next write. `late` is
-    /// a coarse envelope test — every component inside the start→end interval (±tolerance) — so a
-    /// drag or relayout that stays inside the envelope reads as late and gets overwritten; only a
-    /// frame outside the envelope is a takeover. The precondition read and the two attribute writes
-    /// are not atomic either, so this is "stop on what we can see", not a guarantee.
-    static func userRestoreObservation(
-        _ frame: CGRect,
-        from start: CGRect,
-        to end: CGRect,
-        tolerance: CGFloat = verificationTolerance
-    ) -> UserRestoreObservation {
-        guard isValid(frame: frame), isValid(frame: start), isValid(frame: end),
-            tolerance.isFinite, tolerance >= 0
-        else {
-            return .takeover
+    /// 요청한 프레임과 실제로 확인한 프레임만 보관. 위치·크기를 따로 쓰는 AX의 부분 적용도 재개 가능.
+    struct FrameRestoreProgress {
+        let target: CGRect
+        private(set) var lastAcknowledged: CGRect
+        private var unverifiedRequest: CGRect?
+
+        init(from start: CGRect, to target: CGRect) {
+            self.target = target
+            lastAcknowledged = start
         }
-        if framesMatch(frame, end, tolerance: tolerance) { return .reached }
-        func within(_ value: CGFloat, _ a: CGFloat, _ b: CGFloat) -> Bool {
-            value >= min(a, b) - tolerance && value <= max(a, b) + tolerance
+
+        var reachedTarget: Bool { framesMatch(lastAcknowledged, target) }
+
+        mutating func observe(_ frame: CGRect) -> Bool {
+            if framesMatch(frame, target) || framesMatch(frame, lastAcknowledged) {
+                lastAcknowledged = frame
+                return true
+            }
+            guard let requested = unverifiedRequest else { return false }
+            // AXWindowReader는 크기, 위치 순서로 기록하므로 크기만 적용된 상태도 확인할 수 있다.
+            let resized = CGRect(origin: lastAcknowledged.origin, size: requested.size)
+            guard framesMatch(frame, requested) || framesMatch(frame, resized) else { return false }
+            lastAcknowledged = frame
+            return true
         }
-        let inside =
-            within(frame.minX, start.minX, end.minX)
-            && within(frame.minY, start.minY, end.minY)
-            && within(frame.width, start.width, end.width)
-            && within(frame.height, start.height, end.height)
-        return inside ? .late : .takeover
+
+        mutating func restore(
+            animated: Bool,
+            write: (CGRect, CGRect) -> RestoreWrite
+        ) async -> RestoreOutcome {
+            guard !reachedTarget else { return .restored }
+            if animated {
+                let start = lastAcknowledged
+                let startedAt = ProcessInfo.processInfo.systemUptime
+                let duration = WindowLiftAvoidance.userRestoreAnimationDuration
+                let frameInterval = 1.0 / WindowLiftAvoidance.animationFramesPerSecond
+                var nextDeadline = startedAt + frameInterval
+                while ProcessInfo.processInfo.systemUptime - startedAt < duration {
+                    guard !Task.isCancelled else { return .unreachable }
+                    let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+                    let frame = WindowLiftAvoidance.userRestoreFrame(
+                        from: start,
+                        to: target,
+                        progress: elapsed / duration
+                    )
+                    if let outcome = self.write(frame, using: write) { return outcome }
+                    let sleepDuration = nextDeadline - ProcessInfo.processInfo.systemUptime
+                    nextDeadline += frameInterval
+                    if sleepDuration > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(sleepDuration * 1_000_000_000))
+                    }
+                }
+            }
+            let attempts = animated ? 3 : 1
+            for attempt in 0..<attempts {
+                guard !Task.isCancelled else { return .unreachable }
+                if let outcome = self.write(target, using: write) { return outcome }
+                if attempt + 1 < attempts { try? await Task.sleep(nanoseconds: 50_000_000) }
+            }
+            return .unreachable
+        }
+
+        /// 완료·외부 변경은 큐에서 제거하고 AX 실패는 기존 재시도 대상으로 반환. 중간 프레임 확인 시 계속 진행.
+        private mutating func write(
+            _ frame: CGRect,
+            using writeFrame: (CGRect, CGRect) -> RestoreWrite
+        ) -> RestoreOutcome? {
+            let current: CGRect?
+            switch writeFrame(frame, lastAcknowledged) {
+            case let .applied(actual):
+                unverifiedRequest = nil
+                lastAcknowledged = actual
+                return reachedTarget ? .restored : nil
+            case let .unverified(observed):
+                unverifiedRequest = frame
+                current = observed
+            case let .notWritten(observed):
+                current = observed
+            }
+            guard let current else { return .unreachable }
+            guard observe(current) else { return .handled }
+            return reachedTarget ? .restored : nil
+        }
     }
 
-    /// Maps the remaining portion of one hard-deadline animation back onto 0...1 after a rebase.
+    /// 남은 애니메이션 시간만 0~1로 환산해 기준 프레임이 바뀌어도 기존 종료 시각 유지.
     static func rebasedAnimationProgress(
         _ overallProgress: Double,
         startingAt segmentStart: Double
@@ -1004,15 +1019,16 @@ enum WindowLiftAvoidance {
         return min(1, max(0, (overall - start) / (1 - start)))
     }
 
-    // MARK: - Failure recovery and dead-window pruning
+    // MARK: - 쓰기 실패 복구와 사라진 창 정리
 
     enum RollbackDecision: Equatable {
         case notNeeded
         case restore(CGRect)
-        /// Frame disappeared or no longer matches our attempted write; preserve possible user input.
+        /// 프레임이 사라지거나 마지막 쓰기와 다르면 외부 변경 가능성이 있어 현재 상태 보존.
         case preserveCurrent
     }
 
+    /// 취소 전에 쓴 프레임이 아직 그대로인 경우에만 원래 프레임으로 복원.
     static func rollbackDecision(
         originalFrame: CGRect,
         attemptedFrame: CGRect,
@@ -1024,7 +1040,7 @@ enum WindowLiftAvoidance {
         return .preserveCurrent
     }
 
-    /// AX-specific failure values are mapped into these two pure categories by the controller.
+    /// 컨트롤러가 AX 오류를 실제 프레임이 있는 불일치와 복구할 수 없는 쓰기 오류로 분류.
     enum AnimationWriteFailure: Equatable {
         case initialFrameMismatch(actualFrame: CGRect)
         case terminalWriteFailure
@@ -1039,13 +1055,7 @@ enum WindowLiftAvoidance {
         case abandonWriteFailed
     }
 
-    /// Decides whether an interrupted serial animation still owns the observed frame.
-    /// The actual frame remains attached to every recoverable decision so MainActor never has
-    /// to reconstruct information discarded by the detached AX writer.
-    ///
-    /// `lastAcknowledgedFrame`：写循环最近一次确认到的窗口位置。回读值仍等于它 = 窗口
-    /// 尚未跟上本帧写入（慢应用屏 / 1x 外接屏的迟到应用），按"继续"处理而不是放弃或
-    /// 补抬——第一帧缓动步长只有 ~2pt，任何取整/延迟都会撞上 2pt 验证容差。
+    /// 중단된 애니메이션을 계속할지 실제 프레임으로 판단. 1배율 화면에서 첫 약 2pt 변화가 아직 반영되지 않았을 때 재조정 횟수를 소모하지 않도록 마지막 확인값도 비교.
     static func animationWriteFailureDecision(
         _ failure: AnimationWriteFailure,
         nativeFrame: CGRect,
@@ -1069,8 +1079,7 @@ enum WindowLiftAvoidance {
             if framesMatch(actualFrame, targetFrame) {
                 return .complete(actualFrame: actualFrame)
             }
-            // 停滞判定必须先于 native：第一帧 lastAcknowledged == native，窗口未动时
-            // 若按 native 分类会白白烧掉补抬额度。
+            // 첫 쓰기에서 마지막 확인값과 원래 크기는 같으므로 그대로인 경우를 먼저 처리해 재조정 횟수 보존.
             if let lastAcknowledgedFrame,
                 isValid(frame: lastAcknowledgedFrame),
                 framesMatch(actualFrame, lastAcknowledgedFrame)
@@ -1110,8 +1119,7 @@ enum WindowLiftAvoidance {
         tracked.subtracting(live)
     }
 
-    /// A slower full-list snapshot must not erase a session already confirmed alive by a newer
-    /// tracked-window observation. A later global pass can still prune it if it remains absent.
+    /// 늦게 도착한 전체 목록이 최신 개별 관찰에서 살아 있던 창을 지우지 않도록 관찰 세대 비교.
     static func prunableDeadWindowKeys(
         tracked: Set<WindowKey>,
         live: Set<WindowKey>,
@@ -1130,7 +1138,7 @@ enum WindowLiftAvoidance {
         states.filter { liveWindowKeys.contains($0.key) }
     }
 
-    // MARK: - Coordinate conversion
+    // MARK: - 화면 좌표 변환
 
     static func appKitFrame(fromQuartz frame: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
         CGRect(
@@ -1191,6 +1199,7 @@ enum WindowLiftAvoidance {
         )
     }
 
+    /// 앱이 원래 크기를 다시 적용했을 때 재조정 한도가 남았는지 확인.
     private static func beginReliftOrAbandon(
         generation: UInt64,
         at: TimeInterval,
@@ -1248,14 +1257,12 @@ enum WindowLiftAvoidance {
         return Transition(state: .abandoned(abandoned), action: .abandon(reason))
     }
 
-    /// 未达对峙上限走正常重开窗口；达到上限降为慢频（不永久锁死）。
-    /// 对峙轮数未到顶、且已过对峙窗口 → 超时重开记一轮；到顶后一律不再重开，这一轮只有
-    /// external 帧能清会话（见 `maximumStandoffRounds`）。
+    /// 앱 응답 시간이 지나고 재시도 한도가 남은 포기 세션만 재시작. 한도에 닿으면 외부 프레임으로 세션이 끝날 때까지 대기.
     private static func shouldReopenAbandoned(_ session: AbandonedSession, at: TimeInterval) -> Bool {
         session.standoffRounds < maximumStandoffRounds && at - session.abandonedAt > appReassertWindow
     }
 
-    /// 只刷新观察 generation；abandonedAt/rounds/reason/frames 原样保留，保证放弃态能按时过期。
+    /// 포기 시각·누적 회차·사유·프레임을 유지하고 관찰 세대만 갱신.
     private static func refreshedAbandoned(
         _ session: AbandonedSession,
         observing generation: UInt64
@@ -1284,9 +1291,7 @@ enum WindowLiftAvoidance {
         }
     }
 
-    /// 多屏（③④）下候选窗口归哪块屏：面积过半的那块；没有过半就取重叠最大的；一点不沾 → nil。
-    /// 跨屏窗口因此只属于一块屏，不会被两块屏的避让同时抬。**与 `Geometry.mostlyBelongsToScreen`
-    /// 同一面积法、刻意不共享**（那份是本类型的私有判据；`PanelVisibilityState` 里还有第三份，各归各的规则文件）。
+    /// 창 면적의 절반 이상이 걸친 첫 화면에 배정. 해당 화면이 없으면 겹침이 가장 큰 화면을 선택하고 겹침이 없으면 제외.
     static func owningContextIndex(for quartzFrame: CGRect, screenCGFrames: [CGRect]) -> Int? {
         guard isValid(frame: quartzFrame) else { return nil }
         let area = quartzFrame.width * quartzFrame.height
@@ -1325,5 +1330,67 @@ enum WindowLiftAvoidance {
                 standoffRounds: attempt.standoffRounds
             )
         )
+    }
+}
+
+extension WindowLiftAvoidance {
+    enum RestoreOutcome: Equatable {
+        case restored
+        case handled
+        case unreachable
+        case waitingForMouseRelease
+    }
+
+    /// 드래그가 끝날 때까지 종료 작업을 유지하고 응답 없는 창은 한 번 재시도한 뒤 이번 복원 종료.
+    static func drainRestorations(
+        for keys: Set<WindowKey>,
+        mouseIsDown: () -> Bool,
+        restore: (Set<WindowKey>) async -> [WindowKey: RestoreOutcome]
+    ) async {
+        var pending = keys
+        var retriedUnavailable: Set<WindowKey> = []
+        while !pending.isEmpty, !Task.isCancelled {
+            let remaining = await restore(pending)
+            pending.removeAll()
+            var waitsForMouse = false
+            for (key, outcome) in remaining {
+                switch outcome {
+                case .restored, .handled:
+                    break
+                case .unreachable:
+                    if retriedUnavailable.insert(key).inserted { pending.insert(key) }
+                case .waitingForMouseRelease:
+                    pending.insert(key)
+                    waitsForMouse = true
+                }
+            }
+            guard !pending.isEmpty else { return }
+            do {
+                repeat { try await Task.sleep(nanoseconds: 100_000_000) } while waitsForMouse && mouseIsDown()
+            } catch {
+                return
+            }
+        }
+    }
+
+    enum GeneralWindowObservation: Equatable {
+        case keep
+        case relinquish
+        case suppress
+    }
+
+    /// 확인된 프레임이 바뀌면 사용자 드래그는 세션을 내주고 앱의 재배치는 반복 조정을 보류.
+    static func generalWindowObservation(
+        at frame: CGRect,
+        target: CGRect,
+        userDraggedWindow: Bool
+    ) -> GeneralWindowObservation {
+        if generalWindowCanRestore(current: frame, applied: target) { return .keep }
+        return userDraggedWindow ? .relinquish : .suppress
+    }
+
+    /// 사용자가 1pt만 움직여도 일반 창 복원이 덮어쓰지 않도록 0.5pt 오차만 허용.
+    static func generalWindowCanRestore(current: CGRect, applied: CGRect) -> Bool {
+        framesMatch(current, applied, tolerance: 0.5)
     }
 }

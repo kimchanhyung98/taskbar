@@ -4,6 +4,21 @@ import XCTest
 
 @MainActor
 final class AppSettingsStoreTests: XCTestCase {
+    func testGeneralWindowAdjustmentDefaultsOffAndPersistsIndependently() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(store.generalWindowLiftEnabled)
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.generalWindowLiftEnabled"))
+        store.setGeneralWindowLiftEnabled(true)
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).generalWindowLiftEnabled)
+        XCTAssertFalse(store.windowLiftEnabled)
+        store.setWindowLiftEnabled(true)
+        store.setGeneralWindowLiftEnabled(false)
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(reloaded.generalWindowLiftEnabled)
+        XCTAssertTrue(reloaded.windowLiftEnabled)
+    }
+
     func testWindowLabelSizingDefaultsAndPersistence() {
         let defaults = makeDefaults()
         defaults.set("large", forKey: "io.github.kimchanhyung98.taskbar.dockSize")

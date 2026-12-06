@@ -2,8 +2,7 @@ import AppKit
 @preconcurrency import ApplicationServices
 import Foundation
 
-/// Observes geometry changes for only the active app's focused window.
-/// AX reads used to retarget the focused element stay off the main thread.
+/// 전면 앱의 포커스 창만 기하 변경 관찰. 포커스 창을 찾는 AX 읽기는 백그라운드에서 실행.
 @MainActor
 final class FrontmostWindowGeometryObserver {
     enum Event {
@@ -11,6 +10,14 @@ final class FrontmostWindowGeometryObserver {
         case windowCreated
         case geometryChanged
         case windowDestroyed
+    }
+
+    /// AX 참조를 작업 종료까지 유지하고 알림 등록·해제는 전용 직렬 큐에서만 수행.
+    /// 콜백 포인터는 큐에서 역참조하지 않으며 실행 루프 연결·해제는 메인 액터에서 관리.
+    private struct AXNotificationTarget: @unchecked Sendable {
+        let observer: AXObserver
+        let element: AXUIElement
+        let refcon: UnsafeMutableRawPointer?
     }
 
     var onEvent: ((Event) -> Void)?
@@ -23,16 +30,9 @@ final class FrontmostWindowGeometryObserver {
     private var refreshTask: Task<Void, Never>?
     private var needsTrailingRefresh = false
 
-    /// AXObserverAddNotification / RemoveNotification are cross-process mach round-trips: they block
-    /// the caller until the *observed* app answers. Registration used to run on the main thread, and
-    /// on an app switch (restoring a minimized window activates its app) it hit the app while it was
-    /// still busy finishing the un-minimize — parking the main thread ~300–400ms, so a chip's
-    /// press-release could not paint until the window's flight ended (owner 2026-09-13). Only the
-    /// blocking add/remove IPC moves here; observer creation, the run-loop source, and all `@MainActor`
-    /// bookkeeping stay on main. Serial so per-observer registration order is preserved (a remove of
-    /// the old focused element always precedes the add of the new one). Callbacks are unaffected — they
-    /// still fire on the main run loop via the observer's run-loop source. A late registration is
-    /// covered by window-lift's activation scan + 1s idle fallback.
+    /// 알림 등록·해제의 동기 IPC를 직렬 큐로 이동해 메인 스레드의 300~400ms 대기 방지.
+    /// 이전 창 해제 후 새 창 등록 순서 유지. 관찰자·실행 루프·상태 관리는 메인 액터에서 수행.
+    /// 늦은 등록은 창 위치 조정의 활성화 조회와 1초 유휴 조회로 보완.
     nonisolated private static let registrationQueue = DispatchQueue(
         label: "\(TaskbarIdentity.bundleID).frontmost-ax-registration"
     )
@@ -45,6 +45,7 @@ final class FrontmostWindowGeometryObserver {
         activate(pid: pid)
     }
 
+    /// 같은 앱은 포커스만 재조회하고, 앱이 바뀌면 이전 관찰자를 버리고 새 세대로 연결.
     func activate(pid: pid_t?) {
         if activePID == pid, observer != nil {
             requestFocusedRefresh()
@@ -64,25 +65,25 @@ final class FrontmostWindowGeometryObserver {
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 0.1)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
-        // App-level registration IPC off the main thread (see `registrationQueue`). The run-loop
-        // source is added on main *first* so callbacks are wired before the notifications land.
+        // 알림 등록보다 메인 실행 루프 연결을 먼저 완료해 도착한 콜백 수신 보장.
         CFRunLoopAddSource(
             CFRunLoopGetMain(),
             AXObserverGetRunLoopSource(newObserver),
             .commonModes
         )
+        let target = AXNotificationTarget(observer: newObserver, element: app, refcon: refcon)
         Self.registrationQueue.async {
             AXObserverAddNotification(
-                newObserver,
-                app,
+                target.observer,
+                target.element,
                 kAXFocusedWindowChangedNotification as CFString,
-                refcon
+                target.refcon
             )
             AXObserverAddNotification(
-                newObserver,
-                app,
+                target.observer,
+                target.element,
                 kAXWindowCreatedNotification as CFString,
-                refcon
+                target.refcon
             )
         }
         observer = newObserver
@@ -90,6 +91,7 @@ final class FrontmostWindowGeometryObserver {
         requestFocusedRefresh()
     }
 
+    /// 조회 취소·세대 변경·관찰자 해제로 이후 이벤트 발행 중단.
     func stop() {
         activePID = nil
         observationGeneration &+= 1
@@ -101,20 +103,7 @@ final class FrontmostWindowGeometryObserver {
     }
 
     private func stopObservation() {
-        // Dropping the AXObserver removes *every* notification registered on it — the
-        // app-level ones (focused-window-changed / window-created) and the focused-element
-        // ones (moved / resized / destroyed) alike — so there is no need to first call the
-        // synchronous per-element AXObserverRemoveNotification here.
-        //
-        // That explicit teardown is a cross-process mach_msg to the element of the *previous*
-        // frontmost app. During an app switch — exactly what restoring a minimized window
-        // triggers (NSWorkspace.didActivateApplication → activate(pid:) → stopObservation) —
-        // the previous app is busy and the call parks the main thread ~300–400ms. Long enough
-        // that a chip's press-release animation cannot paint until the un-minimize flight ends,
-        // which reads as "the button only springs back once the window has flown out"
-        // (owner 2026-09-13, only on restore-from-minimized, never on minimize). The app-level
-        // notifications were already relying on observer-drop cleanup; the focused element now
-        // does the same. Callers that keep the observer alive still use unregisterFocusedElement.
+        // 실행 루프 연결과 관찰자를 해제해 전체 알림 정리. 이전 앱과 동기 IPC를 수행하지 않음.
         if let observer {
             CFRunLoopRemoveSource(
                 CFRunLoopGetMain(),
@@ -127,6 +116,7 @@ final class FrontmostWindowGeometryObserver {
         focusedElement = nil
     }
 
+    /// 진행 중인 조회가 있으면 후속 요청 하나로 합쳐 중복 AX 조회 방지.
     private func requestFocusedRefresh() {
         guard let pid = activePID else { return }
         guard refreshTask == nil else {
@@ -148,6 +138,7 @@ final class FrontmostWindowGeometryObserver {
         }
     }
 
+    /// 현재 PID와 세대가 일치하는 결과만 반영하고 대기 중인 후속 조회 처리.
     private func finishFocusedRefresh(
         _ element: AXUIElement?,
         pid: pid_t,
@@ -164,8 +155,7 @@ final class FrontmostWindowGeometryObserver {
 
         if let element {
             registerFocusedElement(element)
-            // Activation/window-created can arrive before the new window finishes settling.
-            // Once the focused element is readable and bound, request one final coalesced scan.
+            // 창 생성·활성화 직후에는 읽기가 늦을 수 있으므로 포커스 창 연결 후 한 번 더 조회 요청.
             onEvent?(.focusedWindowChanged)
         } else {
             unregisterFocusedElement(observer: observer)
@@ -177,31 +167,33 @@ final class FrontmostWindowGeometryObserver {
         }
     }
 
+    /// 같은 AX 요소의 중복 등록을 피하고 이전 요소 해제 뒤 새 요소 구독.
     private func registerFocusedElement(_ element: AXUIElement) {
         guard let observer else { return }
         if let focusedElement, CFEqual(focusedElement, element) { return }
 
         unregisterFocusedElement(observer: observer)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
-        // Element-level registration IPC off the main thread (see `registrationQueue`).
+        // 창 이동·크기 변경·소멸 알림 등록을 직렬 백그라운드 큐로 전달.
+        let target = AXNotificationTarget(observer: observer, element: element, refcon: refcon)
         Self.registrationQueue.async {
             AXObserverAddNotification(
-                observer,
-                element,
+                target.observer,
+                target.element,
                 kAXWindowMovedNotification as CFString,
-                refcon
+                target.refcon
             )
             AXObserverAddNotification(
-                observer,
-                element,
+                target.observer,
+                target.element,
                 kAXWindowResizedNotification as CFString,
-                refcon
+                target.refcon
             )
             AXObserverAddNotification(
-                observer,
-                element,
+                target.observer,
+                target.element,
                 kAXUIElementDestroyedNotification as CFString,
-                refcon
+                target.refcon
             )
         }
         focusedElement = element
@@ -212,29 +204,29 @@ final class FrontmostWindowGeometryObserver {
             self.focusedElement = nil
             return
         }
-        // De-registration IPC off the main thread (see `registrationQueue`); capture the element by
-        // value so the queued work removes the right one even after `focusedElement` is reassigned.
-        let element = focusedElement
+        // 현재 속성이 바뀌어도 이전 요소를 해제하도록 대상 요소를 값으로 캡처.
+        let target = AXNotificationTarget(observer: observer, element: focusedElement, refcon: nil)
         Self.registrationQueue.async {
             AXObserverRemoveNotification(
-                observer,
-                element,
+                target.observer,
+                target.element,
                 kAXWindowMovedNotification as CFString
             )
             AXObserverRemoveNotification(
-                observer,
-                element,
+                target.observer,
+                target.element,
                 kAXWindowResizedNotification as CFString
             )
             AXObserverRemoveNotification(
-                observer,
-                element,
+                target.observer,
+                target.element,
                 kAXUIElementDestroyedNotification as CFString
             )
         }
         self.focusedElement = nil
     }
 
+    /// 포커스·생성·소멸은 대상 창 재조회, 이동·크기 변경은 기하 갱신 이벤트로 전달.
     private func handleNotification(_ notification: CFString) {
         let name = notification as String
         if name == (kAXFocusedWindowChangedNotification as String) {
@@ -254,6 +246,7 @@ final class FrontmostWindowGeometryObserver {
         }
     }
 
+    /// 0.1초 메시지 제한으로 포커스 창을 읽고 유효한 AXUIElement만 반환.
     nonisolated private static func readFocusedWindow(pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 0.1)
@@ -265,8 +258,7 @@ final class FrontmostWindowGeometryObserver {
                 &value
             ) == .success,
             let value,
-            // 跨进程 AX 返回值的类型由对方进程决定，实现有 bug 的 App 可能返回别的 CF 类型。
-            // 强制转换在那里会直接 trap，代价是整条任务条崩掉——先验类型再转。
+            // 다른 앱이 잘못된 CF 타입을 반환해도 강제 변환으로 종료되지 않도록 타입 먼저 확인.
             CFGetTypeID(value) == AXUIElementGetTypeID()
         else { return nil }
         return (value as! AXUIElement)
