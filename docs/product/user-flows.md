@@ -23,8 +23,8 @@ sources:
     resource: taskbar 저장소의 Core/Support/StripDropRouting.swift, App/Composition/FileMover.swift, App/Scenes/DockStripView+ExternalDrop.swift 및 App/Entry/PanelCoordinator+PanelSetup.swift
     title: 파일 드롭과 실제 이동
   - id: file-access
-    resource: taskbar 저장소의 App/Scenes/DockStripView+Actions.swift, FolderGridPopupView.swift, ShelfGridPopupView.swift, AppMenuFragments.swift 및 App/Composition/ShelfStore.swift
-    title: 폴더·Shelf·최근 문서 접근
+    resource: taskbar 저장소의 App/Scenes/DockStripView+Actions.swift, FolderGridPopupView.swift 및 AppMenuFragments.swift
+    title: 폴더·최근 문서 접근
   - id: displays
     resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, Core/Support/StripDisplayFilter.swift 및 App/Scenes/DockStripView+Projection.swift
     title: 화면 선택과 표시 범위
@@ -165,7 +165,6 @@ Finder는 숨기지 않으며 실제 창이 없으면 Finder 새 창 열기 경�
 | 사용자 의도 | 놓는 위치 또는 동작 | 원본에 미치는 영향 |
 |---|---|---|
 | 폴더를 자주 열기 | 폴더 영역의 빈 위치에 폴더 놓기 | 고정 등록 |
-| 나중에 파일을 다른 앱으로 전달 | Shelf에 놓기 | 경로 참조만 보관 |
 | 파일을 정해진 폴더로 정리 | 고정 폴더 위에 파일 놓기 | 조건에 따라 이동 또는 복사 |
 
 드롭 위치와 파일 종류에 따라 처리 대상이 달라짐.[^files]
@@ -176,18 +175,13 @@ Finder는 숨기지 않으며 실제 창이 없으면 Finder 새 창 열기 경�
 현재 고정 폴더 드롭의 충돌·실패 알림은 경고음만 사용.[^files]
 이름 충돌·권한 오류·부분 실패는 [파일 이동과 드롭](/docs/files/file-transfer.md) 참조.
 
-### 폴더·Shelf·최근 문서 열기
+### 폴더·최근 문서 열기
 
 고정 폴더의 기본 클릭은 내용 미리보기 열기·닫기.[^file-access]
 미리보기의 폴더는 내부 탐색으로, 파일은 기본 앱 열기로 연결.[^file-access]
 Finder에서 폴더를 열려면 폴더 메뉴의 해당 명령 사용.[^file-access]
 실제 Finder 창 카드의 내용 미리보기는 창을 폴더 경로로 유일하게 연결할 수 있어야 표시.[^file-access]
 권한 거부·유일한 경로 연결 실패·시간 초과 시 빈 미리보기 대신 경고음과 로그 처리.[^file-access]
-
-Shelf 항목을 클릭하면 파일의 기본 앱 또는 폴더의 Finder 열기.[^file-access]
-Shelf에서 바깥 앱으로 드래그할 때는 원본 경로를 전달하며 최종 복사·이동은 받는 대상의 동작에 종속.[^file-access]
-Shelf 항목 제거·전체 비우기는 참조 목록만 변경.[^file-access]
-원본이 사라진 경로는 정리하지만 접근 권한이 없는 경로는 목록 유지.[^file-access]
 
 앱 메뉴의 자주 쓰는 파일은 시스템 최근 목록과 로컬 사용 기록으로 구성.[^file-access]
 선택한 문서는 해당 앱으로 열기를 요청하고 앱 경로 조회·열기 실패 시 기본 앱으로 재시도.[^file-access]
@@ -299,7 +293,7 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 [^launch]: [앱 실행과 동작 조정](/App/Composition/AppComposition.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
 [^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift), [드래그 전환 규칙](/Core/Support/DragConversionPlan.swift).
 [^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [파일 이동](/App/Composition/FileMover.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [파일 이동·서랍 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
-[^file-access]: [폴더 클릭과 Finder 미리보기](/App/Scenes/DockStripView+Actions.swift), [폴더 탐색](/App/Scenes/FolderGridPopupView.swift), [Shelf 파일 접근](/App/Scenes/ShelfGridPopupView.swift), [최근 문서 메뉴](/App/Scenes/AppMenuFragments.swift), [Shelf 목록](/App/Composition/ShelfStore.swift).
+[^file-access]: [폴더 클릭과 Finder 미리보기](/App/Scenes/DockStripView+Actions.swift), [폴더 탐색](/App/Scenes/FolderGridPopupView.swift), [최근 문서 메뉴](/App/Scenes/AppMenuFragments.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).

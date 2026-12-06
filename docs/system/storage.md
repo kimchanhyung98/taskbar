@@ -14,13 +14,13 @@ sources:
     resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerOrderStore.swift
     title: 작업표시줄과 서랍 순서 복원
   - id: file-references
-    resource: taskbar 저장소의 App/Composition/PinnedFolderStore.swift, ShelfStore.swift 및 Core/Support/FolderContentsLoader.swift
-    title: 폴더 설정과 임시 파일 참조
+    resource: taskbar 저장소의 App/Composition/PinnedFolderStore.swift 및 Core/Support/FolderContentsLoader.swift
+    title: 폴더 설정과 경로 참조
   - id: document-usage
     resource: taskbar 저장소의 App/Composition/DocumentUsageStore.swift 및 Core/Support/DocumentUsageRanking.swift
     title: 자주 사용한 문서 기록
   - id: storage-tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift, PinnedFolderStoreTests.swift, ShelfLogicTests.swift, DocumentUsageRankingTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift, PinnedFolderStoreTests.swift, DocumentUsageRankingTests.swift
     title: 저장·복원 경계 테스트
 ---
 
@@ -40,7 +40,6 @@ sources:
 | 고정 앱 순위 | 번들 ID 배열 | 컴퓨터 재부팅 후에도 순위 사용 |
 | 서랍 순서 | 번들 ID 배열 | 현재 보이지 않는 소속 앱도 순서 유지 |
 | 고정 폴더 | 정규화 경로와 폴더별 설정 | 경로와 보기 설정 복원 |
-| Shelf | 정규화 파일 경로 배열 | 원본 파일을 이동하지 않고 참조 복원 |
 | 자주 사용한 문서 | 앱별 경로·횟수·시각 | JSON에서 복원해 최근 목록과 함께 정렬 |
 
 소속, 표시 상태, 순서는 별도 데이터.
@@ -69,7 +68,6 @@ sources:
 | 키 접미사 | 저장 타입 | 미저장 상태·허용값 | 초기화 시 처리 |
 |---|---|---|---|
 | `launchAtLogin` | Bool | `false` | 등록 기본값, 시스템 상태의 최초 화면용 캐시 |
-| `showShelf` | Bool | `true` | 등록 기본값 |
 | `frontWindowBar` | Bool | `false` | 등록 기본값 |
 | `dockPanelHeight` | Double | 54pt, 정수 32–120pt | 유효 숫자→이전 `dockSize`→54 순, 보정값 저장 |
 | `windowLabelWidth.points` | Double | 140pt, 정수 40–240pt | 보정해 사용하되 초기화에서 재저장하지 않음 |
@@ -193,7 +191,7 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 실행 중이 아닌 앱도 소속에 남아 있으면 상대 순서 유지.
 소속에서 제거한 앱은 순서 동기화 때 제거.[^ordering]
 
-## 폴더와 Shelf
+## 폴더
 
 고정 폴더 경로는 `pinnedFolderPaths`에 표시 순서대로 저장.
 폴더별 정렬·아이콘 표시·내용 보기 선택은 경로를 키로 하는 별도 사전 사용.[^file-references]
@@ -205,7 +203,6 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 | `pinnedFolderDisplayModes` | `[String: String]`, 빈 사전, 읽을 수 없는 값은 `stack` |
 | `pinnedFolderViewModes` | `[String: String]`, 빈 사전, 읽을 수 없는 값은 `automatic` |
 | `pinnedFolderUnopenedSeeds` | `[String]`를 Set으로 해석, 빈 집합, 저장 시 정렬 |
-| `shelfItemPaths` | `[String]`, 빈 배열 |
 
 폴더별 조회와 변경 시 경로의 `~` 확장·표준화·후행 슬래시 제거 적용.[^file-references]
 고정 해제 시 해당 폴더의 세 가지 보기 설정도 제거.
@@ -215,9 +212,6 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 사용자가 열기 전에는 표지 조회·디렉토리 감시를 시작하지 않도록 구분.
 처음 열거나 고정을 해제하면 해당 표식 제거.[^file-references]
 
-Shelf는 `shelfItemPaths`에 파일 참조만 저장.
-다시 넣은 파일은 목록 앞쪽으로 이동하며 중복 경로 제거.
-열 때 확실히 존재하지 않는 경로만 정리하고 접근 권한을 확인할 수 없는 파일 참조는 유지.[^file-references]
 실제 파일 이동·열기와 폴더 보기는 [파일과 폴더](/docs/files/folders.md) 참조.
 
 ## 자주 사용한 문서
@@ -273,7 +267,7 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 | `InstallLineageTests` | 빈 도메인과 기존 키 구분, 번들 ID 부재의 보수적 판정 |
 | `KeptAppStoreTests`·`DrawerOrderStoreTests` | 소속 저장·이전 값 해석·숨은 소속 순서 유지 |
 | `KeptAppPositionTests` | 같은 부팅의 정확한 순서, 새 부팅의 앱 단위 순위, 늦게 나타난 창 배치 |
-| `PinnedFolderStoreTests`·`ShelfLogicTests` | 폴더별 보기 저장, 새 설치 표식, 경로 중복·순서 정리 |
+| `PinnedFolderStoreTests` | 폴더별 보기 저장, 새 설치 표식, 경로 중복·고정 순서 |
 | `DocumentUsageRankingTests` | 최초 표본 제외, 횟수 정렬과 파일·앱 상한 |
 
 위 계약은 코드와 해당 단위 테스트에서 확인 가능한 저장 의미.[^storage-tests]
@@ -282,6 +276,6 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [MessagingAppStore](/App/Composition/MessagingAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
-[^file-references]: [PinnedFolderStore](/App/Composition/PinnedFolderStore.swift), [ShelfStore](/App/Composition/ShelfStore.swift), [FolderContentsLoader](/Core/Support/FolderContentsLoader.swift).
+[^file-references]: [PinnedFolderStore](/App/Composition/PinnedFolderStore.swift), [FolderContentsLoader](/Core/Support/FolderContentsLoader.swift).
 [^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).
-[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [PinnedFolderStoreTests](/Tests/Unit/PinnedFolderStoreTests.swift), [ShelfLogicTests](/Tests/Unit/ShelfLogicTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).
+[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [PinnedFolderStoreTests](/Tests/Unit/PinnedFolderStoreTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).

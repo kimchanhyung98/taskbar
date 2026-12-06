@@ -71,7 +71,7 @@ Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-colle
 | 접근성 표시 진단 | `reduceTransparency`, `increaseContrast`의 0/1 |
 | 렌더링 상태 진단 | `glass path`, `composite`, `refresh`, `tint`, `variants`, `panels`, `panels at first activation` |
 | Permissions | `accessibility` Bool, `finderAutomation` OSStatus와 read-only 표시 |
-| Settings | `placement`, `autoHide`, `wakeDelay`, `height`, `shelf`, `hover` |
+| Settings | `placement`, `autoHide`, `wakeDelay`, `height`, `hover` |
 | 추가 Settings | `windowLift`, `fullscreenIntent`, `frontWindow`, `language`, `selection` |
 | 소속 개수 | `kept`, `drawer`, `pinnedFolders` |
 | display | 전체 UUID, 화면 폭×높이, `scale`, `builtIn`, `main`, `visibleInsetBottom` |
@@ -91,9 +91,9 @@ Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-colle
 일반 Bool은 Swift 문자열 true/false, `DiagnosticText.flag`를 거친 값은 1/0/? 사용.
 `?`는 확인되지 않은 상태이며 false와 구분.[^diagnostic-collector][^diagnostic-report]
 
-Strip entry 종류는 window, keptApp, pinnedFolder, shelf.
+Strip entry 종류는 window, keptApp, pinnedFolder.
 divider와 externalDropGhost는 기록 제외.
-앱과 연결할 수 없는 항목·폴더·Shelf는 추가 항목으로 기록.
+앱과 연결할 수 없는 항목·폴더는 추가 항목으로 기록.
 같은 surface 안에서 같은 PID·CG ID가 반복되면 중복 후보.
 다른 화면에 같은 창이 표시된 것만으로 중복으로 분류하지 않음.[^diagnostic-collector]
 

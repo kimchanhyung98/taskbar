@@ -37,7 +37,6 @@ sources:
 
 | 영역 | 구성 | 적용 조건 |
 |---|---|---|
-| 왼쪽 | Shelf | Shelf 표시 설정 적용 |
 | 작업 영역 | 실제 창, 앱 단위 대체 카드, 고정 앱 실행 아이콘 | 서랍 앱 제외 |
 | 오른쪽 | 고정 폴더 | 폴더 등록 적용 |
 
@@ -45,7 +44,7 @@ sources:
 서랍에 넣은 앱은 모든 창을 작업표시줄에서 제외.
 Finder 휴지통 창도 일반 창 카드로 표시.[^projection]
 
-고정 폴더와 Shelf의 내용은 [파일·폴더](/docs/files/folders.md) 참조.
+고정 폴더의 내용은 [파일·폴더](/docs/files/folders.md) 참조.
 
 ## 카드의 단위
 
@@ -110,7 +109,7 @@ CG 창 ID가 없는 창은 마지막 비교에서 최댓값으로 취급.[^strip
 
 Finder는 보존 실행 아이콘으로 교체하지 않고 전용 동작을 가진 대체 카드 경로 유지.[^projection]
 실제 창 카드 ID는 표시 그룹 ID, 실행 아이콘 ID는 `app-번들ID` 사용.[^projection]
-폴더 ID는 `folder-경로`, Shelf ID는 `shelf` 사용.[^projection]
+폴더 ID는 `folder-경로` 사용.[^projection]
 
 ## 아이콘과 제목의 선택
 

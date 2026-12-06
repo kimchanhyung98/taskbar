@@ -19,8 +19,8 @@ sources:
 
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 앱 | 106 | 86 | 36 | 1 | 0 | 0 | 229 |
-| 검사 | 41 | 81 | 29 | 1 | 112 | 2 | 266 |
+| 앱 | 102 | 86 | 36 | 1 | 0 | 0 | 225 |
+| 검사 | 40 | 81 | 29 | 1 | 111 | 2 | 264 |
 | WindowLab | 0 | 17 | 11 | 0 | 0 | 4 | 32 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
@@ -31,13 +31,13 @@ sources:
 
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
-헤더·리소스·테스트·WindowLab 소스는 이 229개 목록에 포함하지 않음.
+헤더·리소스·테스트·WindowLab 소스는 이 225개 목록에 포함하지 않음.
 미연결 `ContentView`나 WindowLab에서도 쓰는 순수 엔진이 컴파일된다는 사실만으로 실제 UI 실행 경로에 연결되었다고 해석하지 않는 계약.
 
 ## 검사 타깃
 
 1. 앱 소스 집합을 기준으로 아래 제외 목록 제거.
-2. `Tests/`의 모든 `.swift` 파일 112개 추가.
+2. `Tests/`의 모든 `.swift` 파일 111개 추가.
 3. 아래 WindowLab 지원 파일 2개 추가.
 
 추가 지원 파일:
@@ -99,9 +99,6 @@ App/Scenes/LauncherChip.swift
 App/Scenes/PermissionOnboardingView.swift
 App/Scenes/PinnedFolderChip.swift
 App/Scenes/SettingsWindowView.swift
-App/Scenes/ShelfChip.swift
-App/Scenes/ShelfGridPopupView.swift
-App/Scenes/ShelfTrayArt.swift
 App/Scenes/StackPopupBackdrop.swift
 App/Scenes/StackPopupChrome.swift
 App/Scenes/StackPopupFanView.swift
