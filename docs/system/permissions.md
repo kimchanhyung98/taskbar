@@ -20,8 +20,8 @@ sources:
     resource: taskbar 저장소의 Platform/Finder/FinderAutomationPermission.swift, FinderWindowContentsReader.swift, FinderTrashClient.swift 및 Core/Support/FinderTrash.swift
     title: Finder 자동화 요청
   - id: event-monitors
-    resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift 및 ScrollReverserMonitor.swift
-    title: 전체 화면 예측과 스크롤 이벤트 처리
+    resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift
+    title: 전체 화면 전환 의도 관찰
   - id: app-entry
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift
     title: 권한과 앱 실행 연결
@@ -45,10 +45,9 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 | 손쉬운 사용 | 창 목록·상태 조회와 창 전환·최소화·위치 조정 | 작업표시줄 런타임 시작 전 확인 |
 | Finder 자동화 | Apple Events로 Finder 창 폴더 조회, 휴지통 상태·작업 | Apple Events 경로에서 자동화 허용 여부 확인 |
 | 전역 입력 이벤트 관찰 | 전체 화면 전환 의도 파악 | 전체 화면 전환 예측 활성화 |
-| 전역 스크롤 이벤트 변경 | 불연속 마우스 휠 방향 반전 | 마우스 휠 반전 활성화 |
 
 손쉬운 사용과 Finder 자동화는 서로 다른 확인 경로.[^permission-model][^finder-permission]
-이벤트 관찰의 범위와 스크롤 수정은 별도 모니터로 구성.[^event-monitors]
+전체 화면 전환 의도는 별도 입력 모니터에서 관찰.[^event-monitors]
 
 ## 설치 위치
 
@@ -143,10 +142,6 @@ launch·shown·appActivated·inAppTrash 상태 갱신 자체는 자동화 요청
 설정 해제 시 해당 모니터 중단.[^event-monitors][^app-entry]
 대상 전환과 관찰 조건은 [전체 화면](/docs/windows/fullscreen.md) 참조.
 
-마우스 휠 반전은 불연속 스크롤의 방향 값만 변경.
-연속 스크롤 이벤트는 그대로 전달.[^event-monitors]
-반전 설정을 끄면 스크롤 모니터 제거.[^app-entry]
-
 이벤트 탭 생성 실패나 반복 비활성화는 오류 로그에 기록.
 반복 비활성화의 재시작 한도를 넘으면 해당 탭은 중단 상태 유지.[^event-monitors]
 이 경로는 별도 사용자 경고 창을 보장하지 않으므로 설정의 켜짐 상태만으로 실제 관찰 성공을 판단할 수 없음.[^event-monitors]
@@ -208,8 +203,8 @@ launch·shown·appActivated·inAppTrash 상태 갱신 자체는 자동화 요청
 ### 런타임 중단과 복구 대상
 
 상실 확정 시 설정 창과 초기 안내 창 닫기.
-휴지통·메신저 자동 등록·배지 문맥·스크롤 반전의 구독 해제.
-스크롤 이벤트 탭·문서 사용 감시·패널·배지·런타임·실행 앱 스토어 중단.
+휴지통·메신저 자동 등록·배지 문맥의 구독 해제.
+문서 사용 감시·패널·배지·런타임·실행 앱 스토어 중단.
 창 조정 컨트롤러는 복원용 상태를 남기고 권한 회복까지 대기.[^app-entry]
 
 권한 회복 후 `restoreAndStopForPermissionRecovery()`를 기다린 다음 컨트롤러 제거.
@@ -240,6 +235,6 @@ launch·shown·appActivated·inAppTrash 상태 갱신 자체는 자동화 요청
 [^permission-model]: [AccessibilityPermissionModel](/Platform/Permissions/AccessibilityPermissionModel.swift), [PermissionService](/Platform/Permissions/PermissionService.swift).
 [^permission-recovery]: [PermissionRecoveryMachine](/Platform/Permissions/PermissionRecoveryMachine.swift), [PermissionRecoveryCoordinator](/Platform/Permissions/PermissionRecoveryCoordinator.swift).
 [^finder-permission]: [FinderAutomationPermission](/Platform/Finder/FinderAutomationPermission.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift), [FinderTrashClient](/Platform/Finder/FinderTrashClient.swift), [FinderTrash](/Core/Support/FinderTrash.swift).
-[^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift), [ScrollReverserMonitor](/Platform/CoreGraphics/ScrollReverserMonitor.swift).
+[^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).
