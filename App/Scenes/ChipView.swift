@@ -405,6 +405,7 @@ struct ChipView: View {
         }
         if item.isAppLevelFallback {
             if isFinderChip { AppMenuBuilder.appendFinderItems(to: menu) }
+            AppMenuBuilder.appendBrowserItems(to: menu, bundleID: bid, pid: item.pid)
             if effectiveStatus == "hidden" {
                 menu.addItem(
                     ClosureMenuItem(String(localized: "Show")) { runtime.activate(windowID: item.actionWindowID) }
@@ -423,6 +424,7 @@ struct ChipView: View {
             menu.addItem(
                 ClosureMenuItem(String(localized: "New Window")) { runtime.newWindow(windowID: item.actionWindowID) }
             )
+            AppMenuBuilder.appendBrowserItems(to: menu, bundleID: bid, pid: item.pid)
             if effectiveStatus == "minimized" {
                 menu.addItem(
                     ClosureMenuItem(String(localized: "Restore")) { runtime.activate(windowID: item.actionWindowID) }

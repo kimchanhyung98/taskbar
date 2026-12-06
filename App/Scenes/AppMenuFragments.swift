@@ -263,6 +263,22 @@ enum AppMenuBuilder {
         menu.addItem(.separator())
     }
 
+    /// 지원 브라우저에만 새 탭·비공개 창 동작 추가.
+    @MainActor
+    static func appendBrowserItems(to menu: NSMenu, bundleID: String?, pid: pid_t? = nil) {
+        guard let bundleID, let browser = SupportedBrowser(rawValue: bundleID) else { return }
+        menu.addItem(
+            ClosureMenuItem(String(localized: "New Tab")) {
+                BrowserMenuCommand.newTab.perform(in: browser, pid: pid)
+            }
+        )
+        menu.addItem(
+            ClosureMenuItem(String(localized: "New Private Window")) {
+                BrowserMenuCommand.newPrivateWindow.perform(in: browser, pid: pid)
+            }
+        )
+    }
+
     // Key codes from HIToolbox/Events.h — defined locally to avoid a Carbon dependency
     private static let keyG: CGKeyCode = 0x05  // kVK_ANSI_G
     private static let keyK: CGKeyCode = 0x28  // kVK_ANSI_K

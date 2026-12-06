@@ -16,6 +16,9 @@ sources:
   - id: executor
     resource: taskbar 저장소의 Platform/Accessibility/AccessibilitySource.swift 및 Platform/AppTracking/ProcessLiveness.swift
     title: 실제 창 명령과 앱 단위 대체 동작
+  - id: browser
+    resource: taskbar 저장소의 Platform/Accessibility/BrowserMenuCommand.swift 및 Tests/Unit/BrowserMenuCommandTests.swift
+    title: 브라우저 메뉴 식별과 실행 조건
   - id: handoff
     resource: taskbar 저장소의 Core/Support/MinimizeHandoffTarget.swift
     title: 최소화·닫기 전 포커스 인계
@@ -261,6 +264,28 @@ Finder 확인은 기본 0.6초 동안 100ms 간격이며 필요하면 핸들 재
 전송 이후 창 생성 여부는 확인하지 않음.
 Command-N의 앱별 의미에 따라 새 문서가 열리거나 아무 변화가 없을 수 있음.[^executor]
 
+## 브라우저 메뉴 명령
+
+지원 번들은 Safari의 `com.apple.Safari`, Chrome의 `com.google.Chrome`, Firefox의 `org.mozilla.firefox`.
+새 탭은 Command-T, 비공개 창은 Safari·Chrome의 Shift-Command-N 또는 Firefox의 Shift-Command-P로 메뉴 항목 식별.
+키 이벤트 전송 대신 AX 메뉴 요소에 `kAXPressAction` 요청.[^browser]
+
+명령 진입 시 손쉬운 사용 권한 확인. 권한이 없으면 실행하지 않음.
+사용자 앱별·전역 단축키 설정에 같은 키·Command·Shift 조합이 있으면 잘못된 항목 실행을 피하기 위해 중단.
+카드의 PID가 주어지면 해당 프로세스만 선택하며, 번들 ID 불일치·종료 상태면 중단.
+PID가 없는 실행 아이콘은 동일 번들의 활성 프로세스, 그 밖의 실행 프로세스 순서로 선택.
+실행 중인 프로세스가 없으면 앱 URL과 번들 ID를 확인한 뒤 `openApplication`으로 실행.[^browser]
+
+대상 앱의 숨김을 해제하고 활성화한 뒤 별도 큐에서 AX 메뉴 조회.
+Command-N과 Command-T가 함께 있는 메뉴를 파일 메뉴로 판별하므로 번역된 메뉴 이름에 의존하지 않음.
+요청 항목이 없거나 비활성·중복이면 실행하지 않음.
+메뉴 준비 재시도 기준은 4초, 조회 사이 대기는 0.12초, 개별 AX 통신 timeout은 0.25초.
+한 번에 가져오는 자식 요소는 최대 64개이며 탐색 중에도 기한 확인.[^browser]
+
+실행 직전에 요소 소유 PID와 앱 생존 상태를 다시 확인.
+응답이 늦어도 이미 처리됐을 수 있으므로 `AXPress`는 한 번만 전송.
+탭·비공개 창의 실제 생성 완료를 확인하거나 실행 오류를 사용자에게 별도 표시하는 경로는 없음.[^browser]
+
 ## 앱 단위 대체 실행
 
 핸들 획득 실패 시 Finder 실제 창은 앱 단위 대체 실행 금지.
@@ -340,6 +365,7 @@ SkyLight 반환 코드는 실제 성공 판정에 반영하지 않으므로 호�
 `AXElementCacheTests`는 PID·CG ID 키, 잘못된 ID 거부, CG 소멸 기준 제거 검증.
 `FinderP0Tests`는 최소화 복원 전 사전 활성화 허용 조건과 창 적격 규칙 검증.
 `MinimizeHandoffTargetTests`는 바로 뒤 형제·다른 앱·미등록 창·대상 누락의 선택 검증.[^tests]
+`BrowserMenuCommandTests`는 지원 번들·단축키·파일 메뉴 판별·비활성·중복·사용자 키 충돌 조건 검증.[^browser]
 순수 판단 테스트와 실제 macOS AX 응답은 별도 검증 대상.
 앱별 API 응답·애니메이션·포커스 전환 확인은 [실행 검증](/docs/development/verification.md) 참조.
 
@@ -347,6 +373,7 @@ SkyLight 반환 코드는 실제 성공 판정에 반영하지 않으므로 호�
 [^match]: [AXWindowMatchPolicy](/Platform/Accessibility/AXWindowMatchPolicy.swift), [WindowFrameMatchPolicy](/Core/Model/WindowFrameMatchPolicy.swift).
 [^cache]: [AXElementCache](/Platform/Accessibility/AXElementCache.swift), [AppTracker](/Platform/AppTracking/AppTracker.swift).
 [^executor]: [AccessibilitySource와 창 실행기](/Platform/Accessibility/AccessibilitySource.swift), [ProcessLiveness](/Platform/AppTracking/ProcessLiveness.swift).
+[^browser]: [브라우저 명령](/Platform/Accessibility/BrowserMenuCommand.swift), [명령 선택 테스트](/Tests/Unit/BrowserMenuCommandTests.swift).
 [^handoff]: [MinimizeHandoffTarget](/Core/Support/MinimizeHandoffTarget.swift).
 [^finder]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [FinderNewWindowTarget](/Core/Support/FinderNewWindowTarget.swift).
 [^tests]: [AXWindowReaderResultTests](/Tests/Unit/AXWindowReaderResultTests.swift), [AXElementCacheTests](/Tests/Unit/AXElementCacheTests.swift), [FinderP0Tests](/Tests/Unit/FinderP0Tests.swift), [MinimizeHandoffTargetTests](/Tests/Unit/MinimizeHandoffTargetTests.swift).
