@@ -28,7 +28,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
 
     private let runtime: AppRuntime
     private let drawerStore: DrawerStore
-    private let messagingStore: MessagingAppStore
     private let badgeStore: BadgeStore
     private let stripOrderStore: StripOrderStore
     private let drawerOrderStore: DrawerOrderStore
@@ -82,7 +81,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     init(
         runtime: AppRuntime,
         drawerStore: DrawerStore,
-        messagingStore: MessagingAppStore,
         badgeStore: BadgeStore,
         stripOrderStore: StripOrderStore,
         drawerOrderStore: DrawerOrderStore,
@@ -105,7 +103,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     ) {
         self.runtime = runtime
         self.drawerStore = drawerStore
-        self.messagingStore = messagingStore
         self.badgeStore = badgeStore
         self.stripOrderStore = stripOrderStore
         self.drawerOrderStore = drawerOrderStore
@@ -121,7 +118,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         self.seedRetryScheduler = seedRetryScheduler
         self.dragController = DragController(
             drawerStore: drawerStore,
-            messagingStore: messagingStore,
             membershipController: appMembershipController,
             dropZonesProvider: { [weak dragHost] source in dragHost?.dragDropZones(for: source) ?? [] },
             // 一块屏一套载体面板（`DragController.CarrierSurface`），按指针所在屏切换——
@@ -295,7 +291,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             overlaySpaceHost: overlaySpaceHost,
             runtime: runtime,
             drawerStore: drawerStore,
-            messagingStore: messagingStore,
             badgeStore: badgeStore,
             stripOrderStore: stripOrderStore,
             drawerOrderStore: drawerOrderStore,

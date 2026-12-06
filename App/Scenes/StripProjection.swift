@@ -7,12 +7,6 @@ import UniformTypeIdentifiers
 /// a pinned folder/shelf entry, or a zone divider.
 enum StripEntry: Identifiable, Hashable {
     case window(StripItem)
-    /// Constant app-icon chip for a pinned messaging app. Carries the main window's
-    /// StripItem when it exists (the chip then *is* that window: toggle + full window
-    /// menu); when the main window is gone, tap sends a reopen (Dock-icon-click
-    /// equivalent) so the app recreates it — verified to work for WeChat even with
-    /// other chat windows visible.
-    case messagingApp(bundleID: String, mainWindow: StripItem?)
     /// 「在程序坞中保留」的应用：运行时照常窗口卡片；退出后收敛成一个 app 图标留在原位。
     /// id 恒为 "app-\(bid)"——与 AppTracker rebuildSnapshot() 的无窗口 fallback token 同串，
     /// 是退出↔占位切换时 live 序连续的命门。
@@ -39,9 +33,6 @@ enum StripEntry: Identifiable, Hashable {
     var id: String {
         switch self {
         case let .window(item): return item.id
-        // Stable id regardless of main-window presence, so the chip doesn't churn
-        // when the main window opens/closes.
-        case let .messagingApp(bid, _): return "msg-app-\(bid)"
         case let .keptApp(bid): return "app-\(bid)"
         case let .pinnedFolder(path): return "folder-\(path)"
         case .shelf: return "shelf"
@@ -54,13 +45,11 @@ enum StripEntry: Identifiable, Hashable {
 
 struct StripProjection {
     var drawerBundleIDs: [String] = []
-    var messagingAbsorbedIDs: Set<String> = []
     var trashAbsorbedIDs: Set<WindowID> = []
     var otherDisplayIDs: Set<String> = []
     let snapshotItems: [StripItem]
     let snapshotBundleIDs: Set<String>
     let hiddenBundleIDs: Set<String>
-    let messaging: [StripEntry]
     let liveNatural: [StripEntry]
     let liveOrderIDs: [String]
     let appKeyByChipID: [String: String]
@@ -69,10 +58,9 @@ struct StripProjection {
     let labelTitleByChipID: [String: String]
     let entries: [StripEntry]
     let layoutKeys: [StripLayoutKey]
-    let messagingIDs: [String]
     let draggingID: String?
     /// 每个 app 在常规区**最靠左**那张卡的 entry id——未读角标只画在这一张上
-    /// （一个未读数不能变成三个红点）。消息区成员不在这里：它们的角标画在区里那枚图标上。
+    /// 같은 앱의 여러 창에 배지를 중복 표시하지 않음.
     let badgeEntryIDByBundle: [String: String]
     /// Chips that draw the front-window bar this round (`FrontWindowIndicatorDecision`).
     let frontWindowChipIDs: Set<String>
@@ -119,37 +107,6 @@ struct StripProjection {
     }
 }
 
-// MARK: - Messaging zone diagnostics
-
-/// 永久的异常路径诊断（同 `[tabfold]`：单窗口、认得出的正常路径零输出）：消息区成员**认不出主窗口**，
-/// 或者**有不止一扇真窗口**（这时「挑中了哪扇」本身就是要查的事）时，记一行这个 app 的每扇窗
-/// （id + 原始标题）、挑中的主窗口和名字表此刻认得的写法。按签名去重——同一组窗口 + 同一个
-/// 结论只记一次，变了才再记。走 `Logger` 不走 `print`：`open` 起的构建 stdout 是
-/// 丢掉的，而 `log show --predicate 'category == "MessagingZone"'` 事后随时能读（notice 级才落盘）。
-///
-/// 2026-08-23 加：owner 报「微信消息区一张卡、常规区一张卡」，调试台窗口又有一半在屏幕外，
-/// 三轮追问都定不了是「标题不是微信」还是「名字表没认出微信」——有这一行当场就知道。
-enum MessagingZoneDiagnostics {
-    private static let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "MessagingZone")
-    private static let lock = NSLock()
-    private static var lastSignatureByBundle: [String: String] = [:]
-
-    static func record(bundleID: String, windows: [StripItem], mainID: String?) {
-        let described = windows.map { "\($0.id):\($0.title.isEmpty ? "<empty>" : $0.title)" }
-        let signature = described.joined(separator: "|") + "→" + (mainID ?? "none")
-        lock.lock()
-        let unchanged = lastSignatureByBundle[bundleID] == signature
-        if !unchanged { lastSignatureByBundle[bundleID] = signature }
-        lock.unlock()
-        guard !unchanged else { return }
-        let known = AppDisplayNameResolver.knownAppNames(for: bundleID).sorted().joined(separator: ", ")
-        // notice 而不是 info：info 级默认不落盘，`log show` 事后读不到（只有 `log stream` 当场能看）。
-        logger.notice(
-            "[msgmain] bid=\(bundleID, privacy: .public) windows=[\(described.joined(separator: ", "), privacy: .public)] known=[\(known, privacy: .public)] main=\(mainID ?? "none", privacy: .public)"
-        )
-    }
-}
-
 // MARK: - Layout Animation Key
 
 struct StripLayoutKey: Equatable {
@@ -169,8 +126,6 @@ struct StripLayoutKey: Equatable {
             } else {
                 form = .single
             }
-        case .messagingApp:
-            form = .launcher  // both states render as a fixed-size icon chip
         case .keptApp:
             form = .launcher  // fixed-size kept-app icon chip
         case .pinnedFolder:

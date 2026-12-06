@@ -9,10 +9,8 @@ extension DockStripView {
     /// Kept launcher uses the same shared membership projection (strip surface).
     func keptAppMembershipItems(bundleID: String) -> [LauncherMembershipItem] {
         LauncherMembershipItem.items(
-            surface: .strip,
             bundleID: bundleID,
             isKept: keptAppStore.contains(bundleID),
-            isMessaging: messagingStore.contains(bundleID),
             controller: appMembershipController
         )
     }
@@ -149,27 +147,6 @@ extension DockStripView {
             height: shelfFrame.height
         )
         onShelfPopupToggle(screenRect)
-    }
-
-    /// Dock-icon-click equivalent: unhide + reopen. The app recreates its main window
-    /// even when other windows are visible (verified with WeChat, 2026-06-12).
-    /// 消息区图标**认不出主窗口**时的左键（第 3 条兜底，2026-08-23）：
-    /// - app 没有任何真窗口 → 叫回主窗口（owner 每天「关主窗 → 点图标叫回来」的流程，不能变）；
-    /// - 有窗口但认不出哪扇是主 → **整个 app 的开关**：在前台就收起、否则唤到前台。图标永远
-    ///   有反应，代价是独立聊天窗一起收——比改前「只能叫不能收」强。逻辑复用抽屉图标那份
-    ///   `LauncherChip.performDefaultTap`，不另抄一遍「前台就收起、否则唤出」。
-    static func messagingFallbackTap(bundleID: String, hasRealWindow: Bool) {
-        guard hasRealWindow else {
-            reopenMainWindow(bundleID: bundleID)
-            return
-        }
-        LauncherChip.performDefaultTap(
-            bundleID: bundleID,
-            isRunning: true,
-            finderHasRealWindow: false,  // 访达进不了消息区
-            launch: {},
-            onOpen: nil
-        )
     }
 
     static func reopenMainWindow(bundleID: String) {

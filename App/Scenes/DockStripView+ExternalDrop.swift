@@ -126,7 +126,6 @@ extension DockStripView {
         }
         return StripDropRouting.appDropMayWidenOnHover(
             isRunning: runningApplicationStore.isRunning(bundleID),
-            isMessaging: messagingStore.contains(bundleID),
             isFinder: FinderTaskbarPolicy.isFinder(bundleID),
             hasEntryOnStrip: !freshProjection().liveEntryIDs(bundleID: bundleID).isEmpty
         )

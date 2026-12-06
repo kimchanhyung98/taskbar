@@ -72,16 +72,6 @@ extension PanelCoordinator {
         drawerOrderStore.sync(members: members)
     }
 
-    func subscribeMessagingStoreWidth() {
-        messagingStoreWidthSubscription = messagingStore.$bundleIDs
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { [weak self] in
-                    self?.relayout(animated: true)
-                }
-            }
-    }
-
     func subscribeKeptAppStore() {
         keptAppStoreSubscription = keptAppStore.$bundleIDs
             .receive(on: DispatchQueue.main)

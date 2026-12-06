@@ -15,10 +15,4 @@ final class FinderTaskbarPolicyTests: XCTestCase {
         XCTAssertFalse(FinderTaskbarPolicy.showsAppLevelEntry(isKept: false))
     }
 
-    /// 抽屉与保留都放开了，消息区仍然不放开。
-    func testMessagingStaysClosedToFinder() {
-        XCTAssertFalse(FinderTaskbarPolicy.canMarkMessaging(FinderTaskbarPolicy.bundleID))
-        XCTAssertFalse(FinderTaskbarPolicy.canMarkMessaging(""))
-        XCTAssertTrue(FinderTaskbarPolicy.canMarkMessaging("com.example.chat"))
-    }
 }

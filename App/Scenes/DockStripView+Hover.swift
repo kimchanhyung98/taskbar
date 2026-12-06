@@ -77,8 +77,6 @@ extension DockStripView {
         switch entry {
         case let .window(item):
             return appBubbleName(bundleID: item.bundleIdentifier, fallback: item.appID)
-        case let .messagingApp(bid, _):
-            return appBubbleName(bundleID: bid, fallback: bid)
         case let .keptApp(bid):
             return appBubbleName(bundleID: bid, fallback: bid)
         case .trash:
@@ -159,7 +157,6 @@ extension DockStripView {
     private func allStripChipFrames() -> [CGRect] {
         var frames = Array(chipFrames.values)
         frames.append(contentsOf: folderChipFrames.values)
-        frames.append(contentsOf: messagingChipFrames.values)
         if shelfFrame != .zero { frames.append(shelfFrame) }
         if settingsStore.showTrash, trashFrame != .zero { frames.append(trashFrame) }
         return frames

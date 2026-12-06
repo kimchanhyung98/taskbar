@@ -66,7 +66,7 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 7. [앱 소속](/docs/apps/membership.md)과 실행 앱 상태를 창 목록과 별도로 구성.
 8. [카드 투영](/docs/taskbar/overview.md)과 [작업 실행](/docs/taskbar/interaction.md) 연결.
 9. [순서·드래그](/docs/taskbar/ordering.md)와 [서랍](/docs/apps/drawer.md) 연결.
-10. [왼쪽 고정·메신저](/docs/apps/messaging.md)와 배지 감시 연결.
+10. [메신저 분류와 배지 감시](/docs/apps/messaging.md) 연결.
 11. [화면 배치](/docs/windows/displays.md), [패널](/docs/taskbar/panels.md), [전체 화면](/docs/windows/fullscreen.md) 연결.
 12. [폴더](/docs/files/folders.md)·[Shelf](/docs/files/shelf.md)·[휴지통](/docs/files/trash.md)에 [파일 이동](/docs/files/file-transfer.md) 연결.
 13. [입력](/docs/system/input.md)·[진단](/docs/system/diagnostics.md)·[외부 연동](/docs/system/integrations.md) 연결.
@@ -85,8 +85,8 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | 프로세스·창 수집 | `AppTracker`, `AppWindowObserver`, CG 목록, PID 세대·이벤트·주기 조정 | [창 추적](/docs/windows/tracking.md) |
 | OS 창 실행 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, Finder 창 열기 | [손쉬운 사용](/docs/windows/accessibility.md) |
 | 동작 계획·피드백 | `LifecycleActionPlanner`, `IntentPipeline`, 예상 상태·중복 요청·실행 대기 | [작업 실행](/docs/taskbar/interaction.md) |
-| 앱 소속·실행 상태 | `AppMembershipController`, 보존·서랍·왼쪽 고정 저장소, `RunningApplicationStore` | [앱 보존과 배치](/docs/apps/membership.md) |
-| 앱 이름·주 창·배지 | 앱 이름 캐시, 메신저 등록, 주 창 흡수, Dock 배지 읽기 | [왼쪽 고정과 메신저](/docs/apps/messaging.md) |
+| 앱 소속·실행 상태 | `AppMembershipController`, 보존·서랍 저장소, `RunningApplicationStore` | [앱 보존과 배치](/docs/apps/membership.md) |
+| 메신저 배지 | 기존 메신저 분류, Dock 배지 읽기 | [메신저 배지](/docs/apps/messaging.md) |
 | 일반 표시 | `StripItem`, `StripProjection`, 제목·전면 표시·흡수·필터 | [카드와 영역](/docs/taskbar/overview.md) |
 | 순서·드래그 | 순서 저장소, `DragController`, 블록 착지·교차 화면·외부 드롭 | [순서와 드래그](/docs/taskbar/ordering.md) |
 | 서랍·앱 실행 | 검색·정렬·앱 메뉴·실행 URL 선택·창 생성 대기 | [서랍](/docs/apps/drawer.md) |
@@ -127,11 +127,9 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | 최소화·활성화 연속 요청 | 예상 상태로 다음 클릭 계획, 닫기·종료의 중복 잠금과 분리 | 실행 |
 | 보존 앱의 마지막 창 닫힘·프로세스 유지 | 실행 표시를 창 목록 부재만으로 종료 처리하지 않음 | 실행 앱 상태 |
 | 보존 앱 종료·재실행 | 종료 아이콘 유지 후 실제 카드로 전환, 사용자 앱 순서 유지 | 소속·순서 |
-| 보존·서랍·왼쪽 고정이 모두 켜진 앱 | 서랍 표시 우선 | 소속·투영 |
-| 왼쪽 고정 해제 | 보존·서랍 설정 유지 | 소속 |
+| 보존·서랍이 모두 켜진 앱 | 서랍 표시 우선 | 소속·투영 |
 | 서랍 미보존 앱 종료 | 표시 대상에서 제외, 설정 소속과 표시 집합 구분 | 서랍 |
-| 메신저 자동 등록 조건 충족 | 주 창 식별 가능 시 최초 등록·보존 초기화 | 메신저 |
-| 메신저의 추가 창 생성 | 주 창만 왼쪽 고정으로 흡수, 추가 창은 일반 영역 | 투영 |
+| 메신저의 추가 창 생성 | 각 창을 일반 영역에 표시, 가장 왼쪽 앱 카드에 배지 표시 | 투영 |
 | 화면별 분리 모드에서 유효 화면 UUID가 있는 창 분산 | 각 귀속 화면에 표시 | 화면·투영 |
 | 실행 중인 창 없는 일반 보존 앱, 화면별 분리 모드 | 하나의 화면에 표시 | 화면·투영 |
 | 종료한 일반 보존 앱, 여러 작업표시줄 표시 | 종료 아이콘을 모든 작업표시줄에 표시 | 화면·투영 |

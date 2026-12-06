@@ -35,7 +35,7 @@ sources:
 | 정보 | 저장 단위 | 재실행·재부팅 시 동작 |
 |---|---|---|
 | 앱 표시·숨김·단축키 설정 | 앱 환경설정 키 | 저장값 복원 |
-| 고정·메신저·서랍 소속 | 번들 ID 배열과 제외 집합 | 앱 종료 후에도 소속 유지 |
+| 고정·서랍 소속 | 번들 ID 배열 | 앱 종료 후에도 소속 유지 |
 | 실시간 작업 순서 | 카드 ID와 부팅 시각 | 같은 부팅 안에서만 정확한 순서 복원 |
 | 고정 앱 순위 | 번들 ID 배열 | 컴퓨터 재부팅 후에도 순위 사용 |
 | 서랍 순서 | 번들 ID 배열 | 현재 보이지 않는 소속 앱도 순서 유지 |
@@ -144,8 +144,8 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 |---|---|
 | `keptAppBundleIDsV3` | 종료 후에도 유지할 고정 앱 |
 | `keptAppFinderSeededV1` | Finder의 한 번만 수행하는 기본 고정 표시 |
-| `messagingBundleIDsV2` | 메신저 영역의 앱 목록과 순서 |
-| `messagingOptOutBundleIDsV2` | 자동 재등록을 막는 사용자 제외 |
+| `messagingBundleIDsV2` | 기존 메신저 목록. 고정 앱 이관·배지 분류에 읽기만 사용 |
+| `messagingOptOutBundleIDsV2` | 사용하지 않는 기존 제외 목록. 변경하지 않음 |
 | `drawerBundleIDs` | 서랍에 배치한 앱 |
 | `drawerDisplayOrder` | 전체 서랍 소속의 표시 순서 |
 
@@ -157,14 +157,11 @@ V3·V2가 모두 없으면 `keptAppBundleIDs`, `pinnedAppBundleIDs`, `drawerBund
 빈 결과도 V3 키를 저장해 이전 목록의 반복 합치기 방지.
 고정 앱의 이전 키는 되돌리기 호환성을 위해 읽기 전용으로 유지.[^memberships]
 
-메신저 목록과 제외 목록은 각각 독립적으로 V2 존재 여부 확인.
-각 V2 키가 없으면 대응하는 `messagingBundleIDs`·`messagingOptOutBundleIDs` 값을 복사하고 이전 키 보존.
-V2 키가 있으면 잘못된 타입도 빈 목록으로 해석하며 이전 값과 다시 합치지 않음.
-메신저 소속은 순서 있는 String 배열, opt-out은 String 배열을 Set으로 해석.
-mark는 opt-out 제거 후 미소속 ID를 뒤에 추가, unmark는 소속 제거와 opt-out 추가.
-초기 배열 전체의 공백·중복 정리는 수행하지 않음.
-사용자가 메신저 영역에서 뺀 앱은 자동 배치 대상에서 제외.
-메신저 분류와 배지 표시 의미는 [앱 소속](/docs/apps/membership.md) 참조.[^memberships]
+배지 분류는 `messagingBundleIDsV2`가 있으면 해당 값, 없으면 `messagingBundleIDs` 사용.
+V2가 있으면 빈 배열이나 잘못된 타입이어도 이전 목록과 다시 합치지 않음.
+읽은 목록은 집합으로 변환하며, 소속·순서·자동 등록 제외 값을 쓰지 않음.
+기존 제외 키는 읽거나 삭제하지 않음.
+메신저 분류와 배지 표시 의미는 [메신저 배지](/docs/apps/messaging.md) 참조.[^memberships]
 
 Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 true로 기록한 후 Finder 추가.
 한 번 seed가 끝난 뒤 수동으로 제거한 Finder는 다시 추가하지 않음.

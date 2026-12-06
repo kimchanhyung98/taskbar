@@ -289,8 +289,6 @@ enum InventorySeatReleasePlan {
 struct InventoryOrderProjectionChangedPayload: Codable, Equatable {
     let previousLiveIDs: [String]
     let currentLiveIDs: [String]
-    let absorbedMessagingMainIDs: [String]
-    let visibleMessagingBundleIDs: [String]
     let drawerBundleIDs: [String]
     let appKeyByChipID: [String: String]
 }
@@ -300,8 +298,6 @@ struct InventoryOrderProjectionChangedPayload: Codable, Equatable {
 /// 构造它本身有成本（整份 appKey 字典 + 三个数组），所以**只在日志开着时才构造**。
 struct InventoryOrderProjectionSample: Equatable {
     let currentLiveIDs: [String]
-    let absorbedMessagingMainIDs: [String]
-    let visibleMessagingBundleIDs: [String]
     let drawerBundleIDs: [String]
     let appKeyByChipID: [String: String]
 
@@ -309,8 +305,6 @@ struct InventoryOrderProjectionSample: Equatable {
         InventoryOrderProjectionChangedPayload(
             previousLiveIDs: previousLiveIDs,
             currentLiveIDs: currentLiveIDs,
-            absorbedMessagingMainIDs: absorbedMessagingMainIDs,
-            visibleMessagingBundleIDs: visibleMessagingBundleIDs,
             drawerBundleIDs: drawerBundleIDs,
             appKeyByChipID: appKeyByChipID
         )

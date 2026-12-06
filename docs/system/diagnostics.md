@@ -19,9 +19,9 @@ sources:
   - id: inventory-log
     resource: taskbar 저장소의 Platform/AppTracking/WindowInventoryAnomalyLog.swift
     title: 상세 창 추적 로그
-  - id: messaging-log
-    resource: taskbar 저장소의 App/Scenes/StripProjection.swift, DockStripView+Projection.swift 및 Platform/Finder/FinderWindowContentsReader.swift
-    title: 메신저 및 Finder 사용자 데이터 로그
+  - id: finder-log
+    resource: taskbar 저장소의 Platform/Finder/FinderWindowContentsReader.swift
+    title: Finder 사용자 데이터 로그
   - id: diagnostic-tests
     resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift
     title: 진단 수명·크기 제한·문제 로그 테스트
@@ -78,20 +78,20 @@ Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-colle
 | unit | 작업표시줄 surface ID, 화면 UUID·크기, `visible`, 숨김 `reasons`, `fullscreen`, 판정 `source` |
 | 표시 이력 | epoch 초 `at`, `unit`, `screen`, `visible`, `reasons`, `source` |
 | Strip entry | `unit`, 4자리 `position`, `kind`, `bundle`, `token`, `cgID`, `min` |
-| 앱 header | 앱 이름·번들 ID·PID, 활성화 policy, hidden·messaging·finder·kept Bool |
+| 앱 header | 앱 이름·번들 ID·PID, 활성화 policy, hidden·finder·kept Bool |
 | 앱 admission | verdict, source, epoch 초 at 또는 `not recorded` |
 | F1 identity | `token`, active CG ID, former ID 개수, 최소화 여부 |
 | F1 retention | `everSeenVisible`, `minAbsentAge`, `absentProbe`, 화면 UUID 앞 8자, `age`, `CGpresent`, `onScreen`, `shadowPool` |
 | F1 placement | `E=` 뒤 surface와 위치 또는 제외 사유, 미확정 시 unknown |
 | F2 reread | epoch 초 at, cgID, role, subrole, 크기, onScreen, layer, min |
 | F2 판단 | `currentWindowEligibility`, 매칭한 seats token 목록 |
-| 제목 판단 | `messagingMainTitle`, `finderGeneric`, `filtered`, F1의 `messagingAbsorbed` |
+| 제목 판단 | `finderGeneric`, `filtered` |
 
 실제 값은 문자열 보고서이며 JSON 스키마가 아님.
 일반 Bool은 Swift 문자열 true/false, `DiagnosticText.flag`를 거친 값은 1/0/? 사용.
 `?`는 확인되지 않은 상태이며 false와 구분.[^diagnostic-collector][^diagnostic-report]
 
-Strip entry 종류는 window, messagingApp, keptApp, pinnedFolder, shelf, trash.
+Strip entry 종류는 window, keptApp, pinnedFolder, shelf, trash.
 divider와 externalDropGhost는 기록 제외.
 앱과 연결할 수 없는 항목·폴더·Shelf·휴지통은 추가 항목으로 기록.
 같은 surface 안에서 같은 PID·CG ID가 반복되면 중복 후보.
@@ -259,11 +259,9 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 새 줄을 더하면 기준을 넘는 비어 있지 않은 파일은 기록 전에 회전.
 디렉토리 0700, 로그·잠금 파일 0600, 오류 후 한 번 보고하고 해당 인스턴스 기록 중단.[^inventory-log]
 
-메신저 주 창을 정하지 못하거나 실제 창이 여러 개인 경우에는 별도 `MessagingZone` 시스템 로그 사용.
-이 경로는 원문 창 제목을 `privacy: .public`으로 기록.
-FinderContents도 폴더 경로·원문 URL·대체 경로의 창 제목을 `privacy: .public`으로 기록.
+FinderContents는 폴더 경로·원문 URL·대체 경로의 창 제목을 `privacy: .public`으로 기록.
 이는 진단 보고서의 Include Window Titles 옵션과 별개인 시스템 로그 경로.
-따라서 현재 구현의 모든 창 제목·파일 경로 로그가 비공개라는 보장은 없음.[^messaging-log]
+따라서 현재 구현의 모든 창 제목·파일 경로 로그가 비공개라는 보장은 없음.[^finder-log]
 
 ## 구성 요소와 테스트 계약
 
@@ -282,5 +280,5 @@ FinderContents도 폴더 경로·원문 URL·대체 경로의 창 제목을 `pri
 [^diagnostic-report]: [DiagnosticReport](/App/Composition/DiagnosticReport.swift).
 [^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).
 [^inventory-log]: [WindowInventoryAnomalyLog](/Platform/AppTracking/WindowInventoryAnomalyLog.swift).
-[^messaging-log]: [StripProjection](/App/Scenes/StripProjection.swift), [DockStripView+Projection](/App/Scenes/DockStripView+Projection.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift).
+[^finder-log]: [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift).
 [^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift).

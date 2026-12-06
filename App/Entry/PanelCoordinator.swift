@@ -107,7 +107,6 @@ final class PanelCoordinator: NSObject {
 
     let runtime: AppRuntime
     let drawerStore: DrawerStore
-    let messagingStore: MessagingAppStore
     let badgeStore: BadgeStore
     let stripOrderStore: StripOrderStore
     let drawerOrderStore: DrawerOrderStore
@@ -263,7 +262,6 @@ final class PanelCoordinator: NSObject {
     var pinnedFolderViewModeSubscription: AnyCancellable?
     var snapshotWidthSubscription: AnyCancellable?
     var drawerStoreWidthSubscription: AnyCancellable?
-    var messagingStoreWidthSubscription: AnyCancellable?
     var keptAppStoreSubscription: AnyCancellable?
     var runningApplicationStoreSubscription: AnyCancellable?
     var dragSpringSubscription: AnyCancellable?
@@ -439,7 +437,6 @@ final class PanelCoordinator: NSObject {
         overlaySpaceHost: OverlaySpaceHost?,
         runtime: AppRuntime,
         drawerStore: DrawerStore,
-        messagingStore: MessagingAppStore,
         badgeStore: BadgeStore,
         stripOrderStore: StripOrderStore,
         drawerOrderStore: DrawerOrderStore,
@@ -457,7 +454,6 @@ final class PanelCoordinator: NSObject {
         self.overlaySpaceHost = overlaySpaceHost
         self.runtime = runtime
         self.drawerStore = drawerStore
-        self.messagingStore = messagingStore
         self.badgeStore = badgeStore
         self.stripOrderStore = stripOrderStore
         self.drawerOrderStore = drawerOrderStore
@@ -481,7 +477,6 @@ final class PanelCoordinator: NSObject {
         prepareSparePopupPanel()
         subscribeSnapshotWidth()
         subscribeDrawerStoreWidth()
-        subscribeMessagingStoreWidth()
         subscribeKeptAppStore()
         subscribeRunningApplicationStore()
         subscribeDragSpringLoad()
@@ -635,7 +630,7 @@ final class PanelCoordinator: NSObject {
     // MARK: - Drag Controller (拖卡进抽屉 路线 C)——控制器由编排层创建并注入，这里只提供几何
 
     /// 投放候选区（屏幕坐标），按拖动来源分：
-    /// - `.strip` / `.messaging`（任务条卡/消息 chip 找收纳目标）= 胶囊可见内容区 + 8pt 容错（胶囊 frame 含
+    /// - `.strip`（任务条卡找收纳目标）= 胶囊可见内容区 + 8pt 容错（胶囊 frame 含
     ///   shadowPadding=20 透明边，减 20 得 52×52 可见区，再外扩 8 容错，不能更宽——胶囊紧挨任务条，太宽会
     ///   "拖到附近就被收走"）；抽屉打开时叠加抽屉可见内容区。任务条本身不是它们的投放区。
     /// - `.drawer`（抽屉图标找移回目标）= 任务条 dock 面板可见内容区（减 shadowPadding）。

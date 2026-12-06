@@ -10,7 +10,6 @@ final class DragControllerConversionTests: XCTestCase {
 
     private var drawer: DrawerStore!
     private var kept: KeptAppStore!
-    private var messaging: MessagingAppStore!
     private var membership: AppMembershipController!
     private var controller: DragController!
     /// 固定投放区：命中判定只看 beginDrag 的起点坐标。
@@ -26,11 +25,9 @@ final class DragControllerConversionTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         drawer = DrawerStore(defaults: defaults)
         kept = KeptAppStore(defaults: defaults)
-        messaging = MessagingAppStore(defaults: defaults)
-        membership = AppMembershipController(keptAppStore: kept, drawerStore: drawer, messagingStore: messaging)
+        membership = AppMembershipController(keptAppStore: kept, drawerStore: drawer)
         controller = DragController(
             drawerStore: drawer,
-            messagingStore: messaging,
             membershipController: membership,
             dropZonesProvider: { [dropZone] _ in [dropZone] },
             screensProvider: { NSScreen.screens }
@@ -120,20 +117,6 @@ final class DragControllerConversionTests: XCTestCase {
         controller.cancelDrag()
     }
 
-    /// 抽屉消息应用释放进消息区走的是另一条路（`convertDrawerToMessaging`），认领 / 放手必须同款：
-    /// 漏掉放手，撤销后指针再进另一条 strip 的消息区就没人能释放；漏掉认领，两条 strip 每 tick 互相撤销。
-    func testDrawerToMessagingClaimClearsOnRevert() {
-        messaging.mark("chat")
-        drawer.add("chat")
-        begin(.drawer, "chat", at: outsideZone)
-        controller.claimStripSurface("strip-B")
-        controller.convertDrawerToMessaging()
-        XCTAssertEqual(controller.activeStripSurfaceID, "strip-B")
-        controller.revertDrawerToMessaging()
-        XCTAssertNil(controller.activeStripSurfaceID, "撤销释放即放手认领")
-        controller.cancelDrag()
-    }
-
     // MARK: - 拖出即合拢（owner 2026-09-03：卡离开条 → 空位合拢、条缩短；回来再让位）
 
     func testLeavingTheStripCollapsesTheSlotAndEnteringRestoresIt() {
@@ -163,20 +146,6 @@ final class DragControllerConversionTests: XCTestCase {
         controller.noteStripLeft(surfaceID: "strip-B")
         XCTAssertEqual(controller.activeStripSurfaceID, "strip-B", "出框也不交还：指针还在 B 屏")
         XCTAssertTrue(controller.stripSlotCollapsed)
-        controller.cancelDrag()
-    }
-
-    /// 消息 chip 不跨条：进了别的条不算回来。
-    func testMessagingChipOnlyRestoresOnItsOwnStrip() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: outsideZone, surface: "strip-A")
-        controller.noteStripLeft(surfaceID: "strip-A")
-        XCTAssertTrue(controller.stripSlotCollapsed)
-        controller.noteStripEntered(surfaceID: "strip-B", displayUUID: nil)
-        XCTAssertTrue(controller.stripSlotCollapsed, "别的条不算")
-        XCTAssertEqual(controller.activeStripSurfaceID, "strip-A", "消息 chip 不换手")
-        controller.noteStripEntered(surfaceID: "strip-A", displayUUID: nil)
-        XCTAssertFalse(controller.stripSlotCollapsed)
         controller.cancelDrag()
     }
 
@@ -482,7 +451,6 @@ final class DragControllerConversionTests: XCTestCase {
     private func makeStashingController() -> DragController {
         DragController(
             drawerStore: drawer,
-            messagingStore: messaging,
             membershipController: membership,
             dropZonesProvider: { [dropZone] _ in [dropZone] },
             screensProvider: { NSScreen.screens },
@@ -559,116 +527,10 @@ final class DragControllerConversionTests: XCTestCase {
 
     // MARK: - 消息区 chip → 抽屉（收纳预览）
 
-    func testMessagingToDrawerConvertFlipsPayloadAndAddsMember() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: outsideZone)
-        controller.convertMessagingToDrawer()
-        XCTAssertTrue(drawer.contains("chat"))
-        XCTAssertEqual(controller.draggingPayload?.source, .drawer)
-        XCTAssertTrue(controller.isConvertedFromMessaging)
-        XCTAssertTrue(messaging.contains("chat"), "收纳不清消息 flag")
-    }
-
-    func testMessagingToDrawerRevertRestoresOriginal() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: outsideZone)
-        controller.convertMessagingToDrawer()
-        controller.revertMessagingFromDrawer()
-        XCTAssertFalse(drawer.contains("chat"))
-        XCTAssertEqual(controller.draggingPayload?.source, .messaging)
-        XCTAssertFalse(controller.isConvertedFromMessaging)
-    }
-
-    func testMessagingToDrawerDropInsideDrawerCommits() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: outsideZone)
-        controller.convertMessagingToDrawer()
-        controller.endDrag()  // 抽屉体内松手（不在外部投放区）
-        XCTAssertTrue(drawer.contains("chat"), "落定后仍是抽屉成员")
-        XCTAssertNil(controller.draggingPayload)
-        XCTAssertFalse(controller.isConvertedFromMessaging, "commit 清转换态")
-    }
-
-    func testMessagingToDrawerCancelRollsBack() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: outsideZone)
-        controller.convertMessagingToDrawer()
-        controller.cancelDrag()
-        XCTAssertFalse(drawer.contains("chat"), "取消恢复原成员关系")
-        XCTAssertNil(controller.draggingPayload)
-    }
-
-    /// 未进抽屉体、在胶囊投放区松手 → 收纳（等同任务条卡胶囊落点）。
-    func testMessagingChipDropOnCapsuleStashes() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: insideZone)
-        controller.endDrag()
-        XCTAssertTrue(drawer.contains("chat"))
-    }
-
-    /// 桌面/文件夹区/live 区（非投放区）松手 → 原地不动。
-    func testMessagingChipDropOutsideDoesNothing() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: outsideZone)
-        controller.endDrag()
-        XCTAssertFalse(drawer.contains("chat"))
-        XCTAssertTrue(messaging.contains("chat"))
-    }
-
     // MARK: - 抽屉里的消息应用 → 消息区（临时释放）
 
-    func testDrawerToMessagingReleaseRemovesMemberAndFlipsPayload() {
-        messaging.mark("chat")
-        drawer.add("chat")
-        begin(.drawer, "chat", at: outsideZone)
-        controller.convertDrawerToMessaging()
-        XCTAssertFalse(drawer.contains("chat"))
-        XCTAssertEqual(controller.draggingPayload?.source, .messaging)
-        XCTAssertTrue(controller.isReleasedToMessaging)
-    }
-
-    func testDrawerToMessagingRevertRestoresDrawer() {
-        messaging.mark("chat")
-        drawer.add("chat")
-        begin(.drawer, "chat", at: outsideZone)
-        controller.convertDrawerToMessaging()
-        controller.revertDrawerToMessaging()
-        XCTAssertTrue(drawer.contains("chat"))
-        XCTAssertEqual(controller.draggingPayload?.source, .drawer)
-        XCTAssertFalse(controller.isReleasedToMessaging)
-    }
-
-    func testDrawerToMessagingDropCommits() {
-        messaging.mark("chat")
-        drawer.add("chat")
-        begin(.drawer, "chat", at: outsideZone)
-        controller.convertDrawerToMessaging()
-        controller.endDrag()  // 消息区内松手（非投放区）
-        XCTAssertFalse(drawer.contains("chat"), "落定：已离开抽屉")
-        XCTAssertTrue(messaging.contains("chat"), "消息 flag 原样")
-        XCTAssertNil(controller.draggingPayload)
-    }
-
-    func testDrawerToMessagingCancelRollsBack() {
-        messaging.mark("chat")
-        drawer.add("chat")
-        begin(.drawer, "chat", at: outsideZone)
-        controller.convertDrawerToMessaging()
-        controller.cancelDrag()
-        XCTAssertTrue(drawer.contains("chat"), "取消回到抽屉")
-    }
-
-    /// 消息成员的抽屉图标在任务条（消息区范围外）松手 → 不走降级 unstash,留在抽屉（评审 P1-3）。
-    func testMessagingMemberDrawerDragNeverFallbackUnstashes() {
-        messaging.mark("chat")
-        drawer.add("chat")
-        begin(.drawer, "chat", at: insideZone)  // 投放区内（任务条面板）
-        controller.endDrag()
-        XCTAssertTrue(drawer.contains("chat"))
-    }
-
     /// 非消息成员保持既有降级路径：任务条上松手 → 移出抽屉。
-    func testNonMessagingDrawerDragFallbackUnstashes() {
+    func testDrawerDragFallbackUnstashes() {
         drawer.add("plain")
         begin(.drawer, "plain", at: insideZone)
         controller.endDrag()
@@ -785,26 +647,6 @@ final class DragControllerConversionTests: XCTestCase {
         controller.endDrag()
         XCTAssertTrue(drawer.contains("app"))
         XCTAssertTrue(kept.contains("app"))
-    }
-
-    /// 入口 3/4：消息区 chip 拖进抽屉体。消息身份不受影响。
-    func testMessagingChipDroppedInsideDrawerEnablesKept() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: outsideZone)
-        controller.convertMessagingToDrawer()
-        controller.endDrag()
-        XCTAssertTrue(drawer.contains("chat"))
-        XCTAssertTrue(kept.contains("chat"))
-        XCTAssertTrue(messaging.contains("chat"))
-    }
-
-    /// 入口 4/4：消息区 chip 落在胶囊上。
-    func testMessagingChipDroppedOnCapsuleEnablesKept() {
-        messaging.mark("chat")
-        begin(.messaging, "chat", at: insideZone)
-        controller.endDrag()
-        XCTAssertTrue(drawer.contains("chat"))
-        XCTAssertTrue(kept.contains("chat"))
     }
 
     /// 负样本：抽屉内重排落定 —— 没有新成员加入，不该打开 kept。

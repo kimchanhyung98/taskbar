@@ -30,9 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let keptAppStore = KeptAppStore()
     lazy var stripOrderStore = StripOrderStore(
         keptIDsProvider: { [keptAppStore] in Set(keptAppStore.bundleIDs) },
-        stableKeptOrderProvider: { [keptAppStore, messagingStore] in
-            keptAppStore.bundleIDs.filter { !messagingStore.contains($0) }
-        },
+        stableKeptOrderProvider: { [keptAppStore] in keptAppStore.bundleIDs },
         inventoryLog: inventoryLog
     )
     let drawerOrderStore = DrawerOrderStore()
@@ -42,8 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let runningApplicationStore = RunningApplicationStore()
     private(set) lazy var appMembershipController = AppMembershipController(
         keptAppStore: keptAppStore,
-        drawerStore: drawerStore,
-        messagingStore: messagingStore
+        drawerStore: drawerStore
     )
     /// lazy：sortOrderProvider 要引用 pinnedFolderStore（封面跟随该文件夹当前排序的第一个文件）。
     private(set) lazy var folderCoverStore = PinnedFolderCoverStore(
@@ -76,7 +73,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 store: self.settingsStore,
                 kept: self.keptAppStore,
                 drawer: self.drawerStore,
-                messaging: self.messagingStore,
                 folders: self.pinnedFolderStore,
                 appVersion: self.settingsCoordinator.versionTitle,
                 includeTitles: includesTitles,
@@ -99,7 +95,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionHostingView: NSHostingView<PermissionOnboardingWindowContent>?
     private var welcomeWindow: NSWindow?
     private var workspaceObservers: [NSObjectProtocol] = []
-    private var messagingAutoRegisterSubscription: AnyCancellable?
     private var badgeContextSubscription: AnyCancellable?
     private var windowLiftSettingSubscription: AnyCancellable?
     private var trashSettingSubscription: AnyCancellable?
@@ -512,56 +507,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startTaskbarRuntime() {
         DiagnosticReport.armFirstActivationSnapshot()
-        appMembershipController.reconcileInvalidMemberships()
         runningApplicationStore.start()
         runtime.start()
 
-        // Auto tier of the messaging list: register an app only when it both matches the
-        // whitelist / social-networking category **and** currently has an identifiable main
-        // window, then seed kept on first registration (default-keep). Kept no longer excludes
-        // messaging, so there is no kept filter.
-        //
-        // The window snapshot is combined in because the capability gate needs titles — the
-        // process store alone cannot tell whether the zone can represent the app. Registration
-        // is once-and-for-all (see `MessagingAppStore.autoRegister`), so the "identifiable right
-        // now" reading is only ever consumed for apps not yet in the list; existing members are
-        // never re-tested and therefore never flap out of the zone.
-        messagingAutoRegisterSubscription = runningApplicationStore.$runningBundleIDs
-            .combineLatest(runtime.$snapshot)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] running, snapshot in
-                guard let self else { return }
-                let identifiable = MessagingZoneAdmission.mainWindowIdentifiableBundleIDs(
-                    windows: StripItem.items(from: snapshot).map {
-                        .init(
-                            bundleID: $0.bundleIdentifier ?? "",
-                            title: $0.title,
-                            isAppLevelFallback: $0.isAppLevelFallback
-                        )
-                    },
-                    titleMatchesAppName: { title, bundleID in
-                        AppDisplayNameResolver.titleMatchesAppName(title, bundleID: bundleID)
-                    }
-                )
-                self.appMembershipController.autoRegisterMessaging(
-                    runningBundleIDs: running,
-                    mainWindowIdentifiableBundleIDs: identifiable
-                )
-            }
-
-        // 角标读取范围 = 消息应用**身份** ∩ 在跑 − 抽屉（2026-08-23 起不再要求在消息区里：
-        // 信息 / Slack 这类进不了区的单窗口应用，红点画在它们常规区的卡上）。名单或在跑集合
-        // 一变就推给 BadgeStore：可读集为空时它每 tick 零 AX 流量；集合变化触发重走 Dock 树，
-        // 「消息应用刚启动、新磁贴上出角标」靠这条在 ~1s 内补上。订阅先于 badgeStore.start()，
-        // 首次读取前上下文已就位（@Published 订阅即发当前值）。
-        // `isMessagingApp` 回读 store：这里有 receive(on:) 异步派发，发布早已完成，读到的是新值。
-        badgeContextSubscription = Publishers.CombineLatest3(
-            messagingStore.$bundleIDs,
+        // 기존 배지 분류와 실행·서랍 상태로 읽기 대상을 갱신.
+        badgeContextSubscription = Publishers.CombineLatest(
             drawerStore.$bundleIDs,
             runningApplicationStore.$runningBundleIDs
         )
         .receive(on: DispatchQueue.main)
-        .sink { [weak self] _, drawer, running in
+        .sink { [weak self] drawer, running in
             guard let self else { return }
             self.badgeStore.updateMessagingContext(
                 visibleMessagingIDs: AppMembershipProjection.badgeEligibleIDs(
@@ -576,7 +531,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = TaskbarScreenOrchestrator(
             runtime: runtime,
             drawerStore: drawerStore,
-            messagingStore: messagingStore,
             badgeStore: badgeStore,
             stripOrderStore: stripOrderStore,
             drawerOrderStore: drawerOrderStore,
@@ -813,8 +767,6 @@ extension AppDelegate: PermissionEffectHandler {
         settingsWindowController.close()
         // 欢迎引导同理，而且更刺眼：任务条已经没了，屏幕上还留着一扇教你怎么配置它的窗。
         closeWelcomeWindow()
-        messagingAutoRegisterSubscription?.cancel()
-        messagingAutoRegisterSubscription = nil
         badgeContextSubscription?.cancel()
         badgeContextSubscription = nil
         runtime.onToggleDrawer = nil

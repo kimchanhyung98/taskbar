@@ -163,7 +163,6 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 | case | 페이로드 | `id` |
 |---|---|---|
 | `window` | `StripItem` | 카드 ID |
-| `messagingApp` | `bundleID: String`, `mainWindow: StripItem?` | `msg-app-{bundleID}` |
 | `keptApp` | `bundleID: String` | `app-{bundleID}` |
 | `pinnedFolder` | `path: String` | `folder-{path}` |
 | `shelf` | 없음 | `shelf` |
@@ -171,7 +170,6 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 | `divider` | `id: String` | 전달한 고유 ID |
 | `externalDropGhost` | `key: String` | `extghost-{key}` |
 
-왼쪽 고정 앱은 주 창 유무가 바뀌어도 같은 슬롯 ID 유지.
 일반 보존 앱의 종료 아이콘은 앱 대체 카드와 같은 `app-` ID 사용.[^read-model]
 외부 드롭 빈자리는 순서 저장·프레임 보고·메뉴·제스처 대상에서 제외.
 빈자리 삽입 시점은 순서 계산과 화면별 필터 이후.[^read-model]
@@ -181,23 +179,21 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 | 필드 | 타입 | 역할 |
 |---|---|---|
 | `drawerBundleIDs` | `[String]` | `drawerStore.bundleIDs`의 원본 서랍 소속 |
-| `messagingAbsorbedIDs` | `Set<String>` | 왼쪽 고정 영역으로 흡수한 카드 |
 | `trashAbsorbedIDs` | `Set<WindowID>` | 휴지통 슬롯으로 흡수한 Finder 창 |
 | `otherDisplayIDs` | `Set<String>` | 다른 화면으로 분류한 카드 |
 | `snapshotItems` | `[StripItem]` | 표시 분류 이전 카드 |
 | `snapshotBundleIDs`, `hiddenBundleIDs` | `Set<String>` | 스냅샷 앱·숨긴 앱 집합 |
-| `messaging`, `liveNatural` | `[StripEntry]` | 왼쪽 고정 영역·일반 영역의 기본 슬롯 |
+| `liveNatural` | `[StripEntry]` | 일반 영역의 기본 슬롯 |
 | `liveOrderIDs` | `[String]` | 일반 영역 순서 입력 |
 | `appKeyByChipID` | `[String: String]` | 카드에서 앱 블록 키로의 대응 |
 | `labelTitleByChipID` | `[String: String]` | 해당 화면에서 축약한 제목 |
 | `entries` | `[StripEntry]` | 해당 화면의 최종 슬롯 |
 | `layoutKeys` | `[StripLayoutKey]` | 레이아웃 갱신 판단용 키 |
-| `messagingIDs` | `[String]` | 왼쪽 고정 영역 ID |
 | `draggingID` | `String?` | 현재 드래그 카드 |
 | `badgeEntryIDByBundle` | `[String: String]` | 일반 영역 앱별 배지 표시 카드 |
 | `frontWindowChipIDs` | `Set<String>` | 전면 창 표시 대상 카드 |
 
-앞의 네 필드는 빈 컨테이너가 기본값.
+앞의 세 필드는 빈 컨테이너가 기본값.
 나머지는 투영 계산 때 제공하는 값.[^read-model]
 실제 서랍 표시 집합은 보존 또는 실행 중인 앱으로 별도 계산.
 `hasRealWindow`는 필터 이전 `snapshotItems` 확인.

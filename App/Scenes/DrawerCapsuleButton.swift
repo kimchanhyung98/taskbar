@@ -10,7 +10,6 @@ struct DrawerCapsuleButton: View {
     @EnvironmentObject var runtime: AppRuntime
     @EnvironmentObject var drawerStore: DrawerStore
     @EnvironmentObject var keptAppStore: KeptAppStore
-    @EnvironmentObject var messagingStore: MessagingAppStore
     @EnvironmentObject var runningApplicationStore: RunningApplicationStore
     @EnvironmentObject var drawerOrderStore: DrawerOrderStore
     @EnvironmentObject var settingsStore: AppSettingsStore
