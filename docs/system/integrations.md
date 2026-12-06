@@ -32,7 +32,7 @@ sources:
 
 # 외부 연동과 라이선스
 
-현재 클라이언트에는 Tungsten Edge의 업데이트 피드, 피드백과 이메일 등록 주소 포함.[^updater][^feedback][^subscription]
+현재 클라이언트에는 upstream의 피드백·이메일 등록 주소가 남아 있으며, 업데이트 피드·공개키는 제거한 상태.[^updater][^feedback][^subscription]
 taskbar의 릴리스 방식은 미정이며 외부 서버로 데이터를 보내는 기능 추가는 금지.[^project-rules]
 아래 내용은 현재 코드의 계약이며 서버 운영·메일 전달·첨부 삭제의 실증 자료가 아님.
 제품 결정 범위는 [제품 개요](/docs/product/overview.md) 참조.
@@ -41,7 +41,7 @@ taskbar의 릴리스 방식은 미정이며 외부 서버로 데이터를 보내
 
 | 구성 요소 | 목적지·처리 | 사용자 입구 |
 |---|---|---|
-| `SparkleUpdateService` | `https://tungstenedge.app/appcast.xml` 조회와 업데이트 처리 | About, 메뉴 막대의 대기 업데이트 |
+| `SparkleUpdateService` | 배포 번들의 유효한 HTTPS 피드·32바이트 공개키가 있을 때만 시작 | About, 메뉴 막대의 대기 업데이트 |
 | `WebsiteFeedbackSubmitter` | `https://tungstenedge.app/api/feedback`에 `POST` | Feedback |
 | `WebsiteSubscriptionSubmitter` | `https://tungstenedge.app/api/subscribe`에 `POST` | License의 이메일 등록 |
 | `LicenseVerifier` | 내장 공개키로 로컬 서명 검증 | 저장 코드 조회와 활성화 처리 |
@@ -61,13 +61,13 @@ taskbar의 릴리스 방식은 미정이며 외부 서버로 데이터를 보내
 이때 저장된 자동 다운로드 선택 자체를 지우거나 이미 준비된 설치를 취소하는 별도 코드는 없음.
 수동 확인은 About과 메뉴의 동일한 업데이트 서비스 사용.[^settings-flow]
 
-피드의 기본 주소는 `SUFeedURL` 사용.
-기존 진단 환경변수 `DOCK_UPDATE_FEED_URL` 값이 있으면 델리게이트에서 대체 주소 반환.
-업데이트 검증용 `SUPublicEDKey`는 `oOwdzOmmoDnopf5WceY+Ts8l3fEFK2zr3aFKc76uFuc=`이며 라이선스 검증키와 별개.[^updater][^licensing]
+Release는 `SUFeedURL`의 HTTPS 주소와 `SUPublicEDKey`의 Base64 32바이트 Ed25519 키를 함께 검증.
+기본 `Info.plist`에는 두 값이 없으므로 업데이터 시작·수동 확인 모두 비활성화. Debug는 배포 설정 유무와 관계없이 비활성화.
+환경변수로 피드를 덮어쓰는 기능은 제거. 업데이트 검증키와 라이선스 검증키는 별개.[^updater][^licensing]
 
 ### 상태와 전이
 
-`start()`는 컨트롤러가 없을 때만 한 번 생성.
+`start()`는 유효한 피드가 있고 컨트롤러가 없을 때만 한 번 생성.
 `canCheckForUpdates`는 초기 `false`에서 Sparkle의 KVO 값을 주 실행 컨텍스트로 전달.[^updater]
 
 | 상태 | 초기값·의미 |
@@ -103,7 +103,7 @@ taskbar의 릴리스 방식은 미정이며 외부 서버로 데이터를 보내
 해당 완료 콜백은 전달된 오류 유무를 별도 분기 조건으로 사용하지 않음.[^updater]
 확인·다운로드 중 확인 버튼의 사용 가능 상태는 Sparkle의 `canCheckForUpdates`에서 전달.
 네트워크 오류와 설치 결과의 사용자 화면은 Sparkle 담당.[^updater][^settings-flow]
-반복 억제를 위해 던지는 내부 오류는 `com.caye.macosdockcc.v2.update` 도메인의 코드 `1`·`2` 사용.[^updater]
+반복 억제를 위해 던지는 내부 오류는 `io.github.kimchanhyung98.taskbar.update` 도메인의 코드 `1`·`2` 사용.[^updater]
 
 ## 피드백 작성과 전송
 
@@ -294,7 +294,7 @@ URL 전용 알파벳만 별도 제한하지 않으므로 Foundation이 받아들
 
 ### 저장과 사용자 표시
 
-`activate(code:)`는 검증 성공 시에만 공백을 제거한 코드를 `UserDefaults`의 `com.tungsten.edge.licenseKey`에 저장.
+`activate(code:)`는 검증 성공 시에만 공백을 제거한 코드를 `UserDefaults`의 `io.github.kimchanhyung98.taskbar.licenseKey`에 저장.
 원문 JSON의 필드 순서나 패딩 형태를 다시 쓰지 않으며 상태를 `.activated(payload)`로 전환.
 활성화 실패는 기존 저장값과 상태를 유지.[^licensing]
 초기화할 때 저장 코드를 재검증하고 없거나 실패하면 `.unactivated` 선택.

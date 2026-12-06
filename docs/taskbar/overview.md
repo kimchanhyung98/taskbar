@@ -179,7 +179,7 @@ Finder는 보존 실행 아이콘으로 교체하지 않고 전용 동작을 가
 각 단계는 모든 결과가 공백 제거 후 비어 있지 않을 때만 일괄 적용.[^title-trim]
 접두사 단계가 성공하고 접미사 단계가 거부되면 접두사를 제거한 결과 유지.[^title-trim]
 예: `mio: Notifications`와 `mio: New Tab`의 공통 `N`은 제거하지 않고 콜론 경계까지만 제거.[^title-trim]
-원래 제목이 정확히 `macos-dock-cc-v2`이면 표시용 이름을 현지화된 `Taskbar`로 치환.[^strip-item]
+원래 제목이 정확히 `Taskbar`이면 표시용 이름을 현지화된 `Taskbar`로 치환.[^strip-item]
 
 공통 부분은 현재 화면에 실제 표시할 작업 카드끼리 비교.
 표시용 제목을 정리해도 창 추적용 제목, 메뉴의 창 제목, 시스템 툴팁의 전체 제목은 유지.[^projection][^chip]

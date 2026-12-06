@@ -382,7 +382,7 @@ AX 전체 화면 속성 없이 프레임 일치로 `fullscreen`이 된 경우에
 
 ## 설정·실패·해제 경계
 
-`fullscreenIntentEnabled` 기본값은 켜기이며 변경값을 `com.tungsten.edge.fullscreenIntentEnabled`에 저장.
+`fullscreenIntentEnabled` 기본값은 켜기이며 변경값을 `io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled`에 저장.
 실제 입력 모니터 활성은 저장 설정 켜기·`DOCK_FULLSCREEN_INTENT`가 `0`이 아님·권한 중단 아님을 모두 요구.
 `DOCK_SPACE_INTENT=0`은 방향키·쓸기 예측만 차단.
 다른 기존 스위치는 `DOCK_FULLSCREEN_SLS_VERDICT`, `DOCK_OVERLAY_WINDOW_WATCH`, `DOCK_SPACE_MEMBERSHIP_REPAIR`, `DOCK_OVERLAY_SPACE`이며 각각 `0`에서 해당 경로 비활성.[^settings][^switches][^orchestration]

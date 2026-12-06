@@ -111,9 +111,9 @@ x·너비·높이는 그대로 유지.
 
 | 구분 | 유지 범위 |
 |---|---|
-| `com.tungsten.edge.taskbarScreen.mode` | 선택한 배치 모드를 `UserDefaults`에 저장 |
-| `com.tungsten.edge.taskbarScreen.pinned` | 고정 화면의 UUID·표시 이름 저장 |
-| `com.tungsten.edge.taskbarScreen.perDisplaySeedPending` | 신규 설치의 첫 다중 화면 자동 선택 대기 여부 저장 |
+| `io.github.kimchanhyung98.taskbar.taskbarScreen.mode` | 선택한 배치 모드를 `UserDefaults`에 저장 |
+| `io.github.kimchanhyung98.taskbar.taskbarScreen.pinned` | 고정 화면의 UUID·표시 이름 저장 |
+| `io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending` | 신규 설치의 첫 다중 화면 자동 선택 대기 여부 저장 |
 | `DisplayTopologyStore` | 현재 연결 화면의 표를 실행 중 메모리에 보관 |
 | 창의 `displayUUID`·앱의 마지막 창 화면 | 창 추적 세션의 메모리에 보관 |
 

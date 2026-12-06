@@ -166,7 +166,7 @@ token이 맞으면 진행 표시를 제거한 뒤 변경 세대와 프로세스 
 실제 창 후보마다 아래 순서로 적격 여부 판정.[^eligibility]
 
 1. CG 음수 layer 집합에 속한 창 제외.
-2. bundle ID `com.caye.macosdockcc.v2`와 alpha가 정확히 0인 창 제외.
+2. 현재 빌드의 `TaskbarIdentity.bundleID`와 alpha가 정확히 0인 창 제외.
 3. Feishu bundle ID이면 일반 메타데이터 정책을 통과시키고 마지막 role 검사로 이동.
 4. 시스템 bundle·앱 이름·실행 파일·창 제목 제외 규칙 적용.
 5. activation policy와 제목·크기 조건 검사.

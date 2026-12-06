@@ -17,7 +17,7 @@ sources:
     resource: taskbar 저장소의 Platform/CoreGraphics/ScrollReverserMonitor.swift, ScrollReverserDecision.swift 및 FullscreenIntentDecision.swift
     title: 스크롤 변경과 탭 복구 제한
   - id: process-environment
-    resource: taskbar 저장소의 Core/Support/ProcessEnvironmentScrub.swift, DebugSwitch.swift 및 App/Entry/MacOSDockCCV2App.swift
+    resource: taskbar 저장소의 Core/Support/ProcessEnvironmentScrub.swift, DebugSwitch.swift 및 App/Entry/TaskbarApp.swift
     title: 프로세스 환경 정리와 기존 진단 스위치
   - id: welcome-input
     resource: taskbar 저장소의 Core/Support/WelcomeGuideDecision.swift, WelcomeGuideSelection.swift 및 App/Scenes/WelcomeGuideView.swift
@@ -154,7 +154,7 @@ stop은 run loop에 탭 비활성화·무효화·중지를 예약하고 최대 1
 
 ## 프로세스 환경
 
-`MacOSDockCCV2App.init()`에서 `ProcessEnvironmentScrub.apply()` 실행.
+`TaskbarApp.init()`에서 `ProcessEnvironmentScrub.apply()` 실행.
 다른 앱을 시작하기 전에 현재 프로세스의 선택된 환경변수를 `unsetenv`로 제거.
 변수 값이 아닌 키 이름으로 판정하며 일치한 키를 정렬 후 제거.[^process-environment]
 
@@ -231,7 +231,7 @@ hasSeenWelcome을 지우지 않으며 시스템 Dock이 이미 숨김이어도 �
 [^hotkey-input]: [HotKeyShortcutValidation](/App/Composition/HotKeyShortcutValidation.swift), [HotKeyGlyphs](/App/Composition/HotKeyGlyphs.swift), [HotKeyRecorderView](/App/Scenes/HotKeyRecorderView.swift).
 [^settings-apply]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
 [^scroll-input]: [ScrollReverserMonitor](/Platform/CoreGraphics/ScrollReverserMonitor.swift), [ScrollReverserDecision](/Platform/CoreGraphics/ScrollReverserDecision.swift), [FullscreenIntentDecision](/Platform/CoreGraphics/FullscreenIntentDecision.swift).
-[^process-environment]: [ProcessEnvironmentScrub](/Core/Support/ProcessEnvironmentScrub.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift), [MacOSDockCCV2App](/App/Entry/MacOSDockCCV2App.swift).
+[^process-environment]: [ProcessEnvironmentScrub](/Core/Support/ProcessEnvironmentScrub.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift), [TaskbarApp](/App/Entry/TaskbarApp.swift).
 [^welcome-input]: [WelcomeGuideDecision](/Core/Support/WelcomeGuideDecision.swift), [WelcomeGuideSelection](/Core/Support/WelcomeGuideSelection.swift), [WelcomeGuideView](/App/Scenes/WelcomeGuideView.swift).
 [^input-lifecycle]: [AppDelegate](/App/Entry/AppDelegate.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift).
 [^input-tests]: [GlobalHotKeyMonitorTests](/Tests/Unit/GlobalHotKeyMonitorTests.swift), [HotKeyShortcutValidationTests](/Tests/Unit/HotKeyShortcutValidationTests.swift), [HotKeyGlyphsTests](/Tests/Unit/HotKeyGlyphsTests.swift), [ScrollReverserDecisionTests](/Tests/Unit/ScrollReverserDecisionTests.swift), [ProcessEnvironmentScrubTests](/Tests/Unit/ProcessEnvironmentScrubTests.swift), [WelcomeGuideDecisionTests](/Tests/Unit/WelcomeGuideDecisionTests.swift).

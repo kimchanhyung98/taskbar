@@ -5,10 +5,10 @@ description: Xcode 타깃·의존성·번들·현지화·서명·패키징의 �
 tags: [build, resources, packaging]
 sources:
   - id: project
-    resource: taskbar 저장소의 macos-dock-cc-v2.xcodeproj/project.pbxproj 및 xcshareddata/xcschemes
+    resource: taskbar 저장소의 Taskbar.xcodeproj/project.pbxproj 및 xcshareddata/xcschemes
     title: 빌드 타깃·설정·스킴
   - id: package
-    resource: taskbar 저장소의 macos-dock-cc-v2.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved 및 package-lock.json
+    resource: taskbar 저장소의 Taskbar.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved 및 package-lock.json
     title: 의존성 잠금
   - id: resources
     resource: taskbar 저장소의 Resources, App/TungstenEdge-Bridging-Header.h 및 App/Scenes/DockGlassBackdrop.swift
@@ -30,18 +30,18 @@ sources:
 # 빌드와 리소스 구성
 
 현재 Xcode 프로젝트의 재구성 명세.
-프로젝트 목표 이름은 taskbar이며, 코드·번들·리소스에는 Tungsten Edge 식별자가 남은 상태.[^policy][^project][^resources]
+프로젝트·스킴·앱 표시 이름은 `Taskbar`이며, 번들·설정·로그 식별자를 포크 전용으로 분리한 상태.[^policy][^project][^resources]
 현재 식별자 기록은 새 릴리스 버전이나 배포 방식의 제안이 아님.
 
 ## 빌드 단위
 
 | 타깃 | 종류 | 산출물 | 기본 식별자 |
 |---|---|---|---|
-| `macos-dock-cc-v2` | macOS 앱 | `macos-dock-cc-v2.app` | `com.caye.macosdockcc.v2` |
-| `macos-dock-cc-v2Tests` | XCTest 번들 | `macos-dock-cc-v2Tests.xctest` | `com.caye.macosdockcc.v2.tests` |
-| `window-lab` | 명령행 도구 | `window-lab` | `com.caye.macosdockcc.v2.windowlab` |
+| `Taskbar` | macOS 앱 | `Taskbar.app` | Release: `io.github.kimchanhyung98.taskbar`, Debug: `.debug` 접미사 |
+| `TaskbarTests` | XCTest 번들 | `TaskbarTests.xctest` | `io.github.kimchanhyung98.taskbar.tests` |
+| `window-lab` | 명령행 도구 | `window-lab` | `io.github.kimchanhyung98.taskbar.windowlab` |
 
-앱과 검사 스킴은 `macos-dock-cc-v2`.
+앱과 검사 스킴은 `Taskbar`.
 CLI 실행 스크립트는 `window-lab` 스킴으로 빌드 요청.
 저장소의 공유 스킴 파일은 앱 스킴 한 개.
 CLI 재구성 시 Xcode 자동 스킴 또는 `window-lab` 타깃을 연결한 스킴 필요.
@@ -99,8 +99,8 @@ npm 패키지는 앱 런타임에 포함하지 않음.[^commands]
 | 개발 언어 | `en` |
 | 실행 파일 | `$(EXECUTABLE_NAME)` |
 | bundle ID | `$(PRODUCT_BUNDLE_IDENTIFIER)` |
-| 기본 이름·표시 이름 | `Tungsten Edge 钨极` |
-| 현지화 표시 이름 | `zh-Hans`는 `Tungsten Edge 钨极`, 나머지는 `Tungsten Edge` |
+| 기본 이름·표시 이름 | `Taskbar` |
+| 현지화 표시 이름 | 모든 지원 언어에서 `Taskbar` |
 | 앱 아이콘 | asset 이름 `AppIcon` |
 | principal class | `NSApplication` |
 | 저작권·라이선스 표시 | Moonbai Studio, GPL-3.0-or-later |
@@ -120,12 +120,12 @@ Info.plist의 짧은 버전과 빌드는 빌드 변수로 치환.[^project][^res
 문서에는 시각 디자인 세부를 싣지 않는 프로젝트 규칙 적용.[^policy][^resources]
 
 Apple Events 안내는 `NSAppleEventsUsageDescription`에 정의.
-현재 entitlement 파일은 `Resources/TungstenEdge.entitlements`.
+현재 entitlement 파일은 `Resources/Taskbar.entitlements`.
 활성 entitlement는 `com.apple.security.automation.apple-events=true`이며 App Sandbox 설정 없음.[^resources]
 이 entitlement와 실제 Finder Automation·Accessibility 권한 승인은 별개.[^policy]
 
 Sparkle feed·공개키·자동 검사 기본값은 [외부 연동](/docs/system/integrations.md)에서 관리.
-현재 feed를 taskbar의 승인된 배포 목적지로 해석하지 않는 계약.[^policy][^resources]
+기본 번들에는 피드·공개키가 없으며, 유효한 배포 설정을 넣기 전에는 업데이터가 시작되지 않음.[^resources]
 
 ## 현지화
 
@@ -172,18 +172,17 @@ de en es es-419 fr hi it ja ko pt-BR pt-PT ru tr vi zh-Hans zh-Hant
 기본 검사 로그는 `build/xcodebuild-test.log`.[^commands]
 명령별 세부 조건은 [개발과 검증](/docs/development/verification.md) 참조.
 
-현재 bundle ID `com.caye.macosdockcc.v2`로 앱 실행 금지.
-앱 실행 단계는 별도 식별자·서명 조건과 `/Applications/Taskbar.app` 종료 조건을 갖춘 뒤에만 가능.[^policy]
+Debug와 Release는 별도 번들 ID 사용. 앱 실행·설치는 컴파일 검사와 구분하며, 실행 중인 설치본과 사용자의 설정·권한을 보호해야 함.[^policy]
 
 ## 기존 패키징 스크립트의 계약
 
 taskbar의 릴리스 방식은 미정.
-아래는 현재 저장소에 존재하는 Tungsten Edge 스크립트의 동작 설명.[^policy][^packaging]
+아래는 현재 패키징 스크립트의 동작 설명. 앱·프로젝트 이름은 Taskbar로 변경했으며, 다운로드 서버와 배포 산출물 규칙은 별도 배포 준비 작업 대상.[^policy][^packaging]
 
 | 스크립트 | 입력·출력·영향 |
 |---|---|
 | `package_release.sh` | Developer ID·공증 프로필·Sparkle 서명 키 필요, 서명·공증한 zip·dmg와 검증 정보 생성 |
-| `install_local_release.sh` | Release universal 빌드·서명 후 `/Applications/Tungsten Edge.app` 교체, 실행 중 대상 프로세스 종료 |
+| `install_local_release.sh` | Release universal 빌드·서명 후 `/Applications/Taskbar.app` 교체, 실행 중 대상 프로세스 종료 |
 | `verify_release_hashes.sh VERSION` | 로컬 `dist`와 `.app`·`.cn` 다운로드 서버의 파일 해시 비교, 실제 네트워크 요청 |
 | `lib/release_binary.sh` | 배포 바이너리 strip과 두 아키텍처·coverage·심볼 검사 |
 
@@ -211,9 +210,9 @@ taskbar의 릴리스 방식은 미정.
 태그·릴리스 전 버전 제안과 오너의 명시적 승인 필수.[^policy]
 문서·컴파일 검증을 이유로 설치·패키징·업로드 스크립트를 자동 실행하지 않는 절차.
 
-[^project]: [Xcode 프로젝트](/macos-dock-cc-v2.xcodeproj/project.pbxproj), [앱 스킴](/macos-dock-cc-v2.xcodeproj/xcshareddata/xcschemes/macos-dock-cc-v2.xcscheme).
-[^package]: [SPM 잠금](/macos-dock-cc-v2.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved), [npm 명세](/package.json), [npm 잠금](/package-lock.json).
-[^resources]: [Info.plist](/Resources/Info.plist), [entitlement](/Resources/TungstenEdge.entitlements), [리소스](/Resources), [번역](/Resources/Localizable.xcstrings), [번들 번역](/Resources/InfoPlist.xcstrings), [브리지](/App/TungstenEdge-Bridging-Header.h), [macOS 26 타입 사용](/App/Scenes/DockGlassBackdrop.swift).
+[^project]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj), [앱 스킴](/Taskbar.xcodeproj/xcshareddata/xcschemes/Taskbar.xcscheme).
+[^package]: [SPM 잠금](/Taskbar.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved), [npm 명세](/package.json), [npm 잠금](/package-lock.json).
+[^resources]: [Info.plist](/Resources/Info.plist), [entitlement](/Resources/Taskbar.entitlements), [리소스](/Resources), [번역](/Resources/Localizable.xcstrings), [번들 번역](/Resources/InfoPlist.xcstrings), [브리지](/App/TungstenEdge-Bridging-Header.h), [macOS 26 타입 사용](/App/Scenes/DockGlassBackdrop.swift).
 [^localization]: [현지화 검사](/Scripts/check_localization.py), [언어 선택](/Core/Support/AppLanguageOption.swift).
 [^commands]: [Makefile](/Makefile), [CI](/.github/workflows/ci.yml), [포맷 설정](/.swift-format).
 [^packaging]: [패키징](/Scripts/package_release.sh), [로컬 설치](/Scripts/install_local_release.sh), [배포 해시 검사](/Scripts/verify_release_hashes.sh), [바이너리 검사](/Scripts/lib/release_binary.sh).

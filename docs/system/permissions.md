@@ -36,7 +36,7 @@ sources:
 권한 확인 결과와 설치 위치에 따라 작업표시줄 시작 또는 안내 창 표시.[^permission-model][^permission-recovery]
 
 현재 체크아웃의 실행은 [개발·검증](/docs/development/verification.md)의 번들 ID·서명 조건 충족이 전제.
-`com.caye.macosdockcc.v2`인 동안 앱 실행 금지.[^project-rules]
+Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 확인.[^project-rules]
 
 ## 권한별 사용 범위
 

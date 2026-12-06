@@ -14,7 +14,7 @@ sources:
     resource: taskbar 저장소의 App/Scenes/DockStripView+Projection.swift 및 UI/ReadModel/StripItem.swift
     title: 표시 구성 계약
   - id: build
-    resource: taskbar 저장소의 macos-dock-cc-v2.xcodeproj/project.pbxproj, Resources 및 Makefile
+    resource: taskbar 저장소의 Taskbar.xcodeproj/project.pbxproj, Resources 및 Makefile
     title: 빌드·리소스·검사 입력
   - id: tests
     resource: taskbar 저장소의 Tests/Unit 및 Tools/WindowLab/Scenarios
@@ -43,11 +43,11 @@ sources:
 | 항목 | 현재 조건 | 재구성 시 필요한 입력 |
 |---|---|---|
 | 제품 기능 | 창 전환·앱 보존·서랍·파일·다중 화면 등 현재 구현 | 아래 도메인 명세 |
-| 앱 식별 | 기존 bundle ID `com.caye.macosdockcc.v2`의 실행 금지 | 독립 실행을 위한 식별자·서명 결정 |
+| 앱 식별 | Release는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접미사 | 설치·배포용 서명 조건 확인 |
 | 최소 OS·SDK | 실행 대상 macOS 12, 현재 CI Xcode 26 | 같은 SDK 또는 호환성을 확인한 빌드 환경 |
 | 아이콘·이미지 | `Resources` 원본 사용 | 리소스 파일, 시각 디자인 세부는 문서 범위에서 제외 |
 | 번역 | 영어 원문 키·16개 언어 카탈로그 | 동일 문구가 필요하면 카탈로그 원본 |
-| 업데이트 | 기존 Sparkle feed·공개키 설정 | taskbar 배포 목적지·서명 키·업데이트 정책 결정 |
+| 업데이트 | 기본 번들의 Sparkle feed·공개키 미설정 | taskbar 배포 목적지·서명 키·업데이트 정책 결정 |
 | 피드백·이메일 | 기존 외부 웹사이트 요청 구현 | 해당 서버 계약과 실제 운영 권한 |
 | 서명·공증 | 개발·배포 인증서와 Keychain 자격 필요 | 인증서 개인키·공증 자격 |
 | 라이선스 | 로컬 검증기 존재, UI 기능 플래그 비활성 | 기능 활성화 결정과 발급 개인키 |
@@ -82,7 +82,7 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 
 | 구현 단위 | 필요한 책임 | 기준 문서 |
 |---|---|---|
-| 앱 진입·수명 | `MacOSDockCCV2App`, `AppDelegate`, 서비스 생성·시작·중단·종료 | [아키텍처](/docs/development/architecture.md) |
+| 앱 진입·수명 | `TaskbarApp`, `AppDelegate`, 서비스 생성·시작·중단·종료 | [아키텍처](/docs/development/architecture.md) |
 | 공통 상태 | 원본 창·카드·슬롯·예상 상태·동작 요청 | [데이터 계약](/docs/development/data-contracts.md) |
 | 프로세스·창 수집 | `AppTracker`, `AppWindowObserver`, CG 목록, PID 세대·이벤트·주기 조정 | [창 추적](/docs/windows/tracking.md) |
 | OS 창 실행 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, Finder 창 열기 | [손쉬운 사용](/docs/windows/accessibility.md) |
@@ -180,5 +180,5 @@ AX·CG의 읽기 실패 처리도 동일하다고 일반화하지 않는 기준.
 [^policy]: 오너가 지정한 taskbar 프로젝트 방침.
 [^composition]: [앱 구성 루트](/App/Entry/AppDelegate.swift), [창 런타임](/App/Composition/AppComposition.swift).
 [^projection]: [표시 구성](/App/Scenes/DockStripView+Projection.swift), [카드 모델](/UI/ReadModel/StripItem.swift).
-[^build]: [Xcode 프로젝트](/macos-dock-cc-v2.xcodeproj/project.pbxproj), [리소스](/Resources), [검사 명령](/Makefile).
+[^build]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj), [리소스](/Resources), [검사 명령](/Makefile).
 [^tests]: [단위 테스트](/Tests/Unit), [WindowLab 시나리오](/Tools/WindowLab/Scenarios).

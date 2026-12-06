@@ -17,7 +17,7 @@ sources:
     resource: taskbar 저장소의 Scripts/build_and_run.sh
     title: 빌드·서명·실행 스크립트
   - id: xcode
-    resource: taskbar 저장소의 macos-dock-cc-v2.xcodeproj/project.pbxproj
+    resource: taskbar 저장소의 Taskbar.xcodeproj/project.pbxproj
     title: 앱·실험 도구·테스트 빌드 설정
   - id: contract-tests
     resource: taskbar 저장소의 Tests/Unit/AppTrackerPeriodicBatchTests.swift, AppMembershipInvariantTests.swift, FileMoverTests.swift, WindowDisplayMoveTests.swift 및 PermissionOnboardingTests.swift
@@ -35,8 +35,8 @@ sources:
 - 앱 최소 실행 대상은 macOS 12.0.[^xcode]
 - CI 빌드 환경은 macOS 26과 Xcode 26.[^ci]
 - macOS 26 SDK API를 포함하므로 최소 실행 OS와 빌드 SDK 구분 필요.[^ci]
-- Xcode 프로젝트는 `macos-dock-cc-v2.xcodeproj`.[^makefile]
-- 앱·검사 스킴은 `macos-dock-cc-v2`.[^makefile]
+- Xcode 프로젝트는 `Taskbar.xcodeproj`.[^makefile]
+- 앱·검사 스킴은 `Taskbar`.[^makefile]
 - `npm` 의존성은 개발용 Git 훅 관리에 사용.[^makefile]
 
 `make init`은 npm 패키지·Git 훅 설치와 Swift 패키지 확인 수행.[^makefile]
@@ -61,8 +61,8 @@ Bash의 `pipefail`로 테스트 명령·로그 저장의 실패 전달.[^makefil
 
 ## 앱 실행 전제 조건
 
-현재 번들 ID는 `com.caye.macosdockcc.v2`이며, 프로젝트 규칙상 이 ID를 사용하는 동안 앱 실행 금지.[^xcode][^policy]
-아래 절차는 별도 앱 식별과 서명 조건이 갖춰진 뒤에만 적용.
+Release 번들 ID는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접미사 사용.[^xcode]
+아래 실행·설치 절차는 사용 중인 앱·설정·권한을 보호할 수 있는 조건에서 적용.[^policy]
 
 1. `/Applications/Taskbar.app` 종료.[^policy]
 2. 실행 중인 이 프로젝트 앱 종료.[^policy]
@@ -158,5 +158,5 @@ CI에 서명·공증·배포 단계 없음.[^ci]
 [^makefile]: [Makefile](/Makefile).
 [^ci]: [CI 정의](/.github/workflows/ci.yml).
 [^runner]: [실행 스크립트](/Scripts/build_and_run.sh).
-[^xcode]: [Xcode 프로젝트](/macos-dock-cc-v2.xcodeproj/project.pbxproj).
+[^xcode]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj).
 [^contract-tests]: [창 목록 테스트](/Tests/Unit/AppTrackerPeriodicBatchTests.swift), [소속 불변 조건](/Tests/Unit/AppMembershipInvariantTests.swift), [파일 이동 테스트](/Tests/Unit/FileMoverTests.swift), [화면 이동 테스트](/Tests/Unit/WindowDisplayMoveTests.swift), [권한 전이 테스트](/Tests/Unit/PermissionOnboardingTests.swift).

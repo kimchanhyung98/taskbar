@@ -2,7 +2,7 @@
 
 <img src="/assets/icon.png" width="128" alt="taskbar 아이콘" />
 
-# taskbar
+# Taskbar
 
 **macOS용 창 단위 작업표시줄 — 원하는 창으로 한 번에 전환하는 Windows식 작업표시줄.**
 

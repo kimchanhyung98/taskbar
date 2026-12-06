@@ -14,7 +14,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/PanelGeometry.swift
     title: 작업표시줄 폭과 배치 계산
   - id: build-identity
-    resource: taskbar 저장소의 macos-dock-cc-v2.xcodeproj/project.pbxproj 및 Resources/Info.plist
+    resource: taskbar 저장소의 Taskbar.xcodeproj/project.pbxproj 및 Resources/Info.plist
     title: 빌드 대상과 앱 식별 정보
   - id: interactions
     resource: taskbar 저장소의 Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift, App/Scenes/ChipView.swift 및 LauncherChip.swift
@@ -48,9 +48,9 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 |---|---|---|
 | 주요 진입점 | 시작 버튼·고정 앱·작업 | 창 카드·고정 앱·서랍 제공, 별도 시작 버튼 없음 |
 | 화면 배치 | 화면 하단 전체 폭 | 내용 너비에 따라 조절되는 하단 중앙 배치 |
-| 프로젝트 이름 | taskbar | 앱 표시 이름과 리소스에는 Tungsten Edge 명칭 사용 |
-| 앱 식별 | 다른 앱과 설정·권한 분리 필요 | 번들 ID `com.caye.macosdockcc.v2` 사용 |
-| 배포 | 업데이트 피드·서명·배포 방식 미정 | Tungsten Edge 피드와 관련 서비스 연결 코드 존재 |
+| 프로젝트 이름 | taskbar | 앱·프로젝트·리소스에 Taskbar 명칭 사용 |
+| 앱 식별 | 다른 앱과 설정·권한 분리 필요 | Release는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접미사 사용 |
+| 배포 | 업데이트 피드·서명·배포 방식 미정 | upstream 피드·공개키 제거, 유효한 배포 설정 전에는 업데이터 비활성화 |
 
 목표와 릴리스 조건의 기준은 프로젝트 지침.[^project-policy]
 시작 버튼 유무의 근거는 현재 표시 항목과 앱 구성.[^app-composition]
@@ -155,7 +155,7 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 [^project-policy]: 오너가 지정한 taskbar 프로젝트 방침.
 [^app-composition]: [앱 구성](/App/Entry/AppDelegate.swift), [표시 항목](/App/Scenes/StripProjection.swift).
 [^panel-geometry]: [패널 배치 계산](/App/Composition/PanelGeometry.swift).
-[^build-identity]: [Xcode 프로젝트 설정](/macos-dock-cc-v2.xcodeproj/project.pbxproj), [앱 정보](/Resources/Info.plist).
+[^build-identity]: [Xcode 프로젝트 설정](/Taskbar.xcodeproj/project.pbxproj), [앱 정보](/Resources/Info.plist).
 [^interactions]: [창 동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [카드 메뉴](/App/Scenes/ChipView.swift), [앱 실행 아이콘](/App/Scenes/LauncherChip.swift).
 [^file-actions]: [외부 드롭 처리](/App/Scenes/DockStripView+ExternalDrop.swift), [파일 이동](/App/Composition/FileMover.swift), [Shelf 저장](/App/Composition/ShelfStore.swift).
 [^settings]: [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 탭과 세션](/App/Scenes/SettingsTab.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift).
