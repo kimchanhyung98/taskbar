@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import macos_dock_cc_v2
+@testable import Taskbar
 
 final class ProcessEnvironmentScrubTests: XCTestCase {
     /// 实测 owner 机器上微信进程带着的那套变量（终端 + Claude Code），都得清。
@@ -21,7 +21,7 @@ final class ProcessEnvironmentScrubTests: XCTestCase {
         let env = [
             "DOCK_LAUNCH_TRACE": "1", "DOCK_INVENTORY_LOG": "1",
             "PATH": "/usr/bin", "HOME": "/Users/x", "TMPDIR": "/tmp",
-            "__CF_USER_TEXT_ENCODING": "0x1F5:0x19:0x34", "__CFBundleIdentifier": "com.caye.macosdockcc.v2",
+            "__CF_USER_TEXT_ENCODING": "0x1F5:0x19:0x34", "__CFBundleIdentifier": "io.github.kimchanhyung98.taskbar",
         ]
         XCTAssertTrue(ProcessEnvironmentScrub.keysToUnset(in: env).isEmpty)
     }

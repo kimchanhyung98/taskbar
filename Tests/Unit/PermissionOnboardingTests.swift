@@ -22,20 +22,20 @@ final class PermissionOnboardingTests: XCTestCase {
     // MARK: - 安装位置
 
     func testClassifiesStableLocations() {
-        XCTAssertEqual(location("/Applications/Tungsten Edge.app"), .applications)
+        XCTAssertEqual(location("/Applications/Taskbar.app"), .applications)
         XCTAssertEqual(
-            location(NSHomeDirectory() + "/Applications/Tungsten Edge.app"),
+            location(NSHomeDirectory() + "/Applications/Taskbar.app"),
             .applications
         )
         // 可写的外置卷 / 网络盘是合法安装位置，不该被当成临时副本误伤。
-        XCTAssertEqual(location("/Volumes/Samsung T7/Tungsten Edge.app", readOnly: false), .other)
-        XCTAssertEqual(location("/Users/someone/Downloads/Tungsten Edge.app"), .other)
+        XCTAssertEqual(location("/Volumes/Samsung T7/Taskbar.app", readOnly: false), .other)
+        XCTAssertEqual(location("/Users/someone/Downloads/Taskbar.app"), .other)
     }
 
     func testClassifiesTransientLocations() {
-        XCTAssertEqual(location("/Volumes/Tungsten Edge 0.7.0/Tungsten Edge.app", readOnly: true), .readOnlyVolume)
+        XCTAssertEqual(location("/Volumes/Taskbar 0.7.0/Taskbar.app", readOnly: true), .readOnlyVolume)
         XCTAssertEqual(
-            location("/private/var/folders/ab/AppTranslocation/XYZ/d/Tungsten Edge.app"),
+            location("/private/var/folders/ab/AppTranslocation/XYZ/d/Taskbar.app"),
             .appTranslocation
         )
     }
@@ -43,14 +43,14 @@ final class PermissionOnboardingTests: XCTestCase {
     /// App Translocation 的判据是路径，不是卷的读写性——先于卷判定命中。
     func testTranslocationWinsOverVolumeReadability() {
         XCTAssertEqual(
-            location("/Volumes/Foo/AppTranslocation/XYZ/d/Tungsten Edge.app", readOnly: false),
+            location("/Volumes/Foo/AppTranslocation/XYZ/d/Taskbar.app", readOnly: false),
             .appTranslocation
         )
     }
 
     /// 读不到卷信息时一律放行：宁可漏拦，也不要把位置正常的用户锁死在搬家页上。
     func testUnknownVolumeReadabilityIsTreatedAsWritable() {
-        XCTAssertEqual(location("/Volumes/Whatever/Tungsten Edge.app", readOnly: nil), .other)
+        XCTAssertEqual(location("/Volumes/Whatever/Taskbar.app", readOnly: nil), .other)
     }
 
     func testTransientLocationsRejectAccessibilityPrompt() {

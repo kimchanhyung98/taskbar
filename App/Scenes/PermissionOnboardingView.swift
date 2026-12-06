@@ -89,11 +89,11 @@ struct PermissionOnboardingView: View {
 
     private var title: String {
         switch presentation {
-        case .moveToApplications: return String(localized: "Move Tungsten Edge to Applications")
+        case .moveToApplications: return String(localized: "Move Taskbar to Applications")
         case .waiting, .stalled: return String(localized: "Turn On Accessibility Permission")
         case .recoveryWaiting, .recoveryStalled: return String(localized: "Accessibility Permission Was Revoked")
         case .restoringWindows: return String(localized: "Restoring Windows…")
-        case .relaunching: return String(localized: "Restarting Tungsten Edge…")
+        case .relaunching: return String(localized: "Restarting Taskbar…")
         case .relaunchFailed: return String(localized: "Restart Failed")
         }
     }
@@ -103,12 +103,12 @@ struct PermissionOnboardingView: View {
         case .moveToApplications:
             return String(localized: "This copy is running from a temporary or read-only location.")
         case .waiting, .stalled:
-            return String(localized: "Tungsten Edge needs this permission to read and manage your windows.")
+            return String(localized: "Taskbar needs this permission to read and manage your windows.")
         case .recoveryWaiting, .recoveryStalled:
-            return String(localized: "Tungsten Edge will restart itself once you grant it again.")
+            return String(localized: "Taskbar will restart itself once you grant it again.")
         case .restoringWindows: return String(localized: "Putting the windows it moved back where they were.")
         case .relaunching: return String(localized: "This will only take a moment.")
-        case .relaunchFailed: return String(localized: "Tungsten Edge is still running. You can try again.")
+        case .relaunchFailed: return String(localized: "Taskbar is still running. You can try again.")
         }
     }
 
@@ -120,14 +120,14 @@ struct PermissionOnboardingView: View {
                     macOS ties Accessibility permission to one specific copy of an app. This copy is running from a \
                     temporary or read-only location, so turning the switch on will not take effect — and the permission \
                     record stays behind in System Settings after the disk image is ejected. \
-                    Drag Tungsten Edge to your Applications folder and open it from there.
+                    Drag Taskbar to your Applications folder and open it from there.
                     """
             )
         case .waiting, .stalled:
             return String(
                 format: String(
                     localized:
-                        "Turn on Tungsten Edge in %@. This window closes by itself once you do, and the taskbar finishes starting."
+                        "Turn on Taskbar in %@. This window closes by itself once you do, and the taskbar finishes starting."
                 ),
                 settingsPath
             )
@@ -135,7 +135,7 @@ struct PermissionOnboardingView: View {
             return String(
                 format: String(
                     localized:
-                        "Tungsten Edge just lost its Accessibility permission, so the taskbar has been put away. Turn Tungsten Edge back on in %@."
+                        "Taskbar just lost its Accessibility permission, so the taskbar has been put away. Turn Taskbar back on in %@."
                 ),
                 settingsPath
             )
@@ -145,7 +145,7 @@ struct PermissionOnboardingView: View {
             return String(
                 format: String(
                     localized:
-                        "Couldn’t start a new instance of Tungsten Edge: %@\n\nYou can click Retry, or quit and open it manually from your Applications folder."
+                        "Couldn’t start a new instance of Taskbar: %@\n\nYou can click Retry, or quit and open it manually from your Applications folder."
                 ),
                 message
             )
@@ -166,7 +166,7 @@ struct PermissionOnboardingView: View {
                     localized: """
 
 
-                        If simply turning the switch back on works, Tungsten Edge restarts itself and there is nothing else \
+                        If simply turning the switch back on works, Taskbar restarts itself and there is nothing else \
                         to do; going through the cleanup above means reopening it manually afterwards.
                         Also, windows the taskbar had moved out of its way may sit one taskbar height short — maximizing \
                         them once puts them back.
@@ -184,26 +184,26 @@ struct PermissionOnboardingView: View {
             return String(
                 localized: """
                     If the switch is already on and nothing happens, a permission record left by an older version may no \
-                    longer match this copy of Tungsten Edge. You can reset it:
+                    longer match this copy of Taskbar. You can reset it:
 
-                    1. Quit Tungsten Edge first — while it is running, the minus button in the list is greyed out and the \
+                    1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the \
                     entry cannot be removed.
-                    2. In Privacy & Security > Device Control and Data Access, select Tungsten Edge in the list and remove it with the minus \
+                    2. In Privacy & Security > Device Control and Data Access, select Taskbar in the list and remove it with the minus \
                     button. There may be more than one entry; remove them all.
-                    3. Open Tungsten Edge again from your Applications folder, then add it and turn the switch on when prompted.
+                    3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted.
                     """
             )
         }
         return String(
             localized: """
                 If the switch is already on and nothing happens, a permission record left by an older version may no \
-                longer match this copy of Tungsten Edge. You can reset it:
+                longer match this copy of Taskbar. You can reset it:
 
-                1. Quit Tungsten Edge first — while it is running, the minus button in the list is greyed out and the \
+                1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the \
                 entry cannot be removed.
-                2. In Privacy & Security > Accessibility, select Tungsten Edge in the list and remove it with the minus \
+                2. In Privacy & Security > Accessibility, select Taskbar in the list and remove it with the minus \
                 button. There may be more than one entry; remove them all.
-                3. Open Tungsten Edge again from your Applications folder, then add it and turn the switch on when prompted.
+                3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted.
                 """
         )
     }

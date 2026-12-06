@@ -42,7 +42,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let displayTopologyStore: DisplayTopologyStore
     private let topologySnapshotProvider: @MainActor () -> ScreenTopologySnapshot
     private let seedRetryScheduler: TaskbarPerDisplaySeedController.ScheduleAfter
-    private let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "taskbar-screens")
+    private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "taskbar-screens")
 
     var onAddFolder: () -> Void = {} {
         didSet { for unit in units { unit.coordinator.onAddFolder = onAddFolder } }
@@ -560,7 +560,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         }
     }
 
-    /// 任何一个钨极菜单开着时统一办两件事。用 `NSMenu` 的应用级跟踪通知，一处覆盖全部菜单
+    /// 任何一个Taskbar菜单开着时统一办两件事。用 `NSMenu` 的应用级跟踪通知，一处覆盖全部菜单
     /// （图标 / 抽屉 / 文件夹 / 胶囊 / 状态栏）；子菜单会让通知嵌套，所以按深度计数。
     ///
     /// 1. **挂上「别自动隐藏」的保险**。菜单弹在任务条上方，鼠标一往上够菜单项，对边缘自动隐藏
@@ -569,7 +569,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     ///    保险本身 2026-08-04 就有，但当时只接在状态栏那一个菜单上（`StatusMenuController`），
     ///    图标菜单一直漏着。
     /// 2. **摘掉鼠标移动监视器**（owner 2026-08-04 报「菜单里两个选项之间来回晃有粘滞感」）。
-    ///    `addGlobalMonitorForEvents` 在系统底层是一个事件拦截器；钨极自己弹菜单时主循环切进事件跟踪模式，
+    ///    `addGlobalMonitorForEvents` 在系统底层是一个事件拦截器；Taskbar自己弹菜单时主循环切进事件跟踪模式，
     ///    拦截器的处理入口在该模式下不被服务，每个鼠标移动事件都要等到超时才继续送达——菜单高亮慢半拍。
     ///
     /// **`DOCK_MENU_HOVER_SUSPEND=0` 只关第 2 件**——它是那个手感优化的杀开关。通知注册本身

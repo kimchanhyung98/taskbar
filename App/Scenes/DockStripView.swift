@@ -73,7 +73,7 @@ struct DockStripView: View {
     /// 悬停名气泡的**唯一**出口（整条只有这一个发送方，见 `bubbleRequest`）。
     /// PanelCoordinator 负责那块独立面板的呈现与收尾。
     var onWindowTitleTooltipEvent: (WindowTitleTooltipEvent) -> Void = { _ in }
-    /// 右键任务条底板 → 弹钨极菜单（`StatusMenuController` 持有那个菜单）。
+    /// 右键任务条底板 → 弹Taskbar菜单（`StatusMenuController` 持有那个菜单）。
     var onRequestTaskbarMenu: (NSEvent, NSView) -> Void = { _, _ in }
     /// Drag-to-resize on the bar's grip zones (the divider gaps; the end insets only when the
     /// bar has no divider — `StripContextMenuZone.gripClaims`). `PanelCoordinator` injects both; the defaults are the
@@ -294,7 +294,7 @@ struct DockStripView: View {
                 WheelScrollInterceptorRepresentable()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            // 右键任务条底板弹钨极菜单。
+            // 右键任务条底板弹Taskbar菜单。
             //
             // **必须挂成 `.overlay` 而不是 `.background`**：SwiftUI 的 ScrollView 背后是真的
             // `NSScrollView`，它自己就会接住命中测试，放在它下面的 host 永远收不到事件

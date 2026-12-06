@@ -1,13 +1,13 @@
 import XCTest
 
-@testable import macos_dock_cc_v2
+@testable import Taskbar
 
 final class BuildProvenanceTests: XCTestCase {
     func testInstalledReleaseBuildGetsNoSuffix() {
         XCTAssertNil(
             BuildProvenance.suffix(
                 isDebugBuild: false,
-                bundlePath: "/Applications/Tungsten Edge.app"
+                bundlePath: "/Applications/Taskbar.app"
             )
         )
     }
@@ -18,7 +18,7 @@ final class BuildProvenanceTests: XCTestCase {
             BuildProvenance.suffix(
                 isDebugBuild: true,
                 bundlePath:
-                    "/Users/someone/Projects/macos-dock-cc-v2/build/DerivedData/Build/Products/Debug/macos-dock-cc-v2.app"
+                    "/Users/someone/Projects/Taskbar/build/DerivedData/Build/Products/Debug/Taskbar.app"
             ),
             String(localized: "Debug Build")
         )
@@ -26,7 +26,7 @@ final class BuildProvenanceTests: XCTestCase {
         XCTAssertEqual(
             BuildProvenance.suffix(
                 isDebugBuild: true,
-                bundlePath: "/Applications/Tungsten Edge.app"
+                bundlePath: "/Applications/Taskbar.app"
             ),
             String(localized: "Debug Build")
         )
@@ -37,7 +37,7 @@ final class BuildProvenanceTests: XCTestCase {
             BuildProvenance.suffix(
                 isDebugBuild: false,
                 bundlePath:
-                    "/Users/someone/Projects/macos-dock-cc-v2/build/ReleaseDD/Build/Products/Release/macos-dock-cc-v2.app"
+                    "/Users/someone/Projects/Taskbar/build/ReleaseDD/Build/Products/Release/Taskbar.app"
             ),
             String(localized: "Not Installed")
         )
@@ -46,7 +46,7 @@ final class BuildProvenanceTests: XCTestCase {
             BuildProvenance.suffix(
                 isDebugBuild: false,
                 bundlePath:
-                    "/Users/someone/Projects/tungsten-edge-rebuild-artifacts/2026-07-25-stage4/rollback/Tungsten Edge.app"
+                    "/Users/someone/Projects/tungsten-edge-rebuild-artifacts/2026-07-25-stage4/rollback/Taskbar.app"
             ),
             String(localized: "Not Installed")
         )
@@ -57,7 +57,7 @@ final class BuildProvenanceTests: XCTestCase {
         XCTAssertEqual(
             BuildProvenance.suffix(
                 isDebugBuild: false,
-                bundlePath: "/ApplicationsOld/Tungsten Edge.app"
+                bundlePath: "/ApplicationsOld/Taskbar.app"
             ),
             String(localized: "Not Installed")
         )
@@ -69,7 +69,7 @@ final class BuildProvenanceTests: XCTestCase {
                 version: "0.7.0",
                 build: "8",
                 isDebugBuild: true,
-                bundlePath: "/anywhere/macos-dock-cc-v2.app"
+                bundlePath: "/anywhere/Taskbar.app"
             ),
             String(format: String(localized: "Version %@ (%@)"), "0.7.0", "8") + " · "
                 + String(localized: "Debug Build")
@@ -80,14 +80,14 @@ final class BuildProvenanceTests: XCTestCase {
                 version: "0.7.0",
                 build: "8",
                 isDebugBuild: false,
-                bundlePath: "/Applications/Tungsten Edge.app"
+                bundlePath: "/Applications/Taskbar.app"
             ),
             String(format: String(localized: "Version %@ (%@)"), "0.7.0", "8")
         )
     }
 
     func testVersionTitleDegradesExactlyLikeTheOldImplementation() {
-        let installed = "/Applications/Tungsten Edge.app"
+        let installed = "/Applications/Taskbar.app"
         XCTAssertEqual(
             BuildProvenance.versionTitle(
                 version: "0.7.0",

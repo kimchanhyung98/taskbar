@@ -256,7 +256,7 @@ final class AppTracker: ObservableObject {
         [pid_t: [CGWindowID: (element: AXUIElement, instanceID: UInt64)]] = [:]
     #endif
     private let windowEligibility = AppTrackerWindowEligibility()
-    private let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "app-tracker")
+    private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "app-tracker")
     private let inventoryLog: WindowInventoryAnomalyLog
     private let issueLog: IssueLog
     #if DEBUG
@@ -1551,7 +1551,7 @@ final class AppTracker: ObservableObject {
     }
 
     private static let displayTraceEnabled = DebugSwitch.displayTrace.isEnabled(in: ProcessInfo.processInfo.environment)
-    private let displayTraceLogger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "display-trace")
+    private let displayTraceLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "display-trace")
 
     @discardableResult
     func noteWindowMoved(

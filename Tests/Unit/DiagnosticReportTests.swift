@@ -31,7 +31,7 @@ final class DiagnosticReportTests: XCTestCase {
         XCTAssertEqual(
             report().text,
             """
-            Tungsten Edge diagnostics
+            Taskbar diagnostics
             app: 0.13.3 (140)
             macOS: Version 27.0 (Build 26A428) · Mac17,9
             language: zh-Hans

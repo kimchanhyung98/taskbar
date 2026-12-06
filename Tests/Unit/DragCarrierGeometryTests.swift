@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import macos_dock_cc_v2
+@testable import Taskbar
 
 /// 载体图层的坐标换算。
 ///

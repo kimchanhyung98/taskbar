@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Build, sign, notarize, and package Tungsten Edge for public distribution.
+# Build, sign, notarize, and package Taskbar for public distribution.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="$ROOT/macos-dock-cc-v2.xcodeproj"
-SCHEME="macos-dock-cc-v2"
-ENTITLEMENTS="$ROOT/Resources/TungstenEdge.entitlements"
+PROJECT="$ROOT/Taskbar.xcodeproj"
+SCHEME="Taskbar"
+ENTITLEMENTS="$ROOT/Resources/Taskbar.entitlements"
 LICENSE_FILE="$ROOT/LICENSE"
 
-APP_NAME="Tungsten Edge"
-VOL_NAME="Tungsten Edge 钨极"
+APP_NAME="Taskbar"
+VOL_NAME="Taskbar"
 
 DD="$ROOT/build/ReleaseDD"
 DIST="$ROOT/dist"

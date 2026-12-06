@@ -6,12 +6,11 @@ import os
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Window titles for the guide windows follow the localized bundle name (`InfoPlist.xcstrings`):
-    /// only zh-Hans carries the 「钨极」 suffix, every other language shows plain "Tungsten Edge".
+    /// 안내 창 제목은 InfoPlist.xcstrings의 앱 표시 이름을 사용.
     static var localizedDisplayName: String {
         (Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String)
             ?? (Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String)
-            ?? "Tungsten Edge"
+            ?? "Taskbar"
     }
 
     /// Must be the **first** stored property: every other store writes defaults inside its own
@@ -122,10 +121,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionCoordinator: PermissionRecoveryCoordinator?
     private var permissionWatchdogTimer: Timer?
     private var permissionWatchdogGate = PermissionWatchdogGate()
-    private let permissionProbeQueue = DispatchQueue(label: "com.caye.macosdockcc.v2.permission-probe", qos: .utility)
+    private let permissionProbeQueue = DispatchQueue(
+        label: "\(TaskbarIdentity.bundleID).permission-probe",
+        qos: .utility
+    )
     private var cachedAccessibilityTrusted = false
     private var hasStartedApp = false
-    private let permissionLogger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "permissions")
+    private let permissionLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "permissions")
     private lazy var statusMenuController = StatusMenuController(
         store: settingsStore,
         settingsCoordinator: settingsCoordinator,
@@ -155,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StackPopupSnapshotProbe.runIfRequested()
 
         // 首装时间戳：**故意放在所有分支判断之前**，搬家引导、权限引导、正常启动都要记。
-        // 这三条分支的用户都是真的运行过钨极的人，将来转收费判定老用户时不该把谁漏掉。
+        // 这三条分支的用户都是真的运行过Taskbar的人，将来转收费判定老用户时不该把谁漏掉。
         // 只写一次、之后永不覆盖，理由见 `InstallationRecord`。
         //
         // Install lineage was captured before any store was constructed; the first-launch stamp
@@ -215,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             edgeToggleHotKey = hotKey
             let hotKeyStatus = hotKey.start()
             if hotKeyStatus != .registered {
-                Logger(subsystem: "com.caye.macosdockcc.v2", category: "hotkey")
+                Logger(subsystem: TaskbarIdentity.bundleID, category: "hotkey")
                     .warning("常驻切换全局快捷键注册失败：\(String(describing: hotKeyStatus), privacy: .public)，本次启动不重试")
             }
 
@@ -275,11 +277,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .filter { $0.processIdentifier != myPID && !$0.isTerminated }
         guard !others.isEmpty else { return }
 
-        let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "instance")
+        let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "instance")
         for app in others {
             logger.warning(
                 """
-                发现另一个钨极实例，终止它：pid=\(app.processIdentifier, privacy: .public) \
+                发现另一个Taskbar实例，终止它：pid=\(app.processIdentifier, privacy: .public) \
                 path=\(app.bundleURL?.path ?? "(unknown)", privacy: .public)
                 """
             )
@@ -416,9 +418,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.center()
         window.makeKeyAndOrderFront(nil)
-        // 钨极此刻是 accessory app，不主动 activate 的话这扇窗会被压在前台应用后面，
+        // Taskbar此刻是 accessory app，不主动 activate 的话这扇窗会被压在前台应用后面，
         // 和 2026-07-29 那次「检查更新看起来失效」是同一个坑。
-        // 注意**不要**顺手改成 .regular——那会让程序坞里冒出一个钨极图标，
+        // 注意**不要**顺手改成 .regular——那会让程序坞里冒出一个Taskbar图标，
         // 正好和这扇窗要讲的事情自相矛盾。
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -623,7 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             coordinator?.layoutSession.accepts(token, kind: kind) == true
         }
         coordinator.onAddFolder = { [weak self] in self?.presentAddPinnedFolderPanel() }
-        // 右键任务条 / 胶囊弹钨极菜单。走到这里说明已授权且不是临时副本，
+        // 右键任务条 / 胶囊弹Taskbar菜单。走到这里说明已授权且不是临时副本，
         // 状态栏菜单必然已经建好（`applicationDidFinishLaunching` 的非临时分支），
         // 不存在"凭空造出一个状态栏图标"的问题。
         coordinator.onRequestTaskbarMenu = { [weak self] event, view in

@@ -118,7 +118,7 @@ extension DockStripView {
         return WindowTitleTooltipRequest(chipID: id, title: title, anchorVisibleRect: anchor)
     }
 
-    /// 右键任务条底板时该不该弹钨极菜单。判定本身在纯 `StripContextMenuZone` 里，
+    /// 右键任务条底板时该不该弹Taskbar菜单。判定本身在纯 `StripContextMenuZone` 里，
     /// 这里只负责换算坐标、把四个区的帧凑齐（消息区 / 固定文件夹 / 中转格的帧各有独立的
     /// PreferenceKey，从来不合并进 `chipFrames`）。
     func taskbarMenuZoneClaims(atScreen global: CGPoint) -> Bool {

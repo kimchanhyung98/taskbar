@@ -3,12 +3,12 @@ import Foundation
 
 /// 「最常用的文件」的计数账本（右键菜单最近区的排序数据源）。
 ///
-/// macOS 只记「最近打开」不记次数，次数由钨极从功能上线起自己数，两路来源：
+/// macOS 只记「最近打开」不记次数，次数由Taskbar从功能上线起自己数，两路来源：
 /// ① **系统最近列表的榜首变化**：sfl 目录监视（`DirectoryWatcher`）+ 应用激活 /
 ///    菜单打开时的重采样。目录监视对「sfl 是不是原子替换写入」没有保证（TCC 目录、
 ///    无法在开发机上探针验证），所以它只是**加速器**；重采样才是兜底正确性——
 ///    最迟在下一次右键该应用时，上一次的榜首变化会被补记上。
-/// ② **从钨极菜单里打开**（`recordOpen`）：直接 +1，并顺手把 `lastTop` 设为该文件，
+/// ② **从Taskbar菜单里打开**（`recordOpen`）：直接 +1，并顺手把 `lastTop` 设为该文件，
 ///    避免随后 sfl 更新再被 ① 重复计数。
 ///
 /// 存储：JSON 文件（Application Support/<bundle id>/document-usage.json），**不进
@@ -26,7 +26,7 @@ final class DocumentUsageStore {
     /// 目录监视触发时按 mtime 圈出「哪个 bundle 的 sfl 变了」，只重采样变了的那些。
     private var mtimeByFile: [String: Date] = [:]
     private var saveWork: DispatchWorkItem?
-    private let ioQueue = DispatchQueue(label: "com.caye.macosdockcc.v2.document-usage", qos: .utility)
+    private let ioQueue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).document-usage", qos: .utility)
 
     private init() {
         // 同步载入：文件封顶数百 KB、一次性，首次访问（右键菜单或 start）付几毫秒可接受。
@@ -81,7 +81,7 @@ final class DocumentUsageStore {
         scheduleSave()
     }
 
-    /// 从钨极菜单里打开了某文件：直接 +1，并把 lastTop 设为它（防 ① 路重复计数）。
+    /// 从Taskbar菜单里打开了某文件：直接 +1，并把 lastTop 设为它（防 ① 路重复计数）。
     func recordOpen(bundleID: String, path: String) {
         var usage = usageByBundle[bundleID] ?? BundleDocumentUsage()
         usage.files = DocumentUsageRanking.bumped(usage.files, path: path, at: Date())
@@ -187,7 +187,7 @@ private enum DocumentUsageDisk {
         let base =
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.caye.macosdockcc.v2"
+        let bundleID = Bundle.main.bundleIdentifier ?? TaskbarIdentity.bundleID
         return base.appendingPathComponent(bundleID, isDirectory: true)
             .appendingPathComponent("document-usage.json")
     }

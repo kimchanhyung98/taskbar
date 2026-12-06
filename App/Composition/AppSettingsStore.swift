@@ -88,7 +88,7 @@ final class AppSettingsStore: ObservableObject {
     static let sliderIndexMax = 31
     // nonisolated：要在 snapDelay 的默认参数（nonisolated 求值上下文）里引用。
     nonisolated static let defaultNativeDockAutoHideDelay: Double = 1.0
-    /// **全新安装时钨极自己那条的档位：常驻**（owner 2026-09-01 定，此前是 0.1 秒唤醒的自动隐藏）。
+    /// **全新安装时Taskbar自己那条的档位：常驻**（owner 2026-09-01 定，此前是 0.1 秒唤醒的自动隐藏）。
     /// 只用在 `register` 那一处。
     ///
     /// ⚠️ **和下面那个是两个常量，永远不许合并。** 这个是「首次装上是什么样」，
@@ -508,7 +508,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(snapped, forKey: Keys.edgeAutoHideDelay)
     }
 
-    /// 钨极的「自动隐藏」切换：常驻 ⇄ 上一次的延迟（含不唤醒 999）。
+    /// Taskbar的「自动隐藏」切换：常驻 ⇄ 上一次的延迟（含不唤醒 999）。
     /// 命名避免 "Now"——切到自动隐藏侧不是立即隐藏，仍走原空闲计时与鼠标判定。
     func toggleEdgeAutoHideMode() {
         if edgeAutoHideDelay == Self.neverHideDelay {
@@ -594,44 +594,46 @@ final class AppSettingsStore: ObservableObject {
 }
 
 private enum Keys {
-    static let launchAtLogin = "com.tungsten.edge.launchAtLogin"
-    static let showShelf = "com.tungsten.edge.showShelf"
-    // Never read the retired com.tungsten.edge.trash.visible key.
-    static let showTrash = "com.tungsten.edge.showTrash"
-    static let frontWindowBar = "com.tungsten.edge.frontWindowBar"
+    static let launchAtLogin = "io.github.kimchanhyung98.taskbar.launchAtLogin"
+    static let showShelf = "io.github.kimchanhyung98.taskbar.showShelf"
+    // Never read the retired io.github.kimchanhyung98.taskbar.trash.visible key.
+    static let showTrash = "io.github.kimchanhyung98.taskbar.showTrash"
+    static let frontWindowBar = "io.github.kimchanhyung98.taskbar.frontWindowBar"
     /// Continuous bar height in points (since the drag-to-resize release).
-    static let dockPanelHeight = "com.tungsten.edge.dockPanelHeight"
-    static let windowLabelWidth = "com.tungsten.edge.windowLabelWidth.points"
-    static let fixedWindowLabelWidth = "com.tungsten.edge.windowLabelWidth.fixed"
+    static let dockPanelHeight = "io.github.kimchanhyung98.taskbar.dockPanelHeight"
+    static let windowLabelWidth = "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"
+    static let fixedWindowLabelWidth = "io.github.kimchanhyung98.taskbar.windowLabelWidth.fixed"
     /// Legacy four-tier raw string. **Read once for migration, never written or removed.**
-    static let dockSize = "com.tungsten.edge.dockSize"
-    static let hoverStyle = "com.tungsten.edge.hoverStyle"
+    static let dockSize = "io.github.kimchanhyung98.taskbar.dockSize"
+    static let hoverStyle = "io.github.kimchanhyung98.taskbar.hoverStyle"
     /// system / light / dark. Missing key = system.
-    /// The pre-glass `com.tungsten.edge.appearanceMode` is an orphan and stays one: never read,
+    /// The pre-glass `io.github.kimchanhyung98.taskbar.appearanceMode` is an orphan and stays one: never read,
     /// written or removed — a choice made for that older look is not carried over.
-    static let appearance = "com.tungsten.edge.appearance"
-    static let windowLiftEnabled = "com.tungsten.edge.windowLiftEnabled"
-    static let fullscreenIntentEnabled = "com.tungsten.edge.fullscreenIntentEnabled"
+    static let appearance = "io.github.kimchanhyung98.taskbar.appearance"
+    static let windowLiftEnabled = "io.github.kimchanhyung98.taskbar.windowLiftEnabled"
+    static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
     /// 自定义显隐快捷键（字典：keyCode / modifiers / glyphs）。缺键 = 默认 ⌥⇧⌘D。
-    static let edgeToggleShortcut = "com.tungsten.edge.hotKey.edgeAutoHideMode"
-    static let scrollReverserEnabled = "com.tungsten.edge.scrollReverserEnabled"
+    static let edgeToggleShortcut = "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
+    static let scrollReverserEnabled = "io.github.kimchanhyung98.taskbar.scrollReverserEnabled"
     /// 任务条显示位置（followMouse / pinned / allScreens / allScreensPerDisplay）。缺键 = followMouse。
-    /// ⚠️ 旧的 `com.tungsten.edge.displayMode`（早期「单屏/多屏」档，已随功能删除）是孤儿键，
+    /// ⚠️ 旧的 `io.github.kimchanhyung98.taskbar.displayMode`（早期「单屏/多屏」档，已随功能删除）是孤儿键，
     /// **永不再读**（`Docs/05`）——新功能只认下面这两个键。
-    static let taskbarScreenMode = "com.tungsten.edge.taskbarScreen.mode"
+    static let taskbarScreenMode = "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"
     /// 固定屏身份（字典：uuid / name）。切回 followMouse 时保留不删。
-    static let taskbarScreenPinned = "com.tungsten.edge.taskbarScreen.pinned"
+    static let taskbarScreenPinned = "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"
     /// A fresh install waiting to first see multiple displays. Missing key = existing user,
     /// false = already consumed.
-    static let taskbarScreenPerDisplaySeedPending = "com.tungsten.edge.taskbarScreen.perDisplaySeedPending"
+    static let taskbarScreenPerDisplaySeedPending =
+        "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"
     /// ⚠️ 这个键名进了用户磁盘。改名 = 所有已订阅的人重新看到订阅区块。
-    static let hasSubscribed = "com.tungsten.edge.hasSubscribed"
+    static let hasSubscribed = "io.github.kimchanhyung98.taskbar.hasSubscribed"
     /// ⚠️ 同上：改名 = 所有老用户下次启动被欢迎引导再拦一次。
-    static let hasSeenWelcome = "com.tungsten.edge.hasSeenWelcome"
-    static let nativeDockAutoHideEnabled = "com.tungsten.edge.autoHide.nativeDock.enabled"
-    static let nativeDockAutoHideDelay = "com.tungsten.edge.autoHide.nativeDock.delay"
-    static let nativeDockAutoHideLastEnabledDelay = "com.tungsten.edge.autoHide.nativeDock.lastEnabledDelay"
-    static let edgeAutoHideEnabled = "com.tungsten.edge.autoHide.edge.enabled"
-    static let edgeAutoHideDelay = "com.tungsten.edge.autoHide.edge.delay"
-    static let edgeAutoHideLastEnabledDelay = "com.tungsten.edge.autoHide.edge.lastEnabledDelay"
+    static let hasSeenWelcome = "io.github.kimchanhyung98.taskbar.hasSeenWelcome"
+    static let nativeDockAutoHideEnabled = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled"
+    static let nativeDockAutoHideDelay = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay"
+    static let nativeDockAutoHideLastEnabledDelay =
+        "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay"
+    static let edgeAutoHideEnabled = "io.github.kimchanhyung98.taskbar.autoHide.edge.enabled"
+    static let edgeAutoHideDelay = "io.github.kimchanhyung98.taskbar.autoHide.edge.delay"
+    static let edgeAutoHideLastEnabledDelay = "io.github.kimchanhyung98.taskbar.autoHide.edge.lastEnabledDelay"
 }

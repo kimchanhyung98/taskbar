@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct MacOSDockCCV2App: App {
+struct TaskbarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     init() {

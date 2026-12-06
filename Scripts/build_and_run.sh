@@ -2,9 +2,9 @@
 set -euo pipefail
 
 MODE="${1:-run}"
-APP_NAME="macos-dock-cc-v2"
+APP_NAME="Taskbar"
 CLI_NAME="window-lab"
-PROJECT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/macos-dock-cc-v2.xcodeproj"
+PROJECT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/Taskbar.xcodeproj"
 DERIVED_DATA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/DerivedData"
 APP_BUNDLE="$DERIVED_DATA_DIR/Build/Products/Debug/$APP_NAME.app"
 APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
@@ -19,7 +19,7 @@ build_app() {
   # the previous executable in the .app (re-signed below, so its mtime looks fresh) — the launched
   # app then runs old code while the build log says BUILD SUCCEEDED.
   rm -f "$APP_EXECUTABLE"
-  xcodebuild -project "$PROJECT_PATH" -scheme "$APP_NAME" -configuration Debug -derivedDataPath "$DERIVED_DATA_DIR" build >/tmp/macos-dock-cc-v2-build.log 2>&1
+  xcodebuild -project "$PROJECT_PATH" -scheme "$APP_NAME" -configuration Debug -derivedDataPath "$DERIVED_DATA_DIR" build >/tmp/Taskbar-build.log 2>&1
 }
 
 sign_app() {
@@ -46,15 +46,15 @@ sign_app() {
   local framework="$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
   if [[ -d "$framework" ]]; then
     for nested in "$framework/Versions/B/Updater.app" "$framework/Versions/B/Autoupdate"; do
-      [[ -e "$nested" ]] && /usr/bin/codesign --force --sign "$identity" "$nested" >>/tmp/macos-dock-cc-v2-codesign.log 2>&1
+      [[ -e "$nested" ]] && /usr/bin/codesign --force --sign "$identity" "$nested" >>/tmp/Taskbar-codesign.log 2>&1
     done
-    /usr/bin/codesign --force --sign "$identity" "$framework" >>/tmp/macos-dock-cc-v2-codesign.log 2>&1
+    /usr/bin/codesign --force --sign "$identity" "$framework" >>/tmp/Taskbar-codesign.log 2>&1
   fi
-  /usr/bin/codesign --force --sign "$identity" "$APP_BUNDLE" >>/tmp/macos-dock-cc-v2-codesign.log 2>&1
+  /usr/bin/codesign --force --sign "$identity" "$APP_BUNDLE" >>/tmp/Taskbar-codesign.log 2>&1
 }
 
 run_cli() {
-  xcodebuild -project "$PROJECT_PATH" -scheme "$CLI_NAME" -configuration Debug -derivedDataPath "$DERIVED_DATA_DIR" build >/tmp/macos-dock-cc-v2-build.log 2>&1
+  xcodebuild -project "$PROJECT_PATH" -scheme "$CLI_NAME" -configuration Debug -derivedDataPath "$DERIVED_DATA_DIR" build >/tmp/Taskbar-build.log 2>&1
   "$DERIVED_DATA_DIR/Build/Products/Debug/$CLI_NAME" "$@"
 }
 
@@ -111,7 +111,7 @@ case "$MODE" in
     build_app
     sign_app
     open_app
-    /usr/bin/log stream --info --style compact --predicate "subsystem == \"com.caye.macosdockcc.v2\""
+    /usr/bin/log stream --info --style compact --predicate "subsystem == \"io.github.kimchanhyung98.taskbar.debug\""
     ;;
   --launch-trace|launch-trace)
     pkill -x "$APP_NAME" >/dev/null 2>&1 || true

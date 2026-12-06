@@ -32,7 +32,7 @@ struct GlobalHotKeyShortcut: Equatable {
 }
 
 extension GlobalHotKeyShortcut {
-    /// 用户自定义组合 → 注册用定义。signature/id **不变**：热键的身份是「钨极的常驻切换键」，
+    /// 用户自定义组合 → 注册用定义。signature/id **不变**：热键的身份是「Taskbar的常驻切换键」，
     /// 键位只是它的参数——回调匹配、按下去重都按 signature/id 走，换键不换身份。
     init(stored: StoredHotKeyShortcut) {
         self.init(

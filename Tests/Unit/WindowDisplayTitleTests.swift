@@ -28,11 +28,11 @@ final class WindowDisplayTitleTests: XCTestCase {
 
     func testTaskbarNameUsesLocalizedDisplayName() {
         XCTAssertEqual(
-            WindowDisplayTitle.resolve(rawTitle: "macos-dock-cc-v2", fallbackName: "Fallback"),
+            WindowDisplayTitle.resolve(rawTitle: "Taskbar", fallbackName: "Fallback"),
             String(localized: "Taskbar")
         )
         XCTAssertEqual(
-            WindowDisplayTitle.resolve(rawTitle: nil, fallbackName: "macos-dock-cc-v2"),
+            WindowDisplayTitle.resolve(rawTitle: nil, fallbackName: "Taskbar"),
             String(localized: "Taskbar")
         )
     }

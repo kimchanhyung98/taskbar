@@ -6,7 +6,7 @@ import XCTest
 final class AppSettingsStoreTests: XCTestCase {
     func testWindowLabelSizingDefaultsAndPersistence() {
         let defaults = makeDefaults()
-        defaults.set("large", forKey: "com.tungsten.edge.dockSize")
+        defaults.set("large", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(store.chipLabelSizing, .default)
         store.setWindowLabelWidth(WindowLabelWidth(clamping: 213.6))
@@ -16,13 +16,13 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(reloaded.fixedWindowLabelWidth)
         store.setWindowLabelWidth(.default)
         XCTAssertTrue(store.fixedWindowLabelWidth)
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.windowLabelWidth.points"), 140)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"), 140)
         store.setFixedWindowLabelWidth(false)
         XCTAssertEqual(AppSettingsStore(defaults: defaults).chipLabelSizing, .default)
     }
 
     func testStoredWindowLabelWidthRejectsInvalidTypesAndClampsNumericValues() {
-        let key = "com.tungsten.edge.windowLabelWidth.points"
+        let key = "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"
         for invalid: Any in [true, "200", Double.nan, Double.infinity, -Double.infinity] {
             let defaults = makeDefaults()
             defaults.set(invalid, forKey: key)
@@ -62,7 +62,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testTrashDefaultsIgnoreLegacyKeyAndPersistIndependently() {
         let defaults = makeDefaults()
-        defaults.set(false, forKey: "com.tungsten.edge.trash.visible")
+        defaults.set(false, forKey: "io.github.kimchanhyung98.taskbar.trash.visible")
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertTrue(store.showTrash)
         store.setShowTrash(false)
@@ -74,7 +74,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(reloaded.showTrash)
         XCTAssertFalse(reloaded.showShelf)
     }
-    /// 全新安装：钨极自己那条**默认常驻**（owner 2026-09-01），系统 Dock 的镜像种子仍是 1.0。
+    /// 全新安装：Taskbar自己那条**默认常驻**（owner 2026-09-01），系统 Dock 的镜像种子仍是 1.0。
     func testFreshInstallDefaultsToAlwaysVisibleForTheTaskbar() {
         let defaults = makeDefaults()
 
@@ -84,8 +84,8 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(AppSettingsStore.sliderIndexFromDelay(store.edgeAutoHideDelay), 0)
         XCTAssertEqual(store.nativeDockAutoHideDelay, 1.0)
         XCTAssertEqual(AppSettingsStore.sliderIndexFromDelay(store.nativeDockAutoHideDelay), 10)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.autoHide.nativeDock.enabled"))
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.autoHide.edge.enabled"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.enabled"))
     }
 
     /// ⚠️ 默认改成常驻之后**最容易踩的一处**：remembered 必须仍是有限档。
@@ -106,38 +106,38 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testLegacyDisabledEnabledKeyMigratesToNeverHideOnlyWhenKeyExists() {
         let defaults = makeDefaults()
-        defaults.set(false, forKey: "com.tungsten.edge.autoHide.nativeDock.enabled")
-        defaults.set(0.0, forKey: "com.tungsten.edge.autoHide.nativeDock.delay")
+        defaults.set(false, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled")
+        defaults.set(0.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.nativeDockAutoHideDelay, AppSettingsStore.neverHideDelay)
         XCTAssertEqual(AppSettingsStore.sliderIndexFromDelay(store.nativeDockAutoHideDelay), 0)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.autoHide.nativeDock.enabled"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled"))
     }
 
     func testLegacyEnabledTrueWithZeroDelaySnapsToFiniteMinimum() {
         let defaults = makeDefaults()
-        defaults.set(true, forKey: "com.tungsten.edge.autoHide.nativeDock.enabled")
-        defaults.set(0.0, forKey: "com.tungsten.edge.autoHide.nativeDock.delay")
+        defaults.set(true, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled")
+        defaults.set(0.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.nativeDockAutoHideDelay, AppSettingsStore.finiteDelayMin)
         XCTAssertEqual(AppSettingsStore.sliderIndexFromDelay(store.nativeDockAutoHideDelay), 1)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.autoHide.nativeDock.enabled"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled"))
     }
 
     func testLegacyEnabledTrueWithSubMinimumDelaySnapsToFiniteMinimum() {
         let defaults = makeDefaults()
-        defaults.set(true, forKey: "com.tungsten.edge.autoHide.edge.enabled")
-        defaults.set(0.05, forKey: "com.tungsten.edge.autoHide.edge.delay")
+        defaults.set(true, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.enabled")
+        defaults.set(0.05, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.edgeAutoHideDelay, AppSettingsStore.finiteDelayMin)
         XCTAssertEqual(AppSettingsStore.sliderIndexFromDelay(store.edgeAutoHideDelay), 1)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.autoHide.edge.enabled"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.enabled"))
     }
 
     func testSliderDelayMappingKeepsSubMinimumSecondsDistinctFromNeverHide() {
@@ -192,53 +192,60 @@ final class AppSettingsStoreTests: XCTestCase {
     func testDockPanelHeightDefaultsToNativeAndPersists() {
         let defaults = makeDefaults()
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.dockPanelHeight"), 54, "清洗后的值启动即写回")
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 54, "清洗后的值启动即写回")
 
         let store = AppSettingsStore(defaults: defaults)
         store.setDockPanelHeight(DockPanelHeight(clamping: 70))
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 70, "条高要跨重启保持")
-        XCTAssertEqual(defaults.object(forKey: "com.tungsten.edge.dockPanelHeight") as? Double, 70)
+        XCTAssertEqual(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight") as? Double, 70)
     }
 
     @MainActor
     func testDockPanelHeightRewritesCorruptStoredValueToNative() {
         let defaults = makeDefaults()
-        defaults.set("huge", forKey: "com.tungsten.edge.dockPanelHeight")
+        defaults.set("huge", forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
         // 必须**立刻重写**，否则每次启动都要重走一遍回退。
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.dockPanelHeight"), 54)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 54)
 
-        defaults.set(Double.nan, forKey: "com.tungsten.edge.dockPanelHeight")
+        defaults.set(Double.nan, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native, "NaN 也要回退")
 
-        defaults.set(999, forKey: "com.tungsten.edge.dockPanelHeight")
+        defaults.set(999, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, DockPanelHeight.maximum, "越界夹到范围")
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.dockPanelHeight"), DockPanelHeight.maximum)
+        XCTAssertEqual(
+            defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"),
+            DockPanelHeight.maximum
+        )
     }
 
     @MainActor
     func testLegacyDockSizeMigratesOnceAndIsNeverDeleted() {
         let defaults = makeDefaults()
-        defaults.set("extraLarge", forKey: "com.tungsten.edge.dockSize")
+        defaults.set("extraLarge", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 70)
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.dockPanelHeight"), 70, "迁移结果写进新键")
-        XCTAssertEqual(defaults.string(forKey: "com.tungsten.edge.dockSize"), "extraLarge", "旧键只读不删，回滚还读得回")
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 70, "迁移结果写进新键")
+        XCTAssertEqual(
+            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.dockSize"),
+            "extraLarge",
+            "旧键只读不删，回滚还读得回"
+        )
     }
 
     @MainActor
     func testNewHeightKeyWinsOverLegacyTier() {
         let defaults = makeDefaults()
-        defaults.set("small", forKey: "com.tungsten.edge.dockSize")
-        defaults.set(63, forKey: "com.tungsten.edge.dockPanelHeight")
+        defaults.set("small", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
+        defaults.set(63, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 63)
     }
 
     @MainActor
     func testUnknownLegacyTierFallsBackToNative() {
         let defaults = makeDefaults()
-        defaults.set("gigantic", forKey: "com.tungsten.edge.dockSize")
+        defaults.set("gigantic", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
-        XCTAssertEqual(defaults.string(forKey: "com.tungsten.edge.dockSize"), "gigantic", "旧键不动")
+        XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.dockSize"), "gigantic", "旧键不动")
     }
 
     @MainActor
@@ -311,12 +318,15 @@ final class AppSettingsStoreTests: XCTestCase {
     @MainActor
     func testHoverStyleRewritesCorruptStoredValueToTheDefault() {
         let defaults = makeDefaults()
-        defaults.set("silent", forKey: "com.tungsten.edge.hoverStyle")
+        defaults.set("silent", forKey: "io.github.kimchanhyung98.taskbar.hoverStyle")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).hoverStyle, HoverStyle.default)
         // 同 dockSize：必须**立刻重写**，否则每次启动都要重走一遍回退，存值和菜单勾选也一直对不上。
-        XCTAssertEqual(defaults.string(forKey: "com.tungsten.edge.hoverStyle"), HoverStyle.default.rawValue)
+        XCTAssertEqual(
+            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.hoverStyle"),
+            HoverStyle.default.rawValue
+        )
 
-        defaults.set(7, forKey: "com.tungsten.edge.hoverStyle")
+        defaults.set(7, forKey: "io.github.kimchanhyung98.taskbar.hoverStyle")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).hoverStyle, HoverStyle.default, "类型不对也要回退")
     }
 
@@ -571,7 +581,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testLaunchAtLoginColdStartPresentationUsesRealStatusOverStoredIntent() {
         let defaults = makeDefaults()
-        defaults.set(true, forKey: "com.tungsten.edge.launchAtLogin")
+        defaults.set(true, forKey: "io.github.kimchanhyung98.taskbar.launchAtLogin")
         let store = AppSettingsStore(defaults: defaults)
 
         let presentation = LaunchAtLoginMenuPresentation(state: .off)
@@ -616,7 +626,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(state.isVisible)
     }
 
-    /// 钨极菜单（状态栏图标或任务条右键弹出的同一个）开着时，边缘自动隐藏必须停摆——
+    /// Taskbar菜单（状态栏图标或任务条右键弹出的同一个）开着时，边缘自动隐藏必须停摆——
     /// 否则空闲计时照跑，任务条会从弹出的菜单底下缩掉。
     func testTaskbarMenuOpenInhibitsIdleHideAndReleasesOnClose() {
         var state = PanelVisibilityState()
@@ -691,7 +701,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testToggleFromFiniteDelayEntersResidentAndRestoresSameDelay() {
         let defaults = makeDefaults()
-        defaults.set(0.5, forKey: "com.tungsten.edge.autoHide.edge.delay")
+        defaults.set(0.5, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay")
         let store = AppSettingsStore(defaults: defaults)
 
         store.toggleEdgeAutoHideMode()
@@ -716,7 +726,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testToggleFromResidentWithoutHistoryFallsBackToDefaultDelay() {
         let defaults = makeDefaults()
-        defaults.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.edge.delay")
+        defaults.set(AppSettingsStore.neverHideDelay, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay")
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.lastEnabledEdgeAutoHideDelay, AppSettingsStore.defaultEnabledEdgeAutoHideDelay)
@@ -727,19 +737,19 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testRememberedSeedsFromCurrentFiniteValueOverStaleStoredValue() {
         let defaults = makeDefaults()
-        defaults.set(0.5, forKey: "com.tungsten.edge.autoHide.edge.delay")
-        defaults.set(2.0, forKey: "com.tungsten.edge.autoHide.edge.lastEnabledDelay")
+        defaults.set(0.5, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay")
+        defaults.set(2.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.lastEnabledDelay")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.lastEnabledEdgeAutoHideDelay, 0.5)
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.autoHide.edge.lastEnabledDelay"), 0.5)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.lastEnabledDelay"), 0.5)
     }
 
     func testRememberedIsReadOnlyWhenCurrentIsResident() {
         let defaults = makeDefaults()
-        defaults.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.edge.delay")
-        defaults.set(2.0, forKey: "com.tungsten.edge.autoHide.edge.lastEnabledDelay")
+        defaults.set(AppSettingsStore.neverHideDelay, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay")
+        defaults.set(2.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.lastEnabledDelay")
 
         let store = AppSettingsStore(defaults: defaults)
 
@@ -750,8 +760,11 @@ final class AppSettingsStoreTests: XCTestCase {
         let corruptValues: [Any] = ["字符串", Double.nan, AppSettingsStore.neverHideDelay, -50.0]
         for corrupt in corruptValues {
             let defaults = makeDefaults()
-            defaults.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.edge.delay")
-            defaults.set(corrupt, forKey: "com.tungsten.edge.autoHide.edge.lastEnabledDelay")
+            defaults.set(
+                AppSettingsStore.neverHideDelay,
+                forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay"
+            )
+            defaults.set(corrupt, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.lastEnabledDelay")
 
             let store = AppSettingsStore(defaults: defaults)
 
@@ -765,8 +778,8 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testLegacyDisabledMigrationThenToggleRestoresDefaultDelay() {
         let defaults = makeDefaults()
-        defaults.set(false, forKey: "com.tungsten.edge.autoHide.edge.enabled")
-        defaults.set(0.7, forKey: "com.tungsten.edge.autoHide.edge.delay")
+        defaults.set(false, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.enabled")
+        defaults.set(0.7, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay")
 
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(store.edgeAutoHideDelay, AppSettingsStore.neverHideDelay)
@@ -819,15 +832,15 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(AppSettingsStore.sanitizedStoredDelay(2.04, fallback: 1.0), 2.0)
 
         let defaults = makeDefaults()
-        defaults.set("bad", forKey: "com.tungsten.edge.autoHide.nativeDock.delay")
-        defaults.set(true, forKey: "com.tungsten.edge.autoHide.edge.delay")
+        defaults.set("bad", forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay")
+        defaults.set(true, forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.nativeDockAutoHideDelay, AppSettingsStore.defaultNativeDockAutoHideDelay)
         XCTAssertEqual(store.edgeAutoHideDelay, AppSettingsStore.defaultEnabledEdgeAutoHideDelay)
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.autoHide.nativeDock.delay"), 1.0)
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.autoHide.edge.delay"), 0.1)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay"), 1.0)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.delay"), 0.1)
     }
 
     func testSanitizedLastEnabledDelayNeverReturnsResident() {
@@ -862,7 +875,7 @@ final class AppSettingsStoreTests: XCTestCase {
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(store.appearanceMode, .system)
         XCTAssertNil(
-            defaults.object(forKey: "com.tungsten.edge.appearance"),
+            defaults.object(forKey: "io.github.kimchanhyung98.taskbar.appearance"),
             "reading must not write the default back"
         )
 
@@ -874,14 +887,14 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testAppearanceFallsBackToSystemOnABadValueAndIgnoresTheOrphanKey() {
         let defaults = makeDefaults()
-        defaults.set("midnight", forKey: "com.tungsten.edge.appearance")
+        defaults.set("midnight", forKey: "io.github.kimchanhyung98.taskbar.appearance")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).appearanceMode, .system)
 
         // The pre-glass key is an orphan: a choice stored there must not come back.
         let orphaned = makeDefaults()
-        orphaned.set("dark", forKey: "com.tungsten.edge.appearanceMode")
+        orphaned.set("dark", forKey: "io.github.kimchanhyung98.taskbar.appearanceMode")
         XCTAssertEqual(AppSettingsStore(defaults: orphaned).appearanceMode, .system)
-        XCTAssertEqual(orphaned.string(forKey: "com.tungsten.edge.appearanceMode"), "dark")
+        XCTAssertEqual(orphaned.string(forKey: "io.github.kimchanhyung98.taskbar.appearanceMode"), "dark")
     }
 
     func testScrollReverserDefaultsOffAndRoundTrips() {
@@ -919,19 +932,25 @@ final class AppSettingsStoreTests: XCTestCase {
 
         store.setEdgeToggleShortcut(nil)
         XCTAssertNil(store.edgeToggleShortcut)
-        XCTAssertNil(defaults.dictionary(forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode"), "恢复默认要删键，不是写空值")
+        XCTAssertNil(
+            defaults.dictionary(forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"),
+            "恢复默认要删键，不是写空值"
+        )
 
         // 坏数据（类型不对 / 字段缺失 / 超范围）一律回落 nil，不能让启动读入炸掉或存半个键。
-        defaults.set(["keyCode": "not-a-number", "glyphs": "X"], forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode")
+        defaults.set(
+            ["keyCode": "not-a-number", "glyphs": "X"],
+            forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
+        )
         XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut)
         defaults.set(
             ["keyCode": 99999, "modifiers": 256, "glyphs": "X"],
-            forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode"
+            forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
         )
         XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "keyCode 超出 16 位不认")
         defaults.set(
             ["keyCode": 40, "modifiers": 256, "glyphs": ""],
-            forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode"
+            forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
         )
         XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "空字形不认")
     }
@@ -943,38 +962,38 @@ final class AppSettingsStoreTests: XCTestCase {
     func testEdgeSectionTitleMentionsShortcutOnlyWhenRegistered() {
         XCTAssertEqual(
             AutoHideToggleMenuModel.edgeSectionTitle(isHotKeyRegistered: true, glyphs: "⌥⇧⌘D"),
-            String(format: String(localized: "Tungsten Edge (%@ to show/hide)"), "⌥⇧⌘D")
+            String(format: String(localized: "Taskbar (%@ to show/hide)"), "⌥⇧⌘D")
         )
         XCTAssertEqual(
             AutoHideToggleMenuModel.edgeSectionTitle(isHotKeyRegistered: true, glyphs: "⌃⌘K"),
-            String(format: String(localized: "Tungsten Edge (%@ to show/hide)"), "⌃⌘K")
+            String(format: String(localized: "Taskbar (%@ to show/hide)"), "⌃⌘K")
         )
         XCTAssertEqual(
             AutoHideToggleMenuModel.edgeSectionTitle(isHotKeyRegistered: false, glyphs: "⌃⌘K"),
-            String(localized: "Tungsten Edge"),
+            String(localized: "Taskbar app name", defaultValue: "Taskbar"),
             "注册失败时不提任何组合"
         )
     }
 
     @MainActor
     func testEdgeSliderIsCompactAndKeepsAccessibilityContext() {
-        let view = PreferenceSliderMenuItemView(accessibilityTitle: "Tungsten Edge 钨极唤醒时间")
+        let view = PreferenceSliderMenuItemView(accessibilityTitle: "Taskbar唤醒时间")
         view.sync(delay: 0.5)
 
         XCTAssertEqual(view.frame.height, 58)
-        XCTAssertEqual(view.accessibilityLabel(), "Tungsten Edge 钨极唤醒时间，0.5s")
+        XCTAssertEqual(view.accessibilityLabel(), "Taskbar唤醒时间，0.5s")
         XCTAssertEqual(view.accessibilityValue() as? String, "0.5s")
     }
 
     @MainActor
     func testStaticMenuSectionHeaderUsesNormalTextWithoutAcceptingClicks() {
-        let header = MenuStaticSectionHeaderView(title: "Tungsten Edge")
+        let header = MenuStaticSectionHeaderView(title: "Taskbar")
         let label = header.subviews.compactMap { $0 as? NSTextField }.first
 
         XCTAssertEqual(label?.textColor, .labelColor)
         XCTAssertEqual(label?.font?.pointSize, NSFont.menuFont(ofSize: 0).pointSize)
         XCTAssertNil(header.hitTest(NSPoint(x: 60, y: 12)))
-        XCTAssertEqual(header.accessibilityLabel(), "Tungsten Edge")
+        XCTAssertEqual(header.accessibilityLabel(), "Taskbar")
 
         header.updateTitle("System Dock")
         XCTAssertEqual(label?.stringValue, "System Dock")
@@ -1356,24 +1375,36 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testNativeRememberedSeedsFromCurrentFiniteValueOverStaleStoredValue() {
         let defaults = makeDefaults()
-        defaults.set(2.0, forKey: "com.tungsten.edge.autoHide.nativeDock.delay")
-        defaults.set(0.5, forKey: "com.tungsten.edge.autoHide.nativeDock.lastEnabledDelay")
+        defaults.set(2.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay")
+        defaults.set(0.5, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.lastEnabledNativeDockAutoHideDelay, 2.0)
-        XCTAssertEqual(defaults.double(forKey: "com.tungsten.edge.autoHide.nativeDock.lastEnabledDelay"), 2.0)
+        XCTAssertEqual(
+            defaults.double(forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay"),
+            2.0
+        )
     }
 
     func testNativeRememberedIsReadWhenCurrentIsResidentAndCorruptFallsBackToNativeDefault() {
         let defaults = makeDefaults()
-        defaults.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.nativeDock.delay")
-        defaults.set(2.0, forKey: "com.tungsten.edge.autoHide.nativeDock.lastEnabledDelay")
+        defaults.set(
+            AppSettingsStore.neverHideDelay,
+            forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay"
+        )
+        defaults.set(2.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).lastEnabledNativeDockAutoHideDelay, 2.0)
 
         let corrupted = makeDefaults()
-        corrupted.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.nativeDock.delay")
-        corrupted.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.nativeDock.lastEnabledDelay")
+        corrupted.set(
+            AppSettingsStore.neverHideDelay,
+            forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay"
+        )
+        corrupted.set(
+            AppSettingsStore.neverHideDelay,
+            forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay"
+        )
         // 回退值是 native 组自己的默认档位 1.0，不是 edge 的 0.1。
         XCTAssertEqual(
             AppSettingsStore(defaults: corrupted).lastEnabledNativeDockAutoHideDelay,
@@ -1558,8 +1589,8 @@ final class AppSettingsStoreTests: XCTestCase {
 
         XCTAssertEqual(store.taskbarScreenPlacement, .followMouse)
         // 缺键即默认，init 不许把键写出来（老用户升级无感）。
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.taskbarScreen.mode"))
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.taskbarScreen.pinned"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"))
     }
 
     func testTaskbarScreenPlacementPinnedRoundTrips() {
@@ -1576,14 +1607,14 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testTaskbarScreenPlacementPinnedWithBrokenSelectionFallsBackAndRewritesMode() {
         let defaults = makeDefaults()
-        defaults.set("pinned", forKey: "com.tungsten.edge.taskbarScreen.mode")
-        defaults.set(["uuid": 42], forKey: "com.tungsten.edge.taskbarScreen.pinned")
+        defaults.set("pinned", forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode")
+        defaults.set(["uuid": 42], forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.taskbarScreenPlacement, .followMouse)
         XCTAssertEqual(
-            defaults.string(forKey: "com.tungsten.edge.taskbarScreen.mode"),
+            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
             "followMouse",
             "坏选择回退后要立刻重写 mode 键，否则每次启动重走回退且 UI 与存值对不上"
         )
@@ -1591,13 +1622,13 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testTaskbarScreenPlacementUnknownModeDegradesWithoutRewritingKey() {
         let defaults = makeDefaults()
-        defaults.set("someFutureMode", forKey: "com.tungsten.edge.taskbarScreen.mode")
+        defaults.set("someFutureMode", forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode")
 
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.taskbarScreenPlacement, .followMouse)
         XCTAssertEqual(
-            defaults.string(forKey: "com.tungsten.edge.taskbarScreen.mode"),
+            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
             "someFutureMode",
             "将来版本的档被老版本读到时只降级运行，不毁掉用户的选择"
         )
@@ -1610,11 +1641,14 @@ final class AppSettingsStoreTests: XCTestCase {
         store.setTaskbarScreenPlacement(.allScreens)
 
         XCTAssertEqual(store.taskbarScreenPlacement, .allScreens)
-        XCTAssertEqual(defaults.string(forKey: "com.tungsten.edge.taskbarScreen.mode"), "allScreens")
+        XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"), "allScreens")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarScreenPlacement, .allScreens)
 
         store.setTaskbarScreenPlacement(.allScreensPerDisplay)
-        XCTAssertEqual(defaults.string(forKey: "com.tungsten.edge.taskbarScreen.mode"), "allScreensPerDisplay")
+        XCTAssertEqual(
+            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
+            "allScreensPerDisplay"
+        )
         XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarScreenPlacement, .allScreensPerDisplay)
     }
 
@@ -1626,7 +1660,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
         store.setTaskbarScreenPlacement(.allScreens)
 
-        XCTAssertNotNil(defaults.dictionary(forKey: "com.tungsten.edge.taskbarScreen.pinned"))
+        XCTAssertNotNil(defaults.dictionary(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"))
         store.setTaskbarScreenPlacement(.pinned(selection))
         XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarScreenPlacement, .pinned(selection))
     }
@@ -1640,9 +1674,9 @@ final class AppSettingsStoreTests: XCTestCase {
         store.setTaskbarScreenPlacement(.followMouse)
 
         XCTAssertEqual(store.taskbarScreenPlacement, .followMouse)
-        XCTAssertEqual(defaults.string(forKey: "com.tungsten.edge.taskbarScreen.mode"), "followMouse")
+        XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"), "followMouse")
         XCTAssertNotNil(
-            defaults.dictionary(forKey: "com.tungsten.edge.taskbarScreen.pinned"),
+            defaults.dictionary(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"),
             "remembered 惯例：切回跟随鼠标保留上次选的屏"
         )
     }
@@ -1652,7 +1686,7 @@ final class AppSettingsStoreTests: XCTestCase {
         let store = AppSettingsStore(defaults: defaults)
 
         store.armTaskbarPerDisplaySeedForFreshInstall(lineage: .priorUse)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.taskbarScreen.perDisplaySeedPending"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"))
 
         store.armTaskbarPerDisplaySeedForFreshInstall(lineage: .pristine)
         XCTAssertTrue(store.taskbarPerDisplaySeedPending)
@@ -1666,7 +1700,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
         _ = AppSettingsStore(defaults: defaults)
 
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.taskbarScreen.perDisplaySeedPending"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"))
     }
 
     func testExplicitUnchangedPlacementChoiceConsumesTaskbarPerDisplaySeed() {
@@ -1677,7 +1711,7 @@ final class AppSettingsStoreTests: XCTestCase {
         store.setTaskbarScreenPlacement(.followMouse)
 
         XCTAssertFalse(store.taskbarPerDisplaySeedPending)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.taskbarScreen.mode"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"))
     }
 
     func testTaskbarPerDisplaySeedWritesModeAndConsumesMarker() {
@@ -1688,7 +1722,10 @@ final class AppSettingsStoreTests: XCTestCase {
         store.applyTaskbarPerDisplaySeed()
 
         XCTAssertEqual(store.taskbarScreenPlacement, .allScreensPerDisplay)
-        XCTAssertEqual(defaults.string(forKey: "com.tungsten.edge.taskbarScreen.mode"), "allScreensPerDisplay")
+        XCTAssertEqual(
+            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
+            "allScreensPerDisplay"
+        )
         XCTAssertFalse(store.taskbarPerDisplaySeedPending)
     }
 
@@ -1698,7 +1735,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
         store.setTaskbarScreenPlacement(.allScreens)
 
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.taskbarScreen.perDisplaySeedPending"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"))
     }
 
     func testPriorUseLineageCannotSeedWindowLift() {
@@ -1708,11 +1745,11 @@ final class AppSettingsStoreTests: XCTestCase {
         store.seedWindowLiftEnabledForFreshInstall(lineage: .priorUse)
 
         XCTAssertFalse(store.windowLiftEnabled)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.windowLiftEnabled"))
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.windowLiftEnabled"))
     }
 
     private func makeDefaults() -> UserDefaults {
-        let suiteName = "com.tungsten.edge.tests.\(UUID().uuidString)"
+        let suiteName = "io.github.kimchanhyung98.taskbar.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         return defaults

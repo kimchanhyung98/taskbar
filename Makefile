@@ -2,8 +2,8 @@
 
 .DEFAULT_GOAL := help
 
-PROJECT := macos-dock-cc-v2.xcodeproj
-SCHEME := macos-dock-cc-v2
+PROJECT := Taskbar.xcodeproj
+SCHEME := Taskbar
 DERIVED_DATA := build/DerivedData
 TEST_LOG := build/xcodebuild-test.log
 SWIFT_SOURCE_DIRS := App Core Platform UI Tools Tests

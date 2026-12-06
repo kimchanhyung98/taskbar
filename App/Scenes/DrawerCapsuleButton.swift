@@ -18,8 +18,8 @@ struct DrawerCapsuleButton: View {
     @EnvironmentObject var dragController: DragController
     @Environment(\.colorScheme) private var colorScheme
     private var theme: DockThemeTokens { .resolved(for: colorScheme) }
-    /// 右键胶囊 → 弹钨极菜单。胶囊是设置的**主要后路入口**：它恒在、位置固定、尺寸等于面板高度，
-    /// 而且是钨极自己的部件（不属于任何 app），不像任务条底板那样只剩几条缝可点。
+    /// 右键胶囊 → 弹Taskbar菜单。胶囊是设置的**主要后路入口**：它恒在、位置固定、尺寸等于面板高度，
+    /// 而且是Taskbar自己的部件（不属于任何 app），不像任务条底板那样只剩几条缝可点。
     var onRequestTaskbarMenu: (NSEvent, NSView) -> Void = { _, _ in }
     /// 底板走不走原生 Liquid Glass。**显式传入、无默认值**（同 `scale` / `hoverStyle`）——
     /// 胶囊是另一棵长期存活的 hosting 根视图，漏传就会出现「条是玻璃、紧挨着的胶囊还是

@@ -119,10 +119,10 @@ final class PanelCoordinator: NSObject {
     let runningApplicationStore: RunningApplicationStore
     let appMembershipController: AppMembershipController
     /// 外部文件移入固定文件夹的唯一执行队列：资格判断与磁盘操作都按投放批次串行。
-    let fileDropQueue = DispatchQueue(label: "com.caye.macosdockcc.v2.folder-drop", qos: .userInitiated)
+    let fileDropQueue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).folder-drop", qos: .userInitiated)
     /// 文件夹 chip / 中转格右键「添加文件夹…」入口（AppDelegate 注入，NSOpenPanel 归它管）。
     var onAddFolder: () -> Void = {}
-    /// 右键任务条 / 胶囊时弹出钨极菜单。菜单归 `StatusMenuController` 持有，这里只转发事件——
+    /// 右键任务条 / 胶囊时弹出Taskbar菜单。菜单归 `StatusMenuController` 持有，这里只转发事件——
     /// 正常运行时应用是 `.accessory`（没有菜单栏，也就没有 ⌘,），状态栏图标一旦被挤掉或被刘海挡住，
     /// 这就是打开设置的唯一后路。
     var onRequestTaskbarMenu: ((NSEvent, NSView) -> Void)?
@@ -362,9 +362,9 @@ final class PanelCoordinator: NSObject {
     var lastDrawerTargetFrame: NSRect = .zero
     /// 首帧布局强制瞬时（面板刚建好,别从初始/原点位置滑过来）。
     var didInitialLayout = false
-    let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "dock-panel")
+    let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "dock-panel")
     let fullscreenIntentLogger = Logger(
-        subsystem: "com.caye.macosdockcc.v2",
+        subsystem: TaskbarIdentity.bundleID,
         category: "FullscreenIntent"
     )
     var fullscreenReconcileTimer: Timer?
@@ -600,7 +600,7 @@ final class PanelCoordinator: NSObject {
     /// 逻辑显隐（角标门控 / 编排层合并用）。
     var isLogicallyVisible: Bool { panelsAreVisible }
 
-    /// 最大化避让只在钨极常驻且真正可见时取得上下文；一次性返回完整几何，避免切屏时撕裂读取。
+    /// 最大化避让只在Taskbar常驻且真正可见时取得上下文；一次性返回完整几何，避免切屏时撕裂读取。
     func windowLiftAvoidanceContext() -> WindowLiftAvoidanceContext? {
         guard !settingsStore.edgeAutoHideEnabled,
             visibilityState.isVisible,
@@ -708,7 +708,7 @@ final class PanelCoordinator: NSObject {
 
     // MARK: - HoverSwitch Diagnostics
 
-    let hoverLogger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "HoverSwitch")
+    let hoverLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "HoverSwitch")
     static let hoverHotZone: CGFloat = 4.0
     static let hoverSwitchDwell: TimeInterval = 0.35  // 光标驻留热区 ≥ 350ms 才切换，路过不算
     static let hoverVerboseLogging = false

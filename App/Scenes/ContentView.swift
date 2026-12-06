@@ -391,7 +391,7 @@ struct ContentView: View {
 
     private func localizedTitle(_ item: StripItem) -> String {
         switch item.title {
-        case "macos-dock-cc-v2":
+        case "Taskbar":
             return "任务条调试台"
         default:
             return item.title
@@ -464,7 +464,7 @@ enum AppIconResolver {
     private static var cache: [String: CachedIcon] = [:]
     private static var lastKnownPaths: [String: String] = [:]
     @MainActor private static let bitmaps = IconBitmapCache()
-    private static let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "AppIconResolver")
+    private static let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "AppIconResolver")
     private static var activationObserver: NSObjectProtocol?
     private static let freshnessChecker = AppIconFreshnessChecker(
         snapshot: {

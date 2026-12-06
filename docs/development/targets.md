@@ -5,7 +5,7 @@ description: 앱·검사·WindowLab 타깃을 재구성하는 정확한 소스 �
 tags: [build, targets]
 sources:
   - id: project
-    resource: taskbar 저장소의 macos-dock-cc-v2.xcodeproj/project.pbxproj
+    resource: taskbar 저장소의 Taskbar.xcodeproj/project.pbxproj
     title: Sources Build Phase
 ---
 
@@ -19,9 +19,9 @@ sources:
 
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 앱 | 115 | 91 | 39 | 1 | 0 | 0 | 246 |
-| 검사 | 46 | 86 | 30 | 1 | 124 | 2 | 289 |
-| WindowLab | 0 | 16 | 10 | 0 | 0 | 4 | 30 |
+| 앱 | 115 | 92 | 39 | 1 | 0 | 0 | 247 |
+| 검사 | 46 | 87 | 30 | 1 | 124 | 2 | 290 |
+| WindowLab | 0 | 17 | 11 | 0 | 0 | 4 | 32 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
 디렉토리별 Swift 패키지나 공통 framework로 자동 분리되는 구조는 아님.
@@ -31,7 +31,7 @@ sources:
 
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
-헤더·리소스·테스트·WindowLab 소스는 이 246개 목록에 포함하지 않음.
+헤더·리소스·테스트·WindowLab 소스는 이 247개 목록에 포함하지 않음.
 미연결 `ContentView`나 WindowLab에서도 쓰는 순수 엔진이 컴파일된다는 사실만으로 실제 UI 실행 경로에 연결되었다고 해석하지 않는 계약.
 
 ## 검사 타깃
@@ -62,7 +62,7 @@ App/Composition/TaskbarDebugSnapshot.swift
 App/Composition/TrashStateStore+Live.swift
 App/Composition/WindowLiftAvoidanceController.swift
 App/Entry/AppDelegate.swift
-App/Entry/MacOSDockCCV2App.swift
+App/Entry/TaskbarApp.swift
 App/Entry/PanelCoordinator+Drawer.swift
 App/Entry/PanelCoordinator+ExternalDragSpring.swift
 App/Entry/PanelCoordinator+Fullscreen.swift
@@ -141,7 +141,7 @@ OS 작업의 대역·주입 경계는 각 테스트에서 결정.
 
 ## WindowLab 타깃
 
-다음 30개 파일만 포함.[^project]
+다음 32개 파일만 포함.[^project]
 CLI 전용 `main.swift` 사용.
 
 ```text
@@ -161,10 +161,12 @@ Core/Support/ClickLatencyTrace.swift
 Core/Support/DebugSwitch.swift
 Core/Support/FinderNewWindowTarget.swift
 Core/Support/MinimizeHandoffTarget.swift
+Core/Support/TaskbarIdentity.swift
 Platform/Accessibility/AXElementCache.swift
 Platform/Accessibility/AXWindowMatchPolicy.swift
 Platform/Accessibility/AXWindowReader.swift
 Platform/Accessibility/AccessibilitySource.swift
+Platform/AppTracking/ProcessLiveness.swift
 Platform/CoreGraphics/CoreGraphicsSource.swift
 Platform/CoreGraphics/DockWindowEligibilityPolicy.swift
 Platform/Finder/FinderNewWindowOpener.swift
@@ -190,4 +192,4 @@ AppKit 앱 구성 루트·설정 화면·패널 소스는 포함하지 않음.
 
 소스 추가·삭제 또는 타깃 멤버십 변경 시 이 목록과 Xcode Sources Build Phase 함께 갱신.[^project]
 
-[^project]: [Xcode 프로젝트](/macos-dock-cc-v2.xcodeproj/project.pbxproj).
+[^project]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj).

@@ -51,7 +51,10 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     private let runner: ShellRunner
     private let autohideReader: @Sendable () -> NativeDockAutohideState?
     private let urlOpener: URLOpener
-    private let readerQueue = DispatchQueue(label: "com.caye.macosdockcc.v2.native-dock-reader", qos: .userInitiated)
+    private let readerQueue = DispatchQueue(
+        label: "\(TaskbarIdentity.bundleID).native-dock-reader",
+        qos: .userInitiated
+    )
 
     init(
         sandbox: SandboxEnvironment = .current,

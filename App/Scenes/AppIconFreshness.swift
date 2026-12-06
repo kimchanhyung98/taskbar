@@ -51,7 +51,7 @@ final class AppIconFreshnessChecker {
     }
 
     /// `stat` stays off the main thread: an app on an unresponsive network volume blocks it.
-    private let queue = DispatchQueue(label: "com.caye.macosdockcc.v2.app-icon-freshness", qos: .utility)
+    private let queue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).app-icon-freshness", qos: .utility)
     private let snapshot: @MainActor () -> [Entry]
     private let didCheck: @MainActor ([Entry]) -> Void
     private var isChecking = false

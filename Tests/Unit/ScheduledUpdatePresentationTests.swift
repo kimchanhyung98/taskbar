@@ -2,6 +2,25 @@ import XCTest
 
 final class ScheduledUpdatePresentationTests: XCTestCase {
 
+    func testUpdaterRequiresPackagedHTTPSFeedAndEd25519PublicKey() {
+        let feed = "https://updates.example.org/appcast.xml"
+        let key = Data(repeating: 0x2A, count: 32).base64EncodedString()
+        XCTAssertEqual(
+            UpdateFeedConfiguration.feedURL(in: ["SUFeedURL": feed, "SUPublicEDKey": key])?.absoluteString,
+            feed
+        )
+        for partial: [String: Any] in [
+            [:], ["SUFeedURL": feed], ["SUPublicEDKey": key],
+            ["SUFeedURL": "http://updates.example.org/", "SUPublicEDKey": key],
+            ["SUFeedURL": "appcast.xml", "SUPublicEDKey": key],
+            ["SUFeedURL": "https://", "SUPublicEDKey": key],
+            ["SUFeedURL": feed, "SUPublicEDKey": "not base64"],
+            ["SUFeedURL": feed, "SUPublicEDKey": Data(repeating: 1, count: 31).base64EncodedString()],
+        ] {
+            XCTAssertNil(UpdateFeedConfiguration.feedURL(in: partial))
+        }
+    }
+
     /// 第一次遇见某个版本：一定要当面告诉用户——`.accessory` 应用不抢前台就等于没提示。
     func testFirstSightingOfAVersionAnnounces() {
         XCTAssertEqual(

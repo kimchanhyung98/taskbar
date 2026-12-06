@@ -1,10 +1,10 @@
 import Foundation
 
-/// 记录这台机器**第一次运行钨极**的时间。写一次，之后永不覆盖。
+/// 记录这台机器**第一次运行Taskbar**的时间。写一次，之后永不覆盖。
 ///
 /// ## 为什么需要它
 ///
-/// 钨极将来会从免费转成买断收费，届时承诺「公告日之前就在用的人永久免费」。
+/// Taskbar将来会从免费转成买断收费，届时承诺「公告日之前就在用的人永久免费」。
 /// 兑现这个承诺需要一个能**自动**判定老用户的凭据。
 ///
 /// 只靠邮箱名单不够：真实老用户里愿意留邮箱的是少数，剩下多数人会发现自己被排除在外——
@@ -22,7 +22,7 @@ import Foundation
 enum InstallationRecord {
     /// ⚠️ 这个键名进了用户磁盘。**改名 = 把所有老用户的首装记录清零**，
     /// 他们会在转收费时被误判成新用户。要改必须写迁移。
-    static let firstLaunchDateKey = "com.tungsten.edge.firstLaunchDate"
+    static let firstLaunchDateKey = "io.github.kimchanhyung98.taskbar.firstLaunchDate"
 
     static func firstLaunchDate(defaults: UserDefaults = .standard) -> Date? {
         defaults.object(forKey: firstLaunchDateKey) as? Date

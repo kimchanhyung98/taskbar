@@ -20,7 +20,7 @@ final class ScrollReverserMonitor {
     func start() {
         guard tapThread == nil else { return }
         let thread = ScrollReverserEventTapThread(
-            logger: Logger(subsystem: "com.caye.macosdockcc.v2", category: "scroll-reverser")
+            logger: Logger(subsystem: TaskbarIdentity.bundleID, category: "scroll-reverser")
         )
         tapThread = thread
         thread.start()

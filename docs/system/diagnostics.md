@@ -233,7 +233,7 @@ hasDestroyEvidence는 leftCGList로 일찍 해제한 기록에서만 포함.[^is
 
 ## 로그 저장
 
-문제 로그는 기본 활성화이며 `~/Library/Logs/com.caye.macosdockcc.v2/issues.jsonl`에 저장.
+문제 로그는 기본 활성화이며 `~/Library/Logs/<현재 번들 ID>/issues.jsonl`에 저장.
 같은 kind·bundleID·scope를 첫 이벤트부터 10분 동안 집계.
 창 조정 scope는 중단 이유와 화면 폭×높이·scale·builtIn 조합, 다른 분류는 빈 scope.
 추가 이벤트마다 count 증가, ts는 두 시각 중 최신값, detail은 마지막 이벤트로 교체.

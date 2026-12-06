@@ -63,7 +63,7 @@ struct ShelfGridPopupView: View {
         if entries.contains(where: { !$0.isAccessible }) {
             return String(
                 localized:
-                    "Some items can’t be accessed. Allow Tungsten Edge to access their folder in your Mac’s privacy settings."
+                    "Some items can’t be accessed. Allow Taskbar to access their folder in your Mac’s privacy settings."
             )
         }
         return nil

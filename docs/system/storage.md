@@ -65,7 +65,7 @@ sources:
 
 ## AppSettingsStore 키 전체
 
-아래 키는 모두 `com.tungsten.edge.` 접두사 사용.
+아래 키는 모두 `io.github.kimchanhyung98.taskbar.` 접두사 사용.
 표의 키에 이 접두사를 붙인 문자열이 실제 `UserDefaults` 키.
 등록 기본값은 영구 도메인에 실제 값을 쓴 것과 구분.[^app-settings]
 
@@ -140,7 +140,7 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 이전 enabled가 `true`이거나 없으면 기존 delay 유지 후 정규화.
 두 enabled 키는 값과 관계없이 제거.[^app-settings]
 
-`com.tungsten.edge.trash.visible`, `appearanceMode`, `displayMode`는 읽거나 변경하지 않는 이전 키.
+`io.github.kimchanhyung98.taskbar.trash.visible`, `appearanceMode`, `displayMode`는 읽거나 변경하지 않는 이전 키.
 이전 키의 값으로 현재 설정을 추정하지 않음.[^app-settings]
 
 ## 앱 소속 키
@@ -234,7 +234,7 @@ Shelf는 `shelfItemPaths`에 파일 참조만 저장.
 저장 위치는 `~/Library/Application Support/<bundle ID>/document-usage.json`.
 앱별로 파일 경로, 사용 횟수, 마지막 사용 시각과 마지막 최근 목록 맨 위 항목 보관.
 Application Support 경로를 얻지 못하면 임시 디렉토리 사용.
-번들 ID가 없으면 `com.caye.macosdockcc.v2` 사용.[^document-usage]
+번들 ID가 없으면 현재 빌드의 `TaskbarIdentity.bundleID` 사용.[^document-usage]
 
 | JSON 필드 | 타입·의미 |
 |---|---|
@@ -276,9 +276,9 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 
 ## 첫 실행과 라이선스
 
-`com.tungsten.edge.firstLaunchDate`는 값이 없을 때 현재 시각을 한 번 기록.
+`io.github.kimchanhyung98.taskbar.firstLaunchDate`는 값이 없을 때 현재 시각을 한 번 기록.
 기존 기록은 다음 실행에서 덮어쓰지 않음.[^installation-license]
-라이선스 코드는 `com.tungsten.edge.licenseKey`에 저장하며 다음 시작에서 서명 재검증.
+라이선스 코드는 `io.github.kimchanhyung98.taskbar.licenseKey`에 저장하며 다음 시작에서 서명 재검증.
 새 코드가 유효할 때만 저장값 교체.[^installation-license]
 발급 상태와 오프라인 검증 범위는 [외부 연동과 라이선스](/docs/system/integrations.md) 참조.
 
