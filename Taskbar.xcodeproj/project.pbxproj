@@ -285,9 +285,6 @@
 		A00000000000000000009051 /* PanelVisibilityState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009030 /* PanelVisibilityState.swift */; };
 		A00000000000000000009061 /* LaunchAtLoginService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009010 /* LaunchAtLoginService.swift */; };
 		A00000000000000000009071 /* StatusMenuController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000008020 /* StatusMenuController.swift */; };
-		B74000000000000000000001 /* SubscriptionSubmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74000000000000000000003 /* SubscriptionSubmitter.swift */; };
-		B74000000000000000000002 /* SubscriptionSubmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74000000000000000000003 /* SubscriptionSubmitter.swift */; };
-		B74000000000000000000011 /* SubscriptionSubmitterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74000000000000000000013 /* SubscriptionSubmitterTests.swift */; };
 		B75000000000000000000001 /* WelcomeGuideDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = B75000000000000000000003 /* WelcomeGuideDecision.swift */; };
 		D7C1A0000000000000000001 /* DrawerClickAway.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7C1A0000000000000000003 /* DrawerClickAway.swift */; };
 		D7C1A0000000000000000002 /* DrawerClickAway.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7C1A0000000000000000003 /* DrawerClickAway.swift */; };
@@ -303,19 +300,11 @@
 		B71000000000000000000001 /* ScreenRectReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71000000000000000000003 /* ScreenRectReader.swift */; };
 		B71000000000000000000002 /* ScreenRectReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71000000000000000000003 /* ScreenRectReader.swift */; };
 		B72000000000000000000001 /* AppDisplayNameCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72000000000000000000003 /* AppDisplayNameCache.swift */; };
-		B72000000000000000000011 /* InstallationRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72000000000000000000013 /* InstallationRecord.swift */; };
-		B78000000000000000000001 /* LicenseVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = B78000000000000000000003 /* LicenseVerifier.swift */; };
-		B78000000000000000000002 /* LicenseVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = B78000000000000000000003 /* LicenseVerifier.swift */; };
-		B78000000000000000000011 /* LicenseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B78000000000000000000013 /* LicenseStore.swift */; };
-		B78000000000000000000012 /* LicenseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B78000000000000000000013 /* LicenseStore.swift */; };
-		B78000000000000000000021 /* LicenseVerifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B78000000000000000000023 /* LicenseVerifierTests.swift */; };
-		B78000000000000000000031 /* LicenseStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B78000000000000000000033 /* LicenseStoreTests.swift */; };
 		C90000000000000000000006 /* ClickLatencyTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000005 /* ClickLatencyTrace.swift */; };
 		A00000000000000000009AB1 /* HoverTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009AB0 /* HoverTrace.swift */; };
 		D20000000000000000000067 /* HoverTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009AB0 /* HoverTrace.swift */; };
 		C9000000000000000000000C /* ClickLatencyTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000005 /* ClickLatencyTrace.swift */; };
 		B72000000000000000000002 /* AppDisplayNameCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72000000000000000000003 /* AppDisplayNameCache.swift */; };
-		B72000000000000000000012 /* InstallationRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72000000000000000000013 /* InstallationRecord.swift */; };
 		B73000000000000000000001 /* AppTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000069 /* AppTracker.swift */; };
 		B73000000000000000000002 /* AppWindowObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000068 /* AppWindowObserver.swift */; };
 		B73000000000000000000003 /* AccessibilitySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000F /* AccessibilitySource.swift */; };
@@ -446,7 +435,6 @@
 		A00000000000000000000B131 /* DockPanelRimPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B130 /* DockPanelRimPlanTests.swift */; };
 		A00000000000000000000C111 /* ScheduledUpdatePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000C110 /* ScheduledUpdatePresentationTests.swift */; };
 		A00000000000000000000B201 /* AppNameRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B200 /* AppNameRegistryTests.swift */; };
-		A00000000000000000000B211 /* InstallationRecordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B210 /* InstallationRecordTests.swift */; };
 		A00000000000000000006012 /* DragController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000006010 /* DragController.swift */; };
 		A00000000000000000009751 /* NonConstrainingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009750 /* NonConstrainingPanel.swift */; };
 		A00000000000000000009752 /* NonConstrainingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009750 /* NonConstrainingPanel.swift */; };
@@ -470,18 +458,12 @@
 		F1F0000000000000000000A1 /* AppLanguageOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F0000000000000000000A0 /* AppLanguageOption.swift */; };
 		F1F0000000000000000000A2 /* AppLanguageOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F0000000000000000000A0 /* AppLanguageOption.swift */; };
 		F1F0000000000000000000B1 /* AppLanguageOptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F0000000000000000000B0 /* AppLanguageOptionTests.swift */; };
-		F1E0000000000000000000A1 /* FeedbackSubmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E0000000000000000000A0 /* FeedbackSubmitter.swift */; };
-		F1E0000000000000000000C1 /* FeedbackAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E0000000000000000000C0 /* FeedbackAttachment.swift */; };
-		F1E0000000000000000000C2 /* FeedbackAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E0000000000000000000C0 /* FeedbackAttachment.swift */; };
-		F1E0000000000000000000A2 /* FeedbackSubmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E0000000000000000000A0 /* FeedbackSubmitter.swift */; };
-		F1E0000000000000000000B1 /* FeedbackSubmitterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E0000000000000000000B0 /* FeedbackSubmitterTests.swift */; };
 		F3A0000000000000000000A1 /* DiagnosticReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A0000000000000000000A0 /* DiagnosticReport.swift */; };
 		F3A0000000000000000000A2 /* DiagnosticReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A0000000000000000000A0 /* DiagnosticReport.swift */; };
 		F3A0000000000000000000B1 /* DiagnosticReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A0000000000000000000B0 /* DiagnosticReportTests.swift */; };
 		D1A000000000000000000001 /* DiagnosticSnapshotCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000011 /* DiagnosticSnapshotCollector.swift */; };
 		D1A000000000000000000002 /* StripProjectionRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000012 /* StripProjectionRegistry.swift */; };
 		D1A000000000000000000003 /* DiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000013 /* DiagnosticsTests.swift */; };
-		F1E0000000000000000000C4 /* FeedbackAttachmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E0000000000000000000C3 /* FeedbackAttachmentTests.swift */; };
 		F1D0000000000000000000A1 /* DocumentUsageRanking.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D0000000000000000000A0 /* DocumentUsageRanking.swift */; };
 		F1D0000000000000000000A2 /* DocumentUsageRanking.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D0000000000000000000A0 /* DocumentUsageRanking.swift */; };
 		F1D0000000000000000000B1 /* DocumentUsageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D0000000000000000000B0 /* DocumentUsageStore.swift */; };
@@ -703,15 +685,11 @@
 		F2A0000000000000000000A0 /* SettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTab.swift; sourceTree = "<group>"; };
 		F1F0000000000000000000A0 /* AppLanguageOption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguageOption.swift; sourceTree = "<group>"; };
 		F1F0000000000000000000B0 /* AppLanguageOptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguageOptionTests.swift; sourceTree = "<group>"; };
-		F1E0000000000000000000A0 /* FeedbackSubmitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackSubmitter.swift; sourceTree = "<group>"; };
-		F1E0000000000000000000C0 /* FeedbackAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackAttachment.swift; sourceTree = "<group>"; };
-		F1E0000000000000000000B0 /* FeedbackSubmitterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackSubmitterTests.swift; sourceTree = "<group>"; };
 		F3A0000000000000000000A0 /* DiagnosticReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticReport.swift; sourceTree = "<group>"; };
 		F3A0000000000000000000B0 /* DiagnosticReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticReportTests.swift; sourceTree = "<group>"; };
 		D1A000000000000000000011 /* DiagnosticSnapshotCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticSnapshotCollector.swift; sourceTree = "<group>"; };
 		D1A000000000000000000012 /* StripProjectionRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripProjectionRegistry.swift; sourceTree = "<group>"; };
 		D1A000000000000000000013 /* DiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsTests.swift; sourceTree = "<group>"; };
-		F1E0000000000000000000C3 /* FeedbackAttachmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackAttachmentTests.swift; sourceTree = "<group>"; };
 		F1D0000000000000000000A0 /* DocumentUsageRanking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentUsageRanking.swift; sourceTree = "<group>"; };
 		F1D0000000000000000000B0 /* DocumentUsageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentUsageStore.swift; sourceTree = "<group>"; };
 		F1D0000000000000000000C0 /* DocumentUsageRankingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentUsageRankingTests.swift; sourceTree = "<group>"; };
@@ -773,7 +751,6 @@
 		A00000000000000000000B130 /* DockPanelRimPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockPanelRimPlanTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000C110 /* ScheduledUpdatePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduledUpdatePresentationTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000B200 /* AppNameRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNameRegistryTests.swift; sourceTree = "<group>"; };
-		A00000000000000000000B210 /* InstallationRecordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallationRecordTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009720 /* MessagingAppStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingAppStoreTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009730 /* DragControllerConversionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragControllerConversionTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000066 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -851,11 +828,6 @@
 		A00000000000000000009D10 /* WindowTitleTooltipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTitleTooltipTests.swift; sourceTree = "<group>"; };
 		B71000000000000000000003 /* ScreenRectReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRectReader.swift; sourceTree = "<group>"; };
 		B72000000000000000000003 /* AppDisplayNameCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDisplayNameCache.swift; sourceTree = "<group>"; };
-		B72000000000000000000013 /* InstallationRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallationRecord.swift; sourceTree = "<group>"; };
-		B78000000000000000000003 /* LicenseVerifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseVerifier.swift; sourceTree = "<group>"; };
-		B78000000000000000000013 /* LicenseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseStore.swift; sourceTree = "<group>"; };
-		B78000000000000000000023 /* LicenseVerifierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseVerifierTests.swift; sourceTree = "<group>"; };
-		B78000000000000000000033 /* LicenseStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseStoreTests.swift; sourceTree = "<group>"; };
 		C90000000000000000000005 /* ClickLatencyTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickLatencyTrace.swift; sourceTree = "<group>"; };
 		A00000000000000000009AB0 /* HoverTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverTrace.swift; sourceTree = "<group>"; };
 		A00000000000000000009200 /* PinnedFolderStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedFolderStore.swift; sourceTree = "<group>"; };
@@ -957,8 +929,6 @@
 		A00000000000000000009250 /* PinnedFolderChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedFolderChip.swift; sourceTree = "<group>"; };
 		A00000000000000000009280 /* FolderContentsLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderContentsLoaderTests.swift; sourceTree = "<group>"; };
 		A000000000000000000090B0 /* FullscreenClassificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullscreenClassificationTests.swift; sourceTree = "<group>"; };
-		B74000000000000000000003 /* SubscriptionSubmitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionSubmitter.swift; sourceTree = "<group>"; };
-		B74000000000000000000013 /* SubscriptionSubmitterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionSubmitterTests.swift; sourceTree = "<group>"; };
 		B75000000000000000000003 /* WelcomeGuideDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeGuideDecision.swift; sourceTree = "<group>"; };
 		D7C1A0000000000000000003 /* DrawerClickAway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawerClickAway.swift; sourceTree = "<group>"; };
 		D7C1A0000000000000000005 /* DrawerClickAwayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawerClickAwayTests.swift; sourceTree = "<group>"; };
@@ -1063,20 +1033,16 @@
 				E9D000000000000000000036 /* SystemCursorHider.swift */,
 				E9D000000000000000000037 /* SystemResizeCursor.swift */,
 				D10000000000000000000003 /* SettingsCoordinator.swift */,
-				B78000000000000000000013 /* LicenseStore.swift */,
 				D10000000000000000000004 /* AutoHideToggleMenuModel.swift */,
 				A00000000000000000009F00 /* GlobalHotKeyMonitor.swift */,
 				F1D0000000000000000000B0 /* DocumentUsageStore.swift */,
-				F1E0000000000000000000A0 /* FeedbackSubmitter.swift */,
 				F3A0000000000000000000A0 /* DiagnosticReport.swift */,
 				D1A000000000000000000011 /* DiagnosticSnapshotCollector.swift */,
-				F1E0000000000000000000C0 /* FeedbackAttachment.swift */,
 				F1A0000000000000000000A0 /* HotKeyShortcutValidation.swift */,
 				F1A0000000000000000000B0 /* HotKeyGlyphs.swift */,
 				A00000000000000000009010 /* LaunchAtLoginService.swift */,
 				A00000000000000000009E20 /* LegacyLoginItemBackend.swift */,
 				A00000000000000000009020 /* NativeDockPreferencesService.swift */,
-				B74000000000000000000003 /* SubscriptionSubmitter.swift */,
 				B77000000000000000000003 /* SparkleUpdateService.swift */,
 				A00000000000000000009030 /* PanelVisibilityState.swift */,
 				A00000000000000000009080 /* PanelGeometry.swift */,
@@ -1229,8 +1195,6 @@
 				B10000000000000000000143 /* StripPointerBox.swift */,
 				A0000000000000000000FF20 /* AppLaunchTargetDecision.swift */,
 				B72000000000000000000003 /* AppDisplayNameCache.swift */,
-				B72000000000000000000013 /* InstallationRecord.swift */,
-				B78000000000000000000003 /* LicenseVerifier.swift */,
 				B75000000000000000000003 /* WelcomeGuideDecision.swift */,
 				D7C1A0000000000000000003 /* DrawerClickAway.swift */,
 				B75000000000000000000033 /* WelcomeGuideSelection.swift */,
@@ -1514,7 +1478,6 @@
 				A000000000000000000090A0 /* PanelGeometryTests.swift */,
 				A00000000000000000009D10 /* WindowTitleTooltipTests.swift */,
 				A000000000000000000090B0 /* FullscreenClassificationTests.swift */,
-				B74000000000000000000013 /* SubscriptionSubmitterTests.swift */,
 				B75000000000000000000023 /* WelcomeGuideDecisionTests.swift */,
 				D7C1A0000000000000000005 /* DrawerClickAwayTests.swift */,
 				A00000000000000000009280 /* FolderContentsLoaderTests.swift */,
@@ -1596,19 +1559,14 @@
 				A00000000000000000000B130 /* DockPanelRimPlanTests.swift */,
 				A00000000000000000000C110 /* ScheduledUpdatePresentationTests.swift */,
 				A00000000000000000000B200 /* AppNameRegistryTests.swift */,
-				A00000000000000000000B210 /* InstallationRecordTests.swift */,
-				B78000000000000000000023 /* LicenseVerifierTests.swift */,
 				F1A0000000000000000000D0 /* HotKeyShortcutValidationTests.swift */,
 				F1A0000000000000000000E0 /* HotKeyGlyphsTests.swift */,
 				F1B0000000000000000000C0 /* ScrollReverserDecisionTests.swift */,
 				F1C0000000000000000000B0 /* WindowListMenuPlanTests.swift */,
 				F1D0000000000000000000C0 /* DocumentUsageRankingTests.swift */,
-				F1E0000000000000000000B0 /* FeedbackSubmitterTests.swift */,
 				F3A0000000000000000000B0 /* DiagnosticReportTests.swift */,
 				D1A000000000000000000013 /* DiagnosticsTests.swift */,
-				F1E0000000000000000000C3 /* FeedbackAttachmentTests.swift */,
 				F1F0000000000000000000B0 /* AppLanguageOptionTests.swift */,
-				B78000000000000000000033 /* LicenseStoreTests.swift */,
 				A00000000000000000009720 /* MessagingAppStoreTests.swift */,
 				A00000000000000000009730 /* DragControllerConversionTests.swift */,
 				A00000000000000000000C00 /* ManualPanelHostTests.swift */,
@@ -1825,7 +1783,6 @@
 					D20000000000000000000002 /* SettingsWindowView.swift in Sources */,
 					B12200000000000000000002 /* WindowLabelWidthSlider.swift in Sources */,
 					D20000000000000000000003 /* SettingsCoordinator.swift in Sources */,
-					B78000000000000000000011 /* LicenseStore.swift in Sources */,
 					D20000000000000000000004 /* AutoHideToggleMenuModel.swift in Sources */,
 					D20000000000000000000006 /* AccessoryWindowPresentation.swift in Sources */,
 					D20000000000000000000041 /* StripContextMenuZone.swift in Sources */,
@@ -1879,7 +1836,6 @@
 					A00000000000000000009A01 /* WindowLiftAvoidance.swift in Sources */,
 				A00000000000000000009E1C /* BuildProvenance.swift in Sources */,
 					A00000000000000000008021 /* StatusMenuController.swift in Sources */,
-					B74000000000000000000001 /* SubscriptionSubmitter.swift in Sources */,
 					B77000000000000000000001 /* SparkleUpdateService.swift in Sources */,
 					A000000000000000000019A1 /* LauncherChip.swift in Sources */,
 					C90000000000000000000002 /* ChipPressFeedback.swift in Sources */,
@@ -1906,11 +1862,9 @@
 					F1F0000000000000000000A1 /* AppLanguageOption.swift in Sources */,
 					F1D0000000000000000000A1 /* DocumentUsageRanking.swift in Sources */,
 					F1D0000000000000000000B1 /* DocumentUsageStore.swift in Sources */,
-					F1E0000000000000000000A1 /* FeedbackSubmitter.swift in Sources */,
 					F3A0000000000000000000A1 /* DiagnosticReport.swift in Sources */,
 					D1A000000000000000000001 /* DiagnosticSnapshotCollector.swift in Sources */,
 					D1A000000000000000000002 /* StripProjectionRegistry.swift in Sources */,
-					F1E0000000000000000000C1 /* FeedbackAttachment.swift in Sources */,
 					A0000000000000000000FA01 /* LauncherChipVisualPlan.swift in Sources */,
 					A0000000000000000000EA01 /* FrontWindowIndicatorDecision.swift in Sources */,
 					A0000000000000000000FF01 /* LaunchGateDecision.swift in Sources */,
@@ -1928,8 +1882,6 @@
 					B10000000000000000000144 /* StripPointerBox.swift in Sources */,
 					A0000000000000000000FF21 /* AppLaunchTargetDecision.swift in Sources */,
 					B72000000000000000000001 /* AppDisplayNameCache.swift in Sources */,
-					B72000000000000000000011 /* InstallationRecord.swift in Sources */,
-					B78000000000000000000001 /* LicenseVerifier.swift in Sources */,
 					B75000000000000000000001 /* WelcomeGuideDecision.swift in Sources */,
 					D7C1A0000000000000000001 /* DrawerClickAway.swift in Sources */,
 					B75000000000000000000031 /* WelcomeGuideSelection.swift in Sources */,
@@ -2092,7 +2044,6 @@
 				E9D000000000000000002036 /* SystemCursorHider.swift in Sources */,
 				E9D000000000000000002037 /* SystemResizeCursor.swift in Sources */,
 				D20000000000000000000013 /* SettingsCoordinator.swift in Sources */,
-				B78000000000000000000012 /* LicenseStore.swift in Sources */,
 				D20000000000000000000014 /* AutoHideToggleMenuModel.swift in Sources */,
 				D20000000000000000000016 /* AccessoryWindowPresentation.swift in Sources */,
 				D20000000000000000000042 /* StripContextMenuZone.swift in Sources */,
@@ -2120,14 +2071,10 @@
 				F1C0000000000000000000A2 /* WindowListMenuPlan.swift in Sources */,
 				F1F0000000000000000000A2 /* AppLanguageOption.swift in Sources */,
 				F1D0000000000000000000A2 /* DocumentUsageRanking.swift in Sources */,
-				F1E0000000000000000000A2 /* FeedbackSubmitter.swift in Sources */,
 				F3A0000000000000000000A2 /* DiagnosticReport.swift in Sources */,
-				F1E0000000000000000000C2 /* FeedbackAttachment.swift in Sources */,
 				F2A0000000000000000000A2 /* SettingsTab.swift in Sources */,
 				A00000000000000000009F11 /* GlobalHotKeyMonitorTests.swift in Sources */,
 				A00000000000000000009071 /* StatusMenuController.swift in Sources */,
-				B74000000000000000000002 /* SubscriptionSubmitter.swift in Sources */,
-				B74000000000000000000011 /* SubscriptionSubmitterTests.swift in Sources */,
 				B75000000000000000000021 /* WelcomeGuideDecisionTests.swift in Sources */,
 				D7C1A0000000000000000004 /* DrawerClickAwayTests.swift in Sources */,
 				A00000000000000000009061 /* LaunchAtLoginService.swift in Sources */,
@@ -2179,8 +2126,6 @@
 				B10000000000000000000145 /* StripPointerBox.swift in Sources */,
 				A0000000000000000000FF22 /* AppLaunchTargetDecision.swift in Sources */,
 				B72000000000000000000002 /* AppDisplayNameCache.swift in Sources */,
-				B72000000000000000000012 /* InstallationRecord.swift in Sources */,
-				B78000000000000000000002 /* LicenseVerifier.swift in Sources */,
 				B75000000000000000000002 /* WelcomeGuideDecision.swift in Sources */,
 				D7C1A0000000000000000002 /* DrawerClickAway.swift in Sources */,
 				B75000000000000000000032 /* WelcomeGuideSelection.swift in Sources */,
@@ -2322,19 +2267,14 @@
 					A00000000000000000000B131 /* DockPanelRimPlanTests.swift in Sources */,
 					A00000000000000000000C111 /* ScheduledUpdatePresentationTests.swift in Sources */,
 					A00000000000000000000B201 /* AppNameRegistryTests.swift in Sources */,
-					A00000000000000000000B211 /* InstallationRecordTests.swift in Sources */,
-					B78000000000000000000021 /* LicenseVerifierTests.swift in Sources */,
 					F1A0000000000000000000D1 /* HotKeyShortcutValidationTests.swift in Sources */,
 					F1A0000000000000000000E1 /* HotKeyGlyphsTests.swift in Sources */,
 					F1B0000000000000000000C1 /* ScrollReverserDecisionTests.swift in Sources */,
 					F1C0000000000000000000B1 /* WindowListMenuPlanTests.swift in Sources */,
 					F1D0000000000000000000C1 /* DocumentUsageRankingTests.swift in Sources */,
-					F1E0000000000000000000B1 /* FeedbackSubmitterTests.swift in Sources */,
 					F3A0000000000000000000B1 /* DiagnosticReportTests.swift in Sources */,
 					D1A000000000000000000003 /* DiagnosticsTests.swift in Sources */,
-					F1E0000000000000000000C4 /* FeedbackAttachmentTests.swift in Sources */,
 					F1F0000000000000000000B1 /* AppLanguageOptionTests.swift in Sources */,
-					B78000000000000000000031 /* LicenseStoreTests.swift in Sources */,
 					A00000000000000000009721 /* MessagingAppStoreTests.swift in Sources */,
 					A00000000000000000009731 /* DragControllerConversionTests.swift in Sources */,
 					A00000000000000000000C01 /* ManualPanelHostTests.swift in Sources */,
