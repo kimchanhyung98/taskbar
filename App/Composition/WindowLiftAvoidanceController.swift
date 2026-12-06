@@ -388,12 +388,9 @@ final class WindowLiftAvoidanceController {
         lastDoubleClick = nil
     }
 
-    /// 정상 종료에서는 취소한 쓰기, 마우스 해제, 후속 복원 작업까지 대기.
+    /// 호출자가 권한을 재확인한 정상 종료에서는 동결을 풀고 이전 쓰기와 복원 완료까지 대기.
     func stopAndRestore() async {
-        stop()
-        while let task = restoreTask {
-            await task.value
-        }
+        await restoreAndStopForPermissionRecovery()
     }
 
     /// 다른 앱의 창에서 발생한 드래그만 감시. 일반 창 기능이 꺼지거나 중단되면 모니터 해제.
