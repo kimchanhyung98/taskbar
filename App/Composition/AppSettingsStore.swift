@@ -132,6 +132,7 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var appearanceMode: AppearanceMode
     /// 任务条显示位置。默认 `.followMouse` = 现状（底边停留切屏）；`.pinned` 固定到某屏。
     @Published private(set) var taskbarScreenPlacement: TaskbarScreenPlacement
+    @Published private(set) var displayButtonScope: TaskbarDisplayButtonScope
     /// 这台机器已经看过首次运行的欢迎引导（建议隐藏系统 Dock 那一屏）。
     /// 一次性显示状态，和「有没有真的去隐藏」无关——用户点了「以后再说」也算看过，
     /// 不再骚扰；想改的人走状态栏菜单里那条系统 Dock 滑杆。
@@ -200,24 +201,34 @@ final class AppSettingsStore: ObservableObject {
         let pinnedSelection = Self.storedPinnedScreenSelection(
             defaults.dictionary(forKey: Keys.taskbarScreenPinned)
         )
+        let savedScope = defaults.string(forKey: Keys.displayButtonScope)
+        displayButtonScope = TaskbarDisplayButtonScope(rawValue: savedScope ?? "") ?? .allDisplays
         switch defaults.string(forKey: Keys.taskbarScreenMode) {
         case nil, TaskbarScreenMode.followMouse.rawValue:
             taskbarScreenPlacement = .followMouse
+        case TaskbarScreenMode.mainDisplay.rawValue:
+            taskbarScreenPlacement = .mainDisplay
         case TaskbarScreenMode.allScreens.rawValue:
             taskbarScreenPlacement = .allScreens
         case TaskbarScreenMode.allScreensPerDisplay.rawValue:
-            taskbarScreenPlacement = .allScreensPerDisplay
+            taskbarScreenPlacement = .allScreens
+            if savedScope == nil {
+                displayButtonScope = .owningDisplay
+                defaults.set(
+                    TaskbarDisplayButtonScope.owningDisplay.rawValue,
+                    forKey: Keys.displayButtonScope
+                )
+            }
+            defaults.set(TaskbarScreenMode.allScreens.rawValue, forKey: Keys.taskbarScreenMode)
         case TaskbarScreenMode.pinned.rawValue:
             if let pinnedSelection {
                 taskbarScreenPlacement = .pinned(pinnedSelection)
             } else {
-                // pinned 但选择缺失/坏 → 回退并立刻重写 mode 键（对齐 dockPanelHeight 的坏值即重写惯例）。
                 taskbarScreenPlacement = .followMouse
                 defaults.set(TaskbarScreenMode.followMouse.rawValue, forKey: Keys.taskbarScreenMode)
             }
         default:
-            // 未知字符串（将来版本的新档被老版本读到）→ 按 followMouse 跑但**不重写键**，
-            // 降级不毁掉用户在新版本里做的选择。
+            // 이후 버전에서 추가한 모드는 디스크 값을 보존.
             taskbarScreenPlacement = .followMouse
         }
         // Bar height: the new key wins; a user upgrading from the four-tier releases carries only
@@ -325,6 +336,35 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(value.rawValue, forKey: Keys.appearance)
     }
 
+    func selectTaskbarScreen(token: String, screens: [(uuid: String, title: String)]) {
+        guard let selection = TaskbarScreenMenuPresentation.Selection(token: token) else { return }
+        switch selection {
+        case .followMouse: setTaskbarScreenPlacement(.followMouse)
+        case .mainDisplay: setTaskbarScreenPlacement(.mainDisplay)
+        case .allScreens:
+            setDisplayButtonScope(.allDisplays)
+            setTaskbarScreenPlacement(.allScreens)
+        case .allScreensMainAndOwning:
+            setDisplayButtonScope(.mainAndOwningDisplay)
+            setTaskbarScreenPlacement(.allScreens)
+        case .allScreensPerDisplay:
+            setDisplayButtonScope(.owningDisplay)
+            setTaskbarScreenPlacement(.allScreens)
+        case .screen(let uuid):
+            if let screen = screens.first(where: { $0.uuid == uuid }) {
+                setTaskbarScreenPlacement(.pinned(PinnedScreenSelection(uuid: uuid, name: screen.title)))
+            } else if let selection = taskbarScreenPlacement.pinnedSelection, selection.uuid == uuid {
+                setTaskbarScreenPlacement(.pinned(selection))
+            }
+        }
+    }
+
+    func setDisplayButtonScope(_ scope: TaskbarDisplayButtonScope) {
+        guard displayButtonScope != scope else { return }
+        displayButtonScope = scope
+        defaults.set(scope.rawValue, forKey: Keys.displayButtonScope)
+    }
+
     func setTaskbarScreenPlacement(_ value: TaskbarScreenPlacement) {
         consumeTaskbarPerDisplaySeedIfPresent()
         guard taskbarScreenPlacement != value else { return }
@@ -349,7 +389,8 @@ final class AppSettingsStore: ObservableObject {
     }
 
     func applyTaskbarPerDisplaySeed() {
-        setTaskbarScreenPlacement(.allScreensPerDisplay)
+        setDisplayButtonScope(.owningDisplay)
+        setTaskbarScreenPlacement(.allScreens)
     }
 
     func consumeTaskbarPerDisplaySeedIfPresent() {
@@ -599,10 +640,9 @@ private enum Keys {
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
     /// 自定义显隐快捷键（字典：keyCode / modifiers / glyphs）。缺键 = 默认 ⌥⇧⌘D。
     static let edgeToggleShortcut = "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
-    /// 任务条显示位置（followMouse / pinned / allScreens / allScreensPerDisplay）。缺键 = followMouse。
-    /// ⚠️ 旧的 `io.github.kimchanhyung98.taskbar.displayMode`（早期「单屏/多屏」档，已随功能删除）是孤儿键，
-    /// **永不再读**（`Docs/05`）——新功能只认下面这两个键。
+    /// 작업표시줄 배치. 이전 displayMode 키는 읽지 않으며, 누락은 followMouse로 처리.
     static let taskbarScreenMode = "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"
+    static let displayButtonScope = "io.github.kimchanhyung98.taskbar.taskbarScreen.buttonScope"
     /// 固定屏身份（字典：uuid / name）。切回 followMouse 时保留不删。
     static let taskbarScreenPinned = "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"
     /// A fresh install waiting to first see multiple displays. Missing key = existing user,

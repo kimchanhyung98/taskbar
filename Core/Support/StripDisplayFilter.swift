@@ -1,15 +1,7 @@
 import Foundation
 
-/// 多屏 ④ 下一条任务条该不该画某个条目。**只在共享顺序层之后**用（`DockStripView.makeProjection`
-/// 里 `orderedLive` 之后）：喂给 `StripOrderStore.reconciled / sync / reorder` 的 id 集合各屏必须
-/// 一致，否则各屏互相把对方的卡打成「缺席」、5s 后踢出记忆。
-///
-/// - `scope == nil`：不过滤（①②③，或 ④ 下的非固定单元）。
-/// - `.launcher`（没运行的保留占位、消息区、文件夹、中转站）恒显示——它们不是窗口、也没有运行圆点。
-/// - `.runningWithoutWindow`（应用级兜底卡、在运行但只剩占位的保留应用）只在一条上：它的窗口最后所在的屏
-///   （`AppEntry.lastWindowDisplayUUID`，拖到别的条上也改它），读不到 → 主屏（菜单栏屏）。
-///   **有运行圆点 = 只在一条上**（owner 2026-09-02，看到 Chrome 关完窗口两条都出现它）。
-/// - `.window`：归属键为 nil（清单读不到位置）或指向已不在场的屏 → 只落主屏；否则键 == scope。
+/// 모든 화면의 공유 순서가 확정된 뒤 표시 대상만 화면별로 필터링.
+/// 순서 저장소에 필터 결과를 보내면 다른 화면의 항목이 없는 것으로 처리됨.
 struct StripDisplayFilter: Equatable {
     enum Subject: Equatable {
         case launcher
@@ -23,13 +15,29 @@ struct StripDisplayFilter: Equatable {
 
     static let unfiltered = StripDisplayFilter(scope: nil, connectedUUIDs: [], primaryUUID: nil)
 
+    static func forTaskbar(
+        on display: String?,
+        buttonScope: TaskbarDisplayButtonScope,
+        connectedUUIDs: Set<String>,
+        primaryUUID: String?
+    ) -> StripDisplayFilter {
+        guard let display, buttonScope != .allDisplays else { return .unfiltered }
+        if buttonScope == .mainAndOwningDisplay, display == (primaryUUID ?? connectedUUIDs.min()) {
+            return .unfiltered
+        }
+        return Self(scope: display, connectedUUIDs: connectedUUIDs, primaryUUID: primaryUUID)
+    }
+
+    /// 실행기는 모든 화면에 표시. 창과 실행 중인 앱은 소속 화면이 없으면 주 화면 또는 UUID 정렬상 첫 화면에 표시.
     func shows(_ subject: Subject) -> Bool {
         guard let scope else { return true }
         switch subject {
         case .launcher:
             return true
         case .runningWithoutWindow(let key), .window(let key):
-            guard let key, connectedUUIDs.contains(key) else { return scope == primaryUUID }
+            guard let key, connectedUUIDs.contains(key) else {
+                return scope == (primaryUUID ?? connectedUUIDs.min())
+            }
             return key == scope
         }
     }

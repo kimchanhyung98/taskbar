@@ -170,6 +170,7 @@ final class PanelCoordinator: NSObject {
     var dragInhibitorSubscription: AnyCancellable?
     var edgeDelaySubscription: AnyCancellable?
     var taskbarScreenPlacementSubscription: AnyCancellable?
+    var displayButtonScopeSubscription: AnyCancellable?
     var displayTopologySubscription: AnyCancellable?
     var dockPanelHeightSubscription: AnyCancellable?
     var labelSizingSubscription: AnyCancellable?
@@ -614,15 +615,6 @@ final class PanelCoordinator: NSObject {
         switch unitPlacement {
         case .followSettings: return settingsStore.taskbarScreenPlacement.allowsHoverScreenSwitching
         case .fixed: return false
-        }
-    }
-
-    /// 这个单元要落在哪块屏的 display UUID：`.fixed` 用编排层给的；`.followSettings` 用设置里的固定屏；
-    /// 跟随鼠标档为 nil。
-    var fixedDisplayUUID: String? {
-        switch unitPlacement {
-        case .fixed(let uuid): return uuid
-        case .followSettings: return settingsStore.taskbarScreenPlacement.pinnedSelection?.uuid
         }
     }
 

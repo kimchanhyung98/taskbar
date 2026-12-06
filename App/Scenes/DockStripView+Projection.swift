@@ -73,21 +73,14 @@ extension DockStripView {
         if HoverTrace.isEnabled, dragController.carriedPayload != nil {
             HoverTrace.liveOrder(orderedLive.map(\.id))
         }
-        // 多屏 ④：按屏过滤**只在这里、只在顺序层之后**。上面喂给 `reconciled` 的 `liveOrderIDs` 和
-        // `reconcileLiveOrder` 喂给 `sync` 的都是全集——各屏一致，共享顺序层才不会把别的屏的卡
-        // 打成缺席（5s 后踢出记忆）、拖动重排也不会当帧截断。启动器类（保留占位、`app-*` 兜底卡、
-        // 文件夹）每屏都在；归属未知 / 所在屏已拔 → 只落主屏。
-        let displayFilter: StripDisplayFilter = {
-            guard settingsStore.taskbarScreenPlacement == .allScreensPerDisplay, let displayUUID else {
-                return .unfiltered
-            }
-            let table = displayTopologyStore.table
-            return StripDisplayFilter(
-                scope: displayUUID,
-                connectedUUIDs: table.connectedUUIDs,
-                primaryUUID: table.primaryUUID
-            )
-        }()
+        // 모든 화면의 공유 순서를 확정한 뒤 화면별 표시 범위만 적용.
+        let table = displayTopologyStore.table
+        let displayFilter = StripDisplayFilter.forTaskbar(
+            on: displayUUID,
+            buttonScope: settingsStore.displayButtonScope,
+            connectedUUIDs: table.connectedUUIDs,
+            primaryUUID: table.primaryUUID
+        )
         // ④ 下正在拖动 / 归位飞行的那张窗口卡画在**认领**的那条上（指针悬上 B 条时 B 接管，B 开空槽、
         // A 合拢），不看归属键——归属键在松手搬完窗口之后才换。
         let carriedStripID = dragController.carriedPayload.flatMap { $0.source == .strip ? $0.id : nil }

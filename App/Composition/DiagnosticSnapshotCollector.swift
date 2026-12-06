@@ -46,7 +46,7 @@ enum DiagnosticSnapshotCollector {
         case .followMouse: placement = "followMouse"
         case .pinned: placement = "pinned"
         case .allScreens: placement = "allScreens"
-        case .allScreensPerDisplay: placement = "allScreensPerDisplay"
+        case .mainDisplay: placement = "mainDisplay"
         }
         let settingLines = [
             "placement=\(placement) autoHide=\(store.edgeAutoHideEnabled) wakeDelay=\(store.edgeAutoHideDelay)",

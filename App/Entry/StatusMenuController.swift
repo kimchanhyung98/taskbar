@@ -461,6 +461,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private func rebuildTaskbarScreenMenu() {
         let presentation = TaskbarScreenMenuPresentation(
             placement: store.taskbarScreenPlacement,
+            buttonScope: store.displayButtonScope,
             connectedScreens: connectedScreensCache
         )
         taskbarScreenItem.isHidden = presentation.isHidden
@@ -771,24 +772,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func selectTaskbarScreen(_ sender: NSMenuItem) {
-        guard let token = sender.representedObject as? String,
-            let selection = TaskbarScreenMenuPresentation.Selection(token: token)
-        else { return }
-        switch selection {
-        case .followMouse:
-            store.setTaskbarScreenPlacement(.followMouse)
-        case .allScreens:
-            store.setTaskbarScreenPlacement(.allScreens)
-        case .allScreensPerDisplay:
-            store.setTaskbarScreenPlacement(.allScreensPerDisplay)
-        case .screen(let uuid):
-            // name 只是展示快照：在场屏取去重后的展示名；重选那块断开的屏时沿用旧快照。
-            let name =
-                connectedScreensCache.first(where: { $0.uuid == uuid })?.title
-                ?? store.taskbarScreenPlacement.pinnedSelection?.name
-                ?? ""
-            store.setTaskbarScreenPlacement(.pinned(PinnedScreenSelection(uuid: uuid, name: name)))
-        }
+        guard let token = sender.representedObject as? String else { return }
+        store.selectTaskbarScreen(token: token, screens: connectedScreensCache)
     }
 
     // Tiles fire with the menu still open, so they refresh only their own state: the full

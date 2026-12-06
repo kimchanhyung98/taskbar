@@ -83,7 +83,8 @@ sources:
 | `generalWindowLiftEnabled` | Bool | `false` | `bool(forKey:)` 조회, 최대화 옵션과 독립 |
 | `fullscreenIntentEnabled` | Bool | `true` | 등록 기본값 |
 | `hotKey.edgeAutoHideMode` | Dictionary | 없음=`⌥⇧⌘D` | `keyCode`, `modifiers`, `glyphs` 판독, 초기화에서 재저장 없음 |
-| `taskbarScreen.mode` | String | `followMouse`, `pinned`, `allScreens`, `allScreensPerDisplay` | 누락은 `followMouse`, 상세 규칙은 아래 표 |
+| `taskbarScreen.mode` | String | `followMouse`, `mainDisplay`, `pinned`, `allScreens` | 누락은 `followMouse`, 이전 `allScreensPerDisplay`는 아래 규칙으로 이전 |
+| `taskbarScreen.buttonScope` | String | `allDisplays`, `mainAndOwningDisplay`, `owningDisplay` | 누락·알 수 없는 값은 `allDisplays`로 사용, 기존 문자열은 보존 |
 | `taskbarScreen.pinned` | Dictionary | 없음 | `uuid: String`, `name: String` |
 | `taskbarScreen.perDisplaySeedPending` | Bool | 없음=기존 사용자, `false`=소비 완료 | 새 설치에서만 키가 없을 때 `true` 기록 |
 | `hasSeenWelcome` | Bool | `false` | 초기 안내 확인 여부 |
@@ -107,7 +108,8 @@ sources:
 | `pinned`와 유효 선택 | UUID가 빈 문자열이 아니고 이름이 String이면 복원, 이름은 빈 문자열 허용 |
 | `pinned`와 손상된 선택 | `followMouse`로 실행하며 mode 키도 다시 기록 |
 | 알 수 없는 mode | `followMouse`로 실행하되 원래 키 유지 |
-| 다른 화면 모드 선택 | 기존 pinned 사전 보존 |
+| 이전 `allScreensPerDisplay` | `allScreens`로 다시 저장. 표시 범위 문자열이 없을 때만 `owningDisplay` 기록 |
+| 다른 화면 모드 선택 | 기존 pinned 사전과 창 버튼 표시 범위 보존 |
 | 화면 모드 명시 선택 | 값이 같아도 대기 중 새 설치 seed를 먼저 `false`로 소비 |
 | 단축키 사전 | `keyCode`는 Int 0–65535, `modifiers`는 음수가 아닌 Int, `glyphs`는 비어 있지 않은 String |
 | 단축키 초기화 | 위 형식 검사를 통과하지 못하면 기본 조합 사용, 저장된 사전은 그대로 유지 |
