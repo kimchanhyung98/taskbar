@@ -86,7 +86,9 @@ sources:
 | `taskbarScreen.pinned` | Dictionary | 없음 | `uuid: String`, `name: String` |
 | `taskbarScreen.perDisplaySeedPending` | Bool | 없음=기존 사용자, `false`=소비 완료 | 새 설치에서만 키가 없을 때 `true` 기록 |
 | `hasSeenWelcome` | Bool | `false` | 초기 안내 확인 여부 |
-| `autoHide.nativeDock.delay` | Double | 1.0초 | 등록 기본값, 보정값 재저장 |
+| `autoHide.nativeDock.delay` | Double | 1.0초 | 시스템 상태 표시용, 등록 기본값과 보정값 재저장 |
+| `autoHide.nativeDock.requestedDelay` | Double, 선택 | 없음 | 성공한 명시적 적용 요청만 저장, 외부 변경 보존 시 제거 |
+| `autoHide.nativeDock.restoreJournal` | Data, plist | 없음 | 원래 값·적용값·진행 중 목표·복원 상태·재시작 필요 여부 |
 | `autoHide.nativeDock.lastEnabledDelay` | Double | 현재 값 또는 1.0초 | 현재 항상 표시 여부에 따라 복원, 보정값 재저장 |
 | `autoHide.edge.delay` | Double | `-1.0`=항상 표시 | 등록 기본값, 잘못된 저장 타입은 0.1초로 재저장 |
 | `autoHide.edge.lastEnabledDelay` | Double | 현재 값 또는 0.1초 | 현재 항상 표시 여부에 따라 복원, 보정값 재저장 |
@@ -139,6 +141,15 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 
 `io.github.kimchanhyung98.taskbar.showTrash`, `io.github.kimchanhyung98.taskbar.trash.visible`, `appearanceMode`, `displayMode`는 읽거나 변경하지 않는 이전 키.
 이전 키의 값으로 현재 설정을 추정하지 않음.[^app-settings]
+
+### 시스템 Dock 복원 기록
+
+표시용 delay와 재적용 요청은 별도 저장. 이전 표시값만 있는 설치에서는 Dock을 자동으로 다시 변경하지 않음.
+시작 때 이전 인스턴스 종료를 기다리고 defaults를 동기화한 후 요청과 저널을 읽음.
+저널의 원래 값은 원시 plist Data로 저장해 Bool·정수·실수·키 부재를 구분.
+앱이 쓴 값과 달라진 키는 복원 소유권을 포기하고 그대로 유지.
+외부 변경을 보존할 때 재적용 요청 제거·동기화를 먼저 끝낸 뒤 저널 제거.
+손상된 저널은 덮어쓰지 않고 오류 반환하며, 복원·Dock 재시작 실패 시 저널 유지.[^native-dock]
 
 ## 앱 소속 키
 
@@ -260,3 +271,5 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
 [^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).
 [^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).
+
+[^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).

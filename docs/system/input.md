@@ -138,7 +138,7 @@ value 종류는 문자열 원문을 각 소비자가 해석.
 
 ## 초기 안내의 표시 조건
 
-최초 자동 안내는 AX 허용 후 작업표시줄 런타임 시작 끝에서 판정.
+최초 자동 안내는 AX 허용 후 작업표시줄 런타임 시작과 Dock 세션 준비가 모두 끝난 뒤 판정.
 설정의 안내 다시 열기는 자동 판정을 거치지 않고 showWelcomeWindow를 직접 호출.
 hasSeenWelcome을 지우지 않으며 시스템 Dock이 이미 숨김이어도 표시.
 안내 창이 이미 있으면 새 창 생성 없이 기존 창 활성화.[^input-lifecycle]
@@ -151,7 +151,7 @@ hasSeenWelcome을 지우지 않으며 시스템 Dock이 이미 숨김이어도 �
 | Dock 자동 숨김 켜짐 | 표시하지 않고 hasSeenWelcome=true |
 | Dock 자동 숨김 꺼짐 | 안내 표시 |
 
-비동기 Dock 조회가 끝난 뒤 hasSeenWelcome을 다시 읽어 늦은 안내 표시 방지.
+비동기 Dock 조회가 끝난 뒤 hasSeenWelcome·안내 창·패널 존재·종료 작업을 다시 확인해 늦은 안내 표시 방지.
 읽기 불가를 자동 숨김 꺼짐으로 취급하지 않음.[^welcome-input][^input-lifecycle]
 
 ### 선택과 적용

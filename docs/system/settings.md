@@ -54,7 +54,7 @@ taskbar의 제품 범위와 릴리스 결정은 [제품 범위](/docs/product/ov
 화면별 작업 목록과 최대화 창 조정 조건은 [화면 배치](/docs/windows/displays.md) 참조.
 
 시스템 Dock 지연은 적용 전까지 영구 저장하지 않음.
-적용 시 Dock 환경설정 변경과 Dock 재시작 수행.
+적용 시 Dock 환경설정 변경과 Dock 재시작 수행. 자동 숨김 관련 변경은 앱 종료·권한 상실 때 복원하고 성공한 지연 요청은 다음 시작을 위해 별도 저장.
 Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 실행.[^status-menu][^system-settings]
 
 작업표시줄 지연은 즉시 저장.
@@ -155,14 +155,14 @@ Dock 설정 페이지를 여는 기능은 이 쓰기 제한과 별개.[^system-s
 |---|---|
 | 항상 표시 | `autohide=false`, 기존 `autohide-delay` 유지 |
 | 유한 깨우기 지연 | `autohide=true`, `autohide-delay`에 0.1–3.0초를 소수 한 자리로 저장 |
-| 깨우지 않음 | `autohide=true`, `autohide-delay=999.0` |
+| 깨우지 않음 | `autohide=true`, `autohide-delay=999.0`, `orientation="bottom"`, `tilesize=1`, `magnification=false` |
 | 축소 효과 선택 | `mineffect="scale"` |
 | 앱 아이콘으로 최소화 선택 | `minimize-to-application=true` |
 
 쓰기 명령은 `/usr/bin/defaults`를 실행 파일과 인자 배열로 호출.
-순서는 autohide, delay, mineffect, minimize-to-application 중 선택된 항목 순.
+순서는 autohide, delay, 완전 숨김용 위치·크기·확대, mineffect, minimize-to-application 중 선택된 항목 순.
 선택 항목이 있으면 끝에 `/usr/bin/killall Dock` 한 번 실행.
-첫 명령 실패에서 중단하며 앞서 성공한 쓰기 복원은 없음.
+첫 명령 실패에서 중단. 자동 숨김 관련 원래 값과 적용 중인 값을 먼저 저널에 저장하므로 부분 실패도 이후 종료·시작 시 복원 대상으로 남음.
 프로세스 시작 오류 또는 0이 아닌 종료 코드는 사용자 오류로 반환.[^system-settings]
 
 | 시스템 읽기 조건 | 해석 |
@@ -176,7 +176,7 @@ Dock 설정 페이지를 여는 기능은 이 쓰기 제한과 별개.[^system-s
 | 켜기, delay 유한 음수·0 | 0.1초로 표시 |
 | 켜기, 그 밖의 유한 delay | 앱의 지연 범위·간격으로 정규화 |
 
-읽기는 전용 백그라운드 큐에서 먼저 `CFPreferencesAppSynchronize` 후 수행.
+읽기·쓰기·복원은 하나의 직렬 백그라운드 큐에서 수행. 상태 읽기는 먼저 `CFPreferencesAppSynchronize` 호출.
 화면 갱신을 위한 읽기 자체는 Dock 재시작을 하지 않음.[^system-settings]
 
 | 쓰기 결과 | 읽기 결과 | 로컬 delay |
@@ -187,8 +187,18 @@ Dock 설정 페이지를 여는 기능은 이 쓰기 제한과 별개.[^system-s
 | 실패 | 읽기 불가 | 쓰기 직전 로컬값 |
 
 최소화 옵션만 선택한 요청은 autohide 조회와 delay 캐시 변경 모두 생략.
-Dock 쓰기 중 상태 갱신 조회를 시작하지 않으며 이미 시작된 이전 세대 결과도 폐기.
+Dock 쓰기·종료 중 상태 갱신 조회를 시작하지 않으며 이미 시작된 이전 세대 결과도 폐기. 동시 적용 요청은 제출 순서대로 읽기·쓰기·회독을 완료.
 Dock 설정 열기는 deep link 우선, 실패 시 `/System/Library/PreferencePanes/Dock.prefPane` 열기 시도.[^system-settings]
+
+### Dock 세션과 복원
+
+- 정상 설치본은 이전 인스턴스 종료를 기다린 뒤 저장된 복원 저널 처리. 최대 5초 안에 종료되지 않으면 새 쓰기를 중단.
+- 복원 성공 후 저장된 명시적 지연 요청을 재적용. 최초 권한 안내 중에는 복원만 수행하며 기존 표시용 delay를 재적용 요청으로 취급하지 않음.
+- 종료는 이미 제출한 쓰기 완료 후 복원. 그 뒤의 새 적용 요청은 거부하며 중복 종료 요청은 같은 작업 공유.
+- 저널은 자동 숨김·지연·완전 숨김용 위치·크기·확대의 원래 plist 타입과 키 부재를 보존. 현재 값이 앱의 적용값 또는 적용 중 목표값일 때만 복원.
+- 사용자가 외부에서 바꾼 키는 유지하고 재적용 요청 해제. 이후 다시 명시적으로 적용하면 그 외부 값을 새 복원 기준으로 사용.
+- 완전 숨김에서 유한 지연·항상 표시로 바꾸면 소유 중인 위치·크기·확대만 먼저 복원. 최소화 효과·앱 아이콘 최소화 선택은 세션 종료 복원 대상이 아님.
+- 복원 쓰기나 Dock 재시작 실패는 저널을 남겨 다음 실행에서 재시도. 시스템 I/O 실패를 성공으로 처리하지 않음.[^system-settings]
 
 ## 언어와 단축키
 
