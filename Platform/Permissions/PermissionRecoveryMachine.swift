@@ -64,6 +64,7 @@ enum PermissionEffect: Equatable {
     case freezeLift
     case unfreezeLift
     case restoreLiftedWindows(episode: UInt64)
+    case restoreSystemDock
     case suspendPanelsAndStores
     case releaseHotKey
     case registerHotKey
@@ -210,6 +211,7 @@ struct PermissionRecoveryMachine: Equatable {
                     // `.running` 直接跳到 `.lost` 时还没冻结过；冻结是幂等的。
                     .freezeLift,
                     .suspendPanelsAndStores,
+                    .restoreSystemDock,
                     .setActivationPolicy(.regular),
                     .showGuide,
                     .startPermissionEpisode(purpose: .runtimeRecovery, episode: episode),

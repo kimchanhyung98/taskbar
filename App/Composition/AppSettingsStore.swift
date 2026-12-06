@@ -80,6 +80,7 @@ struct StoredHotKeyShortcut: Equatable {
 
 @MainActor
 final class AppSettingsStore: ObservableObject {
+    static let requestedNativeDockDelayKey = Keys.nativeDockRequestedDelay
     static let delayStep: Double = 0.1
     static let finiteDelayMin: Double = 0.1
     static let finiteDelayMax: Double = 3.0
@@ -135,6 +136,9 @@ final class AppSettingsStore: ObservableObject {
     /// 不再骚扰；想改的人走状态栏菜单里那条系统 Dock 滑杆。
     @Published private(set) var hasSeenWelcome: Bool
     @Published private(set) var nativeDockAutoHideDelay: Double
+    var nativeDockRequestedDelay: Double? {
+        Self.storedNumericValue(defaults.object(forKey: Keys.nativeDockRequestedDelay)).map { Self.snapDelay($0) }
+    }
     @Published private(set) var edgeAutoHideDelay: Double
     /// 「自动隐藏」切换（菜单/全局快捷键）从常驻恢复时要回到的延迟值。
     /// 只允许有限档位（0.1...3.0）或不唤醒（999），绝不允许常驻（-1）本身。
@@ -432,6 +436,23 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(value, forKey: Keys.launchAtLogin)
     }
 
+    func setNativeDockRequestedDelay(_ value: Double?) {
+        guard value?.isFinite != false else { return }
+        if let value {
+            defaults.set(Self.snapDelay(value), forKey: Keys.nativeDockRequestedDelay)
+        } else {
+            Self.clearNativeDockRequests(in: defaults)
+        }
+    }
+
+    nonisolated static func clearNativeDockRequests(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: Keys.nativeDockRequestedDelay)
+    }
+
+    func refreshNativeDockRequestedDelay() throws {
+        guard defaults.synchronize() else { throw CocoaError(.fileReadUnknown) }
+    }
+
     func setNativeDockAutoHideDelay(_ value: Double) {
         guard value.isFinite else { return }
         let snapped = Self.snapDelay(value, fallbackForNonFinite: Self.defaultNativeDockAutoHideDelay)
@@ -582,6 +603,7 @@ private enum Keys {
     /// 저장 키가 바뀌면 기존 사용자에게 안내가 다시 표시되므로 유지.
     static let hasSeenWelcome = "io.github.kimchanhyung98.taskbar.hasSeenWelcome"
     static let nativeDockAutoHideEnabled = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.enabled"
+    static let nativeDockRequestedDelay = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.requestedDelay"
     static let nativeDockAutoHideDelay = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay"
     static let nativeDockAutoHideLastEnabledDelay =
         "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay"

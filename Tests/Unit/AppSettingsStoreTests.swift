@@ -353,7 +353,6 @@ final class AppSettingsStoreTests: XCTestCase {
 
     @MainActor
     func testNativeDockSliderCommandsCoverResidentFiniteAndNeverWake() {
-        // 常驻档只关 autohide，不写延迟——此时延迟没有意义，写了反而覆盖用户原值。
         let resident = NativeDockPreferencesService.commands(for: AppSettingsStore.neverHideDelay)
         XCTAssertEqual(resident.count, 2)
         XCTAssertEqual(resident[0].executable, "/usr/bin/defaults")
@@ -381,12 +380,15 @@ final class AppSettingsStoreTests: XCTestCase {
                 minimizeIntoAppIcon: true
             )
         )
-        XCTAssertEqual(all.count, 5)
+        XCTAssertEqual(all.count, 8)
         XCTAssertEqual(all[0].arguments, ["write", "com.apple.dock", "autohide", "-bool", "true"])
         XCTAssertEqual(all[1].arguments, ["write", "com.apple.dock", "autohide-delay", "-float", "999.0"])
-        XCTAssertEqual(all[2].arguments, ["write", "com.apple.dock", "mineffect", "-string", "scale"])
-        XCTAssertEqual(all[3].arguments, ["write", "com.apple.dock", "minimize-to-application", "-bool", "true"])
-        XCTAssertEqual(all[4].executable, "/usr/bin/killall")
+        XCTAssertEqual(all[2].arguments, ["write", "com.apple.dock", "orientation", "-string", "bottom"])
+        XCTAssertEqual(all[3].arguments, ["write", "com.apple.dock", "tilesize", "-int", "1"])
+        XCTAssertEqual(all[4].arguments, ["write", "com.apple.dock", "magnification", "-bool", "false"])
+        XCTAssertEqual(all[5].arguments, ["write", "com.apple.dock", "mineffect", "-string", "scale"])
+        XCTAssertEqual(all[6].arguments, ["write", "com.apple.dock", "minimize-to-application", "-bool", "true"])
+        XCTAssertEqual(all[7].executable, "/usr/bin/killall")
         XCTAssertEqual(all.filter { $0.executable == "/usr/bin/killall" }.count, 1)
     }
 
@@ -421,33 +423,110 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testNativeDockPreferenceServiceDoesNotRunWhenSandboxed() {
-        var didRun = false
-        let service = NativeDockPreferencesService(sandbox: SandboxEnvironment(isSandboxed: true)) { _, _ in
-            didRun = true
-        }
+    func testNativeDockPreferenceServiceDoesNotRunWhenSandboxed() async throws {
+        let service = NativeDockPreferencesService(
+            sandbox: SandboxEnvironment(isSandboxed: true),
+            runner: { _, _ in XCTFail("샌드박스에서 명령을 실행함") },
+            defaults: makeDefaults(),
+            readDockValue: { _ in
+                XCTFail("Sandboxed read")
+                return nil
+            },
+            restoreDockValue: { _, _ in XCTFail("Sandboxed restore") }
+        )
 
         XCTAssertFalse(service.isAvailable)
-        XCTAssertThrowsError(try service.apply(delay: 0.5))
-        XCTAssertFalse(didRun)
+        do {
+            try await service.apply(delay: 0.5)
+            XCTFail("Dock 설정 쓰기가 실패해야 함")
+        } catch NativeDockPreferencesError.sandboxed {}
     }
 
     @MainActor
-    func testNativeDockSliderApplyStopsAtFirstFailedCommand() {
-        var ranCommands: [(String, [String])] = []
+    func testNativeDockSliderApplyStopsAtFirstFailedCommand() async throws {
+        let commands = expectation(description: "실패한 쓰기까지 명령 두 번")
+        commands.expectedFulfillmentCount = 2
+        commands.assertForOverFulfill = true
         let service = NativeDockPreferencesService(
             sandbox: SandboxEnvironment(isSandboxed: false),
             runner: { executable, arguments in
-                ranCommands.append((executable, arguments))
+                commands.fulfill()
                 if arguments.contains("autohide-delay") {
                     throw NativeDockPreferencesError.commandFailed(executable: executable, status: 1)
                 }
             },
-            autohideReader: { nil }
+            autohideReader: { nil },
+            defaults: makeDefaults(),
+            readDockValue: { _ in nil },
+            restoreDockValue: { _, _ in XCTFail("Unexpected restore during apply") }
         )
 
-        XCTAssertThrowsError(try service.apply(delay: 0.5))
-        XCTAssertEqual(ranCommands.count, 2, "第二条失败后不得继续 killall Dock")
+        do {
+            try await service.apply(delay: 0.5)
+            XCTFail("Dock 설정 쓰기가 실패해야 함")
+        } catch NativeDockPreferencesError.commandFailed {}
+        await fulfillment(of: [commands], timeout: 1)
+    }
+
+    func testDockApplyAndRestoreKeepSystemIOOffMainThread() async throws {
+        let defaults = makeDefaults()
+        let restored = expectation(description: "Dock 원래 값 복원")
+        func service(currentValue: Bool) -> NativeDockPreferencesService {
+            NativeDockPreferencesService(
+                sandbox: SandboxEnvironment(isSandboxed: false),
+                runner: { _, _ in XCTAssertFalse(Thread.isMainThread) },
+                defaults: defaults,
+                readDockValue: { _ in
+                    XCTAssertFalse(Thread.isMainThread)
+                    return NSNumber(value: currentValue)
+                },
+                restoreDockValue: { key, original in
+                    XCTAssertFalse(Thread.isMainThread)
+                    XCTAssertEqual(key, "autohide")
+                    XCTAssertEqual(original as? Bool, true)
+                    restored.fulfill()
+                }
+            )
+        }
+        try await service(currentValue: true).apply(delay: AppSettingsStore.neverHideDelay)
+        let preservedExternalValue = try await service(currentValue: false).restoreAutohidePreferences()
+        XCTAssertFalse(preservedExternalValue)
+        await fulfillment(of: [restored], timeout: 1)
+    }
+
+    func testSlowDockCommandLeavesMainActorFreeAndQueuesReadUntilRestart() async throws {
+        let started = expectation(description: "쓰기 시작")
+        let release = DispatchSemaphore(value: 0)
+        let restarted = DispatchGroup()
+        restarted.enter()
+        let service = NativeDockPreferencesService(
+            sandbox: SandboxEnvironment(isSandboxed: false),
+            runner: { executable, _ in
+                if executable == "/usr/bin/killall" {
+                    restarted.leave()
+                } else {
+                    started.fulfill()
+                    // 메인 액터가 쓰기 도중 실행되어야 이 명령이 진행됨.
+                    XCTAssertEqual(release.wait(timeout: .now() + 2), .success)
+                }
+            },
+            autohideReader: {
+                XCTAssertEqual(restarted.wait(timeout: .now()), .success)
+                return NativeDockAutohideState(enabled: true, delay: nil)
+            },
+            defaults: makeDefaults()
+        )
+        let write = Task {
+            try await service.apply(
+                recommendations: .init(autoHideDelay: nil, minimizeEffectScale: true, minimizeIntoAppIcon: false)
+            )
+        }
+        await fulfillment(of: [started], timeout: 1)
+        // 현재 액터에서 조회를 제출하고 대기하는 동안 명령을 해제.
+        Task { @MainActor in release.signal() }
+        let state = await service.currentAutohideState()
+        try await write.value
+        XCTAssertEqual(state, NativeDockAutohideState(enabled: true, delay: nil))
     }
 
     func testNativeDockStateReadStopsBeforeValueAccessWhenSynchronizeFails() {
