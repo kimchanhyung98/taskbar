@@ -70,7 +70,6 @@ sources:
 |---|---|---|---|
 | `launchAtLogin` | Bool | `false` | 등록 기본값, 시스템 상태의 최초 화면용 캐시 |
 | `showShelf` | Bool | `true` | 등록 기본값 |
-| `showTrash` | Bool | `true` | 등록 기본값, `trash.visible` 무시 |
 | `frontWindowBar` | Bool | `false` | 등록 기본값 |
 | `dockPanelHeight` | Double | 54pt, 정수 32–120pt | 유효 숫자→이전 `dockSize`→54 순, 보정값 저장 |
 | `windowLabelWidth.points` | Double | 140pt, 정수 40–240pt | 보정해 사용하되 초기화에서 재저장하지 않음 |
@@ -135,7 +134,7 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 이전 enabled가 `true`이거나 없으면 기존 delay 유지 후 정규화.
 두 enabled 키는 값과 관계없이 제거.[^app-settings]
 
-`io.github.kimchanhyung98.taskbar.trash.visible`, `appearanceMode`, `displayMode`는 읽거나 변경하지 않는 이전 키.
+`io.github.kimchanhyung98.taskbar.showTrash`, `io.github.kimchanhyung98.taskbar.trash.visible`, `appearanceMode`, `displayMode`는 읽거나 변경하지 않는 이전 키.
 이전 키의 값으로 현재 설정을 추정하지 않음.[^app-settings]
 
 ## 앱 소속 키

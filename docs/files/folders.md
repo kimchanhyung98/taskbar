@@ -92,15 +92,13 @@ sources:
 | 최종 위치 | 결과 |
 |---|---|
 | 폴더 영역 | 고정 유지, 드래그 중 반영한 순서 유지 |
-| 휴지통 위 | 폴더 영역으로 처리하여 고정 유지 |
 | 작업표시줄 안의 폴더 영역 왼쪽 | 고정 해제 후 원래 폴더를 Finder로 열기 |
 | 작업표시줄 밖 | 고정 해제 |
 
-고정 카드 자체를 휴지통에 놓는 동작은 외부 파일 URL을 휴지통에 놓는 동작과 구분.
 이 카드 드래그로 원본 폴더를 삭제하거나 이동하지 않음.[^reorder]
 
 폴더 영역 왼쪽 경계는 가장 왼쪽 폴더 프레임.
-드래그로 마지막 폴더 자리가 접혀 프레임이 사라지면 휴지통 왼쪽 끝, 휴지통도 없으면 작업표시줄 오른쪽 끝 사용.
+드래그로 마지막 폴더 자리가 접혀 프레임이 사라지면 작업표시줄 오른쪽 끝 사용.
 아직 첫 프레임을 얻지 못한 경우 최종 판정 geometry를 설치하지 않음.
 geometry가 없으면 폴더 영역으로 처리하여 고정 해제·Finder 열기 생략.[^entry][^reorder]
 공통 드래그 수명과 취소는 [순서와 드래그](/docs/taskbar/ordering.md) 참조.
@@ -386,7 +384,7 @@ Fan은 열 때 전달한 항목 배열을 사용하며 디렉터리 변경 감�
 앱이 없으면 비활성 **No Apps Available** 제공.[^menu]
 
 열기 계열은 요청 직후 닫으며 실제 열기 성공 결과를 확인하지 않음.
-파일 휴지통 이동 성공 시 휴지통 상태 갱신 요청과 호출자의 성공 후처리 실행.
+파일 휴지통 이동 성공 시 호출자의 성공 후처리 실행.
 실패 시 경고음만 제공하며 성공 후처리 실행 없음.
 Grid 목록 갱신은 디렉터리 감시에 의존.[^menu][^popup]
 Shelf의 참조 제거 명령은 [Shelf](/docs/files/shelf.md) 참조.
@@ -407,7 +405,7 @@ Shelf의 참조 제거 명령은 [Shelf](/docs/files/shelf.md) 참조.
 `FolderContentsLoaderTests`·`FolderSortTests`는 날짜 누락·동률·종류별 정렬 확인.
 `FolderListMenuPlanTests`는 501개 경계와 패키지·별칭 분기 확인.
 `StackFanGeometryTests`는 Automatic의 Fan 경계·생략 개수·동일 폴더 재열기 제한 확인.[^tests]
-`FolderChipDropZoneTests`는 보이는 영역 경계·휴지통 포함·프레임 미확정·마지막 폴더 자리 접힘의 판정 확인.[^tests]
+`FolderChipDropZoneTests`는 보이는 영역 경계·프레임 미확정·마지막 폴더 자리 접힘의 판정 확인.[^tests]
 `FinderAppleEventMatcherTests`는 URL·POSIX 경로 파싱, 비파일 대상 제외, 좌표·허용오차·중복 후보 거부 확인.
 이 테스트는 실제 AX 창 조회·Finder 자동화 동의·AppleScript 실행을 검증하지 않음.[^tests]
 실제 파일 접근·Finder 열기·폴더 감시의 OS 동작 확인은 [개발과 검증](/docs/development/verification.md) 참조.

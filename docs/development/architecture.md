@@ -50,7 +50,7 @@ AppKit 패널에 SwiftUI 콘텐츠를 표시하는 macOS 앱.
 | `Platform/AppTracking/` | 앱·창 관찰과 창 목록 발행 | `AppTracker`, `AppWindowObserver` |
 | `Platform/Accessibility/` | AX 창 읽기·탐색·제어, Dock 배지 조회 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor` |
 | `Platform/CoreGraphics/` | CG 창 정보, 디스플레이, 전체 화면·입력 감지 | `DisplayIdentity`, `FullscreenIntentMonitor` |
-| `Platform/Finder/` | Finder 창·폴더·휴지통 연동 | `FinderSource`, `FinderTrashClient` |
+| `Platform/Finder/` | Finder 창·폴더 연동 | `FinderSource`, `FinderWindowContentsReader` |
 | `Platform/Permissions/` | 권한 판단·안내·복구 | `PermissionService`, `PermissionRecoveryCoordinator` |
 | `Core/Model/` | 창 식별자·기록·스냅샷·동작 계약 | `WindowID`, `WindowRecord`, `DockSnapshot` |
 | `Core/Support/` | 기능별 계산·판단과 지원 도구 | `*Decision`, `*Filter`, 파일·표시 헬퍼 |
@@ -176,9 +176,8 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 7. 오케스트레이터의 화면별 패널 시작.
 8. 창 피하기 컨트롤러 구성 및 설정 구독 연결.
 9. 최근 문서 사용 기록 감시 시작.
-10. 휴지통 저장소 시작 및 표시 설정 구독 연결.
-11. 배지 감시 시작.
-12. 필요한 경우 첫 실행 안내 표시.
+10. 배지 감시 시작.
+11. 필요한 경우 첫 실행 안내 표시.
 
 배지 대상 구독은 배지 감시 시작 전에 연결하는 계약.[^composition]
 `@Published` 콜백에서는 전달된 새 값을 사용.
@@ -190,10 +189,10 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 
 | 경계 | 정리·복원 순서 |
 |---|---|
-| 권한 상실 중단 | 휴지통 감시 → 설정·환영 창 → 배지 구독 → 서랍 콜백 → 최근 문서 감시 → 패널 → 배지 → 창 런타임 → 실행 앱 감시 정리 |
+| 권한 상실 중단 | 설정·환영 창 → 배지 구독 → 서랍 콜백 → 최근 문서 감시 → 패널 → 배지 → 창 런타임 → 실행 앱 감시 정리 |
 | 권한 복귀 | 보존한 창 피하기 정보를 이용한 복원 시도 후 컨트롤러 해제, 같은 번들의 새 인스턴스 실행 요청 |
 | 종료 요청 | 단축키 입력 중단, 권한 복구 작업 취소, 권한과 피하기 컨트롤러가 있으면 창 복원 완료 대기 |
-| 최종 종료 | 문제 로그 flush, 커서 복원, 휴지통·입력·최근 문서 감시 중단, 피하기 컨트롤러 중단, 별도 Space 해제, 창 런타임 중단 |
+| 최종 종료 | 문제 로그 flush, 커서 복원, 입력·최근 문서 감시 중단, 피하기 컨트롤러 중단, 별도 Space 해제, 창 런타임 중단 |
 
 정리 경계의 기준은 `AppDelegate` 콜백.[^composition]
 창 피하기 복원 대기 중에는 `.terminateLater` 반환.

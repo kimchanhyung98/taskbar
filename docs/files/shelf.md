@@ -75,7 +75,7 @@ Shelf 클릭 또는 **Open Shelf** 명령으로 열기 요청.
 실제 새 열기 직전에 `prune()`으로 확실히 사라진 원본 참조 정리.
 남은 목록으로 Grid 팝업을 구성하고 저장 목록 변경 관찰.[^popup]
 
-폴더·Shelf·휴지통의 전환과 세션 종료 조건은 [패널과 팝업](/docs/taskbar/panels.md) 참조.
+폴더·Shelf의 전환과 세션 종료 조건은 [패널과 팝업](/docs/taskbar/panels.md) 참조.
 Shelf에는 하위 폴더 탐색·뒤로 가기·전체 목록을 Finder에서 여는 명령 없음.[^popup]
 
 | 상태 | 표시·동작 |
@@ -134,7 +134,7 @@ Shelf 내부에서 디렉터리 내용으로 내려가는 동작 없음.[^popup]
 
 외부로 드래그를 시작하거나 끝낸 것만으로 Shelf 참조를 제거하지 않음.
 수신 앱이 원본을 옮겼다면 다음 정리에서 기존 경로를 다시 판정.
-이 앱의 폴더·휴지통으로 전달하는 경우 [파일 이동](/docs/files/file-transfer.md)·[휴지통](/docs/files/trash.md) 규칙 적용.[^popup][^store]
+이 앱의 폴더로 전달하는 경우 [파일 이동](/docs/files/file-transfer.md) 규칙 적용.[^popup][^store]
 
 ## 참조 제거와 실제 삭제
 
@@ -151,7 +151,7 @@ Shelf 내부에서 디렉터리 내용으로 내려가는 동작 없음.[^popup]
 
 파일 휴지통 이동은 `FileManager.trashItem` 성공 뒤 참조 제거.
 실패 시 경고음만 제공하고 참조 제거 콜백 실행 없음.
-이 명령은 휴지통 전체 비우기와 별개.[^file-actions]
+이 명령은 선택한 파일만 휴지통으로 이동.[^file-actions]
 
 공통 메뉴의 열기·다른 앱으로 열기·Finder 선택은 요청 후 팝업 닫기.
 파일 복사·경로 복사·폴더 고정은 팝업 유지.

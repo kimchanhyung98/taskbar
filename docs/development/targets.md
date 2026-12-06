@@ -19,8 +19,8 @@ sources:
 
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 앱 | 111 | 87 | 37 | 1 | 0 | 0 | 236 |
-| 검사 | 42 | 82 | 29 | 1 | 113 | 2 | 269 |
+| 앱 | 106 | 86 | 36 | 1 | 0 | 0 | 229 |
+| 검사 | 41 | 81 | 29 | 1 | 112 | 2 | 266 |
 | WindowLab | 0 | 17 | 11 | 0 | 0 | 4 | 32 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
@@ -31,13 +31,13 @@ sources:
 
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
-헤더·리소스·테스트·WindowLab 소스는 이 236개 목록에 포함하지 않음.
+헤더·리소스·테스트·WindowLab 소스는 이 229개 목록에 포함하지 않음.
 미연결 `ContentView`나 WindowLab에서도 쓰는 순수 엔진이 컴파일된다는 사실만으로 실제 UI 실행 경로에 연결되었다고 해석하지 않는 계약.
 
 ## 검사 타깃
 
 1. 앱 소스 집합을 기준으로 아래 제외 목록 제거.
-2. `Tests/`의 모든 `.swift` 파일 117개 추가.
+2. `Tests/`의 모든 `.swift` 파일 112개 추가.
 3. 아래 WindowLab 지원 파일 2개 추가.
 
 추가 지원 파일:
@@ -59,7 +59,6 @@ App/Composition/FrontmostWindowGeometryObserver.swift
 App/Composition/PinnedFolderCoverStore.swift
 App/Composition/SparkleUpdateService.swift
 App/Composition/TaskbarDebugSnapshot.swift
-App/Composition/TrashStateStore+Live.swift
 App/Composition/WindowLiftAvoidanceController.swift
 App/Entry/AppDelegate.swift
 App/Entry/TaskbarApp.swift
@@ -87,7 +86,6 @@ App/Scenes/DockStripView+Actions.swift
 App/Scenes/DockStripView+ExternalDrop.swift
 App/Scenes/DockStripView+Hover.swift
 App/Scenes/DockStripView+Projection.swift
-App/Scenes/DockStripView+Trash.swift
 App/Scenes/DockStripView.swift
 App/Scenes/DockVisualEffectView.swift
 App/Scenes/DrawerAppDropReceiver.swift
@@ -116,8 +114,6 @@ App/Scenes/StripProjection.swift
 App/Scenes/StripProjectionRegistry.swift
 App/Scenes/StripResizeGrip.swift
 App/Scenes/StripWheelScrollInterceptor.swift
-App/Scenes/TrashChip.swift
-App/Scenes/TrashGridPopupView.swift
 App/Scenes/WelcomeGuideView.swift
 Core/Lifecycle/Transitions/LifecycleTransitionEngine.swift
 Core/Placement/PlacementEngine.swift
@@ -130,7 +126,6 @@ Platform/CoreGraphics/FullscreenIntentMonitor.swift
 Platform/CoreGraphics/OverlaySpaceHost.swift
 Platform/Finder/FinderAutomationPermission.swift
 Platform/Finder/FinderSource.swift
-Platform/Finder/FinderTrashClient.swift
 Platform/Finder/FinderWindowContentsReader.swift
 ```
 

@@ -166,7 +166,6 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 | `keptApp` | `bundleID: String` | `app-{bundleID}` |
 | `pinnedFolder` | `path: String` | `folder-{path}` |
 | `shelf` | 없음 | `shelf` |
-| `trash` | 없음 | `trash` |
 | `divider` | `id: String` | 전달한 고유 ID |
 | `externalDropGhost` | `key: String` | `extghost-{key}` |
 
@@ -179,7 +178,6 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 | 필드 | 타입 | 역할 |
 |---|---|---|
 | `drawerBundleIDs` | `[String]` | `drawerStore.bundleIDs`의 원본 서랍 소속 |
-| `trashAbsorbedIDs` | `Set<WindowID>` | 휴지통 슬롯으로 흡수한 Finder 창 |
 | `otherDisplayIDs` | `Set<String>` | 다른 화면으로 분류한 카드 |
 | `snapshotItems` | `[StripItem]` | 표시 분류 이전 카드 |
 | `snapshotBundleIDs`, `hiddenBundleIDs` | `Set<String>` | 스냅샷 앱·숨긴 앱 집합 |

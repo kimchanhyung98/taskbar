@@ -25,9 +25,6 @@ sources:
   - id: file-access
     resource: taskbar 저장소의 App/Scenes/DockStripView+Actions.swift, FolderGridPopupView.swift, ShelfGridPopupView.swift, AppMenuFragments.swift 및 App/Composition/ShelfStore.swift
     title: 폴더·Shelf·최근 문서 접근
-  - id: trash
-    resource: taskbar 저장소의 App/Composition/TrashStateStore.swift, TrashStateStore+Live.swift 및 App/Scenes/TrashGridPopupView.swift
-    title: 휴지통 조회·비우기·실패 처리
   - id: displays
     resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, Core/Support/StripDisplayFilter.swift 및 App/Scenes/DockStripView+Projection.swift
     title: 화면 선택과 표시 범위
@@ -157,7 +154,6 @@ Finder는 숨기지 않으며 실제 창이 없으면 Finder 새 창 열기 경�
 | 작업표시줄의 앱 착지 위치 | 앱 보존 활성화, 기존 서랍 소속 해제, 해당 위치에 앱 묶음 배치 |
 | 서랍 버튼 | 보존·서랍 활성화, 서랍 앞부분에 등록 |
 | 열린 서랍 | 보존·서랍 활성화, 선택한 위치에 등록 |
-| 휴지통 아이콘 | 보존 등록이 아닌 휴지통 처리 분기 |
 
 앱 등록 드롭은 앱 실행이나 앱 번들 이동을 수행하지 않음.[^files]
 앱과 일반 파일을 함께 놓으면 종류와 대상에 따라 분리 처리.[^files]
@@ -171,7 +167,6 @@ Finder는 숨기지 않으며 실제 창이 없으면 Finder 새 창 열기 경�
 | 폴더를 자주 열기 | 폴더 영역의 빈 위치에 폴더 놓기 | 고정 등록 |
 | 나중에 파일을 다른 앱으로 전달 | Shelf에 놓기 | 경로 참조만 보관 |
 | 파일을 정해진 폴더로 정리 | 고정 폴더 위에 파일 놓기 | 조건에 따라 이동 또는 복사 |
-| 삭제한 항목 확인 | 휴지통 열기 | 확인만으로 삭제 내용 변경 없음 |
 
 드롭 위치와 파일 종류에 따라 처리 대상이 달라짐.[^files]
 양쪽 볼륨 ID를 읽었고 값이 같으면 이동.[^files]
@@ -198,17 +193,7 @@ Shelf 항목 제거·전체 비우기는 참조 목록만 변경.[^file-access]
 선택한 문서는 해당 앱으로 열기를 요청하고 앱 경로 조회·열기 실패 시 기본 앱으로 재시도.[^file-access]
 Finder의 최근 폴더 메뉴는 폴더 열기로 연결.[^file-access]
 
-### 휴지통·앱 삭제·볼륨 추출
-
-휴지통 클릭은 목록 확인이며 목록 항목 선택은 Finder에서 해당 항목 표시.[^trash]
-일반 파일의 휴지통 드롭은 실제 삭제 위치 이동 요청.[^files][^trash]
-실행 중인 앱 번들의 휴지통 드롭은 거부하고 종료 후 재시도 안내.[^files][^trash]
-앱 번들 자체의 이동 성공 항목만 앱 보존과 서랍 소속 해제.[^files]
-앱을 가리키는 별칭·심볼릭 링크 삭제는 원본 앱의 등록 해제와 별개.[^files]
-볼륨 루트 드롭은 파일 삭제 대신 볼륨 추출 요청.[^files][^trash]
 휴지통 내부 항목을 작업표시줄에 다시 놓는 경로는 거부.[^files]
-휴지통 비우기는 영구 삭제 확인 후 진행.[^trash]
-Finder 자동화 권한·열거 실패·파일별 결과는 [휴지통](/docs/files/trash.md) 참조.
 
 ## 여러 화면에서 사용하기
 
@@ -290,7 +275,7 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 종료 요청 시 전역 단축키·진행 중 권한 복구 중단.[^startup]
 창 겹침 방지 컨트롤러가 있고 손쉬운 사용 권한도 유효하면 창 복원 완료 뒤 종료.[^startup]
 권한이 없으면 AX로 창을 복원할 수 없으므로 복원 대기 없이 종료.[^startup]
-종료 단계에서 문제 로그 기록 마무리, 휴지통·문서 기록 감시·창 추적 중단.[^startup]
+종료 단계에서 문제 로그 기록 마무리, 문서 기록 감시·창 추적 중단.[^startup]
 설정·앱 소속·파일 참조의 재실행 보존 범위는 [로컬 저장](/docs/system/storage.md) 참조.
 
 ## 테스트가 확인하는 흐름
@@ -315,7 +300,6 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 [^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift), [드래그 전환 규칙](/Core/Support/DragConversionPlan.swift).
 [^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [파일 이동](/App/Composition/FileMover.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [파일 이동·서랍 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
 [^file-access]: [폴더 클릭과 Finder 미리보기](/App/Scenes/DockStripView+Actions.swift), [폴더 탐색](/App/Scenes/FolderGridPopupView.swift), [Shelf 파일 접근](/App/Scenes/ShelfGridPopupView.swift), [최근 문서 메뉴](/App/Scenes/AppMenuFragments.swift), [Shelf 목록](/App/Composition/ShelfStore.swift).
-[^trash]: [휴지통 상태와 작업](/App/Composition/TrashStateStore.swift), [휴지통 확인과 시스템 연결](/App/Composition/TrashStateStore+Live.swift), [휴지통 목록](/App/Scenes/TrashGridPopupView.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).
