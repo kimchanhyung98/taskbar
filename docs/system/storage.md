@@ -80,7 +80,6 @@ sources:
 | `windowLiftEnabled` | Bool | 기존 사용자는 `false` | `pristine`이며 키가 없을 때만 `true` 기록 |
 | `fullscreenIntentEnabled` | Bool | `true` | 등록 기본값 |
 | `hotKey.edgeAutoHideMode` | Dictionary | 없음=`⌥⇧⌘D` | `keyCode`, `modifiers`, `glyphs` 판독, 초기화에서 재저장 없음 |
-| `scrollReverserEnabled` | Bool | `false` | `bool(forKey:)` 조회 |
 | `taskbarScreen.mode` | String | `followMouse`, `pinned`, `allScreens`, `allScreensPerDisplay` | 누락은 `followMouse`, 상세 규칙은 아래 표 |
 | `taskbarScreen.pinned` | Dictionary | 없음 | `uuid: String`, `name: String` |
 | `taskbarScreen.perDisplaySeedPending` | Bool | 없음=기존 사용자, `false`=소비 완료 | 새 설치에서만 키가 없을 때 `true` 기록 |

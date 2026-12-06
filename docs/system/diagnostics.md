@@ -72,7 +72,7 @@ Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-colle
 | 렌더링 상태 진단 | `glass path`, `composite`, `refresh`, `tint`, `variants`, `panels`, `panels at first activation` |
 | Permissions | `accessibility` Bool, `finderAutomation` OSStatus와 read-only 표시 |
 | Settings | `placement`, `autoHide`, `wakeDelay`, `height`, `shelf`, `trash`, `hover` |
-| 추가 Settings | `windowLift`, `fullscreenIntent`, `frontWindow`, `scrollReverse`, `language`, `selection` |
+| 추가 Settings | `windowLift`, `fullscreenIntent`, `frontWindow`, `language`, `selection` |
 | 소속 개수 | `kept`, `drawer`, `pinnedFolders` |
 | display | 전체 UUID, 화면 폭×높이, `scale`, `builtIn`, `main`, `visibleInsetBottom` |
 | unit | 작업표시줄 surface ID, 화면 UUID·크기, `visible`, 숨김 `reasons`, `fullscreen`, 판정 `source` |

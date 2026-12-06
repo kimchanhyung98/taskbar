@@ -29,8 +29,8 @@ sources:
     resource: taskbar 저장소의 App/Scenes/AppMenuFragments.swift 및 App/Composition/DocumentUsageStore.swift
     title: 최근 폴더와 로컬 문서 사용 순위
   - id: permissions
-    resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift 및 Platform/CoreGraphics/ScrollReverserMonitor.swift
-    title: 실행 권한과 선택적 입력 처리
+    resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift
+    title: 실행 권한과 복구
   - id: integrations
     resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift
     title: 업데이트 서비스
@@ -67,7 +67,7 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 파일 접근 | 고정 폴더 내용 탐색, Shelf 참조 보관, 휴지통 조회 | [파일 영역](/docs/files/index.md) |
 | 파일 변경 | 폴더로 이동·복사, 휴지통 이동·비우기, 볼륨 추출 | [파일 드롭](/docs/files/file-transfer.md) |
 | 화면 관리 | 단일·다중 디스플레이, 자동 숨김, 전체 화면 대응, 최대화 창 겹침 방지 | [화면 배치](/docs/windows/displays.md) |
-| 환경 설정 | 언어, 단축키, 로그인 시 실행, 시스템 Dock 설정, 마우스 휠 반전 | [설정](/docs/system/settings.md) |
+| 환경 설정 | 언어, 단축키, 로그인 시 실행, 시스템 Dock 설정 | [설정](/docs/system/settings.md) |
 | 권한 연동 | 손쉬운 사용 권한, Finder 자동화, 실행 중 권한 상실 복구 | [권한](/docs/system/permissions.md) |
 | 문제 확인 | 로컬 문제 목록, 진단 수집·복사 | [진단](/docs/system/diagnostics.md) |
 | 배포 관련 기능 | 배포 설정에 따른 Sparkle 업데이트 | [외부 연동](/docs/system/integrations.md) |
@@ -101,13 +101,12 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 앱 배치 | 보존·왼쪽 고정·서랍·순서의 로컬 저장 | 앱 설치·실행·삭제와 배치 변경 |
 | 파일 참조 | 폴더 고정, Shelf 경로 목록 | 참조 제거와 원본 파일 삭제 |
 | 파일 시스템 | 명시적 드롭·메뉴로 이동·복사·삭제·추출 | 전체 성공과 부분 실패 |
-| 시스템 설정 | Dock 설정 변경, 로그인 항목, 선택적 휠 이벤트 반전 | 앱 내부 설정과 macOS 상태 |
+| 시스템 설정 | Dock 설정 변경, 로그인 항목 | 앱 내부 설정과 macOS 상태 |
 | 외부 요청 | 배포 설정에 따른 업데이트 경로 | 로컬 진단 수집과 네트워크 전송 |
 
 폴더와 Shelf의 등록만으로 원본 파일 이동·복제 없음.[^file-actions]
 외부 앱을 작업표시줄에 놓는 동작은 보존·배치 변경이며, 휴지통에 놓는 동작은 별도 삭제 경로.[^file-actions]
 시스템 Dock 숨김·지연 변경은 사용자 적용 동작 뒤 쓰기·재시작·회독으로 결과 확인.[^settings]
-마우스 휠 반전은 활성화 시 전역 이벤트 탭으로 처리.[^permissions]
 저장 파일·설정 키·진단 데이터의 상세 범위는 [로컬 저장](/docs/system/storage.md)과 [진단](/docs/system/diagnostics.md) 참조.
 
 ## 구현과 운영 정책의 경계
@@ -156,5 +155,5 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 [^file-actions]: [외부 드롭 처리](/App/Scenes/DockStripView+ExternalDrop.swift), [파일 이동](/App/Composition/FileMover.swift), [Shelf 저장](/App/Composition/ShelfStore.swift).
 [^settings]: [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 탭과 세션](/App/Scenes/SettingsTab.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift).
 [^recent-documents]: [앱별 문서 메뉴](/App/Scenes/AppMenuFragments.swift), [로컬 문서 사용 기록](/App/Composition/DocumentUsageStore.swift).
-[^permissions]: [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift), [마우스 휠 이벤트 처리](/Platform/CoreGraphics/ScrollReverserMonitor.swift).
+[^permissions]: [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift).

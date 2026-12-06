@@ -40,7 +40,6 @@ struct SettingsWindowContent: View {
     let onShowWelcomeGuide: () -> Void
 
     @State private var presentedAlert: SettingsAlert?
-    @State private var showsScrollReverserHelp = false
 
     var body: some View {
         Group {
@@ -96,14 +95,6 @@ struct SettingsWindowContent: View {
                             Spacer(minLength: 12)
                             appearanceCards
                         }
-                        // System-wide, not a taskbar setting — it stays out of the Taskbar box.
-                        HStack {
-                            scrollReverserLabel
-                            Spacer(minLength: 12)
-                            scrollReverserToggle
-                                .toggleStyle(.switch)
-                                .labelsHidden()
-                        }
                     }
                     // Headers as `Text`: Scripts/check_localization.py scans `Text(` literals,
                     // not `Section(`.
@@ -142,15 +133,6 @@ struct SettingsWindowContent: View {
                         Text("Appearance")
                     } control: {
                         appearanceCards
-                    }
-                    Divider().opacity(0.5)
-                    groupRow {
-                        scrollReverserLabel
-                    } control: {
-                        scrollReverserToggle
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                            .labelsHidden()
                     }
                 }
                 settingsSection("Taskbar") {
@@ -546,52 +528,10 @@ struct SettingsWindowContent: View {
         AppearanceModeCards(selection: store.appearanceMode, onSelect: store.setAppearanceMode)
     }
 
-    /// 全局反转鼠标滚轮。作用于整个系统而不只是任务条，所以放「通用」。
-    /// 说明必须写清「只改写方向值、不记录不发送」——这是全项目唯一改写别人输入事件的功能。
-    /// It sits behind the help button beside the title, not under the toggle: the page shows
-    /// no notes, but this disclosure must stay reachable in the app — and a hover tooltip is
-    /// not reachable enough (it needs a still pointer and an active window).
-    private var scrollReverserToggle: some View {
-        Toggle(
-            "Reverse mouse scroll direction",
-            isOn: binding(get: { store.scrollReverserEnabled }, set: store.setScrollReverserEnabled)
-        )
-    }
-
     private var frontWindowBarToggle: some View {
         Toggle(
             "Mark the active window with a bar",
             isOn: binding(get: { store.frontWindowBar }, set: store.setFrontWindowBar)
-        )
-    }
-
-    private var scrollReverserLabel: some View {
-        HStack(spacing: 6) {
-            Text("Reverse mouse scroll direction")
-            // A text-sized symbol, not the system help bezel: that one is as tall as the row.
-            Button {
-                showsScrollReverserHelp = true
-            } label: {
-                Image(systemName: "questionmark.circle")
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            // A bare symbol reads as an unnamed button; say the disclosure itself.
-            .accessibilityLabel(Text(scrollReverserHelp))
-            .popover(isPresented: $showsScrollReverserHelp, arrowEdge: .bottom) {
-                Text(scrollReverserHelp)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(width: 300, alignment: .leading)
-                    .padding(14)
-            }
-        }
-    }
-
-    private var scrollReverserHelp: String {
-        String(
-            localized:
-                "Flips mouse-wheel scrolling system-wide, like Scroll Reverser. Trackpads and Magic Mouse are not affected. Taskbar only inverts the direction values of scroll-wheel events; nothing is recorded or sent anywhere. If Scroll Reverser or Mos is also running, the two cancel out — keep only one."
         )
     }
 

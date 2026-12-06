@@ -131,9 +131,6 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var edgeToggleShortcut: StoredHotKeyShortcut?
     /// See `AppearanceMode`. Missing or unrecognised stored value = `system`.
     @Published private(set) var appearanceMode: AppearanceMode
-    /// 全局反转鼠标滚轮（只反离散滚轮，触控板 / 妙控鼠标不动）。**默认关**——
-    /// 改写全系统输入事件的能力必须由用户主动选择，理由同 `windowLiftEnabled`。
-    @Published private(set) var scrollReverserEnabled: Bool
     /// 任务条显示位置。默认 `.followMouse` = 现状（底边停留切屏）；`.pinned` 固定到某屏。
     @Published private(set) var taskbarScreenPlacement: TaskbarScreenPlacement
     /// 这台机器已经看过首次运行的欢迎引导（建议隐藏系统 Dock 那一屏）。
@@ -198,8 +195,6 @@ final class AppSettingsStore: ObservableObject {
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
         // 有意不 register：缺键即 nil = 默认 ⌥⇧⌘D；坏数据（手改过、类型不对）也回落 nil。
         edgeToggleShortcut = Self.storedHotKeyShortcut(defaults.dictionary(forKey: Keys.edgeToggleShortcut))
-        // 同样有意不 register：缺键即 false 正好是「默认关」，注册个 false 会让人误读成默认开。
-        scrollReverserEnabled = defaults.bool(forKey: Keys.scrollReverserEnabled)
         // Read only, never written back here: a missing key keeps meaning "follow the system".
         appearanceMode = AppearanceMode(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .default
         // 有意不 register：缺键即 followMouse = 现状行为，老用户升级无感。
@@ -329,12 +324,6 @@ final class AppSettingsStore: ObservableObject {
         guard appearanceMode != value else { return }
         appearanceMode = value
         defaults.set(value.rawValue, forKey: Keys.appearance)
-    }
-
-    func setScrollReverserEnabled(_ value: Bool) {
-        guard scrollReverserEnabled != value else { return }
-        scrollReverserEnabled = value
-        defaults.set(value, forKey: Keys.scrollReverserEnabled)
     }
 
     func setTaskbarScreenPlacement(_ value: TaskbarScreenPlacement) {
@@ -602,7 +591,6 @@ private enum Keys {
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
     /// 自定义显隐快捷键（字典：keyCode / modifiers / glyphs）。缺键 = 默认 ⌥⇧⌘D。
     static let edgeToggleShortcut = "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
-    static let scrollReverserEnabled = "io.github.kimchanhyung98.taskbar.scrollReverserEnabled"
     /// 任务条显示位置（followMouse / pinned / allScreens / allScreensPerDisplay）。缺键 = followMouse。
     /// ⚠️ 旧的 `io.github.kimchanhyung98.taskbar.displayMode`（早期「单屏/多屏」档，已随功能删除）是孤儿键，
     /// **永不再读**（`Docs/05`）——新功能只认下面这两个键。

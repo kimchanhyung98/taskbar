@@ -1,8 +1,8 @@
 ---
 type: Reference
 title: 입력과 초기 안내
-description: 전역 단축키, 마우스 휠 반전, 프로세스 환경과 초기 안내 선택의 입력·실패 계약.
-tags: [input, hotkey, scrolling, onboarding]
+description: 전역 단축키, 프로세스 환경과 초기 안내 선택의 입력·실패 계약.
+tags: [input, hotkey, onboarding]
 sources:
   - id: hotkey-monitor
     resource: taskbar 저장소의 App/Composition/GlobalHotKeyMonitor.swift
@@ -13,9 +13,6 @@ sources:
   - id: settings-apply
     resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift 및 AppSettingsStore.swift
     title: 검증·등록·저장 순서
-  - id: scroll-input
-    resource: taskbar 저장소의 Platform/CoreGraphics/ScrollReverserMonitor.swift, ScrollReverserDecision.swift 및 FullscreenIntentDecision.swift
-    title: 스크롤 변경과 탭 복구 제한
   - id: process-environment
     resource: taskbar 저장소의 Core/Support/ProcessEnvironmentScrub.swift, DebugSwitch.swift 및 App/Entry/TaskbarApp.swift
     title: 프로세스 환경 정리와 기존 진단 스위치
@@ -26,14 +23,14 @@ sources:
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift 및 SettingsWindowController.swift
     title: 입력 모니터와 안내의 앱 수명 연결
   - id: input-tests
-    resource: taskbar 저장소의 Tests/Unit/GlobalHotKeyMonitorTests.swift, HotKeyShortcutValidationTests.swift, HotKeyGlyphsTests.swift, ScrollReverserDecisionTests.swift, ProcessEnvironmentScrubTests.swift 및 WelcomeGuideDecisionTests.swift
+    resource: taskbar 저장소의 Tests/Unit/GlobalHotKeyMonitorTests.swift, HotKeyShortcutValidationTests.swift, HotKeyGlyphsTests.swift, ProcessEnvironmentScrubTests.swift 및 WelcomeGuideDecisionTests.swift
     title: 입력·환경·초기 안내 계약 테스트
 ---
 
 # 입력과 초기 안내
 
-전역 단축키는 작업표시줄 숨김 모드 전환, 스크롤 탭은 불연속 휠 방향 변경 담당.
-앱 실행 환경과 초기 안내의 선택값은 별도 규칙으로 해석.[^hotkey-monitor][^scroll-input][^process-environment][^welcome-input]
+전역 단축키는 작업표시줄 숨김 모드 전환 담당.
+앱 실행 환경과 초기 안내의 선택값은 별도 규칙으로 해석.[^hotkey-monitor][^process-environment][^welcome-input]
 전체 화면 입력의 후보 판정·전환 보류는 [전체 화면](/docs/windows/fullscreen.md) 참조.
 아래 내용은 현재 구현 계약이며 향후 입력·개인정보 운영 정책의 확정이 아님.
 
@@ -118,40 +115,6 @@ stop 이전 또는 다른 등록 세대에서 예약한 동작은 무시.
 뗌 자체는 예약된 한 번의 누름 동작을 취소하지 않음.
 알 수 없는 종류·해석 실패·다른 HotKeyID는 `eventNotHandledErr`로 반환.[^hotkey-monitor]
 
-## 마우스 휠 반전
-
-실제 활성 조건은 설정 true이고 `DOCK_SCROLL_REVERSER`가 문자열 `"0"`이 아닌 경우.
-설정 해제 또는 권한 상실에 따른 런타임 중단 시 모니터 중지·제거.
-다시 켜면 새 모니터와 복구 정책 생성.[^scroll-input][^input-lifecycle]
-
-전용 userInteractive 스레드에서 scrollWheel만 대상으로 CGEventTap 생성.
-위치는 cgSessionEventTap·headInsertEventTap, 옵션은 입력 변경 가능한 defaultTap.
-해당 스레드의 commonModes run loop에 연결.
-연속 여부는 `scrollWheelEventIsContinuous != 0`으로 해석.[^scroll-input]
-
-| 입력 | 처리 |
-|---|---|
-| 연속 스크롤 | 원본 그대로 전달 |
-| 불연속 스크롤 | 아래 여섯 필드의 부호 반전 |
-| 정수 Int64.min | 오버플로 방지를 위해 Int64.max로 변경 |
-| 다른 이벤트 종류 | 원본 그대로 전달 |
-
-정수 필드는 DeltaAxis1·2와 PointDeltaAxis1·2.
-Double 필드는 FixedPtDeltaAxis1·2.
-세 번째 축이나 이벤트의 다른 속성은 변경하지 않음.
-물리 장치 종류를 조회하지 않으므로 연속 이벤트를 보내는 일반 마우스도 반전 대상에서 제외.[^scroll-input]
-
-탭 생성 실패는 `scroll-tap-create-failed` 오류 로그 후 스레드 종료.
-시스템의 timeout·userInput 비활성화 이벤트는 복구 정책에 전달.
-최근 60초 안에서 최대 3회 재활성화, 네 번째는 fused로 고정.
-정확히 60초 전 기록은 아직 구간 안이며 60초를 초과한 기록만 제거.
-fused 후에는 시간이 지나도 자동 복구하지 않으며 설정을 껐다 켜 재생성 필요.[^scroll-input]
-
-탭 실패는 설정 Bool을 자동으로 끄지 않고 별도 사용자 경고 창을 보장하지 않음.
-stop은 run loop에 탭 비활성화·무효화·중지를 예약하고 최대 1초 종료 대기.
-`DOCK_SCROLL_REVERSER_TRACE=1`일 때 최초 10개 스크롤의 연속 여부와 첫 축 delta 출력.
-일반 실행에서는 해당 trace 비활성화.[^scroll-input]
-
 ## 프로세스 환경
 
 `TaskbarApp.init()`에서 `ProcessEnvironmentScrub.apply()` 실행.
@@ -220,7 +183,6 @@ hasSeenWelcome을 지우지 않으며 시스템 Dock이 이미 숨김이어도 �
 | GlobalHotKeyMonitorTests | 설치·등록·해제 순서, exclusive, 실패 캐시, 반복 누름, 이전 세대 폐기, 정상 복구 등록 |
 | HotKeyShortcutValidationTests | 기본·일반 조합 허용, 금지 키·modifier·예약 조합 거부 |
 | HotKeyGlyphsTests | modifier 순서·특수 키·대문자·표현 불가 입력 |
-| ScrollReverserDecisionTests | 설정과 kill switch, 연속 여부, 여섯 delta, Int64.min |
 | ProcessEnvironmentScrubTests | 키 선택·유지 대상·빈 환경·실제 unsetenv |
 | WelcomeGuideDecisionTests | 표시 우선순위·읽기 실패·각 선택의 독립적인 명령 매핑 |
 
@@ -230,8 +192,7 @@ hasSeenWelcome을 지우지 않으며 시스템 Dock이 이미 숨김이어도 �
 [^hotkey-monitor]: [GlobalHotKeyMonitor](/App/Composition/GlobalHotKeyMonitor.swift).
 [^hotkey-input]: [HotKeyShortcutValidation](/App/Composition/HotKeyShortcutValidation.swift), [HotKeyGlyphs](/App/Composition/HotKeyGlyphs.swift), [HotKeyRecorderView](/App/Scenes/HotKeyRecorderView.swift).
 [^settings-apply]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
-[^scroll-input]: [ScrollReverserMonitor](/Platform/CoreGraphics/ScrollReverserMonitor.swift), [ScrollReverserDecision](/Platform/CoreGraphics/ScrollReverserDecision.swift), [FullscreenIntentDecision](/Platform/CoreGraphics/FullscreenIntentDecision.swift).
 [^process-environment]: [ProcessEnvironmentScrub](/Core/Support/ProcessEnvironmentScrub.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift), [TaskbarApp](/App/Entry/TaskbarApp.swift).
 [^welcome-input]: [WelcomeGuideDecision](/Core/Support/WelcomeGuideDecision.swift), [WelcomeGuideSelection](/Core/Support/WelcomeGuideSelection.swift), [WelcomeGuideView](/App/Scenes/WelcomeGuideView.swift).
 [^input-lifecycle]: [AppDelegate](/App/Entry/AppDelegate.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift).
-[^input-tests]: [GlobalHotKeyMonitorTests](/Tests/Unit/GlobalHotKeyMonitorTests.swift), [HotKeyShortcutValidationTests](/Tests/Unit/HotKeyShortcutValidationTests.swift), [HotKeyGlyphsTests](/Tests/Unit/HotKeyGlyphsTests.swift), [ScrollReverserDecisionTests](/Tests/Unit/ScrollReverserDecisionTests.swift), [ProcessEnvironmentScrubTests](/Tests/Unit/ProcessEnvironmentScrubTests.swift), [WelcomeGuideDecisionTests](/Tests/Unit/WelcomeGuideDecisionTests.swift).
+[^input-tests]: [GlobalHotKeyMonitorTests](/Tests/Unit/GlobalHotKeyMonitorTests.swift), [HotKeyShortcutValidationTests](/Tests/Unit/HotKeyShortcutValidationTests.swift), [HotKeyGlyphsTests](/Tests/Unit/HotKeyGlyphsTests.swift), [ProcessEnvironmentScrubTests](/Tests/Unit/ProcessEnvironmentScrubTests.swift), [WelcomeGuideDecisionTests](/Tests/Unit/WelcomeGuideDecisionTests.swift).
