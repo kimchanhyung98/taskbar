@@ -16,21 +16,33 @@ enum ClickLatencyTrace {
     /// 一次点击的开始。`kind` = 规划出来的动作，`status` = 快照里的窗口状态（分类用）。
     static func begin(windowID: String, kind: String, status: String, bundleID: String?) {
         guard isEnabled else { return }
-        runtime.begin(windowID: windowID, kind: kind, status: status, bundleID: bundleID,
-                      at: ProcessInfo.processInfo.systemUptime)
+        runtime.begin(
+            windowID: windowID,
+            kind: kind,
+            status: status,
+            bundleID: bundleID,
+            at: ProcessInfo.processInfo.systemUptime
+        )
     }
 
     /// 中间里程碑。`detail` 用来记「句柄命中的是哪一档」这类分支信息。
     static func mark(windowID: String?, _ stage: String, detail: String? = nil) {
         guard isEnabled, let windowID else { return }
-        runtime.mark(windowID: windowID, stage: stage, detail: detail,
-                     at: ProcessInfo.processInfo.systemUptime)
+        runtime.mark(
+            windowID: windowID,
+            stage: stage,
+            detail: detail,
+            at: ProcessInfo.processInfo.systemUptime
+        )
     }
 
     static func end(windowID: String?, success: Bool) {
         guard isEnabled, let windowID else { return }
-        runtime.end(windowID: windowID, success: success,
-                    at: ProcessInfo.processInfo.systemUptime)
+        runtime.end(
+            windowID: windowID,
+            success: success,
+            at: ProcessInfo.processInfo.systemUptime
+        )
     }
 
     private static let runtime = Runtime()
@@ -50,8 +62,13 @@ enum ClickLatencyTrace {
 
         func begin(windowID: String, kind: String, status: String, bundleID: String?, at: TimeInterval) {
             queue.async { [self] in
-                sessions[windowID] = Session(windowID: windowID, kind: kind, status: status,
-                                             bundleID: bundleID, startedAt: at)
+                sessions[windowID] = Session(
+                    windowID: windowID,
+                    kind: kind,
+                    status: status,
+                    bundleID: bundleID,
+                    startedAt: at
+                )
             }
         }
 
@@ -76,7 +93,7 @@ enum ClickLatencyTrace {
                 "\"status\":\(quote(session.status))",
                 "\"bundleID\":\(session.bundleID.map(quote) ?? "null")",
                 "\"success\":\(success)",
-                "\"totalMs\":\(ms(endedAt))"
+                "\"totalMs\":\(ms(endedAt))",
             ]
             for (stage, at, detail) in session.stages {
                 fields.append("\"\(stage)Ms\":\(ms(at))")
@@ -86,7 +103,8 @@ enum ClickLatencyTrace {
         }
 
         private func quote(_ value: String) -> String {
-            let escaped = value
+            let escaped =
+                value
                 .replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"")
             return "\"\(escaped)\""

@@ -33,7 +33,8 @@ enum MinimizeHandoffTarget {
     static func select(zOrder: [ZOrderedWindow], target: WindowRecord, snapshot: DockSnapshot) -> Verdict {
         var start = 0
         if let targetWID = target.cgWindowID,
-           let index = zOrder.firstIndex(where: { $0.cgWindowID == targetWID }) {
+            let index = zOrder.firstIndex(where: { $0.cgWindowID == targetWID })
+        {
             start = index + 1
         }
         var recordsByWID: [CGWindowID: WindowRecord] = [:]

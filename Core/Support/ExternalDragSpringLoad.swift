@@ -44,8 +44,18 @@ enum ExternalDragSpringLoad {
     /// drawer's logical state at the moment of the event, however it was opened.
     static func reduce(_ state: inout State, _ event: Event, drawerOpen: Bool) -> [Effect] {
         var effects: [Effect] = []
-        func cancelOpen() { if state.openArmed { state.openArmed = false; effects.append(.cancelOpenTimer) } }
-        func cancelClose() { if state.closeArmed { state.closeArmed = false; effects.append(.cancelCloseTimer) } }
+        func cancelOpen() {
+            if state.openArmed {
+                state.openArmed = false
+                effects.append(.cancelOpenTimer)
+            }
+        }
+        func cancelClose() {
+            if state.closeArmed {
+                state.closeArmed = false
+                effects.append(.cancelCloseTimer)
+            }
+        }
 
         switch event {
         case .hover(let surface, let over):

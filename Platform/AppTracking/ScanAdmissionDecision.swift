@@ -38,7 +38,7 @@ enum ScanAdmissionDecision {
         static func matches(probed: Self, current: Self) -> Bool {
             guard probed.pid == current.pid, probed.bundleID == current.bundleID else { return false }
             guard let probedSec = probed.startTimeSec, let currentSec = current.startTimeSec,
-                  let probedUsec = probed.startTimeUsec, let currentUsec = current.startTimeUsec
+                let probedUsec = probed.startTimeUsec, let currentUsec = current.startTimeUsec
             else { return false }
             return probedSec == currentSec && probedUsec == currentUsec
         }

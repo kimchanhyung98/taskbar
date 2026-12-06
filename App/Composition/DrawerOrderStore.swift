@@ -32,19 +32,26 @@ final class DrawerOrderStore: ObservableObject {
     /// 成员全集变化时收敛持久顺序。**作为副作用调用，绝不在 body 求值期间调。**
     func sync(members: [String]) {
         let next = reconciled(members: members)
-        if next != order { order = next; persist() }
+        if next != order {
+            order = next
+            persist()
+        }
     }
 
     /// Mirrors MessagingAppStore.reorder: operate on the full persisted order so
     /// hidden placements keep their relative order while visible peers move.
     func reorder(draggedID: String, relativeTo targetID: String, after: Bool) {
         guard draggedID != targetID,
-              let from = order.firstIndex(of: draggedID) else { return }
+            let from = order.firstIndex(of: draggedID)
+        else { return }
         var next = order
         next.remove(at: from)
         guard let target = next.firstIndex(of: targetID) else { return }
         next.insert(draggedID, at: after ? target + 1 : target)
-        if next != order { order = next; persist() }
+        if next != order {
+            order = next
+            persist()
+        }
     }
 
     /// Puts `ids` first, in that order (`DrawerAppDrop.frontOrder`). Ids not yet members are
@@ -57,7 +64,10 @@ final class DrawerOrderStore: ObservableObject {
     /// `moveToFront`: call it before the ids join `DrawerStore`.
     func place(_ ids: [String], at placement: DrawerAppDrop.Placement) {
         let next = DrawerAppDrop.order(existing: order, dropped: ids, placement: placement)
-        if next != order { order = next; persist() }
+        if next != order {
+            order = next
+            persist()
+        }
     }
 
     private func persist() {

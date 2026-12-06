@@ -87,7 +87,6 @@ struct PreferenceSliderCommitTracker {
     }
 }
 
-
 @MainActor
 final class PreferenceSliderMenuItemView: NSView {
     /// 每一格变化。即时生效型滑块（钨极，本地值）在这里直接写 store。
@@ -363,7 +362,12 @@ final class TaskbarSizeMenuItemView: NSView {
         let labelWidth = max(smallLabel.intrinsicContentSize.width, largeLabel.intrinsicContentSize.width)
         let sideInset = max(34, ceil(labelWidth) + 6)
         let sliderY = (bounds.height - 20) / 2
-        slider.frame = NSRect(x: contentX + sideInset, y: sliderY, width: max(0, contentWidth - sideInset * 2), height: 20)
+        slider.frame = NSRect(
+            x: contentX + sideInset,
+            y: sliderY,
+            width: max(0, contentWidth - sideInset * 2),
+            height: 20
+        )
         let labelY = (bounds.height - 12) / 2
         smallLabel.frame = NSRect(x: contentX, y: labelY, width: sideInset, height: 12)
         largeLabel.frame = NSRect(x: slider.frame.maxX, y: labelY, width: sideInset, height: 12)
@@ -524,11 +528,13 @@ final class MenuActionButton: NSView {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         // `.activeAlways`：菜单面板不是 key window，`.activeInKeyWindow` 在这里永远不触发。
-        addTrackingArea(NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self
-        ))
+        addTrackingArea(
+            NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                owner: self
+            )
+        )
     }
 
     override func mouseEntered(with event: NSEvent) { isHovering = true }
@@ -700,7 +706,7 @@ final class MenuToggleTileRowView: NSView {
         if let width = window?.frame.width, width > frame.width {
             frame.size.width = width
         }
-        tiles.forEach { $0.resetInteractionState() }
+        for tile in tiles { tile.resetInteractionState() }
         stopHoverWatch()
     }
 
@@ -716,7 +722,7 @@ final class MenuToggleTileRowView: NSView {
     private var hoverWatch: Timer?
 
     func clearHover() {
-        tiles.forEach { $0.setHovering(false) }
+        for tile in tiles { tile.setHovering(false) }
         stopHoverWatch()
     }
 
@@ -760,11 +766,13 @@ final class MenuToggleTileRowView: NSView {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         // `.activeAlways`: the menu panel is never key, so `.activeInKeyWindow` would never fire.
-        addTrackingArea(NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
-            owner: self
-        ))
+        addTrackingArea(
+            NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                owner: self
+            )
+        )
     }
 
     override func mouseEntered(with event: NSEvent) { updateHover(with: event) }
@@ -798,7 +806,9 @@ final class MenuToggleTile: NSView {
     }
 
     private let spec: MenuToggleTileSpec
-    private let iconView = NSHostingView(rootView: MenuGlassIconView(glyph: .shelf, size: 24, tint: .clear, darkGlass: .clear, isDark: false))
+    private let iconView = NSHostingView(
+        rootView: MenuGlassIconView(glyph: .shelf, size: 24, tint: .clear, darkGlass: .clear, isDark: false)
+    )
     private let titleLabel: NSTextField
     private let titleLines: Int
     private let titleHeight: CGFloat
@@ -829,7 +839,8 @@ final class MenuToggleTile: NSView {
     }
 
     static func columnWidthFittingLongestWord(_ title: String) -> CGFloat {
-        let longest = title.split(separator: " ")
+        let longest =
+            title.split(separator: " ")
             .map { ceil(cellSize(String($0), width: 1_000).width) }
             .max() ?? 0
         return longest + titleSidePadding * 2
@@ -944,10 +955,15 @@ final class MenuToggleTile: NSView {
         var darkGlass = NSColor.gray
         effectiveAppearance.performAsCurrentDrawingAppearance {
             tint = (isOn ? MenuGlassIconView.blue : NSColor.systemGray).usingColorSpace(.sRGB) ?? .gray
-            darkGlass = isOn ? MenuGlassIconView.darkGlassBlue : tint.blended(withFraction: 0.6, of: .white) ?? .lightGray
+            darkGlass =
+                isOn ? MenuGlassIconView.darkGlassBlue : tint.blended(withFraction: 0.6, of: .white) ?? .lightGray
         }
         iconView.rootView = MenuGlassIconView(
-            glyph: spec.glyph, size: Self.iconSide, tint: Color(nsColor: tint), darkGlass: Color(nsColor: darkGlass), isDark: isDark
+            glyph: spec.glyph,
+            size: Self.iconSide,
+            tint: Color(nsColor: tint),
+            darkGlass: Color(nsColor: darkGlass),
+            isDark: isDark
         )
         iconView.alphaValue = isOn ? 1 : 0.55
         setAccessibilityValue(isOn ? 1 : 0)

@@ -28,12 +28,18 @@ struct StripPointerBox: Equatable {
     ///   - pointer: 屏幕坐标（bottom-left）。
     ///   - stripRect: 任务条根视图的屏幕 rect（`DockStripView.stripRootScreenRect`）。
     ///   - rightReach: 条右缘之外还算「在条上」的宽度（胶囊）。
-    static func classify(pointer g: CGPoint, stripRect r: CGRect, rightReach: CGFloat,
-                         profile: Profile) -> StripPointerBox {
-        let enter      = g.x >= r.minX - 8  && g.x <= r.maxX + rightReach
-                      && g.y >= r.minY - 8  && g.y <= r.maxY + profile.topEnter
-        let clearlyOut = g.x < r.minX - 24  || g.x > r.maxX + rightReach + 16
-                      || g.y < r.minY - 24  || g.y > r.maxY + profile.topOut
+    static func classify(
+        pointer g: CGPoint,
+        stripRect r: CGRect,
+        rightReach: CGFloat,
+        profile: Profile
+    ) -> StripPointerBox {
+        let enter =
+            g.x >= r.minX - 8 && g.x <= r.maxX + rightReach
+            && g.y >= r.minY - 8 && g.y <= r.maxY + profile.topEnter
+        let clearlyOut =
+            g.x < r.minX - 24 || g.x > r.maxX + rightReach + 16
+            || g.y < r.minY - 24 || g.y > r.maxY + profile.topOut
         return StripPointerBox(enter: enter, clearlyOut: clearlyOut)
     }
 }

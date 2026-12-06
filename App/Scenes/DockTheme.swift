@@ -67,10 +67,12 @@ enum DockEffectSwitches {
     /// 特例：`1` 也当"开，用表里的候选值"讲不通——数字就是倍数本身，`1` 就是不提饱和。
     /// 想用表里的候选值就写 `candidate`。
     static func saturation(from environment: [String: String], candidate: Double) -> Double {
-        guard let raw = DebugSwitch.panelSaturation.value(in: environment)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased(),
-              !raw.isEmpty else { return 1.0 }
+        guard
+            let raw = DebugSwitch.panelSaturation.value(in: environment)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(),
+            !raw.isEmpty
+        else { return 1.0 }
         if raw == "candidate" { return candidate }
         guard let value = Double(raw), value > 0, value <= 5 else { return 1.0 }
         return value
@@ -86,9 +88,11 @@ enum DockEffectSwitches {
     /// Only the opacity is overridden; the base stays the column's own, so the pill cannot be
     /// flipped onto the text's side (`DockThemeTokens.chipPillFill`).
     static func chipPillFill(from environment: [String: String], candidate: DockTintPair) -> DockTintPair {
-        guard let raw = DebugSwitch.chipPillFill.value(in: environment)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else { return candidate }
+        guard
+            let raw = DebugSwitch.chipPillFill.value(in: environment)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else { return candidate }
         let parts = raw.split(separator: ",", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard (1...2).contains(parts.count), let normal = opacity(parts[0]) else { return candidate }
@@ -99,16 +103,20 @@ enum DockEffectSwitches {
         } else {
             emphasized = min(normal * 1.4, 1)
         }
-        return DockTintPair(normal: DockTint(base: candidate.normal.base, opacity: normal),
-                            emphasized: DockTint(base: candidate.emphasized.base, opacity: emphasized))
+        return DockTintPair(
+            normal: DockTint(base: candidate.normal.base, opacity: normal),
+            emphasized: DockTint(base: candidate.emphasized.base, opacity: emphasized)
+        )
     }
 
     /// `DOCK_LABEL_INACTIVE=<不透明度>`（0…1）。未设 / 非数字 / 越界 → 回落到表里的值。
     /// The base stays the column's own, as above.
     static func labelInactive(from environment: [String: String], candidate: DockTint) -> DockTint {
-        guard let raw = DebugSwitch.labelInactive.value(in: environment)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-              let value = opacity(raw) else { return candidate }
+        guard
+            let raw = DebugSwitch.labelInactive.value(in: environment)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            let value = opacity(raw)
+        else { return candidate }
         return DockTint(base: candidate.base, opacity: value)
     }
 
@@ -134,10 +142,14 @@ enum DockEffectSwitches {
         // Both overrides apply to whichever column is showing (opacity only).
         if let raw = DebugSwitch.chipPillFill.value(in: environment) {
             let pair = DockThemeTokens.light.effectiveChipPillFill
-            print("[panel] DOCK_CHIP_PILL_FILL=\"\(raw)\" → 实际生效 常态 \(pair.normal.opacity) / 悬停 \(pair.emphasized.opacity)")
+            print(
+                "[panel] DOCK_CHIP_PILL_FILL=\"\(raw)\" → 实际生效 常态 \(pair.normal.opacity) / 悬停 \(pair.emphasized.opacity)"
+            )
         }
         if let raw = DebugSwitch.labelInactive.value(in: environment) {
-            print("[panel] DOCK_LABEL_INACTIVE=\"\(raw)\" → 实际生效 \(DockThemeTokens.light.effectiveLabelInactive.opacity)")
+            print(
+                "[panel] DOCK_LABEL_INACTIVE=\"\(raw)\" → 实际生效 \(DockThemeTokens.light.effectiveLabelInactive.opacity)"
+            )
         }
     }
 }
@@ -151,10 +163,14 @@ extension DockShelfTileStyle {
     func gradient(lifted: Bool) -> LinearGradient {
         let c = colors
         let amount = lifted ? Self.dropTargetLift : 0
-        return LinearGradient(colors: [c.top.lightened(by: amount).color,
-                                       c.bottom.lightened(by: amount).color],
-                              startPoint: .top,
-                              endPoint: .bottom)
+        return LinearGradient(
+            colors: [
+                c.top.lightened(by: amount).color,
+                c.bottom.lightened(by: amount).color,
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     var glyphColor: Color { colors.glyph.color }
@@ -226,9 +242,11 @@ extension DockThemeTokens {
     /// 面板描边：上沿亮、下沿暗，模拟来自上方的光（苹果原生玻璃的打光方向）。
     /// 深色两端同值 → 渐变退化成均匀色，与改造前的 `.strokeBorder(.white.opacity(0.15))` 逐像素一致。
     var panelRimStyle: LinearGradient {
-        LinearGradient(colors: [panelRimTop.color, panelRimBottom.color],
-                       startPoint: .top,
-                       endPoint: .bottom)
+        LinearGradient(
+            colors: [panelRimTop.color, panelRimBottom.color],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     /// 投放命中时换成实色整框；否则用上下渐变。
@@ -251,15 +269,21 @@ extension DockThemeTokens {
         ZStack {
             shape
                 .strokeBorder(
-                    LinearGradient(colors: [panelInnerHighlight.color, panelInnerHighlight.transparent],
-                                   startPoint: .top, endPoint: .center),
+                    LinearGradient(
+                        colors: [panelInnerHighlight.color, panelInnerHighlight.transparent],
+                        startPoint: .top,
+                        endPoint: .center
+                    ),
                     lineWidth: panelInnerHighlightWidth
                 )
                 .blur(radius: panelInnerHighlightBlur)
             shape
                 .strokeBorder(
-                    LinearGradient(colors: [panelInnerShadow.transparent, panelInnerShadow.color],
-                                   startPoint: .center, endPoint: .bottom),
+                    LinearGradient(
+                        colors: [panelInnerShadow.transparent, panelInnerShadow.color],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    ),
                     lineWidth: panelInnerShadowWidth
                 )
                 .blur(radius: panelInnerShadowBlur)
@@ -273,9 +297,11 @@ extension DockThemeTokens {
     /// 标题胶囊的描边：同样是上亮下暗。
     /// - Parameter emphasized: 悬停中。
     func chipPillRimStyle(emphasized: Bool) -> LinearGradient {
-        LinearGradient(colors: [chipPillRimTop.color(emphasized: emphasized), chipPillRimBottom.color],
-                       startPoint: .top,
-                       endPoint: .bottom)
+        LinearGradient(
+            colors: [chipPillRimTop.color(emphasized: emphasized), chipPillRimBottom.color],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     func chipPillRimStyle(emphasisProgress: Double) -> LinearGradient {
@@ -310,7 +336,8 @@ extension View {
     /// **故意不给默认值**：漏传必须是编译错误，同 `scale` / `hoverStyle` 那条既有规矩。
     func chipQuietHoverScale(_ isActive: Bool, cardWidth: CGFloat, scale: CGFloat) -> some View {
         let target = ChipPillMetrics.quietHoverScale(forCardWidth: cardWidth, scale: scale)
-        return self
+        return
+            self
             .scaleEffect(isActive ? target : 1, anchor: .bottom)
             .animation(.easeOut(duration: 0.12), value: isActive)
     }

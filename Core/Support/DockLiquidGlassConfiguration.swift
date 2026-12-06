@@ -139,62 +139,62 @@ struct DockLiquidGlassConfiguration: Equatable {
             isEnabled: trimmed(DebugSwitch.liquidGlass.value(in: environment)) != "0",
             clearTintOpacity: boundedDouble(
                 DebugSwitch.liquidGlassClearTint.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0.4
             ),
             whiteOverlayOpacity: boundedDouble(
                 DebugSwitch.liquidGlassWhiteOverlay.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0
             ),
             dimmingOpacity: boundedDouble(
                 DebugSwitch.liquidGlassDimming.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0
             ),
             borderPeakOpacity: boundedDouble(
                 DebugSwitch.liquidGlassBorder.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0.75
             ),
             borderEdgeLevel: boundedDouble(
                 DebugSwitch.liquidGlassBorderEdge.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0.5
             ),
             borderCornerCut: boundedDouble(
                 DebugSwitch.liquidGlassBorderCut.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0.92
             ),
             borderCornerSpread: boundedDouble(
                 DebugSwitch.liquidGlassBorderSpread.value(in: environment),
-                range: 0.5 ... 6,
+                range: 0.5...6,
                 fallback: 2.2
             ),
             borderLineWidth: boundedDouble(
                 DebugSwitch.liquidGlassBorderWidth.value(in: environment),
-                range: 0 ... 4,
+                range: 0...4,
                 fallback: 0.5
             ),
             borderInnerOpacity: boundedDouble(
                 DebugSwitch.liquidGlassBorderInner.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0.21
             ),
             backgroundMaterialOpacity: boundedDouble(
                 DebugSwitch.liquidGlassBackgroundOpacity.value(in: environment),
-                range: 0 ... 1,
+                range: 0...1,
                 fallback: 0
             ),
             windowBlurRadius: boundedDouble(
                 DebugSwitch.liquidGlassWindowBlur.value(in: environment),
-                range: 0 ... 64,
+                range: 0...64,
                 fallback: 0
             ),
             contentInset: boundedDouble(
                 DebugSwitch.liquidGlassContentInset.value(in: environment),
-                range: 0 ... 12,
+                range: 0...12,
                 fallback: 4
             ),
             backgroundPlateOpacity: 0.001,
@@ -205,7 +205,7 @@ struct DockLiquidGlassConfiguration: Equatable {
     private static func systemVariant(_ raw: String?) -> Int? {
         guard let raw = trimmed(raw) else { return dockSystemVariant }
         if raw == "off" { return nil }
-        guard let value = Int(raw), (0 ... 40).contains(value) else { return dockSystemVariant }
+        guard let value = Int(raw), (0...40).contains(value) else { return dockSystemVariant }
         return value
     }
 
@@ -215,15 +215,17 @@ struct DockLiquidGlassConfiguration: Equatable {
         fallback: Double
     ) -> Double {
         guard let raw = trimmed(raw),
-              let value = Double(raw),
-              value.isFinite,
-              range.contains(value) else { return fallback }
+            let value = Double(raw),
+            value.isFinite,
+            range.contains(value)
+        else { return fallback }
         return value
     }
 
     private static func trimmed(_ raw: String?) -> String? {
         guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !value.isEmpty else { return nil }
+            !value.isEmpty
+        else { return nil }
         return value
     }
 }

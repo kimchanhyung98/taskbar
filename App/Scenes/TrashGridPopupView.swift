@@ -38,21 +38,25 @@ struct TrashGridPopupView: View {
     }
 
     var body: some View {
-        StackPopupChrome(title: String(localized: "Trash"),
-                         note: note,
-                         layout: layout,
-                         plate: .stack,
-                         usesLiquidGlass: usesLiquidGlass,
-                         appearance: .followsAppearance,
-                         arrow: context.arrow,
-                         onPanelSizeChange: onContentResize,
-                         gridAnimation: .easeInOut(duration: DrawerAnimation.duration),
-                         gridAnimationKey: items.map(\.url.path)) {
+        StackPopupChrome(
+            title: String(localized: "Trash"),
+            note: note,
+            layout: layout,
+            plate: .stack,
+            usesLiquidGlass: usesLiquidGlass,
+            appearance: .followsAppearance,
+            arrow: context.arrow,
+            onPanelSizeChange: onContentResize,
+            gridAnimation: .easeInOut(duration: DrawerAnimation.duration),
+            gridAnimationKey: items.map(\.url.path)
+        ) {
             ForEach(items, id: \.url) { item in
-                FolderGridCell(iconPath: nil,
-                               staticIcon: TrashItemIcon.icon(for: item),
-                               label: item.name,
-                               contextMenu: { itemMenu(for: item) }) { reveal(item) }
+                FolderGridCell(
+                    iconPath: nil,
+                    staticIcon: TrashItemIcon.icon(for: item),
+                    label: item.name,
+                    contextMenu: { itemMenu(for: item) }
+                ) { reveal(item) }
             }
             FolderGridCell.openInFinder {
                 onOpenInFinder()
@@ -80,17 +84,25 @@ struct TrashGridPopupView: View {
     private func itemMenu(for item: TrashItem) -> NSMenu {
         let menu = NSMenu()
         menu.addItem(ClosureMenuItem(String(localized: "Show in Finder")) { reveal(item) })
-        menu.addItem(ClosureMenuItem(String(localized: "Copy Name")) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(item.name, forType: .string)
-        })
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Copy Name")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(item.name, forType: .string)
+            }
+        )
         return menu
     }
 
     @Environment(\.displayScale) private var displayScale
     /// The light rendition on purpose, whatever the app's appearance (`TrashIconArt`), at the cell's pixel size.
     private var emptyIcon: NSImage {
-        TrashIconArt.image(isFull: true, ejects: false, points: StackPopupMetrics.iconSize, displayScale: displayScale, allowsRendering: true)
+        TrashIconArt.image(
+            isFull: true,
+            ejects: false,
+            points: StackPopupMetrics.iconSize,
+            displayScale: displayScale,
+            allowsRendering: true
+        )
     }
 }
 

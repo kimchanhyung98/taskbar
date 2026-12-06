@@ -27,8 +27,11 @@ final class TrashDirectoryWatcher: TrashDirectoryObserving {
     private var generation: UInt64 = 0
 
     /// `directories` is read off the main thread: enumerating volumes can stall on a dead mount.
-    init(directories: @escaping @Sendable () -> [URL], notificationCenter: NotificationCenter,
-         workQueue: DispatchQueue) {
+    init(
+        directories: @escaping @Sendable () -> [URL],
+        notificationCenter: NotificationCenter,
+        workQueue: DispatchQueue
+    ) {
         self.directories = directories
         self.notificationCenter = notificationCenter
         self.workQueue = workQueue
@@ -42,9 +45,11 @@ final class TrashDirectoryWatcher: TrashDirectoryObserving {
         guard self.onChange == nil else { return }
         self.onChange = onChange
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
-            mountObservers.append(notificationCenter.addObserver(forName: name, object: nil, queue: .main) {
-                [weak self] _ in self?.rebuild()
-            })
+            mountObservers.append(
+                notificationCenter.addObserver(forName: name, object: nil, queue: .main) {
+                    [weak self] _ in self?.rebuild()
+                }
+            )
         }
         rebuild()
     }
@@ -83,9 +88,17 @@ final class TrashDirectoryWatcher: TrashDirectoryObserving {
         // No `kFSEventStreamCreateFlagNoDefer`: the first event waits out `latency` too, so a burst
         // of deletes collapses into one report.
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagUseCFTypes)
-        guard let stream = FSEventStreamCreate(nil, callback, &context, paths as CFArray,
-                                               FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
-                                               Self.latency, flags) else { return }
+        guard
+            let stream = FSEventStreamCreate(
+                nil,
+                callback,
+                &context,
+                paths as CFArray,
+                FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
+                Self.latency,
+                flags
+            )
+        else { return }
         FSEventStreamSetDispatchQueue(stream, .main)
         guard FSEventStreamStart(stream) else {
             FSEventStreamInvalidate(stream)

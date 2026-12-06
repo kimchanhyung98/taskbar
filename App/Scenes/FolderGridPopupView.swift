@@ -36,8 +36,10 @@ final class FolderPopupModel: ObservableObject {
 
     /// 目录读取走自己的串行队列而不是 `Task.detached`：点开弹窗是用户动作，扔进 Swift 协作线程池
     /// 会排在 `AppTracker` 后台 AX 批读（N×100ms 串行）后面（`AGENTS.md` 铁律）。
-    private static let reloadQueue = DispatchQueue(label: "com.caye.macosdockcc.v2.folder-popup-reload",
-                                                   qos: .userInitiated)
+    private static let reloadQueue = DispatchQueue(
+        label: "com.caye.macosdockcc.v2.folder-popup-reload",
+        qos: .userInitiated
+    )
 
     private func reload(url: URL) {
         generation += 1
@@ -147,18 +149,22 @@ enum FolderIconResolver {
         let key = id.cacheKey
         guard thumbnails.object(forKey: key) == nil else { return }
         let side = id.side
-        let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: id.path),
-                                                   size: CGSize(width: side, height: side),
-                                                   scale: max(1, id.scale),
-                                                   representationTypes: .thumbnail)
+        let request = QLThumbnailGenerator.Request(
+            fileAt: URL(fileURLWithPath: id.path),
+            size: CGSize(width: side, height: side),
+            scale: max(1, id.scale),
+            representationTypes: .thumbnail
+        )
         request.iconMode = true
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             // A failure is not remembered: QuickLook also fails transiently, and a remembered miss
             // would pin the type icon for the life of the process.
             QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, error in
                 if let representation {
-                    thumbnails.setObject(NSImage(cgImage: representation.cgImage, size: NSSize(width: side, height: side)),
-                                         forKey: key)
+                    thumbnails.setObject(
+                        NSImage(cgImage: representation.cgImage, size: NSSize(width: side, height: side)),
+                        forKey: key
+                    )
                 } else {
                     onThumbnailFailure?("\(id.path): \(error.map { String(describing: $0) } ?? "no representation")")
                 }
@@ -192,15 +198,17 @@ struct FolderGridPopupView: View {
     /// Off until the first content is in: the first population appears whole, never cell by cell.
     @State private var animatesGridChanges = false
 
-    init(rootURL: URL,
-         initialEntries: [FolderContentsLoader.Entry]?,
-         sortOrder: FolderSortOrder = .default,
-         context: StackPopupContext,
-         usesLiquidGlass: Bool,
-         onFileOpened: @escaping () -> Void = {},
-         onContentResize: @escaping (CGSize) -> Void = { _ in },
-         onPinFolder: ((URL) -> Void)? = nil,
-         isFolderPinned: ((URL) -> Bool)? = nil) {
+    init(
+        rootURL: URL,
+        initialEntries: [FolderContentsLoader.Entry]?,
+        sortOrder: FolderSortOrder = .default,
+        context: StackPopupContext,
+        usesLiquidGlass: Bool,
+        onFileOpened: @escaping () -> Void = {},
+        onContentResize: @escaping (CGSize) -> Void = { _ in },
+        onPinFolder: ((URL) -> Void)? = nil,
+        isFolderPinned: ((URL) -> Bool)? = nil
+    ) {
         self.rootURL = rootURL
         self.context = context
         self.usesLiquidGlass = usesLiquidGlass
@@ -208,12 +216,14 @@ struct FolderGridPopupView: View {
         self.onContentResize = onContentResize
         self.onPinFolder = onPinFolder
         self.isFolderPinned = isFolderPinned
-        _model = StateObject(wrappedValue: {
-            let model = FolderPopupModel()
-            model.sortOrder = sortOrder
-            if let initialEntries { model.seed(entries: initialEntries) }
-            return model
-        }())
+        _model = StateObject(
+            wrappedValue: {
+                let model = FolderPopupModel()
+                model.sortOrder = sortOrder
+                if let initialEntries { model.seed(entries: initialEntries) }
+                return model
+            }()
+        )
     }
 
     private var currentURL: URL { drillStack.last ?? rootURL }
@@ -227,24 +237,28 @@ struct FolderGridPopupView: View {
     }
 
     var body: some View {
-        StackPopupChrome(title: FileManager.default.displayName(atPath: currentURL.path),
-                         note: note,
-                         layout: layout,
-                         plate: .stack,
-                         usesLiquidGlass: usesLiquidGlass,
-                         appearance: .followsAppearance,
-                         arrow: context.arrow,
-                         onPanelSizeChange: onContentResize,
-                         onBack: drillStack.isEmpty ? nil : { _ = drillStack.removeLast() },
-                         gridAnimation: animatesGridChanges ? .easeInOut(duration: DrawerAnimation.duration) : nil,
-                         gridAnimationKey: model.entries.map(\.url.path)) {
+        StackPopupChrome(
+            title: FileManager.default.displayName(atPath: currentURL.path),
+            note: note,
+            layout: layout,
+            plate: .stack,
+            usesLiquidGlass: usesLiquidGlass,
+            appearance: .followsAppearance,
+            arrow: context.arrow,
+            onPanelSizeChange: onContentResize,
+            onBack: drillStack.isEmpty ? nil : { _ = drillStack.removeLast() },
+            gridAnimation: animatesGridChanges ? .easeInOut(duration: DrawerAnimation.duration) : nil,
+            gridAnimationKey: model.entries.map(\.url.path)
+        ) {
             ForEach(model.entries, id: \.url) { entry in
-                FolderGridCell(iconPath: entry.url.path,
-                               staticIcon: nil,
-                               label: entry.name,
-                               preview: entry.isDirectory ? nil : .init(stamp: entry.dateModified),
-                               dragURL: entry.url,
-                               contextMenu: { cellMenu(for: entry) }) { open(entry) }
+                FolderGridCell(
+                    iconPath: entry.url.path,
+                    staticIcon: nil,
+                    label: entry.name,
+                    preview: entry.isDirectory ? nil : .init(stamp: entry.dateModified),
+                    dragURL: entry.url,
+                    contextMenu: { cellMenu(for: entry) }
+                ) { open(entry) }
             }
             FolderGridCell.openInFinder {
                 NSWorkspace.shared.open(currentURL)
@@ -278,12 +292,14 @@ struct FolderGridPopupView: View {
     /// Hand-built `NSMenu` (rule file). 「Pin」 only for a directory that is not pinned yet.
     private func cellMenu(for entry: FolderContentsLoader.Entry) -> NSMenu {
         let canPin = entry.isDirectory && !(isFolderPinned?(entry.url) ?? true)
-        return FileItemMenuBuilder.menu(for: .init(
-            url: entry.url,
-            isDirectory: entry.isDirectory,
-            closePopup: onFileOpened,
-            pinFolder: canPin ? { onPinFolder?(entry.url) } : nil
-        ))
+        return FileItemMenuBuilder.menu(
+            for: .init(
+                url: entry.url,
+                isDirectory: entry.isDirectory,
+                closePopup: onFileOpened,
+                pinFolder: canPin ? { onPinFolder?(entry.url) } : nil
+            )
+        )
     }
 }
 
@@ -317,14 +333,16 @@ struct FolderGridCell: View {
     @State private var resolvedIcon: NSImage?
     @State private var thumbnail: NSImage?
 
-    init(iconPath: String?,
-         staticIcon: NSImage?,
-         staticIconIsGlyph: Bool = false,
-         label: String,
-         preview: Preview? = nil,
-         dragURL: URL? = nil,
-         contextMenu: (() -> NSMenu)? = nil,
-         onTap: @escaping () -> Void) {
+    init(
+        iconPath: String?,
+        staticIcon: NSImage?,
+        staticIconIsGlyph: Bool = false,
+        label: String,
+        preview: Preview? = nil,
+        dragURL: URL? = nil,
+        contextMenu: (() -> NSMenu)? = nil,
+        onTap: @escaping () -> Void
+    ) {
         self.iconPath = iconPath
         self.staticIcon = staticIcon
         self.staticIconIsGlyph = staticIconIsGlyph
@@ -340,9 +358,11 @@ struct FolderGridCell: View {
         // The scale is not known before the view is in a window; the main screen's is the one
         // the popup almost always opens on. A wrong guess only costs the first-frame hit.
         let scale = NSScreen.main?.backingScaleFactor ?? 2
-        _thumbnail = State(initialValue: iconPath.flatMap { path in
-            preview.flatMap { FolderIconResolver.cachedThumbnail(.init(path: path, stamp: $0.stamp, scale: scale)) }
-        })
+        _thumbnail = State(
+            initialValue: iconPath.flatMap { path in
+                preview.flatMap { FolderIconResolver.cachedThumbnail(.init(path: path, stamp: $0.stamp, scale: scale)) }
+            }
+        )
     }
 
     /// What the icon task is keyed on: a rewritten file or another screen's scale restarts it.
@@ -415,8 +435,12 @@ struct FolderGridCell: View {
         }
     }
 
-    private static let placeholderIcon = NSImage(size: NSSize(width: StackPopupMetrics.iconSize,
-                                                              height: StackPopupMetrics.iconSize))
+    private static let placeholderIcon = NSImage(
+        size: NSSize(
+            width: StackPopupMetrics.iconSize,
+            height: StackPopupMetrics.iconSize
+        )
+    )
 }
 
 /// The one-line name under a stack-grid icon; file cells and the drawer's app cells share it.
@@ -451,11 +475,20 @@ extension FolderGridCell {
     static func openInFinder(onTap: @escaping () -> Void) -> FolderGridCell {
         let label = String(localized: "Open in Finder")
         if let glyph = NativeStackArtwork.openInFinder {
-            return FolderGridCell(iconPath: nil, staticIcon: glyph, staticIconIsGlyph: true,
-                                  label: label, onTap: onTap)
+            return FolderGridCell(
+                iconPath: nil,
+                staticIcon: glyph,
+                staticIconIsGlyph: true,
+                label: label,
+                onTap: onTap
+            )
         }
-        return FolderGridCell(iconPath: nil, staticIcon: NativeStackArtwork.finderAppIcon,
-                              label: label, onTap: onTap)
+        return FolderGridCell(
+            iconPath: nil,
+            staticIcon: NativeStackArtwork.finderAppIcon,
+            label: label,
+            onTap: onTap
+        )
     }
 }
 

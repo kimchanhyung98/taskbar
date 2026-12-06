@@ -50,8 +50,11 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
     /// Returns [bundleID: badge text] for every Dock item that currently shows a badge.
     /// Call off the main thread; AX messaging to the Dock can block briefly.
     func readBadges() -> [String: String] {
-        guard let dock = NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.apple.dock").first else { return [:] }
+        guard
+            let dock =
+                NSRunningApplication
+                .runningApplications(withBundleIdentifier: "com.apple.dock").first
+        else { return [:] }
 
         let dockElement = AXUIElementCreateApplication(dock.processIdentifier)
         _ = AXUIElementSetMessagingTimeout(dockElement, 0.25)
@@ -62,9 +65,10 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
         for list in children(of: dockElement) {
             for item in children(of: list) {
                 guard let badge = stringAttribute("AXStatusLabel", of: item),
-                      !badge.isEmpty,
-                      let url = urlAttribute(kAXURLAttribute as String, of: item),
-                      let bundleID = bundleID(forAppURL: url, cache: &bundleIDByPath) else { continue }
+                    !badge.isEmpty,
+                    let url = urlAttribute(kAXURLAttribute as String, of: item),
+                    let bundleID = bundleID(forAppURL: url, cache: &bundleIDByPath)
+                else { continue }
                 result[bundleID] = badge
             }
         }
@@ -75,8 +79,11 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
     /// AXURL/项），换来此后每 tick 只读消息应用那一两个元素。走树是低频动作（10s 自愈 + 名单
     /// 变化 + 读错恢复），不在 0.5s 热路径上。
     func fullWalk(previousPathMap: [String: String]) -> DockBadgeWalkOutcome {
-        guard let dock = NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.apple.dock").first else {
+        guard
+            let dock =
+                NSRunningApplication
+                .runningApplications(withBundleIdentifier: "com.apple.dock").first
+        else {
             return DockBadgeWalkOutcome(badges: [:], cache: nil, pathToBundleID: previousPathMap)
         }
 
@@ -89,7 +96,8 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
         for list in children(of: dockElement) {
             for item in children(of: list) {
                 guard let url = urlAttribute(kAXURLAttribute as String, of: item),
-                      let bid = bundleID(forAppURL: url, cache: &pathMap) else { continue }
+                    let bid = bundleID(forAppURL: url, cache: &pathMap)
+                else { continue }
                 _ = AXUIElementSetMessagingTimeout(item, 0.25)
                 elements[bid] = item
                 if let badge = stringAttribute("AXStatusLabel", of: item) {
@@ -113,9 +121,12 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
         bundleIDs: [String],
         previousBadges: [String: String]
     ) -> DockBadgeTargetedOutcome {
-        guard let dock = NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.apple.dock").first,
-              dock.processIdentifier == cache.dockPID else { return .cacheInvalid }
+        guard
+            let dock =
+                NSRunningApplication
+                .runningApplications(withBundleIdentifier: "com.apple.dock").first,
+            dock.processIdentifier == cache.dockPID
+        else { return .cacheInvalid }
 
         var badges: [String: String] = [:]
         for bid in bundleIDs {
@@ -128,8 +139,9 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
         }
         for bid in bundleIDs where badges[bid] != previousBadges[bid] {
             guard let item = cache.elementsByBundleID[bid],
-                  let url = urlAttribute(kAXURLAttribute as String, of: item),
-                  Bundle(url: url)?.bundleIdentifier == bid else { return .cacheInvalid }
+                let url = urlAttribute(kAXURLAttribute as String, of: item),
+                Bundle(url: url)?.bundleIdentifier == bid
+            else { return .cacheInvalid }
         }
         return .ok(badges)
     }
@@ -159,18 +171,19 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
         }
     }
 
-
     private func children(of element: AXUIElement) -> [AXUIElement] {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
-              let elements = value as? [AXUIElement] else { return [] }
+            let elements = value as? [AXUIElement]
+        else { return [] }
         return elements
     }
 
     private func stringAttribute(_ attribute: String, of element: AXUIElement) -> String? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let text = value as? String else { return nil }
+            let text = value as? String
+        else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
@@ -178,7 +191,8 @@ struct DockBadgeReader: DockBadgeReading, Sendable {
     private func urlAttribute(_ attribute: String, of element: AXUIElement) -> URL? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let url = value as? NSURL else { return nil }
+            let url = value as? NSURL
+        else { return nil }
         return url as URL
     }
 

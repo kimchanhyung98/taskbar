@@ -40,8 +40,9 @@ final class ObservationRoundAnomalyFuse {
         let sourceCounts = Dictionary(grouping: candidates, by: \.source).mapValues(\.count)
 
         guard baselineCount > 0,
-              candidateCount >= Self.minimumSpikeCount,
-              candidateCount >= baselineCount * Self.spikeMultiplier else {
+            candidateCount >= Self.minimumSpikeCount,
+            candidateCount >= baselineCount * Self.spikeMultiplier
+        else {
             return ObservationRoundAdmissionDecision(
                 kind: .accepted,
                 reason: "plausible-round",
@@ -73,7 +74,8 @@ final class ObservationRoundAnomalyFuse {
         init?(observation: SystemObservation, identityRules: IdentityRuleEngine) {
             pid = observation.pid
             appKey = observation.bundleIdentifier ?? observation.appName ?? "pid-\(observation.pid)"
-            normalizedTitle = identityRules.evaluate(observation).normalizedTitle
+            normalizedTitle =
+                identityRules.evaluate(observation).normalizedTitle
                 ?? observation.title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 ?? "untitled"
             frameBucket = Self.frameBucket(for: observation.bounds)
@@ -175,7 +177,8 @@ final class ObservationAdmissionGate {
         }
 
         if roundIndex - cluster.lastSeenRound == 1,
-           now.timeIntervalSince(cluster.lastSeenAt) <= Self.stabilityWindow {
+            now.timeIntervalSince(cluster.lastSeenAt) <= Self.stabilityWindow
+        {
             cluster.consecutiveRounds += 1
         } else {
             cluster.consecutiveRounds = 1
@@ -231,8 +234,9 @@ final class ObservationAdmissionGate {
             guard record.pid == observation.pid else { return false }
 
             if let observationBundle = observation.bundleIdentifier,
-               let recordBundle = record.bundleIdentifier,
-               observationBundle != recordBundle {
+                let recordBundle = record.bundleIdentifier,
+                observationBundle != recordBundle
+            {
                 return false
             }
 
@@ -273,7 +277,8 @@ final class ObservationAdmissionGate {
 
         guard pendingClusters.count > Self.maxPendingClusters else { return }
         let overflow = pendingClusters.count - Self.maxPendingClusters
-        let oldestKeys = pendingClusters
+        let oldestKeys =
+            pendingClusters
             .sorted { $0.value.lastSeenAt < $1.value.lastSeenAt }
             .prefix(overflow)
             .map(\.key)
@@ -307,7 +312,8 @@ final class ObservationAdmissionGate {
         let frameBucket: String
 
         init?(observation: SystemObservation, identityRules: IdentityRuleEngine) {
-            let title = identityRules.evaluate(observation).normalizedTitle
+            let title =
+                identityRules.evaluate(observation).normalizedTitle
                 ?? observation.title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard let title, title.isEmpty == false else { return nil }
 

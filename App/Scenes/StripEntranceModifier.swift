@@ -62,8 +62,10 @@ struct DroppedAppLandingGrow: ViewModifier {
     func body(content: Content) -> some View {
         let shown = grown || !active
         content
-            .scaleEffect(shown ? 1 : 0.01,
-                         anchor: UnitPoint(x: 0.5, y: ChipPillMetrics.visibleIconBottomFraction))
+            .scaleEffect(
+                shown ? 1 : 0.01,
+                anchor: UnitPoint(x: 0.5, y: ChipPillMetrics.visibleIconBottomFraction)
+            )
             .opacity(shown ? 1 : 0)
             .onAppear {
                 guard active else { return }

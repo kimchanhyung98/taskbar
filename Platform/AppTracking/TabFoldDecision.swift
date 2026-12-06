@@ -30,10 +30,10 @@ enum TabFoldDecision {
     }
 
     enum Reason: String {
-        case membership   // 曾是该座位的活跃标签
-        case shadowPool   // 上一轮在 CG 却不在 AX（order-out 后台标签签名）
-        case exactFrame   // frame 逐像素匹配
-        case sameSize     // 同尺寸 + 屏幕外兜底
+        case membership  // 曾是该座位的活跃标签
+        case shadowPool  // 上一轮在 CG 却不在 AX（order-out 后台标签签名）
+        case exactFrame  // frame 逐像素匹配
+        case sameSize  // 同尺寸 + 屏幕外兜底
     }
 
     enum Verdict: Equatable {
@@ -79,8 +79,7 @@ enum TabFoldDecision {
         if !candidateIsOnScreen, let sb = candidateBounds {
             let matches = placedSeats.filter { seat in
                 guard seat.isMinimized, let pb = seat.bounds else { return false }
-                return abs(pb.size.width - sb.size.width) < 3 &&
-                       abs(pb.size.height - sb.size.height) < 3
+                return abs(pb.size.width - sb.size.width) < 3 && abs(pb.size.height - sb.size.height) < 3
             }
             if matches.count == 1 { return .fold(ownerActiveCgID: matches[0].activeCgID, reason: .sameSize) }
             if matches.count > 1 { return .fold(ownerActiveCgID: nil, reason: .sameSize) }

@@ -39,7 +39,7 @@ final class FinderSource {
         }
 
         for (signature, previous) in previousObservationsBySignature
-            where nextObservationsBySignature[signature] == nil && scannedPIDs.contains(previous.pid) {
+        where nextObservationsBySignature[signature] == nil && scannedPIDs.contains(previous.pid) {
             observations.append(
                 SystemObservation(
                     timestamp: now,
@@ -67,13 +67,15 @@ final class FinderSource {
         let isAppHidden = app.isHidden
 
         return reader.windows(for: app).compactMap { window in
-            guard FinderWindowRules.isTrackable(
-                title: window.title,
-                role: window.role,
-                subrole: window.subrole,
-                bounds: window.bounds,
-                isMinimized: window.isMinimized
-            ) else {
+            guard
+                FinderWindowRules.isTrackable(
+                    title: window.title,
+                    role: window.role,
+                    subrole: window.subrole,
+                    bounds: window.bounds,
+                    isMinimized: window.isMinimized
+                )
+            else {
                 return nil
             }
 
@@ -123,9 +125,10 @@ final class FinderSource {
 
     private func observationSignature(_ observation: SystemObservation) -> String {
         let title = observation.title?.lowercased() ?? "<untitled>"
-        let frame = observation.bounds.map {
-            "\($0.origin.x.rounded()):\($0.origin.y.rounded()):\($0.width.rounded()):\($0.height.rounded())"
-        } ?? "<unknown>"
+        let frame =
+            observation.bounds.map {
+                "\($0.origin.x.rounded()):\($0.origin.y.rounded()):\($0.width.rounded()):\($0.height.rounded())"
+            } ?? "<unknown>"
         return "\(observation.pid)|\(title)|\(frame)"
     }
 }

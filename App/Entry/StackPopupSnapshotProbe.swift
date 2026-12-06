@@ -20,17 +20,23 @@ enum StackPopupSnapshotProbe {
         }
         let url = URL(fileURLWithPath: folder)
         let isFolder = folder != "shelf" && folder != "trash"
-        let entries = isFolder
+        let entries =
+            isFolder
             ? FolderContentsLoader.sorted((try? FolderContentsLoader.load(directory: url)) ?? [], by: .name)
             : []
         FolderIconResolver.warm(paths: entries.map(\.url.path), timeout: 2)
         let screen = NSScreen.main?.frame.size ?? CGSize(width: 1352, height: 878)
         let context = StackPopupContext(
             limits: StackGridLayout.limits(screenSize: screen, availablePlateHeight: screen.height - 110),
-            arrow: StackPopupArrowModel())
+            arrow: StackPopupArrowModel()
+        )
         var failures: [String] = []
         let lock = NSLock()
-        FolderIconResolver.onThumbnailFailure = { line in lock.lock(); failures.append(line); lock.unlock() }
+        FolderIconResolver.onThumbnailFailure = { line in
+            lock.lock()
+            failures.append(line)
+            lock.unlock()
+        }
         let content: AnyView
         switch folder {
         case "shelf":
@@ -38,14 +44,25 @@ enum StackPopupSnapshotProbe {
         case "trash":
             content = AnyView(TrashGridPopupView(trashStore: .shared, context: context, usesLiquidGlass: false))
         default:
-            content = AnyView(FolderGridPopupView(rootURL: url, initialEntries: entries, sortOrder: .name,
-                                                  context: context, usesLiquidGlass: false))
+            content = AnyView(
+                FolderGridPopupView(
+                    rootURL: url,
+                    initialEntries: entries,
+                    sortOrder: .name,
+                    context: context,
+                    usesLiquidGlass: false
+                )
+            )
         }
         let hosting = NSHostingView(rootView: content)
         let size = hosting.fittingSize
         hosting.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: NSRect(x: -30_000, y: -30_000, width: size.width, height: size.height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -30_000, y: -30_000, width: size.width, height: size.height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isOpaque = false
         window.backgroundColor = .clear
         window.contentView = hosting
@@ -59,10 +76,17 @@ enum StackPopupSnapshotProbe {
                 try? rep.representation(using: .png, properties: [:])?.write(to: output)
             }
             lock.lock()
-            let report = (["\(entries.count) entries, window \(size.width)x\(size.height), scale \(hosting.window?.backingScaleFactor ?? 0)"] + failures)
+            let report =
+                ([
+                    "\(entries.count) entries, window \(size.width)x\(size.height), scale \(hosting.window?.backingScaleFactor ?? 0)"
+                ] + failures)
                 .joined(separator: "\n")
             lock.unlock()
-            try? report.write(to: output.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+            try? report.write(
+                to: output.deletingPathExtension().appendingPathExtension("txt"),
+                atomically: true,
+                encoding: .utf8
+            )
             FolderIconResolver.onThumbnailFailure = nil
             window.orderOut(nil)
             Self.window = nil
@@ -84,15 +108,26 @@ enum StackPopupSnapshotProbe {
             StackFanLayout.labelSize(textSize: ($0.title as NSString).size(withAttributes: [.font: font]))
         }
         // Tile centre at (0, 0); the picture is the fan's box.
-        let layout = StackFanLayout(tileCenter: .zero, squareSide: ChipPillMetrics.bareIconVisibleSlot,
-                                    labelSizes: labelSizes)
-        let box = layout.boundingBox.union(CGRect(x: -20, y: -20, width: 40, height: 40)).insetBy(dx: -4, dy: -4).integral
-        let fan = StackPopupFanView(items: items, layout: layout,
-                                    pileRects: items.map { _ in CGRect(x: -16, y: -16, width: 32, height: 32) },
-                                    windowFrame: box,
-                                    actions: .init(activate: { _ in }, dismiss: {}, menu: { _ in nil }))
-        let window = NSWindow(contentRect: NSRect(x: -30_000, y: -30_000, width: box.width, height: box.height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let layout = StackFanLayout(
+            tileCenter: .zero,
+            squareSide: ChipPillMetrics.bareIconVisibleSlot,
+            labelSizes: labelSizes
+        )
+        let box = layout.boundingBox.union(CGRect(x: -20, y: -20, width: 40, height: 40)).insetBy(dx: -4, dy: -4)
+            .integral
+        let fan = StackPopupFanView(
+            items: items,
+            layout: layout,
+            pileRects: items.map { _ in CGRect(x: -16, y: -16, width: 32, height: 32) },
+            windowFrame: box,
+            actions: .init(activate: { _ in }, dismiss: {}, menu: { _ in nil })
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: -30_000, y: -30_000, width: box.width, height: box.height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isOpaque = false
         window.backgroundColor = .clear
         window.contentView = fan
@@ -106,10 +141,17 @@ enum StackPopupSnapshotProbe {
                 fan.cacheDisplay(in: fan.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: output)
             }
-            let report = "fan \(items.count) items, box \(box), tile centre at (\(-box.minX), \(-box.minY)) from the bottom-left\n"
-                + layout.items.enumerated().map { "item \($0.offset) centre \($0.element.center) angle \($0.element.rotation * 180 / .pi)" }
-                    .joined(separator: "\n")
-            try? report.write(to: output.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+            let report =
+                "fan \(items.count) items, box \(box), tile centre at (\(-box.minX), \(-box.minY)) from the bottom-left\n"
+                + layout.items.enumerated().map {
+                    "item \($0.offset) centre \($0.element.center) angle \($0.element.rotation * 180 / .pi)"
+                }
+                .joined(separator: "\n")
+            try? report.write(
+                to: output.deletingPathExtension().appendingPathExtension("txt"),
+                atomically: true,
+                encoding: .utf8
+            )
             window.orderOut(nil)
             Self.window = nil
         }

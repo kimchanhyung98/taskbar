@@ -139,18 +139,20 @@ enum WindowLiftAvoidance {
             tolerance: CGFloat = WindowLiftAvoidance.detectionTolerance
         ) -> Bool {
             guard mostlyBelongsToScreen(frame),
-                  WindowLiftAvoidance.isValid(frame: visibleFrame),
-                  tolerance.isFinite,
-                  tolerance >= 0 else {
+                WindowLiftAvoidance.isValid(frame: visibleFrame),
+                tolerance.isFinite,
+                tolerance >= 0
+            else {
                 return false
             }
             let visible = visibleFrame
             guard abs(frame.minY - visible.minY) <= tolerance,
-                  frame.minX >= visible.minX - tolerance,
-                  frame.maxX <= visible.maxX + tolerance,
-                  frame.maxY <= visible.maxY + tolerance,
-                  frame.width >= visible.width * WindowLiftAvoidance.tileMinimumWidthFraction - tolerance,
-                  frame.height >= visible.height * WindowLiftAvoidance.tileMinimumHeightFraction else {
+                frame.minX >= visible.minX - tolerance,
+                frame.maxX <= visible.maxX + tolerance,
+                frame.maxY <= visible.maxY + tolerance,
+                frame.width >= visible.width * WindowLiftAvoidance.tileMinimumWidthFraction - tolerance,
+                frame.height >= visible.height * WindowLiftAvoidance.tileMinimumHeightFraction
+            else {
                 return false
             }
             return abs(frame.maxY - visible.maxY) <= tolerance
@@ -173,9 +175,10 @@ enum WindowLiftAvoidance {
             clearance: CGFloat = WindowLiftAvoidance.clearance
         ) -> CGRect? {
             guard isLiftEligible(frame, includesTiles: includesTiles),
-                  clearance.isFinite,
-                  clearance >= 0,
-                  taskbarTop.isFinite else {
+                clearance.isFinite,
+                clearance >= 0,
+                taskbarTop.isFinite
+            else {
                 return nil
             }
             return WindowLiftAvoidance.adjustedFrame(
@@ -208,9 +211,10 @@ enum WindowLiftAvoidance {
             clearance: CGFloat = WindowLiftAvoidance.clearance
         ) -> CGRect? {
             guard fillsVisibleFrame(maximizedFrame),
-                  clearance.isFinite,
-                  clearance >= 0,
-                  taskbarTop.isFinite else {
+                clearance.isFinite,
+                clearance >= 0,
+                taskbarTop.isFinite
+            else {
                 return nil
             }
 
@@ -227,7 +231,8 @@ enum WindowLiftAvoidance {
 
         private func mostlyBelongsToScreen(_ frame: CGRect) -> Bool {
             guard WindowLiftAvoidance.isValid(frame: frame),
-                  WindowLiftAvoidance.isValid(frame: screenFrame) else {
+                WindowLiftAvoidance.isValid(frame: screenFrame)
+            else {
                 return false
             }
             let overlap = frame.intersection(screenFrame)
@@ -242,9 +247,10 @@ enum WindowLiftAvoidance {
         tolerance: CGFloat = detectionTolerance
     ) -> Bool {
         guard isValid(frame: frame),
-              isValid(frame: visible),
-              tolerance.isFinite,
-              tolerance >= 0 else {
+            isValid(frame: visible),
+            tolerance.isFinite,
+            tolerance >= 0
+        else {
             return false
         }
         return abs(frame.minX - visible.minX) <= tolerance
@@ -260,8 +266,9 @@ enum WindowLiftAvoidance {
         clearance: CGFloat = clearance
     ) -> CGRect? {
         guard taskbarTopY.isFinite,
-              clearance.isFinite,
-              clearance >= 0 else {
+            clearance.isFinite,
+            clearance >= 0
+        else {
             return nil
         }
         return adjustedFrame(
@@ -276,9 +283,10 @@ enum WindowLiftAvoidance {
         tolerance: CGFloat = verificationTolerance
     ) -> Bool {
         guard isValid(frame: lhs),
-              isValid(frame: rhs),
-              tolerance.isFinite,
-              tolerance >= 0 else {
+            isValid(frame: rhs),
+            tolerance.isFinite,
+            tolerance >= 0
+        else {
             return false
         }
         return abs(lhs.minX - rhs.minX) <= tolerance
@@ -302,10 +310,11 @@ enum WindowLiftAvoidance {
         tolerance: CGFloat = verificationTolerance
     ) -> FrameClassification {
         guard isValid(frame: frame),
-              isValid(frame: nativeFrame),
-              isValid(frame: targetFrame),
-              tolerance.isFinite,
-              tolerance >= 0 else {
+            isValid(frame: nativeFrame),
+            isValid(frame: targetFrame),
+            tolerance.isFinite,
+            tolerance >= 0
+        else {
             return .external
         }
         if framesMatch(frame, targetFrame, tolerance: tolerance) { return .target }
@@ -313,12 +322,14 @@ enum WindowLiftAvoidance {
 
         let lowerBottom = min(nativeFrame.minY, targetFrame.minY)
         let upperBottom = max(nativeFrame.minY, targetFrame.minY)
-        let followsFixedEdges = abs(frame.minX - nativeFrame.minX) <= tolerance
+        let followsFixedEdges =
+            abs(frame.minX - nativeFrame.minX) <= tolerance
             && abs(frame.width - nativeFrame.width) <= tolerance
             && abs(frame.maxY - nativeFrame.maxY) <= tolerance
         if followsFixedEdges,
-           frame.minY >= lowerBottom,
-           frame.minY <= upperBottom {
+            frame.minY >= lowerBottom,
+            frame.minY <= upperBottom
+        {
             return .managedTrajectory
         }
         return .external
@@ -526,27 +537,31 @@ enum WindowLiftAvoidance {
                     )
                 }
                 return Transition(
-                    state: .abandoned(AbandonedSession(
-                        generation: generation,
-                        nativeFrame: nativeFrame,
-                        adjustedFrame: targetFrame,
-                        reliftCount: session.reliftCount,
-                        reason: session.reason,
-                        abandonedAt: session.abandonedAt,
-                        standoffRounds: session.standoffRounds
-                    )),
+                    state: .abandoned(
+                        AbandonedSession(
+                            generation: generation,
+                            nativeFrame: nativeFrame,
+                            adjustedFrame: targetFrame,
+                            reliftCount: session.reliftCount,
+                            reason: session.reason,
+                            abandonedAt: session.abandonedAt,
+                            standoffRounds: session.standoffRounds
+                        )
+                    ),
                     action: .none
                 )
             }
 
         case let .writeFinished(generation, at, actualFrame, reliftCount):
             guard case let .writing(attempt) = state,
-                  attempt.generation == generation else {
+                attempt.generation == generation
+            else {
                 return Transition(state: state, action: .none)
             }
             guard reliftCount >= attempt.reliftCount,
-                  reliftCount <= maximumReliftCount,
-                  framesMatch(actualFrame, attempt.targetFrame) else {
+                reliftCount <= maximumReliftCount,
+                framesMatch(actualFrame, attempt.targetFrame)
+            else {
                 let abandoned = AbandonedSession(
                     generation: max(generation, attempt.latestObservationGeneration),
                     nativeFrame: attempt.nativeFrame,
@@ -559,14 +574,16 @@ enum WindowLiftAvoidance {
                 return Transition(state: .abandoned(abandoned), action: .abandon(.writeFailed))
             }
             return Transition(
-                state: .lifted(LiftedSession(
-                    generation: max(generation, attempt.latestObservationGeneration),
-                    nativeFrame: attempt.nativeFrame,
-                    adjustedFrame: attempt.targetFrame,
-                    reliftCount: reliftCount,
-                    settledAt: at,
-                    standoffRounds: attempt.standoffRounds
-                )),
+                state: .lifted(
+                    LiftedSession(
+                        generation: max(generation, attempt.latestObservationGeneration),
+                        nativeFrame: attempt.nativeFrame,
+                        adjustedFrame: attempt.targetFrame,
+                        reliftCount: reliftCount,
+                        settledAt: at,
+                        standoffRounds: attempt.standoffRounds
+                    )
+                ),
                 action: .none
             )
 
@@ -655,17 +672,20 @@ enum WindowLiftAvoidance {
                     )
                 case .target, .managedTrajectory:
                     // 抬起后安稳超过对峙窗口 = 这一轮拉锯结束，对峙轮数痊愈归零。
-                    let healedRounds = at - session.settledAt > appReassertWindow
+                    let healedRounds =
+                        at - session.settledAt > appReassertWindow
                         ? 0 : session.standoffRounds
                     return Transition(
-                        state: .lifted(LiftedSession(
-                            generation: generation,
-                            nativeFrame: session.nativeFrame,
-                            adjustedFrame: session.adjustedFrame,
-                            reliftCount: session.reliftCount,
-                            settledAt: session.settledAt,
-                            standoffRounds: healedRounds
-                        )),
+                        state: .lifted(
+                            LiftedSession(
+                                generation: generation,
+                                nativeFrame: session.nativeFrame,
+                                adjustedFrame: session.adjustedFrame,
+                                reliftCount: session.reliftCount,
+                                settledAt: session.settledAt,
+                                standoffRounds: healedRounds
+                            )
+                        ),
                         action: .none
                     )
                 }
@@ -711,9 +731,10 @@ enum WindowLiftAvoidance {
 
         case let .detourReturnObserved(generation, at, nativeFrame, targetFrame, standoffRounds):
             guard case .idle = state,
-                  isValid(frame: nativeFrame),
-                  isValid(frame: targetFrame),
-                  standoffRounds >= 0 else {
+                isValid(frame: nativeFrame),
+                isValid(frame: targetFrame),
+                standoffRounds >= 0
+            else {
                 return Transition(state: state, action: .none)
             }
             let rounds = min(standoffRounds + 1, maximumStandoffRounds)
@@ -888,11 +909,12 @@ enum WindowLiftAvoidance {
         at now: TimeInterval
     ) -> Bool {
         guard let doubleClick,
-              isValid(frame: liftedFrame),
-              doubleClick.at > settledAt,
-              now - doubleClick.at >= 0,
-              now - doubleClick.at <= zoomToggleClickWindow,
-              liftedFrame.contains(doubleClick.location) else {
+            isValid(frame: liftedFrame),
+            doubleClick.at > settledAt,
+            now - doubleClick.at >= 0,
+            now - doubleClick.at <= zoomToggleClickWindow,
+            liftedFrame.contains(doubleClick.location)
+        else {
             return false
         }
         return doubleClick.location.y >= liftedFrame.maxY - zoomToggleRegionHeight
@@ -954,14 +976,16 @@ enum WindowLiftAvoidance {
         tolerance: CGFloat = verificationTolerance
     ) -> UserRestoreObservation {
         guard isValid(frame: frame), isValid(frame: start), isValid(frame: end),
-              tolerance.isFinite, tolerance >= 0 else {
+            tolerance.isFinite, tolerance >= 0
+        else {
             return .takeover
         }
         if framesMatch(frame, end, tolerance: tolerance) { return .reached }
         func within(_ value: CGFloat, _ a: CGFloat, _ b: CGFloat) -> Bool {
             value >= min(a, b) - tolerance && value <= max(a, b) + tolerance
         }
-        let inside = within(frame.minX, start.minX, end.minX)
+        let inside =
+            within(frame.minX, start.minX, end.minX)
             && within(frame.minY, start.minY, end.minY)
             && within(frame.width, start.width, end.width)
             && within(frame.height, start.height, end.height)
@@ -1037,8 +1061,9 @@ enum WindowLiftAvoidance {
 
         case let .initialFrameMismatch(actualFrame):
             guard isValid(frame: actualFrame),
-                  isValid(frame: nativeFrame),
-                  isValid(frame: targetFrame) else {
+                isValid(frame: nativeFrame),
+                isValid(frame: targetFrame)
+            else {
                 return .abandonWriteFailed
             }
             if framesMatch(actualFrame, targetFrame) {
@@ -1047,8 +1072,9 @@ enum WindowLiftAvoidance {
             // 停滞判定必须先于 native：第一帧 lastAcknowledged == native，窗口未动时
             // 若按 native 分类会白白烧掉补抬额度。
             if let lastAcknowledgedFrame,
-               isValid(frame: lastAcknowledgedFrame),
-               framesMatch(actualFrame, lastAcknowledgedFrame) {
+                isValid(frame: lastAcknowledgedFrame),
+                framesMatch(actualFrame, lastAcknowledgedFrame)
+            {
                 return .continueFromActual(actualFrame: actualFrame)
             }
             switch frameClassification(
@@ -1126,8 +1152,9 @@ enum WindowLiftAvoidance {
 
     private static func adjustedFrame(for frame: CGRect, targetBottom: CGFloat) -> CGRect? {
         guard isValid(frame: frame), targetBottom.isFinite,
-              targetBottom > frame.minY + verificationTolerance,
-              targetBottom < frame.maxY - verificationTolerance else {
+            targetBottom > frame.minY + verificationTolerance,
+            targetBottom < frame.maxY - verificationTolerance
+        else {
             return nil
         }
         return CGRect(
@@ -1204,7 +1231,8 @@ enum WindowLiftAvoidance {
         reason: AbandonReason
     ) -> Transition {
         guard case let .writing(attempt) = state,
-              attempt.generation == generation else {
+            attempt.generation == generation
+        else {
             return Transition(state: state, action: .none)
         }
         let finalReliftCount = max(attempt.reliftCount, reliftCount)
@@ -1287,13 +1315,15 @@ enum WindowLiftAvoidance {
         _ attempt: WriteAttempt,
         observing generation: UInt64
     ) -> SessionState {
-        .writing(WriteAttempt(
-            generation: attempt.generation,
-            latestObservationGeneration: max(generation, attempt.latestObservationGeneration),
-            nativeFrame: attempt.nativeFrame,
-            targetFrame: attempt.targetFrame,
-            reliftCount: attempt.reliftCount,
-            standoffRounds: attempt.standoffRounds
-        ))
+        .writing(
+            WriteAttempt(
+                generation: attempt.generation,
+                latestObservationGeneration: max(generation, attempt.latestObservationGeneration),
+                nativeFrame: attempt.nativeFrame,
+                targetFrame: attempt.targetFrame,
+                reliftCount: attempt.reliftCount,
+                standoffRounds: attempt.standoffRounds
+            )
+        )
     }
 }

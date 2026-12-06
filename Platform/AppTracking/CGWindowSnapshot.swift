@@ -63,16 +63,21 @@ struct AppTrackerCGWindowSnapshot: Equatable {
     }
 
     static func captureOnScreenWindowIDs() -> Set<CGWindowID> {
-        guard let windowInfo = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else {
+        guard
+            let windowInfo = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else {
             return []
         }
         return layerZeroWindowIDs(in: windowInfo)
     }
 
-    static func parse(_ windowInfo: [[String: Any]], includeDiagnosticDetails: Bool = false) -> AppTrackerCGWindowSnapshot {
+    static func parse(
+        _ windowInfo: [[String: Any]],
+        includeDiagnosticDetails: Bool = false
+    ) -> AppTrackerCGWindowSnapshot {
         var allWindowIDs: Set<CGWindowID> = []
         var onScreenWindowIDs: Set<CGWindowID> = []
         var windowIDsByPID: [pid_t: Set<CGWindowID>] = [:]
@@ -108,7 +113,8 @@ struct AppTrackerCGWindowSnapshot: Equatable {
                 alphaByWindowID[windowID] = alpha
             }
             if let dict = info[kCGWindowBounds as String] as? NSDictionary,
-               let rect = CGRect(dictionaryRepresentation: dict) {
+                let rect = CGRect(dictionaryRepresentation: dict)
+            {
                 boundsByWindowID[windowID] = rect
             }
         }
@@ -131,8 +137,9 @@ struct AppTrackerCGWindowSnapshot: Equatable {
 
     private static func layerZeroWindowID(in info: [String: Any]) -> CGWindowID? {
         guard let layer = info[kCGWindowLayer as String] as? Int,
-              layer == 0,
-              let number = info[kCGWindowNumber as String] as? Int else {
+            layer == 0,
+            let number = info[kCGWindowNumber as String] as? Int
+        else {
             return nil
         }
         return CGWindowID(number)

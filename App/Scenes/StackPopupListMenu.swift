@@ -16,24 +16,32 @@ final class StackPopupListMenu: NSObject, NSMenuDelegate {
     /// Subfolder submenus not read yet, keyed by the submenu object.
     private var pendingSubmenus: [ObjectIdentifier: URL] = [:]
 
-    init(rootURL: URL,
-         entries: [FolderContentsLoader.Entry]?,
-         sortOrder: FolderSortOrder,
-         displayMode: FolderDisplayMode,
-         viewMode: FolderViewMode,
-         actions: Actions) {
+    init(
+        rootURL: URL,
+        entries: [FolderContentsLoader.Entry]?,
+        sortOrder: FolderSortOrder,
+        displayMode: FolderDisplayMode,
+        viewMode: FolderViewMode,
+        actions: Actions
+    ) {
         self.sortOrder = sortOrder
         super.init()
         menu.autoenablesItems = false
         fill(menu, directory: rootURL, entries: entries)
         menu.addItem(.separator())
         let options = NSMenuItem(title: String(localized: "Options"), action: nil, keyEquivalent: "")
-        options.submenu = Self.optionsMenu(sortOrder: sortOrder, displayMode: displayMode,
-                                           viewMode: viewMode, actions: actions)
+        options.submenu = Self.optionsMenu(
+            sortOrder: sortOrder,
+            displayMode: displayMode,
+            viewMode: viewMode,
+            actions: actions
+        )
         menu.addItem(options)
-        menu.addItem(ClosureMenuItem(String(localized: "Open in Finder")) {
-            NSWorkspace.shared.open(rootURL)
-        })
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Open in Finder")) {
+                NSWorkspace.shared.open(rootURL)
+            }
+        )
     }
 
     /// Where the bubble's tip goes for a chip: the native tip sits ~3pt above the icon's top.
@@ -74,9 +82,11 @@ final class StackPopupListMenu: NSObject, NSMenuDelegate {
         switch listing {
         case .timedOut:
             menu.addItem(Self.moreItem())
-            menu.addItem(ClosureMenuItem(String(localized: "Open in Finder")) {
-                NSWorkspace.shared.open(directory)
-            })
+            menu.addItem(
+                ClosureMenuItem(String(localized: "Open in Finder")) {
+                    NSWorkspace.shared.open(directory)
+                }
+            )
         case let .rows(rows):
             for row in rows {
                 switch row {
@@ -90,8 +100,10 @@ final class StackPopupListMenu: NSObject, NSMenuDelegate {
                     let submenu = NSMenu(title: entry.name)
                     submenu.autoenablesItems = false
                     submenu.delegate = self
-                    pendingSubmenus[ObjectIdentifier(submenu)] = entry.isAlias
-                        ? (try? URL(resolvingAliasFileAt: entry.url, options: [.withoutUI, .withoutMounting])) ?? entry.url
+                    pendingSubmenus[ObjectIdentifier(submenu)] =
+                        entry.isAlias
+                        ? (try? URL(resolvingAliasFileAt: entry.url, options: [.withoutUI, .withoutMounting]))
+                            ?? entry.url
                         : entry.url
                     item.submenu = submenu
                     menu.addItem(item)
@@ -117,8 +129,12 @@ final class StackPopupListMenu: NSObject, NSMenuDelegate {
         return item
     }
 
-    private static func optionsMenu(sortOrder: FolderSortOrder, displayMode: FolderDisplayMode,
-                                    viewMode: FolderViewMode, actions: Actions) -> NSMenu {
+    private static func optionsMenu(
+        sortOrder: FolderSortOrder,
+        displayMode: FolderDisplayMode,
+        viewMode: FolderViewMode,
+        actions: Actions
+    ) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(PinnedFolderChip.sectionHeader(String(localized: "Sort by")))
@@ -159,7 +175,8 @@ final class StackPopupListMenu: NSObject, NSMenuDelegate {
 
     private static func aliasTargetIsFolder(_ url: URL) -> Bool {
         guard let target = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]),
-              let values = try? target.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]) else { return false }
+            let values = try? target.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        else { return false }
         return values.isDirectory == true && values.isPackage != true
     }
 }

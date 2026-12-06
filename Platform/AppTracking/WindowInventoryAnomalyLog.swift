@@ -1,5 +1,5 @@
-import Darwin
 import CoreGraphics
+import Darwin
 import Foundation
 import os
 
@@ -553,11 +553,13 @@ struct WindowInventoryLogConfiguration {
         defaults: UserDefaults = .standard,
         fileManager: FileManager = .default
     ) -> Self {
-        let library = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first
+        let library =
+            fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first
             ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
         return Self(
             enabled: resolvedEnabled(environment: environment, defaults: defaults),
-            directoryURL: library
+            directoryURL:
+                library
                 .appendingPathComponent("Logs", isDirectory: true)
                 .appendingPathComponent("com.caye.macosdockcc.v2", isDirectory: true),
             maxFileSize: 1_048_576,
@@ -574,11 +576,12 @@ enum WindowInventoryDiagnosticRelations {
     }
 
     private static func normalizedTitle(_ title: String?) -> String {
-        let scalars = title?.unicodeScalars.filter { scalar in
-            scalar.value != 0x200B && scalar.value != 0x200C
-                && scalar.value != 0x200D && scalar.value != 0x2060
-                && scalar.value != 0xFEFF
-        } ?? []
+        let scalars =
+            title?.unicodeScalars.filter { scalar in
+                scalar.value != 0x200B && scalar.value != 0x200C
+                    && scalar.value != 0x200D && scalar.value != 0x2060
+                    && scalar.value != 0xFEFF
+            } ?? []
         return String(String.UnicodeScalarView(scalars))
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
@@ -680,9 +683,10 @@ final class WindowInventoryAnomalyLog {
         self.configuration = configuration
         self.fileManager = fileManager
         self.sessionID = sessionID
-        self.failureReporter = failureReporter ?? { message in
-            Self.systemLogger.error("inventory log disabled after error: \(message, privacy: .public)")
-        }
+        self.failureReporter =
+            failureReporter ?? { message in
+                Self.systemLogger.error("inventory log disabled after error: \(message, privacy: .public)")
+            }
         if configuration.enabled {
             self.queue = DispatchQueue(label: "com.caye.macosdockcc.v2.window-inventory-log", qos: .utility)
         } else {

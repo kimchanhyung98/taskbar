@@ -35,10 +35,11 @@ enum WindowDisplayAttribution {
 
     static func displayUUID(for quartzFrame: CGRect?, table: Table) -> String? {
         guard let frame = quartzFrame,
-              let index = WindowLiftAvoidance.owningContextIndex(
-                  for: frame,
-                  screenCGFrames: table.displays.map(\.cgFrame)
-              ) else { return nil }
+            let index = WindowLiftAvoidance.owningContextIndex(
+                for: frame,
+                screenCGFrames: table.displays.map(\.cgFrame)
+            )
+        else { return nil }
         return table.displays[index].uuid
     }
 }

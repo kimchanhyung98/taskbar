@@ -116,7 +116,7 @@ final class TaskbarPerDisplaySeedController {
 
     private func cancelRetries(advanceGeneration: Bool) {
         if advanceGeneration { retryGeneration &+= 1 }
-        retryWorkItems.forEach { $0.cancel() }
+        for workItem in retryWorkItems { workItem.cancel() }
         retryWorkItems = []
     }
 }

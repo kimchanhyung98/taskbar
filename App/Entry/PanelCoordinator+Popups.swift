@@ -22,8 +22,12 @@ private struct UnitBezierEase {
         timingFunction.getControlPoint(at: 1, values: &p1)
         timingFunction.getControlPoint(at: 2, values: &p2)
         let (p1x, p1y, p2x, p2y) = (Double(p1[0]), Double(p1[1]), Double(p2[0]), Double(p2[1]))
-        cx = 3 * p1x; bx = 3 * (p2x - p1x) - cx; ax = 1 - cx - bx
-        cy = 3 * p1y; by = 3 * (p2y - p1y) - cy; ay = 1 - cy - by
+        cx = 3 * p1x
+        bx = 3 * (p2x - p1x) - cx
+        ax = 1 - cx - bx
+        cy = 3 * p1y
+        by = 3 * (p2y - p1y) - cy
+        ay = 1 - cy - by
     }
 
     private func sampleX(_ t: Double) -> Double { ((ax * t + bx) * t + cx) * t }
@@ -39,7 +43,8 @@ private struct UnitBezierEase {
             if abs(d) < 1e-6 { break }
             t -= dx / d
         }
-        var lo = 0.0, hi = 1.0
+        var lo = 0.0
+        var hi = 1.0
         t = x
         while lo < hi {
             let cur = sampleX(t)
@@ -97,8 +102,11 @@ extension PanelCoordinator {
     /// How this opening of a folder shows. Only a pinned folder's chip reads its view mode; the
     /// count comes from the preload, and without one the grid opens (it takes late content, a
     /// fan's first frame must be whole).
-    private func folderPresentation(path: String, origin: FolderPopupOrigin,
-                                    entries: [FolderContentsLoader.Entry]?) -> FolderPopupView {
+    private func folderPresentation(
+        path: String,
+        origin: FolderPopupOrigin,
+        entries: [FolderContentsLoader.Entry]?
+    ) -> FolderPopupView {
         guard origin == .pinnedFolder else { return .grid }
         let mode = pinnedFolderStore.viewMode(for: path)
         if mode == .list { return .list }
@@ -106,7 +114,8 @@ extension PanelCoordinator {
         let screen = Self.screenGeometry(panelCurrentScreen(panel: dock))
         let stage = StackStage.height(
             screenHeightBelowMenuBar: screen.topUsableY - screen.frame.minY,
-            barOccupiedHeight: layoutMetrics.bottomGap + layoutMetrics.panelHeight)
+            barOccupiedHeight: layoutMetrics.bottomGap + layoutMetrics.panelHeight
+        )
         return FolderViewResolution.resolve(mode: mode, fileCount: entries.count, stageHeight: stage)
     }
 
@@ -119,63 +128,93 @@ extension PanelCoordinator {
             folderCoverStore.sync(paths: pinnedFolderStore.folderPaths)
         }
         // 混合兜底：先查热缓存（0ms，且校验了排序一致性），Miss 则回退到短时 preload（最多阻塞 150ms），确保首帧完整。
-        let preloadedEntries = folderCoverStore.cachedEntries(for: path, order: sortOrder)
+        let preloadedEntries =
+            folderCoverStore.cachedEntries(for: path, order: sortOrder)
             ?? FolderContentsLoader.preload(url: rootURL, timeout: 0.15, order: sortOrder)
 
         switch folderPresentation(path: path, origin: origin, entries: preloadedEntries) {
         case .list:
             presentListPopup(path: path, entries: preloadedEntries, anchorVisibleRect: anchorVisibleRect)
         case let .fan(fileItems, hiddenCount):
-            presentFanPopup(path: path, entries: Array((preloadedEntries ?? []).prefix(fileItems)),
-                            hiddenCount: hiddenCount, anchorVisibleRect: anchorVisibleRect)
+            presentFanPopup(
+                path: path,
+                entries: Array((preloadedEntries ?? []).prefix(fileItems)),
+                hiddenCount: hiddenCount,
+                anchorVisibleRect: anchorVisibleRect
+            )
         case .grid:
             // 首帧完整**包含图标**：预热首批可见格的图标缓存,否则格子先出、图标按解析顺序从左上角逐个浮现。
             if let entries = preloadedEntries {
                 FolderIconResolver.warm(paths: entries.prefix(Self.popupWarmCount).map(\.url.path), timeout: 0.1)
             }
-            let session = beginPopupSession(content: .folder(path: path), origin: origin,
-                                            presentation: .grid, anchor: anchorVisibleRect)
+            let session = beginPopupSession(
+                content: .folder(path: path),
+                origin: origin,
+                presentation: .grid,
+                anchor: anchorVisibleRect
+            )
             presentGridPopup(session) { [weak self] context in
-                self?.makeFolderGridHosting(session: session, rootURL: rootURL, entries: preloadedEntries,
-                                            sortOrder: sortOrder, context: context) ?? NSView()
+                self?.makeFolderGridHosting(
+                    session: session,
+                    rootURL: rootURL,
+                    entries: preloadedEntries,
+                    sortOrder: sortOrder,
+                    context: context
+                ) ?? NSView()
             }
         }
     }
 
-    private func makeFolderGridHosting(session: FolderPopupSession, rootURL: URL,
-                                       entries: [FolderContentsLoader.Entry]?, sortOrder: FolderSortOrder,
-                                       context: StackPopupContext) -> NSView {
+    private func makeFolderGridHosting(
+        session: FolderPopupSession,
+        rootURL: URL,
+        entries: [FolderContentsLoader.Entry]?,
+        sortOrder: FolderSortOrder,
+        context: StackPopupContext
+    ) -> NSView {
         let id = session.id
-        return NSHostingView(rootView: FolderGridPopupView(
-            rootURL: rootURL,
-            initialEntries: entries,
-            sortOrder: sortOrder,
-            context: context,
-            usesLiquidGlass: usesLiquidGlass,
-            onFileOpened: { [weak self] in self?.closeFolderPopup(sessionID: id) },
-            onContentResize: { [weak self] size in self?.repositionFolderPopup(sessionID: id, animated: true, contentSize: size) },
-            onPinFolder: { [weak self] url in self?.pinnedFolderStore.add(url.path) },
-            isFolderPinned: { [weak self] url in self?.pinnedFolderStore.contains(url.path) ?? true }
-        ))
+        return NSHostingView(
+            rootView: FolderGridPopupView(
+                rootURL: rootURL,
+                initialEntries: entries,
+                sortOrder: sortOrder,
+                context: context,
+                usesLiquidGlass: usesLiquidGlass,
+                onFileOpened: { [weak self] in self?.closeFolderPopup(sessionID: id) },
+                onContentResize: { [weak self] size in
+                    self?.repositionFolderPopup(sessionID: id, animated: true, contentSize: size)
+                },
+                onPinFolder: { [weak self] url in self?.pinnedFolderStore.add(url.path) },
+                isFolderPinned: { [weak self] url in self?.pinnedFolderStore.contains(url.path) ?? true }
+            )
+        )
     }
 
     private func openShelfPopup(anchorVisibleRect: CGRect) {
-        shelfStore.prune()   // 打开即剔除已失效的引用（文件被移走/删除）
+        shelfStore.prune()  // 打开即剔除已失效的引用（文件被移走/删除）
         // 同 openFolderPopup：首帧图标全亮,不逐个浮现。
         FolderIconResolver.warm(paths: Array(shelfStore.itemPaths.prefix(Self.popupWarmCount)), timeout: 0.1)
-        let session = beginPopupSession(content: .shelf, origin: .pinnedFolder,
-                                        presentation: .grid, anchor: anchorVisibleRect)
+        let session = beginPopupSession(
+            content: .shelf,
+            origin: .pinnedFolder,
+            presentation: .grid,
+            anchor: anchorVisibleRect
+        )
         let id = session.id
         presentGridPopup(session) { [weak self, shelfStore] context in
-            NSHostingView(rootView: ShelfGridPopupView(
-                shelfStore: shelfStore,
-                context: context,
-                usesLiquidGlass: self?.usesLiquidGlass ?? false,
-                onClosePopup: { [weak self] in self?.closeFolderPopup(sessionID: id) },
-                onContentResize: { [weak self] size in self?.repositionFolderPopup(sessionID: id, animated: true, contentSize: size) },
-                onPinFolder: { [weak self] url in self?.pinnedFolderStore.add(url.path) },
-                isFolderPinned: { [weak self] url in self?.pinnedFolderStore.contains(url.path) ?? true }
-            ))
+            NSHostingView(
+                rootView: ShelfGridPopupView(
+                    shelfStore: shelfStore,
+                    context: context,
+                    usesLiquidGlass: self?.usesLiquidGlass ?? false,
+                    onClosePopup: { [weak self] in self?.closeFolderPopup(sessionID: id) },
+                    onContentResize: { [weak self] size in
+                        self?.repositionFolderPopup(sessionID: id, animated: true, contentSize: size)
+                    },
+                    onPinFolder: { [weak self] url in self?.pinnedFolderStore.add(url.path) },
+                    isFolderPinned: { [weak self] url in self?.pinnedFolderStore.contains(url.path) ?? true }
+                )
+            )
         }
     }
 
@@ -183,21 +222,29 @@ extension PanelCoordinator {
     /// Finder answers the listing in ~1s, far too long to hold the first frame for.
     private func openTrashPopup(anchorVisibleRect: CGRect) {
         let store = TrashStateStore.shared
-        let session = beginPopupSession(content: .trash, origin: .pinnedFolder,
-                                        presentation: .grid, anchor: anchorVisibleRect)
+        let session = beginPopupSession(
+            content: .trash,
+            origin: .pinnedFolder,
+            presentation: .grid,
+            anchor: anchorVisibleRect
+        )
         let id = session.id
         presentGridPopup(session) { [weak self, runtime] context in
-            NSHostingView(rootView: TrashGridPopupView(
-                trashStore: store,
-                context: context,
-                usesLiquidGlass: self?.usesLiquidGlass ?? false,
-                onClosePopup: { [weak self] in self?.closeFolderPopup(sessionID: id) },
-                onContentResize: { [weak self] size in self?.repositionFolderPopup(sessionID: id, animated: true, contentSize: size) },
-                onOpenInFinder: { [weak self] in
-                    self?.closeFolderPopup(sessionID: id)
-                    TrashStateStore.openTrashWindow(runtime: runtime, store: store)
-                }
-            ))
+            NSHostingView(
+                rootView: TrashGridPopupView(
+                    trashStore: store,
+                    context: context,
+                    usesLiquidGlass: self?.usesLiquidGlass ?? false,
+                    onClosePopup: { [weak self] in self?.closeFolderPopup(sessionID: id) },
+                    onContentResize: { [weak self] size in
+                        self?.repositionFolderPopup(sessionID: id, animated: true, contentSize: size)
+                    },
+                    onOpenInFinder: { [weak self] in
+                        self?.closeFolderPopup(sessionID: id)
+                        TrashStateStore.openTrashWindow(runtime: runtime, store: store)
+                    }
+                )
+            )
         }
         // After presenting: the session that just went away cleared the listing when it closed.
         store.loadItems()
@@ -210,15 +257,23 @@ extension PanelCoordinator {
 
     /// Starts a new live session. The old live one, if any, closes the way any outside click
     /// closes it — animated, in its own window — so the two overlap as on the native Dock.
-    private func beginPopupSession(content: PopupContent, origin: FolderPopupOrigin,
-                                   presentation: FolderPopupSession.Presentation,
-                                   anchor: CGRect) -> FolderPopupSession {
+    private func beginPopupSession(
+        content: PopupContent,
+        origin: FolderPopupOrigin,
+        presentation: FolderPopupSession.Presentation,
+        anchor: CGRect
+    ) -> FolderPopupSession {
         onAccessoryWillOpen?(self, .popup)
-        closeDrawer()   // the other units close through `onAccessoryWillOpen`; this one is ours
+        closeDrawer()  // the other units close through `onAccessoryWillOpen`; this one is ours
         if activePopupSession != nil { closeFolderPopup() }
         popupSessionCounter += 1
-        let session = FolderPopupSession(id: popupSessionCounter, content: content, origin: origin,
-                                         presentation: presentation, anchor: anchor)
+        let session = FolderPopupSession(
+            id: popupSessionCounter,
+            content: content,
+            origin: origin,
+            presentation: presentation,
+            anchor: anchor
+        )
         activePopupSession = session
         setAutoHideInhibitor(.folderPopupOpen, active: true)
         if origin == .pinnedFolder, case let .folder(path) = content {
@@ -237,10 +292,14 @@ extension PanelCoordinator {
     /// so it goes on screen transparent first and `reveal` runs — window shown, open animation,
     /// chip swapped, in one turn — once Core Animation reports it has the window's layers. Any
     /// other popup reveals at once. The timer covers a report that never comes.
-    private func revealWhenRendered(_ session: FolderPopupSession, panel: NSPanel,
-                                    reveal: @escaping () -> Void) {
+    private func revealWhenRendered(
+        _ session: FolderPopupSession,
+        panel: NSPanel,
+        reveal: @escaping () -> Void
+    ) {
         guard session.origin == .pinnedFolder, case .folder = session.content,
-              let layer = panel.contentView?.layer else {
+            let layer = panel.contentView?.layer
+        else {
             reveal()
             return
         }
@@ -266,7 +325,8 @@ extension PanelCoordinator {
 
     private func showOpenChip(for session: FolderPopupSession) {
         guard activePopupSession === session, session.origin == .pinnedFolder,
-              case let .folder(path) = session.content else { return }
+            case let .folder(path) = session.content
+        else { return }
         folderPopupPresence.show(path: path, style: .pileArrow, sessionID: session.id)
         folderPopupWillShow(path: path)
     }
@@ -298,8 +358,10 @@ extension PanelCoordinator {
     }
 
     private func newPopupPanel() -> NSPanel {
-        let panel = makeFloatingPanel(contentRect: NSRect(origin: .zero, size: lastPopupSize),
-                                      usesLiquidGlass: usesLiquidGlass)
+        let panel = makeFloatingPanel(
+            contentRect: NSRect(origin: .zero, size: lastPopupSize),
+            usesLiquidGlass: usesLiquidGlass
+        )
         configurePanel(panel, backgroundColor: NSColor(white: 1.0, alpha: 0.0), appliesLevelOverride: false)
         panel.isReleasedWhenClosed = false
         return panel
@@ -317,8 +379,12 @@ extension PanelCoordinator {
             limits: StackGridLayout.limits(
                 screenSize: screenGeometry.frame.size,
                 availablePlateHeight: PanelGeometry.stackPopupAvailablePlateHeight(
-                    anchorVisibleRect: session.anchor, on: screenGeometry)),
-            arrow: arrow)
+                    anchorVisibleRect: session.anchor,
+                    on: screenGeometry
+                )
+            ),
+            arrow: arrow
+        )
 
         let hosting = makeHosting(context)
         hosting.wantsLayer = true
@@ -341,7 +407,11 @@ extension PanelCoordinator {
             lastPopupSize = sync
         }
         let initialFrame = PanelGeometry.folderPopupTargetFrame(
-            anchorVisibleRect: session.anchor, size: lastPopupSize, on: screenGeometry, metrics: layoutMetrics)
+            anchorVisibleRect: session.anchor,
+            size: lastPopupSize,
+            on: screenGeometry,
+            metrics: layoutMetrics
+        )
         lastPopupTargetFrame = initialFrame
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0
@@ -375,8 +445,12 @@ extension PanelCoordinator {
             limits: StackGridLayout.limits(
                 screenSize: screenGeometry.frame.size,
                 availablePlateHeight: PanelGeometry.stackPopupAvailablePlateHeight(
-                    anchorVisibleRect: session.anchor, on: screenGeometry)),
-            arrow: arrow)
+                    anchorVisibleRect: session.anchor,
+                    on: screenGeometry
+                )
+            ),
+            arrow: arrow
+        )
         let hosting = makeHosting(context)
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.0).cgColor
@@ -389,10 +463,18 @@ extension PanelCoordinator {
         let sync = hosting.fittingSize
         if sync.width >= 160, sync.height >= 100 { lastPopupSize = sync }
         let target = PanelGeometry.folderPopupTargetFrame(
-            anchorVisibleRect: session.anchor, size: lastPopupSize, on: screenGeometry, metrics: layoutMetrics)
+            anchorVisibleRect: session.anchor,
+            size: lastPopupSize,
+            on: screenGeometry,
+            metrics: layoutMetrics
+        )
         lastPopupTargetFrame = target
-        animateFolderPopupFrame(session: session, to: target,
-                                duration: PopoverAnimation.openDuration, timingFunction: PopoverAnimation.curve())
+        animateFolderPopupFrame(
+            session: session,
+            to: target,
+            duration: PopoverAnimation.openDuration,
+            timingFunction: PopoverAnimation.curve()
+        )
     }
 
     /// Ends the live session if it is still `sessionID` (content callbacks of a session that has
@@ -413,7 +495,7 @@ extension PanelCoordinator {
         if session.content == .trash { TrashStateStore.shared.clearListing() }
         setAutoHideInhibitor(.folderPopupOpen, active: false)
         removePopupMonitors()
-        cancelFolderPopupFrameTween()   // 关闭时任何在飞的 tween 都要停,免得 orderOut 之后还偷偷挪 frame
+        cancelFolderPopupFrameTween()  // 关闭时任何在飞的 tween 都要停,免得 orderOut 之后还偷偷挪 frame
         folderPopupPresence.clear(sessionID: session.id)
 
         switch session.presentation {
@@ -437,7 +519,8 @@ extension PanelCoordinator {
             // It shrinks or flies back into the chip over the bar's glass, as on the native Dock.
             // Same level as the bar is not enough: the click on the chip that closes it orders the
             // bar's windows above it.
-            let barLevel = ([dockPanel?.level, dockGlassBackgroundPanel?.level].compactMap { $0 } + [.floating])
+            let barLevel =
+                ([dockPanel?.level, dockGlassBackgroundPanel?.level].compactMap { $0 } + [.floating])
                 .map(\.rawValue).max() ?? NSWindow.Level.floating.rawValue
             panel.level = NSWindow.Level(rawValue: barLevel + 1)
             if session.presentation == .fan {
@@ -487,8 +570,10 @@ extension PanelCoordinator {
     /// window's bottom edge when the chip sits lower (only on bars taller than 74pt).
     private func gridScalePivot(_ session: FolderPopupSession, panel: NSPanel) -> CGPoint {
         let frame = panel.frame
-        return CGPoint(x: session.anchor.midX - frame.minX,
-                       y: max(0, session.anchor.midY - frame.minY))
+        return CGPoint(
+            x: session.anchor.midX - frame.minX,
+            y: max(0, session.anchor.midY - frame.minY)
+        )
     }
 
     /// A transform scaling by `scale` about `pivot`. AppKit keeps a layer-backed view's anchor
@@ -501,7 +586,8 @@ extension PanelCoordinator {
 
     private func playGridOpen(_ session: FolderPopupSession) {
         guard let panel = session.panel, let layer = panel.contentView?.layer,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        else { return }
         let pivot = gridScalePivot(session, panel: panel)
         let scale = CABasicAnimation(keyPath: "transform")
         scale.fromValue = NSValue(caTransform3D: Self.scaleTransform(1e-5, about: pivot))
@@ -566,8 +652,14 @@ extension PanelCoordinator {
     }
 
     private func removePopupMonitors() {
-        if let m = popupLocalMonitor  { NSEvent.removeMonitor(m); popupLocalMonitor  = nil }
-        if let m = popupGlobalMonitor { NSEvent.removeMonitor(m); popupGlobalMonitor = nil }
+        if let m = popupLocalMonitor {
+            NSEvent.removeMonitor(m)
+            popupLocalMonitor = nil
+        }
+        if let m = popupGlobalMonitor {
+            NSEvent.removeMonitor(m)
+            popupGlobalMonitor = nil
+        }
     }
 
     /// Whether a screen point is on the live popup — what the user sees, never the window's
@@ -612,9 +704,10 @@ extension PanelCoordinator {
     /// which is only valid outside a SwiftUI update (`fittingSize` reads zero inside one).
     private func repositionFolderPopup(sessionID: Int, animated: Bool, contentSize: CGSize? = nil) {
         guard let session = activePopupSession, session.id == sessionID, session.presentation == .grid,
-              session.panel != nil,
-              let hosting = session.contentHost,
-              let dock = dockPanel else { return }
+            session.panel != nil,
+            let hosting = session.contentHost,
+            let dock = dockPanel
+        else { return }
         // 入场窗口期内一律瞬时校正,不与入场动画叠加出晃动。
         let animated = animated && Date().timeIntervalSince(session.openedAt) > PopoverAnimation.stackDuration
         let size: CGSize
@@ -628,18 +721,29 @@ extension PanelCoordinator {
         lastPopupSize = size
         let screen = panelCurrentScreen(panel: dock)
         let target = PanelGeometry.folderPopupTargetFrame(
-            anchorVisibleRect: session.anchor, size: size, on: Self.screenGeometry(screen), metrics: layoutMetrics)
+            anchorVisibleRect: session.anchor,
+            size: size,
+            on: Self.screenGeometry(screen),
+            metrics: layoutMetrics
+        )
         lastPopupTargetFrame = target
 
         if folderPopupFrameTimer != nil {
             // 正有一个手搓 tween 在飞（多半是刚触发的切换动画）——双重 defer 的兜底校正不能瞬时打断它,
             // 只把它的终点纠正到最新测量值,继续飞。
-            animateFolderPopupFrame(session: session, to: target,
-                                    duration: PopoverAnimation.openDuration, timingFunction: PopoverAnimation.curve())
+            animateFolderPopupFrame(
+                session: session,
+                to: target,
+                duration: PopoverAnimation.openDuration,
+                timingFunction: PopoverAnimation.curve()
+            )
         } else if animated {
-            animateFolderPopupFrame(session: session, to: target,
-                                    duration: Self.layoutAnimationDuration,
-                                    timingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
+            animateFolderPopupFrame(
+                session: session,
+                to: target,
+                duration: Self.layoutAnimationDuration,
+                timingFunction: CAMediaTimingFunction(name: .easeInEaseOut)
+            )
         } else {
             setFolderPopupFrame(target, session: session, display: true)
         }
@@ -659,7 +763,10 @@ extension PanelCoordinator {
     /// 像"用这个尺寸真的锚定在这个 chip 上"。首帧起点用 `start` 自己的中心反推,p=0 时不瞬移；
     /// 终点用锚点配合插值到 target 的宽度,p=1 精确落回 target。
     private func animateFolderPopupFrame(
-        session: FolderPopupSession, to target: NSRect, duration: TimeInterval, timingFunction: CAMediaTimingFunction
+        session: FolderPopupSession,
+        to target: NSRect,
+        duration: TimeInterval,
+        timingFunction: CAMediaTimingFunction
     ) {
         // 已经在飞向同一目标 → 别重启,让它按原时钟走完。
         if folderPopupFrameTimer != nil, folderPopupTweenTarget == target { return }
@@ -692,7 +799,8 @@ extension PanelCoordinator {
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
             Task { @MainActor [weak self] in
                 guard let self, self.folderPopupTweenToken == token,
-                      let session = self.activePopupSession, session.id == sessionID else {
+                    let session = self.activePopupSession, session.id == sessionID
+                else {
                     t.invalidate()
                     return
                 }
@@ -711,9 +819,13 @@ extension PanelCoordinator {
                         desiredBottomY: startBottomY + (endBottomY - startBottomY) * p,
                         size: CGSize(width: width, height: height),
                         margins: startMargins.interpolated(to: endMargins, progress: p),
-                        on: screen)
-                    self.setFolderPopupFrame(NSRect(origin: origin, size: CGSize(width: width, height: height)),
-                                             session: session, display: true)
+                        on: screen
+                    )
+                    self.setFolderPopupFrame(
+                        NSRect(origin: origin, size: CGSize(width: width, height: height)),
+                        session: session,
+                        display: true
+                    )
                 }
             }
         }
@@ -724,34 +836,49 @@ extension PanelCoordinator {
 
     // MARK: - Fan
 
-    private func presentFanPopup(path: String, entries: [FolderContentsLoader.Entry], hiddenCount: Int,
-                                 anchorVisibleRect anchor: CGRect) {
+    private func presentFanPopup(
+        path: String,
+        entries: [FolderContentsLoader.Entry],
+        hiddenCount: Int,
+        anchorVisibleRect anchor: CGRect
+    ) {
         guard let dock = dockPanel else { return }
-        let session = beginPopupSession(content: .folder(path: path), origin: .pinnedFolder,
-                                        presentation: .fan, anchor: anchor)
+        let session = beginPopupSession(
+            content: .folder(path: path),
+            origin: .pinnedFolder,
+            presentation: .fan,
+            anchor: anchor
+        )
         let id = session.id
         let folderURL = URL(fileURLWithPath: path)
         // The first frame is whole: a fan holds at most a screenful of items, warm them all.
         FolderIconResolver.warm(paths: entries.map(\.url.path), timeout: 0.1)
 
         var items = entries.map { StackFanItem(kind: .entry($0), title: $0.name) }
-        items.append(StackFanItem(kind: .openInFinder,
-                                  title: hiddenCount > 0
-                                      ? FolderViewResolution.moreInFinderTitle(hiddenCount: hiddenCount)
-                                      : String(localized: "Open in Finder")))
+        items.append(
+            StackFanItem(
+                kind: .openInFinder,
+                title: hiddenCount > 0
+                    ? FolderViewResolution.moreInFinderTitle(hiddenCount: hiddenCount)
+                    : String(localized: "Open in Finder")
+            )
+        )
         let font = NSFont.systemFont(ofSize: StackFanLayout.labelFontSize)
         let labelSizes = items.map { item in
             StackFanLayout.labelSize(textSize: (item.title as NSString).size(withAttributes: [.font: font]))
         }
         let scale = settingsStore.dockPanelHeight.scale
         let tileCenter = CGPoint(x: anchor.midX, y: anchor.midY)
-        let layout = StackFanLayout(tileCenter: tileCenter,
-                                    squareSide: ChipPillMetrics.bareIconVisibleSlot * scale,
-                                    labelSizes: labelSizes)
+        let layout = StackFanLayout(
+            tileCenter: tileCenter,
+            squareSide: ChipPillMetrics.bareIconVisibleSlot * scale,
+            labelSizes: labelSizes
+        )
         // Items fly out of the cover the chip showed: its pile's layers, or the whole slot when
         // it showed the folder's own icon.
         let slot = ChipPillMetrics.bareIconSlot * scale
-        let showsPile = pinnedFolderStore.displayMode(for: path) == .stack
+        let showsPile =
+            pinnedFolderStore.displayMode(for: path) == .stack
             && !(folderCoverStore.covers[path]?.layers.isEmpty ?? true)
         let slotRect = CGRect(x: tileCenter.x - slot / 2, y: tileCenter.y - slot / 2, width: slot, height: slot)
         let pileRects = items.indices.map { index in
@@ -769,7 +896,10 @@ extension PanelCoordinator {
         session.panel = panel
         let reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let fan = StackPopupFanView(
-            items: items, layout: layout, pileRects: pileRects, windowFrame: flightFrame,
+            items: items,
+            layout: layout,
+            pileRects: pileRects,
+            windowFrame: flightFrame,
             actions: .init(
                 activate: { [weak self] index in
                     guard let self, self.activePopupSession?.id == id else { return }
@@ -785,12 +915,17 @@ extension PanelCoordinator {
                     guard index < entries.count else { return nil }
                     let entry = entries[index]
                     let canPin = entry.isDirectory && !(self?.pinnedFolderStore.contains(entry.url.path) ?? true)
-                    return FileItemMenuBuilder.menu(for: .init(
-                        url: entry.url,
-                        isDirectory: entry.isDirectory,
-                        closePopup: { [weak self] in self?.closeFolderPopup(sessionID: id) },
-                        pinFolder: canPin ? { [weak self] in self?.pinnedFolderStore.add(entry.url.path) } : nil))
-                }))
+                    return FileItemMenuBuilder.menu(
+                        for: .init(
+                            url: entry.url,
+                            isDirectory: entry.isDirectory,
+                            closePopup: { [weak self] in self?.closeFolderPopup(sessionID: id) },
+                            pinFolder: canPin ? { [weak self] in self?.pinnedFolderStore.add(entry.url.path) } : nil
+                        )
+                    )
+                }
+            )
+        )
         session.fanView = fan
         session.contentHost = fan
         panel.contentView = fan
@@ -804,8 +939,12 @@ extension PanelCoordinator {
             // and a transparent panel above the bar's top takes the rest as clicks outside.
             panel.ignoresMouseEvents = true
             let barTop = dock.frame.maxY - Self.shadowPadding
-            let catcherFrame = CGRect(x: flightFrame.minX, y: max(flightFrame.minY, barTop),
-                                      width: flightFrame.width, height: flightFrame.maxY - max(flightFrame.minY, barTop))
+            let catcherFrame = CGRect(
+                x: flightFrame.minX,
+                y: max(flightFrame.minY, barTop),
+                width: flightFrame.width,
+                height: flightFrame.maxY - max(flightFrame.minY, barTop)
+            )
             if catcherFrame.height > 0 {
                 let catcher = makePopupPanel()
                 catcher.contentView = StackPopupClickCatcher { [weak self] in self?.closeFolderPopup(sessionID: id) }
@@ -834,7 +973,8 @@ extension PanelCoordinator {
     /// click in it (a capsule or a gap is a click outside).
     private func fanDidLand(sessionID: Int) {
         guard let session = activePopupSession, session.id == sessionID,
-              let panel = session.panel, let fan = session.fanView else { return }
+            let panel = session.panel, let fan = session.fanView
+        else { return }
         session.clickCatcher?.orderOut(nil)
         if let catcher = session.clickCatcher {
             catcher.close()
@@ -864,7 +1004,8 @@ extension PanelCoordinator {
         panel.setFrame(session.fanFlightFrame, display: true)
         fan.windowWillTake(session.fanFlightFrame)
         CATransaction.commit()
-        let stackShown = pinnedFolderStore.displayMode(for: path) == .stack
+        let stackShown =
+            pinnedFolderStore.displayMode(for: path) == .stack
             && !(folderCoverStore.covers[path]?.layers.isEmpty ?? true)
         let id = session.id
         if stackShown { folderPopupPresence.beginLanding(path: path, sessionID: id) }
@@ -879,8 +1020,12 @@ extension PanelCoordinator {
     // MARK: - List (a real system menu with the Dock's tipped bubble)
 
     private func presentListPopup(path: String, entries: [FolderContentsLoader.Entry]?, anchorVisibleRect: CGRect) {
-        let session = beginPopupSession(content: .folder(path: path), origin: .pinnedFolder,
-                                        presentation: .list, anchor: anchorVisibleRect)
+        let session = beginPopupSession(
+            content: .folder(path: path),
+            origin: .pinnedFolder,
+            presentation: .list,
+            anchor: anchorVisibleRect
+        )
         let id = session.id
         let store = pinnedFolderStore
         let menu = StackPopupListMenu(
@@ -892,13 +1037,19 @@ extension PanelCoordinator {
             actions: .init(
                 setSortOrder: { store.setSortOrder($0, for: path) },
                 setDisplayMode: { store.setDisplayMode($0, for: path) },
-                setViewMode: { store.setViewMode($0, for: path) }))
+                setViewMode: { store.setViewMode($0, for: path) }
+            )
+        )
         session.listMenu = menu
         // Next turn: the chip's tap gesture finishes first. The menu tracks modally from there.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.activePopupSession?.id == id,
-                  let view = self.dockPanel?.contentView, let window = view.window else { return }
-            let tipRect = StackPopupListMenu.tipRect(forChip: anchorVisibleRect, scale: self.settingsStore.dockPanelHeight.scale)
+                let view = self.dockPanel?.contentView, let window = view.window
+            else { return }
+            let tipRect = StackPopupListMenu.tipRect(
+                forChip: anchorVisibleRect,
+                scale: self.settingsStore.dockPanelHeight.scale
+            )
             let rect = view.convert(window.convertFromScreen(tipRect), from: nil)
             menu.popUp(relativeTo: rect, in: view)
             // Back from tracking: the menu is closed, whichever way.
@@ -942,10 +1093,12 @@ extension PanelCoordinator {
     /// other change of view → closed at once and opened again as the new one.
     private func reloadOpenFolderPopup() {
         guard let session = activePopupSession, case let .folder(path) = session.content,
-              session.presentation != .list else { return }
+            session.presentation != .list
+        else { return }
         let rootURL = URL(fileURLWithPath: path)
         let sortOrder = pinnedFolderStore.sortOrder(for: path)
-        let entries = folderCoverStore.cachedEntries(for: path, order: sortOrder)
+        let entries =
+            folderCoverStore.cachedEntries(for: path, order: sortOrder)
             ?? FolderContentsLoader.preload(url: rootURL, timeout: 0.15, order: sortOrder)
         let next = folderPresentation(path: path, origin: session.origin, entries: entries)
         if session.presentation == .grid, next == .grid {
@@ -953,8 +1106,13 @@ extension PanelCoordinator {
                 FolderIconResolver.warm(paths: entries.prefix(Self.popupWarmCount).map(\.url.path), timeout: 0.1)
             }
             reloadGridInPlace(session) { [weak self] context in
-                self?.makeFolderGridHosting(session: session, rootURL: rootURL, entries: entries,
-                                            sortOrder: sortOrder, context: context) ?? NSView()
+                self?.makeFolderGridHosting(
+                    session: session,
+                    rootURL: rootURL,
+                    entries: entries,
+                    sortOrder: sortOrder,
+                    context: context
+                ) ?? NSView()
             }
         } else {
             closeFolderPopup(immediately: true)

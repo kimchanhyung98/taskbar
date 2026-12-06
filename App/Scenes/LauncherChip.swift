@@ -20,8 +20,8 @@ enum LauncherChipLayout {
 struct LauncherChip: View {
     @ObservedObject private var iconRevision = AppIconRevision.shared
     let bundleID: String
-    let isRunning: Bool   // supplied by the displayed zone's runtime/process projection
-    let isHidden: Bool    // supplied by the displayed zone's runtime/process projection
+    let isRunning: Bool  // supplied by the displayed zone's runtime/process projection
+    let isHidden: Bool  // supplied by the displayed zone's runtime/process projection
     /// 访达此刻有没有真窗口（非 app-level 兜底）。**只有默认左键行为的访达分支读它**——
     /// 访达不能隐藏，没窗口时要开主目录——所以名字里带 finder，别拿它当通用的「有没有窗口」用。
     /// **故意不给默认值**：抽屉漏传就会变成「每次点访达都开一个新主目录窗口」，这种错必须是编译错误。
@@ -122,67 +122,69 @@ struct LauncherChip: View {
             showsHover: showsHover
         )
         return face(visual: visual, hover: hover)
-        // 未读角标：**必须挂在两个缩放之前**（owner 2026-08-17）。见 `ChipBadgeView`。
-        .overlay(alignment: .topTrailing) {
-            if let badgeText {
-                ChipBadgeView(text: badgeText, scale: scale)
+            // 未读角标：**必须挂在两个缩放之前**（owner 2026-08-17）。见 `ChipBadgeView`。
+            .overlay(alignment: .topTrailing) {
+                if let badgeText {
+                    ChipBadgeView(text: badgeText, scale: scale)
+                }
             }
-        }
-        // 运行点原本挂在放大**之后**（点不跟着放大），和 `ChipView.bareIconChip` 不一致；
-        // 这次一并对齐：两处都是「图标 + 点 + 角标」整体缩放。
-        .chipQuietHoverScale(quietHoverFeedback,
-                             cardWidth: faceWidth,
-                             scale: scale)
-        .chipPressScale(isTapPressed)
-        .contentShape(Rectangle())
-        // 任务条上悬停由整条那块跟踪区算好后传进来；只有抽屉（`.selfTracked`）才自己挂
-        // `.onHover`，因为那块面板没有跟踪区。成因见 `StripHoverResolution`。
-        .modifier(SelfTrackedHover(enabled: hoverInput == .selfTracked, isHovering: $selfHovering))
-        .onChange(of: isHovering) { hovering in
-            trace("isHovering=\(hovering)")
-            ChipAnimationTrace.event(
-                chipID: bundleID,
-                kind: "launcher",
-                event: ChipAnimationTraceEvent.hover(hovering),
-                isTapPressed: isTapPressed,
-                showsHover: hoverStyle.isExpressive && hovering
+            // 运行点原本挂在放大**之后**（点不跟着放大），和 `ChipView.bareIconChip` 不一致；
+            // 这次一并对齐：两处都是「图标 + 点 + 角标」整体缩放。
+            .chipQuietHoverScale(
+                quietHoverFeedback,
+                cardWidth: faceWidth,
+                scale: scale
             )
-        }
-        .onTapGesture { handlePrimaryTap() }
-        // 启动会话期间点击本来就是 no-op（AGENTS），给按压反馈等于骗人；顺带避开和
-        // 有限弹跳（bounceUp offset）叠在同一个图标上的动画事务。
-        .chipPressGesture(
-            isPressed: $isTapPressed,
-            isEnabled: !isLaunching,
-            onEvent: { pressed in
+            .chipPressScale(isTapPressed)
+            .contentShape(Rectangle())
+            // 任务条上悬停由整条那块跟踪区算好后传进来；只有抽屉（`.selfTracked`）才自己挂
+            // `.onHover`，因为那块面板没有跟踪区。成因见 `StripHoverResolution`。
+            .modifier(SelfTrackedHover(enabled: hoverInput == .selfTracked, isHovering: $selfHovering))
+            .onChange(of: isHovering) { hovering in
+                trace("isHovering=\(hovering)")
                 ChipAnimationTrace.event(
                     chipID: bundleID,
                     kind: "launcher",
-                    event: ChipAnimationTraceEvent.tap(pressed),
-                    isTapPressed: pressed,
-                    showsHover: showsHover
+                    event: ChipAnimationTraceEvent.hover(hovering),
+                    isTapPressed: isTapPressed,
+                    showsHover: hoverStyle.isExpressive && hovering
                 )
             }
-        )
-        .nativeContextMenu { buildLauncherMenu() }
-        .help(displayName)
-        // 格子一空就清按压（理由见 `slotHidden`）。图标此刻透明，这次回弹没人看得见。
-        .onChange(of: slotHidden) { hidden in
-            if hidden, isTapPressed { isTapPressed = false }
-        }
-        .onAppear {
-            trace("appear isLaunching=\(isLaunching)")
-            if isLaunching { startBounce() }
-        }
-        .onDisappear {
-            trace("disappear cleanup")
-            cleanupBounce()
-        }
-        .onChange(of: isLaunching) { newValue in
-            trace("isLaunching=\(newValue)")
-            if newValue { startBounce() } else { stopBounce() }
-        }
-        .onChange(of: bounceUp) { trace("bounceUp=\($0)") }
+            .onTapGesture { handlePrimaryTap() }
+            // 启动会话期间点击本来就是 no-op（AGENTS），给按压反馈等于骗人；顺带避开和
+            // 有限弹跳（bounceUp offset）叠在同一个图标上的动画事务。
+            .chipPressGesture(
+                isPressed: $isTapPressed,
+                isEnabled: !isLaunching,
+                onEvent: { pressed in
+                    ChipAnimationTrace.event(
+                        chipID: bundleID,
+                        kind: "launcher",
+                        event: ChipAnimationTraceEvent.tap(pressed),
+                        isTapPressed: pressed,
+                        showsHover: showsHover
+                    )
+                }
+            )
+            .nativeContextMenu { buildLauncherMenu() }
+            .help(displayName)
+            // 格子一空就清按压（理由见 `slotHidden`）。图标此刻透明，这次回弹没人看得见。
+            .onChange(of: slotHidden) { hidden in
+                if hidden, isTapPressed { isTapPressed = false }
+            }
+            .onAppear {
+                trace("appear isLaunching=\(isLaunching)")
+                if isLaunching { startBounce() }
+            }
+            .onDisappear {
+                trace("disappear cleanup")
+                cleanupBounce()
+            }
+            .onChange(of: isLaunching) { newValue in
+                trace("isLaunching=\(newValue)")
+                if newValue { startBounce() } else { stopBounce() }
+            }
+            .onChange(of: bounceUp) { trace("bounceUp=\($0)") }
     }
 
     /// Width of what the hover lift scales: the bar card, or the whole grid cell.
@@ -194,19 +196,30 @@ struct LauncherChip: View {
     }
 
     private func icon(size: CGFloat, bounceLift: CGFloat) -> some View {
-        Image(nsImage: AppIconResolver.icon(for: bundleID, points: size, displayScale: displayScale,
-                                             colorScheme: colorScheme, allowsRendering: !isPanelHeightResizing))
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
-            .offset(y: bounceUp ? -bounceLift : 0)
-            .animation(.easeInOut(duration: 0.25), value: bounceUp)
+        Image(
+            nsImage: AppIconResolver.icon(
+                for: bundleID,
+                points: size,
+                displayScale: displayScale,
+                colorScheme: colorScheme,
+                allowsRendering: !isPanelHeightResizing
+            )
+        )
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+        .offset(y: bounceUp ? -bounceLift : 0)
+        .animation(.easeInOut(duration: 0.25), value: bounceUp)
     }
 
     /// 同 `ChipView`：拖起来的副本不画圆点（原生 Dock 同款）。
     @ViewBuilder
-    private func runningDot(visual: LauncherChipVisualPlan.Visual, diameter: CGFloat, bottomPadding: CGFloat) -> some View {
+    private func runningDot(
+        visual: LauncherChipVisualPlan.Visual,
+        diameter: CGFloat,
+        bottomPadding: CGFloat
+    ) -> some View {
         if visual.showsRunningDot && !isDragCarrierSnapshot {
             Circle()
                 .fill(theme.runningDot.color)
@@ -222,19 +235,26 @@ struct LauncherChip: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 icon(size: hover.bareIconSize, bounceLift: 6)
-                // 槽位高度 = **静息**图标尺寸。槽位小于图标就会整块往下溢出（.top 对齐），
-                // 结果就是「打开的应用图标和没打开的高度不一样」——本视图画的正是没打开的那种。
-                // 与 `ChipView` 的 iconOnly 分支必须逐字相同。
-                .frame(width: ChipPillMetrics.cardWidth * scale,
-                       height: ChipPillMetrics.bareIconSlot * scale,
-                       alignment: .top)
+                    // 槽位高度 = **静息**图标尺寸。槽位小于图标就会整块往下溢出（.top 对齐），
+                    // 结果就是「打开的应用图标和没打开的高度不一样」——本视图画的正是没打开的那种。
+                    // 与 `ChipView` 的 iconOnly 分支必须逐字相同。
+                    .frame(
+                        width: ChipPillMetrics.cardWidth * scale,
+                        height: ChipPillMetrics.bareIconSlot * scale,
+                        alignment: .top
+                    )
                 Spacer(minLength: 0)
             }
-            .frame(width: ChipPillMetrics.cardWidth * scale,
-                   height: ChipPillMetrics.chipHeight * scale)
+            .frame(
+                width: ChipPillMetrics.cardWidth * scale,
+                height: ChipPillMetrics.chipHeight * scale
+            )
             .overlay(alignment: .bottom) {
-                runningDot(visual: visual, diameter: ChipPillMetrics.runningDotSize * scale,
-                           bottomPadding: ChipPillMetrics.runningDotBottomPadding * scale)
+                runningDot(
+                    visual: visual,
+                    diameter: ChipPillMetrics.runningDotSize * scale,
+                    bottomPadding: ChipPillMetrics.runningDotBottomPadding * scale
+                )
             }
         case .stackCell:
             // The folder popup's cell with an app in it. The dot sits in the icon's own
@@ -257,10 +277,12 @@ struct LauncherChip: View {
         let windowEntries = isRunning ? windowEntriesProvider() : []
         // 菜单运行态跟随「图标所在区的显示态」(isRunning prop)，不再独立问 NSWorkspace——否则待启动区里
         // 进程仍活（关窗不退 / 常驻）的图标会误报「隐藏 / 退出」，与其「已退出」的灰显外观矛盾。
-        let kinds = LauncherMenuPlan.itemKinds(isRunning: isRunning,
-                                               isHidden: isHidden,
-                                               hasWindows: !windowEntries.isEmpty,
-                                               hasMembership: !membershipItems.isEmpty)
+        let kinds = LauncherMenuPlan.itemKinds(
+            isRunning: isRunning,
+            isHidden: isHidden,
+            hasWindows: !windowEntries.isEmpty,
+            hasMembership: !membershipItems.isEmpty
+        )
         // 仅在真要执行 显示/隐藏/退出 时才取 app 对象；取不到就跳过该项（快照短暂陈旧的兜底）。
         let runningApps = Self.regularRunningApplications(bundleID: bundleID)
         for kind in kinds {
@@ -280,16 +302,20 @@ struct LauncherChip: View {
                 }
             case .show:
                 if !runningApps.isEmpty {
-                    menu.addItem(ClosureMenuItem(String(localized: "Show")) {
-                        for app in runningApps { _ = app.unhide() }
-                        runningApps.first?.activate(options: .activateIgnoringOtherApps)
-                    })
+                    menu.addItem(
+                        ClosureMenuItem(String(localized: "Show")) {
+                            for app in runningApps { _ = app.unhide() }
+                            runningApps.first?.activate(options: .activateIgnoringOtherApps)
+                        }
+                    )
                 }
             case .hide:
                 if !runningApps.isEmpty {
-                    menu.addItem(ClosureMenuItem(String(localized: "Hide")) {
-                        for app in runningApps { _ = app.hide() }
-                    })
+                    menu.addItem(
+                        ClosureMenuItem(String(localized: "Hide")) {
+                            for app in runningApps { _ = app.hide() }
+                        }
+                    )
                 }
             case .quit:
                 if !runningApps.isEmpty {
@@ -301,10 +327,9 @@ struct LauncherChip: View {
                     AppMenuBuilder.appendQuitItems(
                         to: menu,
                         bundleID: bundleID,
-                        onForceQuit: { for app in runningApps { _ = app.forceTerminate() } }
-                    ) {
-                        for app in runningApps { _ = app.terminate() }
-                    }
+                        onForceQuit: { for app in runningApps { _ = app.forceTerminate() } },
+                        onQuit: { for app in runningApps { _ = app.terminate() } }
+                    )
                 }
             case .membership:
                 // 成员区前只在「菜单非空且末项不是分隔线」时补线：既给 打开/最近文件 与成员项之间补上
@@ -332,9 +357,13 @@ struct LauncherChip: View {
     }
 
     private func handleTap() {
-        Self.performDefaultTap(bundleID: bundleID, isRunning: isRunning,
-                               finderHasRealWindow: finderHasRealWindow,
-                               launch: { launch() }, onOpen: onPrimaryAction)
+        Self.performDefaultTap(
+            bundleID: bundleID,
+            isRunning: isRunning,
+            finderHasRealWindow: finderHasRealWindow,
+            launch: { launch() },
+            onOpen: onPrimaryAction
+        )
     }
 
     /// 没有注入 `onTap` 时的默认左键行为（抽屉图标就是这一套）。抽成静态、供 `DrawerView` 复用的
@@ -350,8 +379,13 @@ struct LauncherChip: View {
     ///     省略它会静默走错分支。
     ///   - launch: 未运行时怎么启动（调用方自己决定要不要顺带 `onOpen`）。
     ///   - onOpen: 唤出（unhide + open）时的附带动作——抽屉传「关抽屉」。
-    static func performDefaultTap(bundleID: String, isRunning: Bool, finderHasRealWindow: Bool,
-                                  launch: () -> Void, onOpen: (() -> Void)?) {
+    static func performDefaultTap(
+        bundleID: String,
+        isRunning: Bool,
+        finderHasRealWindow: Bool,
+        launch: () -> Void,
+        onOpen: (() -> Void)?
+    ) {
         if isRunning {
             let runningApps = regularRunningApplications(bundleID: bundleID)
             if FinderTaskbarPolicy.isFinder(bundleID) {
@@ -466,18 +500,21 @@ enum AppDisplayNameResolver {
         let center = NSWorkspace.shared.notificationCenter
         let names: [Notification.Name] = [
             NSWorkspace.didLaunchApplicationNotification,
-            NSWorkspace.didTerminateApplicationNotification
+            NSWorkspace.didTerminateApplicationNotification,
         ]
         return names.map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { notification in
-                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey]
-                    as? NSRunningApplication,
-                      let bundleID = app.bundleIdentifier else { return }
+                guard
+                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey]
+                        as? NSRunningApplication,
+                    let bundleID = app.bundleIdentifier
+                else { return }
                 invalidateDisplayName(for: bundleID)
                 // 启动通知自带 `NSRunningApplication`，名字白拿——省掉一次查询，
                 // 也让刚启动的 app 第一帧就有权威名字可比。
                 if name == NSWorkspace.didLaunchApplicationNotification,
-                   let localized = app.localizedName {
+                    let localized = app.localizedName
+                {
                     nameRegistry.observe(name: localized, for: bundleID)
                 }
             }
@@ -488,8 +525,9 @@ enum AppDisplayNameResolver {
         _ = workspaceObservers
         return displayNameCache.value(for: bundleID) {
             if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,
-               let name = running.localizedName, !name.isEmpty {
-                nameRegistry.observe(name: name, for: bundleID)   // 顺手记进注册表，白拿
+                let name = running.localizedName, !name.isEmpty
+            {
+                nameRegistry.observe(name: name, for: bundleID)  // 顺手记进注册表，白拿
                 return name
             }
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
@@ -513,7 +551,8 @@ enum AppDisplayNameResolver {
     ///    **未本地化**的 `CFBundleName`，这就是那条 bug 的直接成因。
     private static func notRunningDisplayName(at url: URL) -> String? {
         if let item = MDItemCreateWithURL(nil, url as CFURL),
-           let spotlight = sanitizedDisplayName(MDItemCopyAttribute(item, kMDItemDisplayName) as? String) {
+            let spotlight = sanitizedDisplayName(MDItemCopyAttribute(item, kMDItemDisplayName) as? String)
+        {
             return spotlight
         }
         let bundle = Bundle(url: url)

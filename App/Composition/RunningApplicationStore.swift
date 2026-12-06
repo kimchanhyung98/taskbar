@@ -113,15 +113,17 @@ final class RunningApplicationStore: ObservableObject {
         uptimeProvider: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.workspace = workspace
-        self.generationProvider = generationProvider ?? { pid in
-            guard ProcessLiveness.isAlive(pid: pid),
-                  let startTime = ProcessLiveness.startTime(pid: pid) else { return nil }
-            return ProcessGeneration(
-                pid: pid,
-                startTimeSeconds: Int64(startTime.tv_sec),
-                startTimeMicroseconds: Int64(startTime.tv_usec)
-            )
-        }
+        self.generationProvider =
+            generationProvider ?? { pid in
+                guard ProcessLiveness.isAlive(pid: pid),
+                    let startTime = ProcessLiveness.startTime(pid: pid)
+                else { return nil }
+                return ProcessGeneration(
+                    pid: pid,
+                    startTimeSeconds: Int64(startTime.tv_sec),
+                    startTimeMicroseconds: Int64(startTime.tv_usec)
+                )
+            }
         self.workspaceObservationProvider = workspaceObservationProvider
         self.uptimeProvider = uptimeProvider
     }
@@ -185,83 +187,95 @@ final class RunningApplicationStore: ObservableObject {
     private func subscribeWorkspaceNotifications() {
         let notificationCenter = workspace.notificationCenter
 
-        observers.append(notificationCenter.addObserver(
-            forName: NSWorkspace.didLaunchApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let application = Self.application(from: notification) else { return }
-            Task { @MainActor [weak self] in
-                guard let self, self.isStarted else { return }
-                self.handleAdmissionCandidate(application)
-                self.requestWorkspaceSweep()
-            }
-        })
-
-        observers.append(notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let application = Self.application(from: notification) else { return }
-            Task { @MainActor [weak self] in
-                guard let self, self.isStarted else { return }
-                self.handleAdmissionCandidate(application)
-                self.requestWorkspaceSweep()
-            }
-        })
-
-        observers.append(notificationCenter.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let application = Self.application(from: notification) else { return }
-            Task { @MainActor [weak self] in
-                guard let self, self.isStarted else { return }
-                self.handleTermination(application)
-                self.publishProjection()
-                self.requestWorkspaceSweep()
-            }
-        })
-
-        observers.append(notificationCenter.addObserver(
-            forName: NSWorkspace.didHideApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let application = Self.application(from: notification) else { return }
-            Task { @MainActor [weak self] in
-                guard let self, self.isStarted else { return }
-                self.update(application, isHidden: true)
-                self.publishProjection()
-            }
-        })
-
-        observers.append(notificationCenter.addObserver(
-            forName: NSWorkspace.didUnhideApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let application = Self.application(from: notification) else { return }
-            Task { @MainActor [weak self] in
-                guard let self, self.isStarted else { return }
-                self.update(application, isHidden: false)
-                self.publishProjection()
-            }
-        })
-
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
-            observers.append(notificationCenter.addObserver(
-                forName: name,
+        observers.append(
+            notificationCenter.addObserver(
+                forName: NSWorkspace.didLaunchApplicationNotification,
                 object: nil,
                 queue: .main
-            ) { [weak self] _ in
+            ) { [weak self] notification in
+                guard let application = Self.application(from: notification) else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.isStarted else { return }
-                    self.requestWorkspaceSweep(force: true)
+                    self.handleAdmissionCandidate(application)
+                    self.requestWorkspaceSweep()
                 }
-            })
+            }
+        )
+
+        observers.append(
+            notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let application = Self.application(from: notification) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.isStarted else { return }
+                    self.handleAdmissionCandidate(application)
+                    self.requestWorkspaceSweep()
+                }
+            }
+        )
+
+        observers.append(
+            notificationCenter.addObserver(
+                forName: NSWorkspace.didTerminateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let application = Self.application(from: notification) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.isStarted else { return }
+                    self.handleTermination(application)
+                    self.publishProjection()
+                    self.requestWorkspaceSweep()
+                }
+            }
+        )
+
+        observers.append(
+            notificationCenter.addObserver(
+                forName: NSWorkspace.didHideApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let application = Self.application(from: notification) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.isStarted else { return }
+                    self.update(application, isHidden: true)
+                    self.publishProjection()
+                }
+            }
+        )
+
+        observers.append(
+            notificationCenter.addObserver(
+                forName: NSWorkspace.didUnhideApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let application = Self.application(from: notification) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.isStarted else { return }
+                    self.update(application, isHidden: false)
+                    self.publishProjection()
+                }
+            }
+        )
+
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            observers.append(
+                notificationCenter.addObserver(
+                    forName: name,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isStarted else { return }
+                        self.requestWorkspaceSweep(force: true)
+                    }
+                }
+            )
         }
     }
 
@@ -278,7 +292,8 @@ final class RunningApplicationStore: ObservableObject {
         }
 
         guard application.activationPolicy != .regular,
-              let identity = processIdentity(for: application) else { return }
+            let identity = processIdentity(for: application)
+        else { return }
         let removedStaleProcess = evictStaleProcessState(for: identity)
         schedulePolicyRechecks(for: application, identity: identity)
         if removedStaleProcess, publishImmediately {
@@ -292,8 +307,9 @@ final class RunningApplicationStore: ObservableObject {
         expectedIdentity: ProcessIdentity? = nil
     ) -> Bool {
         guard application.activationPolicy == .regular,
-              let identity = processIdentity(for: application),
-              expectedIdentity == nil || expectedIdentity == identity else { return false }
+            let identity = processIdentity(for: application),
+            expectedIdentity == nil || expectedIdentity == identity
+        else { return false }
         evictStaleProcessState(for: identity)
         cancelTerminationRecheck(forPID: application.processIdentifier)
         processesByPID[application.processIdentifier] = ProcessState(
@@ -309,7 +325,8 @@ final class RunningApplicationStore: ObservableObject {
     private func evictStaleProcessState(for identity: ProcessIdentity) -> Bool {
         let pid = identity.generation.pid
         guard let state = processesByPID[pid],
-              state.identity.generation != identity.generation else { return false }
+            state.identity.generation != identity.generation
+        else { return false }
         processesByPID.removeValue(forKey: pid)
         return true
     }
@@ -317,7 +334,8 @@ final class RunningApplicationStore: ObservableObject {
     private func update(_ application: NSRunningApplication, isHidden: Bool) {
         let pid = application.processIdentifier
         guard application.activationPolicy == .regular,
-              let identity = processIdentity(for: application) else {
+            let identity = processIdentity(for: application)
+        else {
             processesByPID.removeValue(forKey: pid)
             return
         }
@@ -352,7 +370,8 @@ final class RunningApplicationStore: ObservableObject {
         }
 
         if let recheck = policyRechecksByPID[pid],
-           recheck.identity.generation != currentGeneration || recheck.application === application {
+            recheck.identity.generation != currentGeneration || recheck.application === application
+        {
             cancelPolicyRecheck(forPID: pid)
         }
 
@@ -376,7 +395,7 @@ final class RunningApplicationStore: ObservableObject {
             existing.application = application
             existing.removeTrackedOnNextNonRegularConfirmation =
                 existing.removeTrackedOnNextNonRegularConfirmation
-                    || removeTrackedOnNextNonRegularConfirmation
+                || removeTrackedOnNextNonRegularConfirmation
             policyRechecksByPID[pid] = existing
             return
         }
@@ -409,12 +428,13 @@ final class RunningApplicationStore: ObservableObject {
     private func recheckPolicy(identity: ProcessIdentity, token: UUID) -> Bool {
         let pid = identity.generation.pid
         guard isStarted,
-              let recheck = policyRechecksByPID[pid],
-              recheck.token == token,
-              recheck.identity == identity,
-              processGeneration(pid: pid) == identity.generation,
-              recheck.application.processIdentifier == pid,
-              recheck.application.bundleIdentifier == identity.bundleID else {
+            let recheck = policyRechecksByPID[pid],
+            recheck.token == token,
+            recheck.identity == identity,
+            processGeneration(pid: pid) == identity.generation,
+            recheck.application.processIdentifier == pid,
+            recheck.application.bundleIdentifier == identity.bundleID
+        else {
             cancelPolicyRecheck(forPID: pid, token: token)
             return false
         }
@@ -484,9 +504,10 @@ final class RunningApplicationStore: ObservableObject {
     private func recheckTermination(generation: ProcessGeneration, token: UUID) -> Bool {
         let pid = generation.pid
         guard isStarted,
-              let recheck = terminationRechecksByPID[pid],
-              recheck.token == token,
-              recheck.generation == generation else {
+            let recheck = terminationRechecksByPID[pid],
+            recheck.token == token,
+            recheck.generation == generation
+        else {
             cancelTerminationRecheck(forPID: pid, token: token)
             return false
         }
@@ -504,7 +525,8 @@ final class RunningApplicationStore: ObservableObject {
 
     private func processIdentity(for application: NSRunningApplication) -> ProcessIdentity? {
         guard let bundleID = application.bundleIdentifier, !bundleID.isEmpty,
-              let generation = processGeneration(pid: application.processIdentifier) else { return nil }
+            let generation = processGeneration(pid: application.processIdentifier)
+        else { return nil }
         return ProcessIdentity(generation: generation, bundleID: bundleID)
     }
 
@@ -518,7 +540,8 @@ final class RunningApplicationStore: ObservableObject {
         guard isStarted else { return }
         let now = uptimeProvider()
         if force || lastWorkspaceSweepAt == nil
-            || now - (lastWorkspaceSweepAt ?? now) >= Self.workspaceSweepInterval {
+            || now - (lastWorkspaceSweepAt ?? now) >= Self.workspaceSweepInterval
+        {
             pendingWorkspaceSweepTask?.cancel()
             pendingWorkspaceSweepTask = nil
             reconcileWithWorkspace()
@@ -552,7 +575,8 @@ final class RunningApplicationStore: ObservableObject {
             observations = liveApplications.compactMap { application in
                 let pid = application.processIdentifier
                 guard let bundleID = application.bundleIdentifier, !bundleID.isEmpty,
-                      let generation = processGeneration(pid: pid) else { return nil }
+                    let generation = processGeneration(pid: pid)
+                else { return nil }
                 return RunningStateSweepDecision.Observation(
                     generation: generation,
                     bundleID: bundleID,
@@ -561,8 +585,10 @@ final class RunningApplicationStore: ObservableObject {
                 )
             }
         }
-        let observationsByPID = Dictionary(observations.map { ($0.generation.pid, $0) },
-                                           uniquingKeysWith: { first, _ in first })
+        let observationsByPID = Dictionary(
+            observations.map { ($0.generation.pid, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         let trackedByPID = processesByPID.mapValues { state in
             RunningStateSweepDecision.Tracked(
                 generation: state.identity.generation,
@@ -581,8 +607,10 @@ final class RunningApplicationStore: ObservableObject {
             observationsByPID: observationsByPID,
             currentGenerationsByPID: currentGenerations
         )
-        let applicationsByPID = Dictionary(liveApplications.map { ($0.processIdentifier, $0) },
-                                           uniquingKeysWith: { first, _ in first })
+        let applicationsByPID = Dictionary(
+            liveApplications.map { ($0.processIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         apply(plan, applicationsByPID: applicationsByPID)
     }
 
@@ -626,10 +654,13 @@ final class RunningApplicationStore: ObservableObject {
 
     func confirmNonRegular(pid: pid_t, generation: ProcessGeneration, bundleID: String) {
         guard let state = processesByPID[pid],
-              state.identity.generation == generation,
-              state.bundleID == bundleID else { return }
+            state.identity.generation == generation,
+            state.bundleID == bundleID
+        else { return }
         processesByPID.removeValue(forKey: pid)
-        logger.info("non-regular confirmed: pid=\(pid) \(bundleID, privacy: .public) dropped from the running projection")
+        logger.info(
+            "non-regular confirmed: pid=\(pid) \(bundleID, privacy: .public) dropped from the running projection"
+        )
         publishProjection()
     }
 
@@ -660,7 +691,8 @@ final class RunningApplicationStore: ObservableObject {
         let currentGeneration = processGeneration(pid: pid)
         var observationsByPID: [pid_t: RunningStateSweepDecision.Observation] = [:]
         if let currentGeneration,
-           let bundleID = application.bundleIdentifier, !bundleID.isEmpty {
+            let bundleID = application.bundleIdentifier, !bundleID.isEmpty
+        {
             let isRegular = application.activationPolicy == .regular
             observationsByPID[pid] = RunningStateSweepDecision.Observation(
                 generation: currentGeneration,
@@ -669,15 +701,19 @@ final class RunningApplicationStore: ObservableObject {
                 activationPolicy: isRegular ? .regular : .nonRegular
             )
             if !isRegular {
-                logger.info("policy left .regular: pid=\(pid) \(bundleID, privacy: .public), confirming before dropping the running dot")
+                logger.info(
+                    "policy left .regular: pid=\(pid) \(bundleID, privacy: .public), confirming before dropping the running dot"
+                )
             }
         }
         let plan = RunningStateSweepDecision.plan(
-            trackedByPID: [pid: RunningStateSweepDecision.Tracked(
-                generation: state.identity.generation,
-                bundleID: state.bundleID,
-                isHidden: state.isHidden
-            )],
+            trackedByPID: [
+                pid: RunningStateSweepDecision.Tracked(
+                    generation: state.identity.generation,
+                    bundleID: state.bundleID,
+                    isHidden: state.isHidden
+                )
+            ],
             observationsByPID: observationsByPID,
             currentGenerationsByPID: [pid: currentGeneration]
         )
@@ -686,7 +722,8 @@ final class RunningApplicationStore: ObservableObject {
 
     private func cancelPolicyRecheck(forPID pid: pid_t, token: UUID? = nil) {
         guard let recheck = policyRechecksByPID[pid],
-              token == nil || recheck.token == token else { return }
+            token == nil || recheck.token == token
+        else { return }
         policyRechecksByPID.removeValue(forKey: pid)
         recheck.task.cancel()
     }
@@ -701,7 +738,8 @@ final class RunningApplicationStore: ObservableObject {
 
     private func cancelTerminationRecheck(forPID pid: pid_t, token: UUID? = nil) {
         guard let recheck = terminationRechecksByPID[pid],
-              token == nil || recheck.token == token else { return }
+            token == nil || recheck.token == token
+        else { return }
         terminationRechecksByPID.removeValue(forKey: pid)
         recheck.task.cancel()
     }
@@ -721,9 +759,11 @@ final class RunningApplicationStore: ObservableObject {
         }
         let grouped = Dictionary(grouping: processesByPID.values, by: \ProcessState.bundleID)
         let nextRunning = Set(grouped.keys)
-        let nextHidden = Set(grouped.compactMap { bundleID, processes in
-            processes.allSatisfy(\.isHidden) ? bundleID : nil
-        })
+        let nextHidden = Set(
+            grouped.compactMap { bundleID, processes in
+                processes.allSatisfy(\.isHidden) ? bundleID : nil
+            }
+        )
 
         if runningBundleIDs != nextRunning {
             runningBundleIDs = nextRunning

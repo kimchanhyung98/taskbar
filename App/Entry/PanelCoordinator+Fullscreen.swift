@@ -27,17 +27,26 @@ extension PanelCoordinator {
         // token 式观察者（全仓库统一写法；selector 式是 unowned-unsafe）。queue 传 nil = 在投递线程
         // 同步执行，这两条通知本就在主线程投递，所以时序与原 selector 路径逐字一致；assumeIsolated 只是
         // 把这一事实告诉编译器，不额外加一跳（全屏预测隐藏对这一跳敏感）。
-        workspaceObserverTokens.append(nc.addObserver(
-            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: nil
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleSpaceChange() }
-        })
-        workspaceObserverTokens.append(nc.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil
-        ) { [weak self] note in
-            MainActor.assumeIsolated { self?.handleAppActivated(note) }
-        })
-        lastActiveApplicationPID = NSWorkspace.shared.runningApplications.first(where: { $0.isActive })?.processIdentifier
+        workspaceObserverTokens.append(
+            nc.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleSpaceChange() }
+            }
+        )
+        workspaceObserverTokens.append(
+            nc.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] note in
+                MainActor.assumeIsolated { self?.handleAppActivated(note) }
+            }
+        )
+        lastActiveApplicationPID =
+            NSWorkspace.shared.runningApplications.first(where: { $0.isActive })?.processIdentifier
         fullscreenReconcileTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.fullscreenReconcileIfNeeded() }
         }
@@ -105,17 +114,19 @@ extension PanelCoordinator {
         let screen = panelCurrentScreen(panel: panel)
         let screenCGFrame = Self.toCGRect(screen)
         let ourPID = pid_t(ProcessInfo.processInfo.processIdentifier)
-        guard let candidate = WindowLiftCGWindowProbe.frontmostLargeWindow(
-            on: screenCGFrame,
-            excludingPID: ourPID
-        ) else { return false }
+        guard
+            let candidate = WindowLiftCGWindowProbe.frontmostLargeWindow(
+                on: screenCGFrame,
+                excludingPID: ourPID
+            )
+        else { return false }
 
         let cgBounds = candidate.quartzFrame
         let t: CGFloat = 8
-        return abs(cgBounds.width  - screenCGFrame.width)  < t
+        return abs(cgBounds.width - screenCGFrame.width) < t
             && abs(cgBounds.height - screenCGFrame.height) < t
-            && abs(cgBounds.minX   - screenCGFrame.minX)   < t
-            && abs(cgBounds.minY   - screenCGFrame.minY)   < t
+            && abs(cgBounds.minX - screenCGFrame.minX) < t
+            && abs(cgBounds.minY - screenCGFrame.minY) < t
     }
 
     // MARK: - Async AX fullscreen probe (secondary / fallback)
@@ -223,28 +234,34 @@ extension PanelCoordinator {
 
     private func overlayWindowWatchTick() {
         guard let windowID = overlayWindowWatchID,
-              visibilityState.hideReasons.contains(.fullscreen),
-              let screenCGFrame = currentPanelScreenCGFrame() else {
+            visibilityState.hideReasons.contains(.fullscreen),
+            let screenCGFrame = currentPanelScreenCGFrame()
+        else {
             endOverlayWindowWatch()
             return
         }
         let observation = Self.cgWindowObservation(of: windowID)
-        guard OverlayWindowWatch.shouldRecheck(
-            isOnscreen: observation?.isOnscreen,
-            bounds: observation?.bounds,
-            screenCGFrame: screenCGFrame
-        ) else { return }
+        guard
+            OverlayWindowWatch.shouldRecheck(
+                isOnscreen: observation?.isOnscreen,
+                bounds: observation?.bounds,
+                screenCGFrame: screenCGFrame
+            )
+        else { return }
         endOverlayWindowWatch()
         triggerAsyncFullscreenCheck(source: "overlay-gone-ax")
     }
 
     /// nil = the window no longer exists in the window server.
-    nonisolated private static func cgWindowObservation(of windowID: CGWindowID) -> (isOnscreen: Bool, bounds: CGRect?)? {
+    nonisolated private static func cgWindowObservation(of windowID: CGWindowID) -> (isOnscreen: Bool, bounds: CGRect?)?
+    {
         guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]],
-              let info = list.first(where: { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID })
+            let info = list.first(where: { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID })
         else { return nil }
         let isOnscreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? false
-        let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+        let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap {
+            CGRect(dictionaryRepresentation: $0 as CFDictionary)
+        }
         return (isOnscreen, bounds)
     }
 
@@ -312,10 +329,11 @@ extension PanelCoordinator {
         if isFullscreen {
             if let transaction = fullscreenIntentTransaction {
                 guard expectedIntentGeneration == transaction.generation,
-                      pid == transaction.pid,
-                      screenCGFrame == transaction.screenCGFrame,
-                      isFullscreenIntentContextCurrent(transaction),
-                      visibilityState.confirmFullscreenTransition(generation: transaction.generation) else {
+                    pid == transaction.pid,
+                    screenCGFrame == transaction.screenCGFrame,
+                    isFullscreenIntentContextCurrent(transaction),
+                    visibilityState.confirmFullscreenTransition(generation: transaction.generation)
+                else {
                     return
                 }
                 finishFullscreenIntentTransaction()
@@ -356,9 +374,10 @@ extension PanelCoordinator {
     ///（一块屏进全屏只藏那块屏的条）。
     func beginFullscreenIntent(_ request: FullscreenIntentRequest) {
         guard fullscreenIntentRoutingEnabled,
-              fullscreenIntentTransaction == nil,
-              request.screenCGFrame == currentPanelScreenCGFrame(),
-              lastActiveApplicationPID == request.pid else {
+            fullscreenIntentTransaction == nil,
+            request.screenCGFrame == currentPanelScreenCGFrame(),
+            lastActiveApplicationPID == request.pid
+        else {
             return
         }
         fullscreenIntentGeneration &+= 1
@@ -400,7 +419,8 @@ extension PanelCoordinator {
 
     func cancelFullscreenIntent(generation: UInt64, reason: String) {
         guard fullscreenIntentTransaction?.generation == generation,
-              visibilityState.timeoutFullscreenTransition(generation: generation) else {
+            visibilityState.timeoutFullscreenTransition(generation: generation)
+        else {
             return
         }
         finishFullscreenIntentTransaction()
@@ -438,7 +458,7 @@ extension PanelCoordinator {
         orderDockSurfaceOut()
         capsulePanel?.orderOut(nil)
         drawerPanel?.orderOut(nil)
-        folderPopupPanels.forEach { $0.orderOut(nil) }
+        for panel in folderPopupPanels { panel.orderOut(nil) }
         windowTitleTooltipPanel?.orderOut(nil)
     }
 
@@ -452,11 +472,12 @@ extension PanelCoordinator {
     /// 里就判掉了，到这里的都是真要进全屏空间的。
     func beginFullscreenSpaceIntent(direction: SpaceSwitchDirection) {
         guard fullscreenIntentRoutingEnabled,
-              fullscreenIntentTransaction == nil,
-              fullscreenSpaceIntentGeneration == nil,
-              !isSuspendedForPermissionLoss,
-              // 已经在全屏空间里（任务条本就藏着）→ 没有可闪的东西，别插手。
-              !visibilityState.hideReasons.contains(.fullscreen) else {
+            fullscreenIntentTransaction == nil,
+            fullscreenSpaceIntentGeneration == nil,
+            !isSuspendedForPermissionLoss,
+            // 已经在全屏空间里（任务条本就藏着）→ 没有可闪的东西，别插手。
+            !visibilityState.hideReasons.contains(.fullscreen)
+        else {
             return
         }
         fullscreenIntentGeneration &+= 1
@@ -477,22 +498,25 @@ extension PanelCoordinator {
         lastHideWasForFullscreen = true
         onLogicalVisibilityChanged?(false)
         let fadingPanels = [dockGlassBackgroundPanel, dockPanel, capsulePanel].compactMap { $0 }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.15
-            for panel in fadingPanels { panel.animator().alphaValue = 0 }
-        }, completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                // 淡出期间预测可能已被取消（超时/终审否决），那时条不该藏——恢复 alpha 即可。
-                guard self.fullscreenSpaceIntentGeneration == generation else {
+        NSAnimationContext.runAnimationGroup(
+            { ctx in
+                ctx.duration = 0.15
+                for panel in fadingPanels { panel.animator().alphaValue = 0 }
+            },
+            completionHandler: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    // 淡出期间预测可能已被取消（超时/终审否决），那时条不该藏——恢复 alpha 即可。
+                    guard self.fullscreenSpaceIntentGeneration == generation else {
+                        for panel in fadingPanels { panel.alphaValue = 1 }
+                        return
+                    }
+                    self.orderOutPanelsForFullscreenPrediction()
+                    // 藏好后 alpha 归位：下一次显示（无论哪条路径）不带残值。
                     for panel in fadingPanels { panel.alphaValue = 1 }
-                    return
                 }
-                self.orderOutPanelsForFullscreenPrediction()
-                // 藏好后 alpha 归位：下一次显示（无论哪条路径）不带残值。
-                for panel in fadingPanels { panel.alphaValue = 1 }
             }
-        })
+        )
         fullscreenIntentLogger.notice(
             "space-pending generation=\(generation, privacy: .public) direction=\(direction.rawValue, privacy: .public)"
         )
@@ -515,7 +539,8 @@ extension PanelCoordinator {
 
     private func cancelFullscreenSpaceArrowIntent(generation: UInt64, reason: String) {
         guard fullscreenSpaceIntentGeneration == generation,
-              visibilityState.timeoutFullscreenTransition(generation: generation) else {
+            visibilityState.timeoutFullscreenTransition(generation: generation)
+        else {
             return
         }
         clearFullscreenSpaceArrowIntent()
@@ -569,18 +594,21 @@ extension PanelCoordinator {
         pid: pid_t?,
         confirmationDelay: TimeInterval
     ) -> UInt64? {
-        guard FullscreenSpaceHoldDecision.shouldBegin(
-            isFullscreen: visibilityState.hideReasons.contains(.fullscreen),
-            hasInputIntent: fullscreenIntentTransaction != nil || fullscreenSpaceIntentGeneration != nil
-        ) else {
+        guard
+            FullscreenSpaceHoldDecision.shouldBegin(
+                isFullscreen: visibilityState.hideReasons.contains(.fullscreen),
+                hasInputIntent: fullscreenIntentTransaction != nil || fullscreenSpaceIntentGeneration != nil
+            )
+        else {
             return nil
         }
 
         let screenCGFrame = currentPanelScreenCGFrame()
         let hold: FullscreenSpaceHold
         if let current = fullscreenSpaceHold,
-           current.pid == pid,
-           current.screenCGFrame == screenCGFrame {
+            current.pid == pid,
+            current.screenCGFrame == screenCGFrame
+        {
             hold = current
         } else {
             fullscreenSpaceHoldGeneration &+= 1
@@ -615,11 +643,13 @@ extension PanelCoordinator {
 
     private func confirmFullscreenSpaceHoldWindowed(generation: UInt64) {
         guard let hold = fullscreenSpaceHold,
-              hold.generation == generation else {
+            hold.generation == generation
+        else {
             return
         }
         guard hold.pid == lastActiveApplicationPID,
-              hold.screenCGFrame == currentPanelScreenCGFrame() else {
+            hold.screenCGFrame == currentPanelScreenCGFrame()
+        else {
             finishFullscreenSpaceHold(generation: generation)
             triggerAsyncFullscreenCheck(pid: lastActiveApplicationPID)
             return
@@ -728,7 +758,7 @@ extension PanelCoordinator {
 
     nonisolated private static func cgWindowLayer(of windowID: CGWindowID) -> Int? {
         guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]],
-              let info = list.first(where: { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID })
+            let info = list.first(where: { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID })
         else { return nil }
         return (info[kCGWindowLayer as String] as? NSNumber)?.intValue
     }
@@ -737,8 +767,9 @@ extension PanelCoordinator {
     ///（`type == 4`，按显示器隔离、0.13ms/次，`Docs/05`）。读不到 → nil = 「无信息」。
     private func fullscreenVerdictFromSpaceLayout() -> Bool? {
         guard let panel = dockPanel,
-              let uuid = DisplayIdentity.uuidString(for: panelCurrentScreen(panel: panel)),
-              let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid) else { return nil }
+            let uuid = DisplayIdentity.uuidString(for: panelCurrentScreen(panel: panel)),
+            let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid)
+        else { return nil }
         return layout.fullscreenSpaceIDs.contains(layout.currentSpaceID)
     }
 }

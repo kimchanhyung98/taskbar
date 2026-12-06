@@ -43,7 +43,9 @@ enum FeedbackCategory: String, CaseIterable {
     var placeholder: String {
         switch self {
         case .bug:
-            return String(localized: "What went wrong? What did you do when it happened? Paste any details that might help.")
+            return String(
+                localized: "What went wrong? What did you do when it happened? Paste any details that might help."
+            )
         case .suggestion:
             return String(localized: "What should Tungsten Edge add or improve? Tell us how you'd use it.")
         case .other:
@@ -126,7 +128,8 @@ final class WebsiteFeedbackSubmitter: FeedbackSubmitting {
 
     func submit(_ draft: FeedbackDraft) async throws {
         let payload = try Self.encodedPayload(for: draft)
-        let request = draft.attachments.isEmpty
+        let request =
+            draft.attachments.isEmpty
             ? Self.jsonRequest(payload: payload)
             : try Self.multipartRequest(payload: payload, attachments: draft.attachments)
 
@@ -146,9 +149,9 @@ final class WebsiteFeedbackSubmitter: FeedbackSubmitting {
     /// 宽松解析失败响应里的 `code`。任何异常都退化成 nil，让调用方回落到状态码判断。
     private static func errorCode(in data: Data) -> String? {
         guard !data.isEmpty,
-              let body = try? JSONDecoder().decode(ErrorBody.self, from: data),
-              let code = body.code,
-              !code.isEmpty
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data),
+            let code = body.code,
+            !code.isEmpty
         else { return nil }
         return code
     }
@@ -363,7 +366,9 @@ struct FeedbackAlertContent: Equatable {
         case .unsupportedType:
             self.init(
                 title: String(localized: "File Type Not Supported"),
-                message: String(localized: "Attach a screenshot (PNG, JPEG, GIF, HEIC) or a screen recording (MOV, MP4)."),
+                message: String(
+                    localized: "Attach a screenshot (PNG, JPEG, GIF, HEIC) or a screen recording (MOV, MP4)."
+                ),
                 isWarning: true
             )
         case .tooLarge(.image):
@@ -409,25 +414,37 @@ struct FeedbackAlertContent: Equatable {
         case .rateLimited:
             self.init(
                 title: String(localized: "Sending Too Often"),
-                message: String(localized: "You’ve sent too many messages in a short time. Try again in a little while — your message and attachments are still here."),
+                message: String(
+                    localized:
+                        "You’ve sent too many messages in a short time. Try again in a little while — your message and attachments are still here."
+                ),
                 isWarning: true
             )
         case .attachmentQuota:
             self.init(
                 title: String(localized: "Attachment Limit Reached for Today"),
-                message: String(localized: "Today’s attachment allowance is used up. Remove the attachments to send just the text, try again tomorrow, or email support@tungstenedge.app."),
+                message: String(
+                    localized:
+                        "Today’s attachment allowance is used up. Remove the attachments to send just the text, try again tomorrow, or email support@tungstenedge.app."
+                ),
                 isWarning: true
             )
         case .rejected:
             self.init(
                 title: String(localized: "The Server Didn’t Accept It"),
-                message: String(localized: "Your message or attachments were not accepted. Try shortening the message or using a different file, or email support@tungstenedge.app."),
+                message: String(
+                    localized:
+                        "Your message or attachments were not accepted. Try shortening the message or using a different file, or email support@tungstenedge.app."
+                ),
                 isWarning: true
             )
         case .serverUnavailable:
             self.init(
                 title: String(localized: "Feedback Is Unavailable"),
-                message: String(localized: "The feedback service is temporarily unavailable. Try again later, or email support@tungstenedge.app."),
+                message: String(
+                    localized:
+                        "The feedback service is temporarily unavailable. Try again later, or email support@tungstenedge.app."
+                ),
                 isWarning: true
             )
         case .attachmentUnreadable:

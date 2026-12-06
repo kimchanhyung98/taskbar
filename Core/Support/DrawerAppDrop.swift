@@ -42,8 +42,13 @@ enum DrawerAppDrop {
     /// that has none yet starts at `.end` — or, entering over a dragged app's own cell, where that
     /// cell is. Staying put on the slot is what keeps it from oscillating: the slot opens where
     /// the pointer pushed the neighbour away from.
-    static func hoverPlacement(current: Placement?, point: CGPoint, frames: [String: CGRect],
-                               displayOrder: [String], ghostIDs: [String]) -> Placement {
+    static func hoverPlacement(
+        current: Placement?,
+        point: CGPoint,
+        frames: [String: CGRect],
+        displayOrder: [String],
+        ghostIDs: [String]
+    ) -> Placement {
         let slot = Set(ghostIDs)
         for (index, id) in displayOrder.enumerated() {
             guard let frame = frames[id], frame.contains(point) else { continue }
@@ -108,9 +113,12 @@ enum DrawerDragImageGeometry {
     static func iconRect(bitmapSize: CGSize, cellSize: CGSize, iconSize: CGFloat, iconTop: CGFloat) -> CGRect {
         let bleedX = (bitmapSize.width - cellSize.width) / 2
         let bleedY = (bitmapSize.height - cellSize.height) / 2
-        return CGRect(x: bleedX + (cellSize.width - iconSize) / 2,
-                      y: bitmapSize.height - bleedY - iconTop - iconSize,
-                      width: iconSize, height: iconSize)
+        return CGRect(
+            x: bleedX + (cellSize.width - iconSize) / 2,
+            y: bitmapSize.height - bleedY - iconTop - iconSize,
+            width: iconSize,
+            height: iconSize
+        )
     }
 
     /// The new dragging frame. `iconComponent` is the source image's `.icon` component in the
@@ -119,8 +127,14 @@ enum DrawerDragImageGeometry {
     /// cell's icon, unclamped — a pointer on the source's name stays off the cell's icon, as the
     /// system itself re-places the image by that fraction (`DrawerDragImage`); the origin snaps to
     /// device pixels.
-    static func frame(itemFrame: CGRect, iconComponent: CGRect?, pointer: CGPoint,
-                      bitmapSize: CGSize, cellIconRect: CGRect, backingScale: CGFloat) -> CGRect {
+    static func frame(
+        itemFrame: CGRect,
+        iconComponent: CGRect?,
+        pointer: CGPoint,
+        bitmapSize: CGSize,
+        cellIconRect: CGRect,
+        backingScale: CGFloat
+    ) -> CGRect {
         let icon = iconComponent.map { $0.offsetBy(dx: itemFrame.minX, dy: itemFrame.minY) } ?? itemFrame
         func fraction(_ value: CGFloat, _ start: CGFloat, _ length: CGFloat) -> CGFloat {
             guard length > 0 else { return 0.5 }
@@ -130,8 +144,11 @@ enum DrawerDragImageGeometry {
         let fy = fraction(pointer.y, icon.minY, icon.height)
         let scale = max(backingScale, 1)
         func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
-        return CGRect(x: snap(pointer.x - fx * cellIconRect.width - cellIconRect.minX),
-                      y: snap(pointer.y - fy * cellIconRect.height - cellIconRect.minY),
-                      width: bitmapSize.width, height: bitmapSize.height)
+        return CGRect(
+            x: snap(pointer.x - fx * cellIconRect.width - cellIconRect.minX),
+            y: snap(pointer.y - fy * cellIconRect.height - cellIconRect.minY),
+            width: bitmapSize.width,
+            height: bitmapSize.height
+        )
     }
 }

@@ -27,11 +27,13 @@ struct ShelfTrayArt: View {
 
     private var backPlate: some View {
         RoundedRectangle(cornerRadius: size * 0.215, style: .continuous)
-            .fill(LinearGradient(
-                colors: [Color(white: 0.30), Color(white: 0.19)],
-                startPoint: .top,
-                endPoint: .bottom
-            ))
+            .fill(
+                LinearGradient(
+                    colors: [Color(white: 0.30), Color(white: 0.19)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
     }
 
     // MARK: 纸
@@ -52,11 +54,13 @@ struct ShelfTrayArt: View {
         let width = size * 0.46 * scale
         let height = size * 0.56 * scale
         return RoundedRectangle(cornerRadius: size * 0.05, style: .continuous)
-            .fill(LinearGradient(
-                colors: [Color(white: 0.99), Color(white: 0.90)],
-                startPoint: .top,
-                endPoint: .bottom
-            ))
+            .fill(
+                LinearGradient(
+                    colors: [Color(white: 0.99), Color(white: 0.90)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
             .frame(width: width, height: height)
             .rotationEffect(.degrees(rotation))
             // 纸的下半截被前袋盖住，所以整体上移：露出的只是上沿。
@@ -69,11 +73,13 @@ struct ShelfTrayArt: View {
     /// 半透明是关键：纸从它背后透出来一点，才有"装在袋子里"的层次。
     private var frontPocket: some View {
         PocketShape()
-            .fill(LinearGradient(
-                colors: [Color(white: 0.46).opacity(0.94), Color(white: 0.22).opacity(0.97)],
-                startPoint: .topLeading,
-                endPoint: .bottom
-            ))
+            .fill(
+                LinearGradient(
+                    colors: [Color(white: 0.46).opacity(0.94), Color(white: 0.22).opacity(0.97)],
+                    startPoint: .topLeading,
+                    endPoint: .bottom
+                )
+            )
             .frame(width: size, height: size)
     }
 }

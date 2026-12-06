@@ -82,8 +82,8 @@ enum LicenseVerifier {
         }
 
         guard let payloadBytes = decodeBase64URL(String(segments[0])),
-              let signature = decodeBase64URL(String(segments[1])),
-              signature.count == 64
+            let signature = decodeBase64URL(String(segments[1])),
+            signature.count == 64
         else {
             return .failure(.malformedEncoding)
         }
@@ -139,7 +139,8 @@ enum LicenseVerifier {
 
     /// base64url（`-` `_`，不带补位）→ 字节。补位是可选的：发放端不带，手工粘贴的可能带。
     private static func decodeBase64URL(_ text: String) -> Data? {
-        var normalized = text
+        var normalized =
+            text
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         let remainder = normalized.count % 4

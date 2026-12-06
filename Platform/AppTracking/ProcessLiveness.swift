@@ -72,16 +72,19 @@ final class ProcessGenerationCache<Value> {
 
     func remember(_ value: Value, for pid: pid_t) {
         guard let start = startTime(pid) else { return }
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         entries[pid] = Entry(startTime: start, value: value)
     }
 
     /// nil when nothing was remembered, the process is gone, or the pid now belongs to a new process.
     func value(for pid: pid_t) -> Value? {
         guard let start = startTime(pid) else { return nil }
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard let entry = entries[pid],
-              entry.startTime.tv_sec == start.tv_sec, entry.startTime.tv_usec == start.tv_usec else {
+            entry.startTime.tv_sec == start.tv_sec, entry.startTime.tv_usec == start.tv_usec
+        else {
             entries[pid] = nil
             return nil
         }

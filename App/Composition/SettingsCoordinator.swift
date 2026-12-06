@@ -116,7 +116,10 @@ final class SettingsCoordinator: ObservableObject {
 
     func setTaskbarHeight(_ height: DockPanelHeight, token: UInt64? = nil) {
         if let token,
-           layoutSessionAcceptsHandler?(token, .height) == false { return }
+            layoutSessionAcceptsHandler?(token, .height) == false
+        {
+            return
+        }
         guard store.dockPanelHeight != height else { return }
         store.setDockPanelHeight(height)
     }
@@ -217,8 +220,9 @@ final class SettingsCoordinator: ObservableObject {
         let generation = nativeDockRefreshGeneration
         let state = await nativeDockPreferencesService.currentAutohideState()
         guard !Task.isCancelled,
-              !nativeDockWriteInFlight,
-              generation == nativeDockRefreshGeneration else { return false }
+            !nativeDockWriteInFlight,
+            generation == nativeDockRefreshGeneration
+        else { return false }
         _ = reconcileNativeDockMirror(using: state)
         return true
     }
@@ -248,11 +252,13 @@ final class SettingsCoordinator: ObservableObject {
     /// （四象限见 `AutoHideToggleMenuModel.resolvedStoreDelay`）。这里**不弹窗**：
     /// 弹窗归调用方，两套界面的弹法不一样（菜单用 NSAlert，设置窗口用附着式 alert）。
     func applyNativeDock(target: Double) async -> NativeDockApplyOutcome {
-        await applyNativeDock(recommendations: NativeDockRecommendations(
-            autoHideDelay: target,
-            minimizeEffectScale: false,
-            minimizeIntoAppIcon: false
-        ))
+        await applyNativeDock(
+            recommendations: NativeDockRecommendations(
+                autoHideDelay: target,
+                minimizeEffectScale: false,
+                minimizeIntoAppIcon: false
+            )
+        )
     }
 
     /// 引导那一屏的批量写入。**四象限回读只对 `autohide` 那一半负责**：只勾了最小化两项时

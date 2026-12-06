@@ -91,9 +91,14 @@ final class AppWindowObserver {
         }
         if kind == .retry {
             let retryAt = subscriptions.record(for: cgWindowID)?.retryAt ?? now
-            return .retryDue(WindowSubscriptionRetryCandidate(
-                pid: pid, cgWindowID: cgWindowID, element: key, retryAt: retryAt
-            ))
+            return .retryDue(
+                WindowSubscriptionRetryCandidate(
+                    pid: pid,
+                    cgWindowID: cgWindowID,
+                    element: key,
+                    retryAt: retryAt
+                )
+            )
         }
         return .attempted(perform(obs, key: key, cgWindowID: cgWindowID, kind: kind, timeLimit: nil))
     }
@@ -101,14 +106,19 @@ final class AppWindowObserver {
     func isRetryValid(_ candidate: WindowSubscriptionRetryCandidate<AXElementKey>) -> Bool {
         guard observer != nil, candidate.pid == pid else { return false }
         return subscriptions.attemptKind(
-            cgWindowID: candidate.cgWindowID, element: candidate.element, now: clock()
+            cgWindowID: candidate.cgWindowID,
+            element: candidate.element,
+            now: clock()
         ) == .retry
     }
 
     func performRetry(_ candidate: WindowSubscriptionRetryCandidate<AXElementKey>) -> WindowSubscriptionAttemptReport? {
         guard let obs = observer, isRetryValid(candidate) else { return nil }
         return perform(
-            obs, key: candidate.element, cgWindowID: candidate.cgWindowID, kind: .retry,
+            obs,
+            key: candidate.element,
+            cgWindowID: candidate.cgWindowID,
+            kind: .retry,
             timeLimit: Self.retryTimeLimit
         )
     }
@@ -144,8 +154,11 @@ final class AppWindowObserver {
         var stop: WindowSubscriptionStop = .completed
         attempt: for (index, item) in begun.items.enumerated() {
             switch WindowSubscriptionAttemptPolicy.step(
-                item: item, index: index, sawTimeout: sawTimeout,
-                elapsed: clock() - start, timeLimit: timeLimit
+                item: item,
+                index: index,
+                sawTimeout: sawTimeout,
+                elapsed: clock() - start,
+                timeLimit: timeLimit
             ) {
             case .send: break
             case .skip: continue attempt
@@ -156,7 +169,10 @@ final class AppWindowObserver {
             let result = AXObserverAddNotification(obs, key.e, item.notificationName, selfPtr)
             results[item] = result
             subscriptions.record(cgWindowID: cgWindowID, item: item, result: result)
-            if result == .invalidUIElement { stop = .dead; break attempt }
+            if result == .invalidUIElement {
+                stop = .dead
+                break attempt
+            }
             if result == .cannotComplete { sawTimeout = true }
             switch result {
             case .success, .notificationAlreadyRegistered, .notificationUnsupported: break
@@ -197,17 +213,20 @@ final class AppWindowObserver {
             // Ledger fallback: a dropped minimize would leave `seat.isMinimized` false, and the
             // absence fallback relies on that flag for subscribed windows.
             if let cgID = AXWindowReader.cgWindowID(for: element)
-                ?? subscriptions.cgWindowID(forElement: AXElementKey(e: element)) {
+                ?? subscriptions.cgWindowID(forElement: AXElementKey(e: element))
+            {
                 onWindowMinimized?(pid, cgID)
             }
         } else if notifStr == (kAXWindowDeminiaturizedNotification as String) {
             if let cgID = AXWindowReader.cgWindowID(for: element)
-                ?? subscriptions.cgWindowID(forElement: AXElementKey(e: element)) {
+                ?? subscriptions.cgWindowID(forElement: AXElementKey(e: element))
+            {
                 onWindowDeminiaturized?(pid, cgID)
             }
         } else if notifStr == (kAXTitleChangedNotification as String) {
             if let cgID = AXWindowReader.cgWindowID(for: element)
-                ?? subscriptions.cgWindowID(forElement: AXElementKey(e: element)) {
+                ?? subscriptions.cgWindowID(forElement: AXElementKey(e: element))
+            {
                 onTitleChanged?(pid, cgID)
             }
         }
@@ -227,8 +246,8 @@ struct WindowSubscriptionAttemptReport {
     let durationMs: Double
 }
 
-private extension WindowSubscriptionItem {
-    var notificationName: CFString {
+extension WindowSubscriptionItem {
+    fileprivate var notificationName: CFString {
         switch self {
         case .destroyed: return kAXUIElementDestroyedNotification as CFString
         case .miniaturized: return kAXWindowMiniaturizedNotification as CFString

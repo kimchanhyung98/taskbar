@@ -59,7 +59,7 @@ enum FeedbackAttachmentCheck {
         "gif": (.image, "image/gif"),
         "heic": (.image, "image/heic"),
         "mp4": (.video, "video/mp4"),
-        "mov": (.video, "video/quicktime")
+        "mov": (.video, "video/quicktime"),
     ]
 
     static func kind(forFileName name: String) -> Kind? {

@@ -28,7 +28,8 @@ extension PanelCoordinator {
         }
 
         guard let uuid = DisplayIdentity.uuidString(for: panelCurrentScreen(panel: dock)),
-              let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid) else {
+            let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid)
+        else {
             spaceMembershipRepairInFlight = false
             return
         }
@@ -36,7 +37,7 @@ extension PanelCoordinator {
 
         let broken = repairCandidates.filter { panel in
             guard let owned = WindowSpaceMembershipReader.spaceIDs(forWindowNumber: panel.windowNumber)
-            else { return false }   // 读不到 = 不知道，不能当成「丢了」
+            else { return false }  // 读不到 = 不知道，不能当成「丢了」
             return !AllSpacesMembership.missingSpaceIDs(
                 windowSpaceIDs: owned,
                 desktopSpaceIDs: desktops

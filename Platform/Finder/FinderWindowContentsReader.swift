@@ -57,13 +57,19 @@ struct FinderWindowContentsReader {
     @MainActor
     func target(for reference: FinderWindowReference, requestID: String? = nil) throws -> FinderWindowContentsTarget {
         let requestID = requestID ?? "none"
-        Self.logger.info("target-start request=\(requestID, privacy: .public) pid=\(reference.pid, privacy: .public) cgWindowID=\(reference.cgWindowID.map(String.init) ?? "nil", privacy: .public)")
+        Self.logger.info(
+            "target-start request=\(requestID, privacy: .public) pid=\(reference.pid, privacy: .public) cgWindowID=\(reference.cgWindowID.map(String.init) ?? "nil", privacy: .public)"
+        )
         guard AXIsProcessTrusted() else {
-            Self.logger.error("target-failed request=\(requestID, privacy: .public) reason=missing-accessibility-permission")
+            Self.logger.error(
+                "target-failed request=\(requestID, privacy: .public) reason=missing-accessibility-permission"
+            )
             throw FinderWindowContentsError.missingAccessibilityPermission
         }
         guard reference.pid > 0,
-              NSRunningApplication(processIdentifier: reference.pid)?.bundleIdentifier == FinderWindowRules.bundleIdentifier else {
+            NSRunningApplication(processIdentifier: reference.pid)?.bundleIdentifier
+                == FinderWindowRules.bundleIdentifier
+        else {
             Self.logger.error("target-failed request=\(requestID, privacy: .public) reason=missing-finder-process")
             throw FinderWindowContentsError.missingFinderProcess
         }
@@ -74,34 +80,60 @@ struct FinderWindowContentsReader {
 
         let axStart = CFAbsoluteTimeGetCurrent()
         let windows = finderAXWindows(pid: reference.pid, requestID: requestID)
-        Self.logger.info("ax-end request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: axStart), privacy: .public) windowCount=\(windows.count, privacy: .public)")
+        Self.logger.info(
+            "ax-end request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: axStart), privacy: .public) windowCount=\(windows.count, privacy: .public)"
+        )
         guard let targetWindow = windows.first(where: { $0.cgWindowID == cgWindowID }) else {
-            Self.logger.error("target-failed request=\(requestID, privacy: .public) reason=ax-window-not-found targetCgWindowID=\(cgWindowID, privacy: .public)")
+            Self.logger.error(
+                "target-failed request=\(requestID, privacy: .public) reason=ax-window-not-found targetCgWindowID=\(cgWindowID, privacy: .public)"
+            )
             throw FinderWindowContentsError.windowNotFound
         }
 
         let documentStart = CFAbsoluteTimeGetCurrent()
-        if let documentURL = fileDirectoryURL(from: targetWindow.element, attribute: kAXDocumentAttribute as CFString, label: "document", requestID: requestID) {
-            Self.logger.info("document-url-succeeded request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: documentStart), privacy: .public) path=\(documentURL.path, privacy: .public)")
+        if let documentURL = fileDirectoryURL(
+            from: targetWindow.element,
+            attribute: kAXDocumentAttribute as CFString,
+            label: "document",
+            requestID: requestID
+        ) {
+            Self.logger.info(
+                "document-url-succeeded request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: documentStart), privacy: .public) path=\(documentURL.path, privacy: .public)"
+            )
             return .folderURL(documentURL)
         }
-        Self.logger.info("document-url-unavailable request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: documentStart), privacy: .public)")
+        Self.logger.info(
+            "document-url-unavailable request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: documentStart), privacy: .public)"
+        )
 
         let axURLStart = CFAbsoluteTimeGetCurrent()
-        if let axURL = fileDirectoryURL(from: targetWindow.element, attribute: kAXURLAttribute as CFString, label: "ax-url", requestID: requestID) {
-            Self.logger.info("ax-url-succeeded request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: axURLStart), privacy: .public) path=\(axURL.path, privacy: .public)")
+        if let axURL = fileDirectoryURL(
+            from: targetWindow.element,
+            attribute: kAXURLAttribute as CFString,
+            label: "ax-url",
+            requestID: requestID
+        ) {
+            Self.logger.info(
+                "ax-url-succeeded request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: axURLStart), privacy: .public) path=\(axURL.path, privacy: .public)"
+            )
             return .folderURL(axURL)
         }
-        Self.logger.info("ax-url-unavailable request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: axURLStart), privacy: .public)")
+        Self.logger.info(
+            "ax-url-unavailable request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: axURLStart), privacy: .public)"
+        )
 
         let automationStart = CFAbsoluteTimeGetCurrent()
         let automationStatus = Self.finderAutomationPermissionStatus(askUserIfNeeded: false)
-        Self.logger.info("automation-preflight request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: automationStart), privacy: .public) status=\(automationStatus, privacy: .public)")
+        Self.logger.info(
+            "automation-preflight request=\(requestID, privacy: .public) elapsedMS=\(Self.elapsedMS(since: automationStart), privacy: .public) status=\(automationStatus, privacy: .public)"
+        )
         guard automationStatus == noErr else {
             throw FinderWindowContentsError.automationPermissionRequired
         }
 
-        Self.logger.info("target-kind request=\(requestID, privacy: .public) kind=apple-events-fallback title=\(targetWindow.title, privacy: .public)")
+        Self.logger.info(
+            "target-kind request=\(requestID, privacy: .public) kind=apple-events-fallback title=\(targetWindow.title, privacy: .public)"
+        )
         return .appleEvents(
             FinderWindowAppleEventsTarget(
                 title: targetWindow.title,
@@ -110,15 +142,26 @@ struct FinderWindowContentsReader {
         )
     }
 
-    static func folderURLViaAppleEvents(for target: FinderWindowAppleEventsTarget, requestID: String? = nil) throws -> URL {
+    static func folderURLViaAppleEvents(
+        for target: FinderWindowAppleEventsTarget,
+        requestID: String? = nil
+    ) throws -> URL {
         let requestID = requestID ?? "none"
         let finderWindows = readFinderWindowsViaAppleEvents(requestID: requestID)
-        let matched = FinderAppleEventMatcher.matchAppleEventWindow(target: target, candidates: finderWindows, requestID: requestID)
+        let matched = FinderAppleEventMatcher.matchAppleEventWindow(
+            target: target,
+            candidates: finderWindows,
+            requestID: requestID
+        )
         guard let matched else {
-            logger.error("ae-failed request=\(requestID, privacy: .public) reason=no-unique-match candidateCount=\(finderWindows.count, privacy: .public)")
+            logger.error(
+                "ae-failed request=\(requestID, privacy: .public) reason=no-unique-match candidateCount=\(finderWindows.count, privacy: .public)"
+            )
             throw FinderWindowContentsError.unsupportedWindow
         }
-        logger.info("ae-match-succeeded request=\(requestID, privacy: .public) path=\(matched.url.path, privacy: .public)")
+        logger.info(
+            "ae-match-succeeded request=\(requestID, privacy: .public) path=\(matched.url.path, privacy: .public)"
+        )
         return matched.url
     }
 
@@ -126,7 +169,9 @@ struct FinderWindowContentsReader {
         let requestID = requestID ?? "none"
         let start = CFAbsoluteTimeGetCurrent()
         let status = finderAutomationPermissionStatus(askUserIfNeeded: true)
-        logger.info("automation-request request=\(requestID, privacy: .public) elapsedMS=\(elapsedMS(since: start), privacy: .public) status=\(status, privacy: .public)")
+        logger.info(
+            "automation-request request=\(requestID, privacy: .public) elapsedMS=\(elapsedMS(since: start), privacy: .public) status=\(status, privacy: .public)"
+        )
         return status == noErr
     }
 
@@ -136,15 +181,16 @@ struct FinderWindowContentsReader {
         case let .success(windows):
             let trackable: [AXFinderWindow] = windows.compactMap { snapshot -> AXFinderWindow? in
                 guard let cgWindowID = snapshot.cgWindowID,
-                      let title = snapshot.title,
-                      let bounds = snapshot.bounds,
-                      FinderWindowRules.isTrackable(
+                    let title = snapshot.title,
+                    let bounds = snapshot.bounds,
+                    FinderWindowRules.isTrackable(
                         title: snapshot.title,
                         role: snapshot.role,
                         subrole: snapshot.subrole,
                         bounds: snapshot.bounds,
                         isMinimized: snapshot.isMinimized
-                      ) else {
+                    )
+                else {
                     return nil
                 }
                 return AXFinderWindow(
@@ -154,7 +200,9 @@ struct FinderWindowContentsReader {
                     element: snapshot.element
                 )
             }
-            Self.logger.info("ax-filtered request=\(requestID, privacy: .public) rawCount=\(windows.count, privacy: .public) trackableCount=\(trackable.count, privacy: .public)")
+            Self.logger.info(
+                "ax-filtered request=\(requestID, privacy: .public) rawCount=\(windows.count, privacy: .public) trackableCount=\(trackable.count, privacy: .public)"
+            )
             return trackable
         case .unread:
             Self.logger.error("ax-unread request=\(requestID, privacy: .public) pid=\(pid, privacy: .public)")
@@ -162,18 +210,27 @@ struct FinderWindowContentsReader {
         }
     }
 
-    private func fileDirectoryURL(from element: AXUIElement, attribute: CFString, label: String, requestID: String) -> URL? {
+    private func fileDirectoryURL(
+        from element: AXUIElement,
+        attribute: CFString,
+        label: String,
+        requestID: String
+    ) -> URL? {
         var value: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(element, attribute, &value)
         guard status == .success, let value else {
-            Self.logger.info("ax-url-raw request=\(requestID, privacy: .public) label=\(label, privacy: .public) status=\(status.rawValue, privacy: .public) valueType=nil")
+            Self.logger.info(
+                "ax-url-raw request=\(requestID, privacy: .public) label=\(label, privacy: .public) status=\(status.rawValue, privacy: .public) valueType=nil"
+            )
             return nil
         }
 
         let url = Self.url(fromAXValue: value)
         let rawURL = url
         let validURL = rawURL.flatMap(FinderAppleEventMatcher.validDirectoryURL)
-        Self.logger.info("ax-url-raw request=\(requestID, privacy: .public) label=\(label, privacy: .public) status=\(status.rawValue, privacy: .public) isFileURL=\((rawURL?.isFileURL ?? false), privacy: .public) validDirectory=\((validURL != nil), privacy: .public) raw=\(rawURL?.absoluteString ?? "nil", privacy: .public)")
+        Self.logger.info(
+            "ax-url-raw request=\(requestID, privacy: .public) label=\(label, privacy: .public) status=\(status.rawValue, privacy: .public) isFileURL=\((rawURL?.isFileURL ?? false), privacy: .public) validDirectory=\((validURL != nil), privacy: .public) raw=\(rawURL?.absoluteString ?? "nil", privacy: .public)"
+        )
         return validURL
     }
 
@@ -194,12 +251,17 @@ struct FinderWindowContentsReader {
         let script = FinderAppleEventMatcher.appleEventWindowListingScript()
         var error: NSDictionary?
         guard let descriptor = NSAppleScript(source: script)?.executeAndReturnError(&error),
-              let output = descriptor.stringValue else {
-            logger.error("ae-script-failed request=\(requestID, privacy: .public) error=\(String(describing: error), privacy: .public)")
+            let output = descriptor.stringValue
+        else {
+            logger.error(
+                "ae-script-failed request=\(requestID, privacy: .public) error=\(String(describing: error), privacy: .public)"
+            )
             return []
         }
         let parseResult = FinderAppleEventMatcher.parseAppleEventWindowOutput(output)
-        logger.info("ae-script-succeeded request=\(requestID, privacy: .public) rawLineCount=\(parseResult.rawLineCount, privacy: .public) validURLCount=\(parseResult.validURLCount, privacy: .public) validWindowCount=\(parseResult.windows.count, privacy: .public) firstError=\(parseResult.firstErrorSummary ?? "none", privacy: .public)")
+        logger.info(
+            "ae-script-succeeded request=\(requestID, privacy: .public) rawLineCount=\(parseResult.rawLineCount, privacy: .public) validURLCount=\(parseResult.validURLCount, privacy: .public) validWindowCount=\(parseResult.windows.count, privacy: .public) firstError=\(parseResult.firstErrorSummary ?? "none", privacy: .public)"
+        )
         return parseResult.windows
     }
 

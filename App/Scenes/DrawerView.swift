@@ -1,6 +1,6 @@
 import AppKit
-import os
 import SwiftUI
+import os
 
 /// The drawer is **app-centric**: one icon per bundleID, in the single order [[DrawerOrderStore]]
 /// keeps. Running state never decides a position — it only picks how a cell looks and acts
@@ -138,11 +138,16 @@ struct DrawerView: View {
     /// cells may add a row.
     private func gridShape(cellIDs: [String]) -> DrawerGridShape.Result {
         let delta = dragController.drawerConversionDelta
-        let settled = DrawerGridShape.settledCount(visibleIDs: visibleMembers,
-                                                   convertedInID: delta.convertedInID,
-                                                   convertedOutID: delta.convertedOutID)
-        let basis = DrawerGridShape.columnBasis(heldCount: showing.heldCount(capturing: settled),
-                                                settledCount: settled, actualCount: cellIDs.count)
+        let settled = DrawerGridShape.settledCount(
+            visibleIDs: visibleMembers,
+            convertedInID: delta.convertedInID,
+            convertedOutID: delta.convertedOutID
+        )
+        let basis = DrawerGridShape.columnBasis(
+            heldCount: showing.heldCount(capturing: settled),
+            settledCount: settled,
+            actualCount: cellIDs.count
+        )
         return DrawerGridShape.resolve(settledCount: basis, actualCount: cellIDs.count, limits: limits)
     }
 
@@ -150,16 +155,18 @@ struct DrawerView: View {
         // One grid in the drawer's own order: the folder popup's chrome with apps in its cells.
         let ids = gridIDs
         let shape = gridShape(cellIDs: ids)
-        return StackPopupChrome(title: String(localized: "Drawer"),
-                                note: shape.showsHint ? String(localized: "Drag apps here") : nil,
-                                layout: shape.layout,
-                                plate: .drawer,
-                                usesLiquidGlass: usesLiquidGlass,
-                                appearance: .alwaysDark,
-                                arrow: arrow,
-                                onPanelSizeChange: onPanelSizeChange,
-                                gridAnimation: .easeInOut(duration: DrawerAnimation.duration),
-                                gridAnimationKey: ids) {
+        return StackPopupChrome(
+            title: String(localized: "Drawer"),
+            note: shape.showsHint ? String(localized: "Drag apps here") : nil,
+            layout: shape.layout,
+            plate: .drawer,
+            usesLiquidGlass: usesLiquidGlass,
+            appearance: .alwaysDark,
+            arrow: arrow,
+            onPanelSizeChange: onPanelSizeChange,
+            gridAnimation: .easeInOut(duration: DrawerAnimation.duration),
+            gridAnimationKey: ids
+        ) {
             ForEach(ids, id: \.self) { drawerChip($0, running: showsAsRunning($0)) }
         }
         // 抽屉根视图的屏幕 frame（AppKit 换算,绕开 .global/y 翻转/shadowPadding 的坑,Codex 二审 P1-3）。
@@ -171,54 +178,73 @@ struct DrawerView: View {
         // 位置飞（在右边），落地才发现格子已经在左边了，就是 owner 报的
         // 「先飘到目标位置的偏右，再去到目标位置」。纠偏机制本来就为这种事准备好了，
         // 缺的只是这里没喂给它。
-        .background(ScreenRectReader { rect in
-            guard rect != drawerRootScreenRect else { return }
-            drawerRootScreenRect = rect
-            updateLandingAnchor()
-        })
+        .background(
+            ScreenRectReader { rect in
+                guard rect != drawerRootScreenRect else { return }
+                drawerRootScreenRect = rect
+                updateLandingAnchor()
+            }
+        )
         // An app dragged from outside (Finder) lands in the open plate. Over the whole window so
         // the zone is one rect in screen space (the plate, not the 40pt transparent border);
         // `hitTest` nil, so cells, menus and scrolling beneath are untouched. The closed drawer
         // view of another screen is ordered out and never receives a drag.
-        .overlay(DrawerAppDropReceiver(
-            screenZone: { PanelGeometry.folderPopupPlateFrame(panelFrame: drawerRootScreenRect) },
-            onHoverChange: onExternalDragHover,
-            onHoverLocation: { updateExternalGhost(at: $0) },
-            dragImage: { externalCellImage(for: $0) },
-            onDropApplications: { urls, screenPoint, landing in
-                externalGhostExpiry.cancel()
-                if let ghost = externalGhost, let first = ghost.ids.first {
-                    let carrier = externalCellImages.cells[first]?.snapshot
-                    externalCellImages.cells.removeAll()
-                    // The carrier goes up first and the stores change on the next turn: committing
-                    // them re-renders both bars and the drawer (tens of ms, more with a bar per
-                    // screen), and the carrier reaches the screen only when the turn that presents
-                    // it ends — sharing a turn, nothing shows where the drag image was let go. The
-                    // ghost keeps the grid as it is until then; the first app's slot passes from
-                    // the ghost to the landing without a frame shown.
-                    if let landing, landing.bundleID == first {
-                        dragController.beginExternalLanding(
-                            payload: DragPayload(source: .drawer, id: first, bundleID: first, item: nil,
-                                                 visualKind: .drawerIcon, canExternalDrop: true),
-                            snapshot: carrier, fromScreenRect: landing.screenFrame, kind: .returnToSlot)
-                        // The slot's frame is known now; an unchanged layout would never report it.
-                        updateLandingAnchor()
-                    } else {
-                        dragController.clearCandidate(payloadID: first)
+        .overlay(
+            DrawerAppDropReceiver(
+                screenZone: { PanelGeometry.folderPopupPlateFrame(panelFrame: drawerRootScreenRect) },
+                onHoverChange: onExternalDragHover,
+                onHoverLocation: { updateExternalGhost(at: $0) },
+                dragImage: { externalCellImage(for: $0) },
+                onDropApplications: { urls, screenPoint, landing in
+                    externalGhostExpiry.cancel()
+                    if let ghost = externalGhost, let first = ghost.ids.first {
+                        let carrier = externalCellImages.cells[first]?.snapshot
+                        externalCellImages.cells.removeAll()
+                        // The carrier goes up first and the stores change on the next turn: committing
+                        // them re-renders both bars and the drawer (tens of ms, more with a bar per
+                        // screen), and the carrier reaches the screen only when the turn that presents
+                        // it ends — sharing a turn, nothing shows where the drag image was let go. The
+                        // ghost keeps the grid as it is until then; the first app's slot passes from
+                        // the ghost to the landing without a frame shown.
+                        if let landing, landing.bundleID == first {
+                            dragController.beginExternalLanding(
+                                payload: DragPayload(
+                                    source: .drawer,
+                                    id: first,
+                                    bundleID: first,
+                                    item: nil,
+                                    visualKind: .drawerIcon,
+                                    canExternalDrop: true
+                                ),
+                                snapshot: carrier,
+                                fromScreenRect: landing.screenFrame,
+                                kind: .returnToSlot
+                            )
+                            // The slot's frame is known now; an unchanged layout would never report it.
+                            updateLandingAnchor()
+                        } else {
+                            dragController.clearCandidate(payloadID: first)
+                        }
+                        DispatchQueue.main.async {
+                            // The hidden cells become the members, where they already are.
+                            HoverTrace.action("extghost", phase: "land")
+                            if externalGhost == ghost { externalGhost = nil }
+                            onDropApplicationIDs(ghost.ids, ghost.placement)
+                        }
+                        return
                     }
-                    DispatchQueue.main.async {
-                        // The hidden cells become the members, where they already are.
-                        HoverTrace.action("extghost", phase: "land")
-                        if externalGhost == ghost { externalGhost = nil }
-                        onDropApplicationIDs(ghost.ids, ghost.placement)
-                    }
-                    return
+                    clearExternalGhost()
+                    let point = CGPoint(
+                        x: screenPoint.x - drawerRootScreenRect.minX,
+                        y: drawerRootScreenRect.maxY - screenPoint.y
+                    )  // 屏幕(左下) → drawer(左上)
+                    onDropApplications(
+                        urls,
+                        DrawerAppDrop.placement(at: point, frames: drawerFrames, order: visibleMembers)
+                    )
                 }
-                clearExternalGhost()
-                let point = CGPoint(x: screenPoint.x - drawerRootScreenRect.minX,
-                                    y: drawerRootScreenRect.maxY - screenPoint.y)   // 屏幕(左下) → drawer(左上)
-                onDropApplications(urls, DrawerAppDrop.placement(at: point, frames: drawerFrames, order: visibleMembers))
-            }))
+            )
+        )
         .coordinateSpace(name: "drawer")
         // **抽屉打开没有入场动画**（owner 2026-09-04：优先保任务条的动画，抽屉区可能重做）。
         // 之前的「面板淡入 + 内容 0.96→1 放大 + 卡片阶梯浮现」每次打开都要把整棵抽屉按入场前状态重算一遍，
@@ -232,7 +258,8 @@ struct DrawerView: View {
         // 例外：转正进任务条（抽屉拖回任务条·精确落点）会**主动**把它移出抽屉，不算异常消失，不取消。
         .onChange(of: visibleMembers) { members in
             if let p = dragController.draggingPayload, p.source == .drawer,
-               !dragController.isConvertedToStrip, !members.contains(p.id) {
+                !dragController.isConvertedToStrip, !members.contains(p.id)
+            {
                 dragController.cancelDrag()
             }
         }
@@ -241,10 +268,12 @@ struct DrawerView: View {
         // `onReceive` 而不是 `onChange(of: globalLocation)`，理由同 `DockStripView`：
         // 那个值一旦是 `@Published`，每动一下鼠标就要把整个面板打翻重算。
         .onReceive(dragController.pointerMoves) { _ in
-            updateStripDropPreview(); updateDrawerReorder(); updateLandingAnchor()
+            updateStripDropPreview()
+            updateDrawerReorder()
+            updateLandingAnchor()
         }
         .onChange(of: dragController.draggingPayload?.id) { id in
-            if id == nil { convertedCarrierID = nil }   // 拖动结束：下一次同一应用再进来要重新换图
+            if id == nil { convertedCarrierID = nil }  // 拖动结束：下一次同一应用再进来要重新换图
             // `onChange` 跑在 SwiftUI 的布局 / 提交过程里，这里面改 `DragController` 的 `@Published`
             //（转正 / 撤销）会让 AppKit 在 `_postWindowNeedsUpdateConstraints` 抛异常（2026-09-02 崩溃）。
             // 推到下一轮 run loop 再判。
@@ -253,13 +282,16 @@ struct DrawerView: View {
         // 归位飞行途中点了一下抽屉图标 = 点了这个格子：走格子自己的默认左键行为（同一份静态逻辑）。
         .onReceive(dragController.carrierClicks) { payload in
             // 只有开着的那个抽屉视图分发（每块屏各一个视图；都分发的话运行中的 app 显 / 隐两次 = 净零）。
-            guard isDrawerOpen(), payload.source == .drawer, !runtime.launchingBundleIDs.contains(payload.id) else { return }
+            guard isDrawerOpen(), payload.source == .drawer, !runtime.launchingBundleIDs.contains(payload.id) else {
+                return
+            }
             LauncherChip.performDefaultTap(
                 bundleID: payload.id,
                 isRunning: isRunning(payload.id),
                 finderHasRealWindow: finderHasRealWindow(payload.id),
                 launch: { if runtime.beginLaunch(payload.id) { onPrimaryAction() } },
-                onOpen: onPrimaryAction)
+                onOpen: onPrimaryAction
+            )
         }
     }
 
@@ -273,20 +305,36 @@ struct DrawerView: View {
         if let cached = externalCellImages.cells[id] { return cached.image }
         guard drawerRootScreenRect != .zero else { return nil }
         let center = CGPoint(x: drawerRootScreenRect.midX, y: drawerRootScreenRect.midY)
-        guard let snapshot = ChipSnapshotter.snapshot(of: drawerChipContent(id, running: showsAsRunning(id)),
-                                                      screenPoint: center) else { return nil }
+        guard
+            let snapshot = ChipSnapshotter.snapshot(
+                of: drawerChipContent(id, running: showsAsRunning(id)),
+                screenPoint: center
+            )
+        else { return nil }
         let metrics = StackCellMetrics.drawer
-        guard let image = DrawerDragImage(
-            snapshot: snapshot,
-            iconRect: DrawerDragImageGeometry.iconRect(bitmapSize: snapshot.size, cellSize: snapshot.contentSize,
-                                                       iconSize: metrics.iconSize, iconTop: metrics.iconTop)) else { return nil }
+        guard
+            let image = DrawerDragImage(
+                snapshot: snapshot,
+                iconRect: DrawerDragImageGeometry.iconRect(
+                    bitmapSize: snapshot.size,
+                    cellSize: snapshot.contentSize,
+                    iconSize: metrics.iconSize,
+                    iconTop: metrics.iconTop
+                )
+            )
+        else { return nil }
         externalCellImages.cells[id] = (snapshot, image)
         if id == externalGhost?.ids.first {
             dragController.prepareCandidate(
                 payloadID: id,
-                sourceScreenRect: CGRect(x: center.x - snapshot.size.width / 2, y: center.y - snapshot.size.height / 2,
-                                         width: snapshot.size.width, height: snapshot.size.height),
-                snapshot: snapshot)
+                sourceScreenRect: CGRect(
+                    x: center.x - snapshot.size.width / 2,
+                    y: center.y - snapshot.size.height / 2,
+                    width: snapshot.size.width,
+                    height: snapshot.size.height
+                ),
+                snapshot: snapshot
+            )
         }
         return image
     }
@@ -306,18 +354,26 @@ struct DrawerView: View {
     private func updateExternalGhost(at screenPoint: CGPoint?) {
         let ids = StripFileDropDelegate.DragPasteboardInspector.applicationBundleIDs().filter(KeptAppStore.canKeep)
         guard let screenPoint, !ids.isEmpty, isDrawerOpen(),
-              dragController.draggingPayload == nil,
-              drawerRootScreenRect != .zero else {
+            dragController.draggingPayload == nil,
+            drawerRootScreenRect != .zero
+        else {
             externalGhostExpiry.cancel()
             clearExternalGhost()
             return
         }
         externalGhostExpiry.arm { clearExternalGhost() }
-        let point = CGPoint(x: screenPoint.x - drawerRootScreenRect.minX,
-                            y: drawerRootScreenRect.maxY - screenPoint.y)   // 屏幕(左下) → drawer(左上)
+        let point = CGPoint(
+            x: screenPoint.x - drawerRootScreenRect.minX,
+            y: drawerRootScreenRect.maxY - screenPoint.y
+        )  // 屏幕(左下) → drawer(左上)
         let shown = gridIDs
-        let placement = DrawerAppDrop.hoverPlacement(current: externalGhost?.placement, point: point,
-                                                     frames: drawerFrames, displayOrder: shown, ghostIDs: ids)
+        let placement = DrawerAppDrop.hoverPlacement(
+            current: externalGhost?.placement,
+            point: point,
+            frames: drawerFrames,
+            displayOrder: shown,
+            ghostIDs: ids
+        )
         let next = ExternalDrawerGhost(ids: ids, placement: placement)
         // `.after(A)` and `.before(B)` can be the same slot: compare what the grid would show.
         guard externalGhost?.ids != ids || next.displayOrder(visibleMembers: visibleMembers) != shown else { return }
@@ -331,19 +387,23 @@ struct DrawerView: View {
     private func clearExternalGhost() {
         for id in externalCellImages.cells.keys { dragController.clearCandidate(payloadID: id) }
         externalCellImages.cells.removeAll()
-        if externalGhost != nil { HoverTrace.action("extghost", phase: "clear"); externalGhost = nil }
+        if externalGhost != nil {
+            HoverTrace.action("extghost", phase: "clear")
+            externalGhost = nil
+        }
     }
 
     /// 松手时浮动副本该飞回抽屉哪一格（屏幕坐标）。任务条侧同样在写它那一份，靠 owner 标签分开。
     /// 任务条卡收进抽屉（来源已翻成 `.drawer`）也走这里 —— 图标会直接飞进它落定的格子。
     private func updateLandingAnchor() {
-        guard isDrawerOpen() else { return }   // 关着的抽屉既不报锚点、也不清掉开着那个报的
+        guard isDrawerOpen() else { return }  // 关着的抽屉既不报锚点、也不清掉开着那个报的
         let anchor: CGRect? = {
             // `carriedPayload`：飞行途中也要继续报，网格重排落定后才纠得了偏。
             guard let p = dragController.carriedPayload, p.source == .drawer,
-                  !dragController.isConvertedToStrip,
-                  drawerRootScreenRect != .zero,
-                  let frame = drawerFrames[p.id] else { return nil }
+                !dragController.isConvertedToStrip,
+                drawerRootScreenRect != .zero,
+                let frame = drawerFrames[p.id]
+            else { return nil }
             return drawerFrameToScreen(frame)
         }()
         dragController.setLandingAnchor(anchor, owner: .drawer)
@@ -367,42 +427,44 @@ struct DrawerView: View {
     private func drawerChipContent(_ id: String, running: Bool) -> some View {
         // The drawer's plate is always dark (`StackPopupAppearance.alwaysDark`); the cell takes it
         // here, not from the chrome, so the drag carrier's snapshots of it are dark too.
-        LauncherChip(bundleID: id,
-                     isRunning: running,
-                     isHidden: running ? isHiddenInSnapshot(id) : false,
-                     finderHasRealWindow: finderHasRealWindow(id),
-                     isLaunching: runtime.launchingBundleIDs.contains(id),
-                     // 76pt icon = 1.9 × the bar's 40pt slot (`StackCellMetrics.drawer.iconSize`).
-                     scale: 1.9,
-                     layout: .stackCell,
-                     // 抽屉有意不受「悬停效果」设置影响（owner 2026-08-02），但**固定成安静档**
-                     // （owner 2026-08-17 要「抽屉图标悬停微微放大」）。
-                     //
-                     // 当年写 `.standard` 是为了「悬停冒名字」，那个理由 2026-08-16 就没了：
-                     // 名字挪进了图标上方的气泡，而抽屉这个调用处**根本没接气泡回调**——
-                     // 于是 `.standard` 在这里等于「什么都不做」，抽屉悬停零反馈。
-                     // `.quiet` 恰好就是「没有名字，所以给一个轻微放大」那一档，语义对得上。
-                     // 112.5pt 宽的格子里图标可见部分约 62pt，放大 1.10 仍在自己那格的透明边里。
-                     hoverStyle: .quiet,
-                     // 抽屉这块面板没有整条那样的跟踪区，图标各自挂 `.onHover`。
-                     // 格子 112.5pt 宽、指针在里面停留的时间远长于条上横扫，漏格不成问题。
-                     hoverInput: .selfTracked,
-                     // 抽屉应用的窗口块整体藏在任务条之外，这个列表是找回它们的唯一入口。
-                     // 点窗口行不触发 onPrimaryAction——抽屉保持打开（同右键「打开」的规矩）。
-                     windowEntriesProvider: {
-                         WindowListMenuPlan.entries(
-                             snapshot: runtime.snapshot,
-                             bundleID: id,
-                             fallbackTitle: AppDisplayNameResolver.displayName(for: id)
-                         )
-                     },
-                     onActivateWindow: { runtime.activate(windowID: $0) },
-                     membershipItems: membershipItems(for: id),
-                     slotHidden: isSlotHidden(id),
-                     hoverSuppressed: isHoverSuppressed(id),
-                     onLaunch: { runtime.beginLaunch(id) },
-                     onPrimaryAction: onPrimaryAction)
-            .environment(\.colorScheme, .dark)
+        LauncherChip(
+            bundleID: id,
+            isRunning: running,
+            isHidden: running ? isHiddenInSnapshot(id) : false,
+            finderHasRealWindow: finderHasRealWindow(id),
+            isLaunching: runtime.launchingBundleIDs.contains(id),
+            // 76pt icon = 1.9 × the bar's 40pt slot (`StackCellMetrics.drawer.iconSize`).
+            scale: 1.9,
+            layout: .stackCell,
+            // 抽屉有意不受「悬停效果」设置影响（owner 2026-08-02），但**固定成安静档**
+            // （owner 2026-08-17 要「抽屉图标悬停微微放大」）。
+            //
+            // 当年写 `.standard` 是为了「悬停冒名字」，那个理由 2026-08-16 就没了：
+            // 名字挪进了图标上方的气泡，而抽屉这个调用处**根本没接气泡回调**——
+            // 于是 `.standard` 在这里等于「什么都不做」，抽屉悬停零反馈。
+            // `.quiet` 恰好就是「没有名字，所以给一个轻微放大」那一档，语义对得上。
+            // 112.5pt 宽的格子里图标可见部分约 62pt，放大 1.10 仍在自己那格的透明边里。
+            hoverStyle: .quiet,
+            // 抽屉这块面板没有整条那样的跟踪区，图标各自挂 `.onHover`。
+            // 格子 112.5pt 宽、指针在里面停留的时间远长于条上横扫，漏格不成问题。
+            hoverInput: .selfTracked,
+            // 抽屉应用的窗口块整体藏在任务条之外，这个列表是找回它们的唯一入口。
+            // 点窗口行不触发 onPrimaryAction——抽屉保持打开（同右键「打开」的规矩）。
+            windowEntriesProvider: {
+                WindowListMenuPlan.entries(
+                    snapshot: runtime.snapshot,
+                    bundleID: id,
+                    fallbackTitle: AppDisplayNameResolver.displayName(for: id)
+                )
+            },
+            onActivateWindow: { runtime.activate(windowID: $0) },
+            membershipItems: membershipItems(for: id),
+            slotHidden: isSlotHidden(id),
+            hoverSuppressed: isHoverSuppressed(id),
+            onLaunch: { runtime.beginLaunch(id) },
+            onPrimaryAction: onPrimaryAction
+        )
+        .environment(\.colorScheme, .dark)
     }
 
     /// 这一格的悬停反馈是不是该按住：正被拎着（`.onHover` 在透明期间照样为 true）、
@@ -423,13 +485,15 @@ struct DrawerView: View {
     private func pickUpPose(for id: String, slot: CGRect?) -> DragCarrierGeometry.PickUpPose {
         let height = slot?.height ?? StackCellMetrics.drawer.cellSize.height
         let width = slot?.width ?? StackCellMetrics.drawer.cellSize.width
-        let hoverScale: CGFloat? = isHoverSuppressed(id)
+        let hoverScale: CGFloat? =
+            isHoverSuppressed(id)
             ? nil
             : ChipPillMetrics.quietHoverScale(forCardWidth: width, scale: 1.9)
         return DragCarrierGeometry.pickUpPose(
             chipHeight: height,
             pressedScale: ChipPressSwitches.pressDownEnabled ? ChipPressDecision.pressedScale : nil,
-            hoverScale: hoverScale)
+            hoverScale: hoverScale
+        )
     }
 
     /// 屏幕坐标的格子帧；抽屉根帧还没量到就给 nil（起拖时会退回「摆在指针下」）。
@@ -440,9 +504,12 @@ struct DrawerView: View {
 
     /// 松手时浮动副本该飞回抽屉哪一格 / 起拖时载体从哪一格接手：`"drawer"` 空间帧 → 屏幕坐标。
     private func drawerFrameToScreen(_ frame: CGRect) -> CGRect {
-        CGRect(x: drawerRootScreenRect.minX + frame.minX,
-               y: drawerRootScreenRect.maxY - frame.maxY,
-               width: frame.width, height: frame.height)
+        CGRect(
+            x: drawerRootScreenRect.minX + frame.minX,
+            y: drawerRootScreenRect.maxY - frame.maxY,
+            width: frame.width,
+            height: frame.height
+        )
     }
 
     @ViewBuilder
@@ -453,8 +520,10 @@ struct DrawerView: View {
             // grab offset and reorder hit test.
             .background(
                 GeometryReader { geo in
-                    Color.clear.preference(key: DrawerChipFramePreferenceKey.self,
-                                           value: [id: geo.frame(in: .named("drawer"))])
+                    Color.clear.preference(
+                        key: DrawerChipFramePreferenceKey.self,
+                        value: [id: geo.frame(in: .named("drawer"))]
+                    )
                 }
             )
             // 本手势**只负责起拖一次**：拿到"是哪张卡 + 抓取偏移"后交给 DragController。
@@ -470,8 +539,11 @@ struct DrawerView: View {
                         dragController.prepareCandidate(
                             payloadID: id,
                             sourceScreenRect: rect,
-                            snapshot: ChipSnapshotter.snapshot(of: drawerChipContent(id, running: running),
-                                                             screenPoint: CGPoint(x: drawerRootScreenRect.midX, y: drawerRootScreenRect.midY)))
+                            snapshot: ChipSnapshotter.snapshot(
+                                of: drawerChipContent(id, running: running),
+                                screenPoint: CGPoint(x: drawerRootScreenRect.midX, y: drawerRootScreenRect.midY)
+                            )
+                        )
                     }
                     .onEnded { _ in dragController.clearCandidate(payloadID: id) }
             )
@@ -480,20 +552,32 @@ struct DrawerView: View {
                     .onChanged { value in
                         guard dragController.draggingPayload == nil else { return }
                         let slot = drawerFrames[id]
-                        let grab: CGSize = slot.map {
-                            CGSize(width: $0.midX - value.startLocation.x,
-                                   height: $0.midY - value.startLocation.y)
-                        } ?? .zero
-                        let payload = DragPayload(source: .drawer, id: id, bundleID: id, item: nil,
-                                                  visualKind: .drawerIcon, canExternalDrop: true)
+                        let grab: CGSize =
+                            slot.map {
+                                CGSize(
+                                    width: $0.midX - value.startLocation.x,
+                                    height: $0.midY - value.startLocation.y
+                                )
+                            } ?? .zero
+                        let payload = DragPayload(
+                            source: .drawer,
+                            id: id,
+                            bundleID: id,
+                            item: nil,
+                            visualKind: .drawerIcon,
+                            canExternalDrop: true
+                        )
                         dragController.beginDrag(
                             payload: payload,
                             startScreenLocation: NSEvent.mouseLocation,
                             grabOffset: grab,
                             sourceScreenRect: slotScreenRect(id) ?? .zero,
                             pose: pickUpPose(for: id, slot: slot),
-                            snapshot: ChipSnapshotter.snapshot(of: drawerChipContent(id, running: running),
-                                                             screenPoint: CGPoint(x: drawerRootScreenRect.midX, y: drawerRootScreenRect.midY)))
+                            snapshot: ChipSnapshotter.snapshot(
+                                of: drawerChipContent(id, running: running),
+                                screenPoint: CGPoint(x: drawerRootScreenRect.midX, y: drawerRootScreenRect.midY)
+                            )
+                        )
                     }
                     // 松手兜底，与条内那侧对齐：平时收尾靠 DragController 的全局监视器 + 轮询，
                     // 这条是监视器万一没收到 mouseUp 时的第二条路（条内拖动一直有，抽屉这侧原本没有）。
@@ -506,10 +590,13 @@ struct DrawerView: View {
     /// member count does not change, so the live `drawerRootScreenRect` is the right mapping.
     private func updateDrawerReorder() {
         guard isDrawerOpen(), let p = dragController.draggingPayload, p.source == .drawer,
-              !dragController.isOverDropZone,            // 光标已在任务条上 = 移回,不重排
-              drawerRootScreenRect != .zero else { return }
-        let pt = CGPoint(x: dragController.globalLocation.x - drawerRootScreenRect.minX,
-                         y: drawerRootScreenRect.maxY - dragController.globalLocation.y)   // 屏幕(左下) → drawer(左上)
+            !dragController.isOverDropZone,  // 光标已在任务条上 = 移回,不重排
+            drawerRootScreenRect != .zero
+        else { return }
+        let pt = CGPoint(
+            x: dragController.globalLocation.x - drawerRootScreenRect.minX,
+            y: drawerRootScreenRect.maxY - dragController.globalLocation.y
+        )  // 屏幕(左下) → drawer(左上)
         reorderTarget(at: pt, dragging: p.id, among: visibleMembers)
     }
 
@@ -541,20 +628,20 @@ struct DrawerView: View {
         let r = PanelGeometry.folderPopupPlateFrame(panelFrame: drawerRootScreenRect)
         let floor = PanelGeometry.drawerBodyFloorY(plate: r)
         // 进入阈值松（容差大,好进）；撤销阈值更靠外（迟滞带,防边缘反复转正/撤销 → 抽屉一胀一缩抖）。
-        let enterBody = g.x >= r.minX - 8  && g.x <= r.maxX + 8  && g.y >= floor
+        let enterBody = g.x >= r.minX - 8 && g.x <= r.maxX + 8 && g.y >= floor
         let clearlyOut = g.x < r.minX - 20 || g.x > r.maxX + 20 || g.y < floor - 20
         if let p = dc.draggingPayload, p.canExternalDrop, enterBody {
             switch p.source {
-            case .strip:     dc.convertStripToDrawer()      // 进抽屉体 → 临时转正(挤开别人=预览)
+            case .strip: dc.convertStripToDrawer()  // 进抽屉体 → 临时转正(挤开别人=预览)
             case .messaging: dc.convertMessagingToDrawer()  // 消息 chip 同一套收纳预览手感
             case .drawer, .folder: break
             }
             syncConvertedCarrier()
         } else if clearlyOut {
             if dc.isConvertedFromStrip {
-                dc.revertStripFromDrawer()          // 拖出抽屉体 → 撤销还原(抽屉缩回最初样子)
+                dc.revertStripFromDrawer()  // 拖出抽屉体 → 撤销还原(抽屉缩回最初样子)
             } else if dc.isConvertedFromMessaging {
-                dc.revertMessagingFromDrawer()      // 消息 chip 拖出 → 还原回消息区原位
+                dc.revertMessagingFromDrawer()  // 消息 chip 拖出 → 还原回消息区原位
             }
             syncConvertedCarrier()
         }
@@ -573,12 +660,15 @@ struct DrawerView: View {
             guard convertedCarrierID != p.id else { return }
             convertedCarrierID = p.id
             dc.setCarrierSnapshot(
-                ChipSnapshotter.snapshot(of: drawerChipContent(p.id, running: showsAsRunning(p.id)),
-                                         screenPoint: CGPoint(x: drawerRootScreenRect.midX, y: drawerRootScreenRect.midY)),
-                reanchor: true)
+                ChipSnapshotter.snapshot(
+                    of: drawerChipContent(p.id, running: showsAsRunning(p.id)),
+                    screenPoint: CGPoint(x: drawerRootScreenRect.midX, y: drawerRootScreenRect.midY)
+                ),
+                reanchor: true
+            )
         } else if !converted, convertedCarrierID != nil {
             convertedCarrierID = nil
-            dc.setCarrierSnapshot(nil, reanchor: true)   // 换回起拖那张；拖动已结束时里面直接不动
+            dc.setCarrierSnapshot(nil, reanchor: true)  // 换回起拖那张；拖动已结束时里面直接不动
         }
     }
 }
@@ -671,19 +761,21 @@ struct DrawerRootView: View {
     let appMembershipController: AppMembershipController
 
     var body: some View {
-        DrawerView(limits: limits,
-                   arrow: arrow,
-                   showing: showing,
-                   onPanelSizeChange: onPanelSizeChange,
-                   usesLiquidGlass: usesLiquidGlass,
-                   isDrawerOpen: isDrawerOpen,
-                   onPrimaryAction: onPrimaryAction,
-                   onExternalDragHover: onExternalDragHover,
-                   onDropApplications: onDropApplications,
-                   onDropApplicationIDs: onDropApplicationIDs)
-            .environmentObject(runtime).environmentObject(drawerStore).environmentObject(messagingStore)
-            .environmentObject(drawerOrderStore).environmentObject(dragController)
-            .environmentObject(keptAppStore).environmentObject(runningApplicationStore)
-            .environmentObject(appMembershipController)
+        DrawerView(
+            limits: limits,
+            arrow: arrow,
+            showing: showing,
+            onPanelSizeChange: onPanelSizeChange,
+            usesLiquidGlass: usesLiquidGlass,
+            isDrawerOpen: isDrawerOpen,
+            onPrimaryAction: onPrimaryAction,
+            onExternalDragHover: onExternalDragHover,
+            onDropApplications: onDropApplications,
+            onDropApplicationIDs: onDropApplicationIDs
+        )
+        .environmentObject(runtime).environmentObject(drawerStore).environmentObject(messagingStore)
+        .environmentObject(drawerOrderStore).environmentObject(dragController)
+        .environmentObject(keptAppStore).environmentObject(runningApplicationStore)
+        .environmentObject(appMembershipController)
     }
 }

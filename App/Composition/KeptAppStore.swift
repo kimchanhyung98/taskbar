@@ -56,7 +56,7 @@ final class KeptAppStore: ObservableObject {
             seed = v1 + legacy + drawer + messaging
         }
         bundleIDs = Self.cleaned(seed)
-        persist() // Empty is intentional: V3 key existence is the migration marker.
+        persist()  // Empty is intentional: V3 key existence is the migration marker.
         seedFinderOnce()
         logger.info("initialized keptAppBundleIDsV3 with \(self.bundleIDs.count) entries")
     }
@@ -84,7 +84,9 @@ final class KeptAppStore: ObservableObject {
     func seedSystemAppLauncherForFreshInstall(lineage: InstallLineage, isInstalled: (String) -> Bool) {
         guard lineage == .pristine, isInstalled(Self.systemAppLauncherBundleID) else { return }
         add(Self.systemAppLauncherBundleID)
-        logger.info("seeded \(Self.systemAppLauncherBundleID, privacy: .public) into keptAppBundleIDsV3 (fresh install)")
+        logger.info(
+            "seeded \(Self.systemAppLauncherBundleID, privacy: .public) into keptAppBundleIDsV3 (fresh install)"
+        )
     }
 
     /// Authoritative messaging names for the kept-V3 seed, independent of store
@@ -113,8 +115,9 @@ final class KeptAppStore: ObservableObject {
 
     func add(_ bundleID: String) {
         guard Self.canKeep(bundleID),
-              let normalized = Self.normalized(bundleID),
-              !bundleIDs.contains(normalized) else { return }
+            let normalized = Self.normalized(bundleID),
+            !bundleIDs.contains(normalized)
+        else { return }
         bundleIDs.append(normalized)
         persist()
     }
@@ -133,8 +136,9 @@ final class KeptAppStore: ObservableObject {
         var result: [String] = []
         for bundleID in bundleIDs {
             guard canKeep(bundleID),
-                  let normalized = normalized(bundleID),
-                  seen.insert(normalized).inserted else { continue }
+                let normalized = normalized(bundleID),
+                seen.insert(normalized).inserted
+            else { continue }
             result.append(normalized)
         }
         return result

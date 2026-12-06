@@ -38,7 +38,7 @@ enum MessagingMainWindowDecision {
 
     /// 明确不是主窗口的标题（归一化后比较）。微信「笔记」= 2026-07-21 那次实测绑错的窗口。
     static let excludedTitlesByBundleID: [String: Set<String>] = [
-        "com.tencent.xinWeChat": ["笔记"],
+        "com.tencent.xinWeChat": ["笔记"]
     ]
 
     /// - Parameters:

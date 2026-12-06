@@ -23,18 +23,24 @@ extension DockStripView {
         // This is the only snapshot-to-strip conversion in one body evaluation. Everything below,
         // including drag callbacks captured by that body, consumes the same immutable projection.
         // The Trash chip stands in for Finder's Trash window, so that window gets no card of its own.
-        let trashAbsorbed = settingsStore.showTrash
-            ? TrashWindowAbsorption.absorbedWindowIDs(in: runtime.snapshot, trashTitles: TrashWindowLookup.liveTitles) : []
-        let stripSnapshot = settingsStore.showTrash
+        let trashAbsorbed =
+            settingsStore.showTrash
+            ? TrashWindowAbsorption.absorbedWindowIDs(in: runtime.snapshot, trashTitles: TrashWindowLookup.liveTitles)
+            : []
+        let stripSnapshot =
+            settingsStore.showTrash
             ? TrashWindowAbsorption.removing(
                 trashAbsorbed,
-                from: runtime.snapshot)
+                from: runtime.snapshot
+            )
             : runtime.snapshot
         let snapshotItems = StripItem.items(from: stripSnapshot)
         let snapshotBundleIDs = Set(snapshotItems.compactMap(\.bundleIdentifier))
-        let hiddenBundleIDs = Set(snapshotItems.compactMap { item in
-            item.status == "hidden" ? item.bundleIdentifier : nil
-        })
+        let hiddenBundleIDs = Set(
+            snapshotItems.compactMap { item in
+                item.status == "hidden" ? item.bundleIdentifier : nil
+            }
+        )
         let keptIDs = keptAppStore.bundleIDs
         let runningIDs = runningApplicationStore.runningBundleIDs
         // 统一模型：消息区可见 = (messaging − drawer) ∩ (running ∪ kept)。消息身份不再独立保活，
@@ -67,9 +73,12 @@ extension DockStripView {
             let mainID = MessagingMainWindowDecision.mainWindowID(
                 bundleID: bid,
                 windows: appWindows.map {
-                    .init(id: $0.id, title: $0.title,
-                          isMinimized: $0.status == WindowStatus.minimized.rawValue,
-                          area: ($0.bounds?.width ?? 0) * ($0.bounds?.height ?? 0))
+                    .init(
+                        id: $0.id,
+                        title: $0.title,
+                        isMinimized: $0.status == WindowStatus.minimized.rawValue,
+                        area: ($0.bounds?.width ?? 0) * ($0.bounds?.height ?? 0)
+                    )
                 },
                 titleMatchesAppName: { AppDisplayNameResolver.titleMatchesAppName($0, bundleID: bid) }
             )
@@ -85,7 +94,7 @@ extension DockStripView {
         var liveNatural: [StripEntry] = []
         for item in items {
             guard !msgSet.contains(item.bundleIdentifier ?? "") else {
-                if item.isAppLevelFallback { continue }     // app chip replaces the app-* fallback
+                if item.isAppLevelFallback { continue }  // app chip replaces the app-* fallback
                 if absorbedWindowIDs.contains(item.id) { continue }
                 liveNatural.append(.window(item))
                 continue
@@ -102,7 +111,8 @@ extension DockStripView {
         var keptPlaceholders: [StripEntry] = []
         for bid in keptIDs {
             guard !drawerStore.contains(bid),
-                  !msgSet.contains(bid) else { continue }
+                !msgSet.contains(bid)
+            else { continue }
             // 访达有意留在 `.window` 兜底卡这条路径上：它带着专属菜单（最近使用的文件夹 /
             // 新建窗口）和「点击开主目录」，换成 .keptApp 的 LauncherChip 会把这些全丢掉。
             // kept 对访达只是上面那道可见性闸门。
@@ -144,8 +154,11 @@ extension DockStripView {
                 return .unfiltered
             }
             let table = displayTopologyStore.table
-            return StripDisplayFilter(scope: displayUUID, connectedUUIDs: table.connectedUUIDs,
-                                      primaryUUID: table.primaryUUID)
+            return StripDisplayFilter(
+                scope: displayUUID,
+                connectedUUIDs: table.connectedUUIDs,
+                primaryUUID: table.primaryUUID
+            )
         }()
         // ④ 下正在拖动 / 归位飞行的那张窗口卡画在**认领**的那条上（指针悬上 B 条时 B 接管，B 开空槽、
         // A 合拢），不看归属键——归属键在松手搬完窗口之后才换。
@@ -158,14 +171,20 @@ extension DockStripView {
             let subject: StripDisplayFilter.Subject
             switch entry {
             case let .window(item):
-                subject = item.isAppLevelFallback
-                    ? .runningWithoutWindow(displayUUID: runtime.noWindowHomeByBundle[item.bundleIdentifier ?? ""]
-                                                         ?? item.displayUUID)
+                subject =
+                    item.isAppLevelFallback
+                    ? .runningWithoutWindow(
+                        displayUUID: runtime.noWindowHomeByBundle[item.bundleIdentifier ?? ""]
+                            ?? item.displayUUID
+                    )
                     : .window(displayUUID: item.displayUUID)
             case let .keptApp(bid):
-                subject = runningIDs.contains(bid)
-                    ? .runningWithoutWindow(displayUUID: runtime.noWindowHomeByBundle[bid]
-                                                         ?? snapshotByBundle[bid]?.first?.displayUUID)
+                subject =
+                    runningIDs.contains(bid)
+                    ? .runningWithoutWindow(
+                        displayUUID: runtime.noWindowHomeByBundle[bid]
+                            ?? snapshotByBundle[bid]?.first?.displayUUID
+                    )
                     : .launcher
             default:
                 return true
@@ -204,8 +223,10 @@ extension DockStripView {
         // the same reason: it is a render artifact, never a pinned path. Clamped like the live one.
         var pinnedEntries = pinnedFolderStore.folderPaths.map { StripEntry.pinnedFolder(path: $0) }
         if let ghost = externalDropGhost, ghost.zone == .folder {
-            pinnedEntries.insert(.externalDropGhost(key: "folder"),
-                                 at: min(max(ghost.insertIndex, 0), pinnedEntries.count))
+            pinnedEntries.insert(
+                .externalDropGhost(key: "folder"),
+                at: min(max(ghost.insertIndex, 0), pinnedEntries.count)
+            )
         }
         // 拖出即合拢（owner 2026-09-03）：条上起拖的那张卡离开了条 → 从渲染里去掉（不是透明），
         // HStack 弹簧合拢、面板缩短（`PanelCoordinator` 订阅 `stripSlotCollapsed`）。**只在渲染数组里剔**：
@@ -213,7 +234,8 @@ extension DockStripView {
         // （5s 宽限后丢排名），消息区的「成员消失即取消拖动」监听也不能被它误触。只有认领的那条剔。
         let collapsedEntryID: String? = {
             guard ownsActiveDrag, dragController.stripSlotCollapsed,
-                  let p = dragController.hiddenSlotPayload else { return nil }
+                let p = dragController.hiddenSlotPayload
+            else { return nil }
             if p.source == .folder { return StripEntry.pinnedFolder(path: p.id).id }
             return Self.stripEntryID(for: p)
         }()
@@ -261,22 +283,25 @@ extension DockStripView {
         if !ownsActiveDrag {
             draggingID = nil
         } else if let payload = dragController.hiddenSlotPayload,
-           payload.source == .strip,
-           liveOrderIDs.contains(payload.id) {
+            payload.source == .strip,
+            liveOrderIDs.contains(payload.id)
+        {
             draggingID = payload.id
         } else if let converted = dragController.convertedChipID,
-                  liveOrderIDs.contains(converted) {
+            liveOrderIDs.contains(converted)
+        {
             // **认 chip id，不认代表卡**：`keepPlacement` 路径物化出来的是 `.keptApp` 占位或
             // app 级兜底卡，两者都当不了 `StripItem` 代表卡，跟着代表卡走就永远不让位（双影）。
             draggingID = converted
         } else if let bid = dragController.convertedDrawerBundleID,
-                  let materialized = entries.lazy.compactMap({ entry -> String? in
-                      switch entry {
-                      case let .window(item): return item.bundleIdentifier == bid ? item.id : nil
-                      case let .keptApp(id): return id == bid ? entry.id : nil
-                      default: return nil
-                      }
-                  }).first(where: { liveOrderIDs.contains($0) }) {
+            let materialized = entries.lazy.compactMap({ entry -> String? in
+                switch entry {
+                case let .window(item): return item.bundleIdentifier == bid ? item.id : nil
+                case let .keptApp(id): return id == bid ? entry.id : nil
+                default: return nil
+                }
+            }).first(where: { liveOrderIDs.contains($0) })
+        {
             // 转正那一刻 `convertedChipID` 还是 nil——它在 `syncConvertedCarrier` 里、这一轮渲染**之后**才写。
             // 只认它，刚物化出来的卡就先以 1.0 不透明度插进条里、下一轮才被藏掉；SwiftUI 给插入配淡入、
             // 给藏掉配淡出，看到的就是「一个很淡的图标从末尾滑到落点」（owner 2026-09-04；图标缓存修好、
@@ -286,7 +311,8 @@ extension DockStripView {
         } else {
             draggingID = nil
         }
-        let frontWindowChipIDs: Set<String> = settingsStore.frontWindowBar
+        let frontWindowChipIDs: Set<String> =
+            settingsStore.frontWindowBar
             ? FrontWindowIndicatorDecision.frontWindowChipIDs(
                 items: snapshotItems,
                 optimisticStates: runtime.optimisticStatesByWindowID
@@ -324,7 +350,10 @@ extension DockStripView {
         var itemsByApp: [String: [(id: String, title: String)]] = [:]
         for case let .window(item) in entries {
             let appName = item.bundleIdentifier.map(AppDisplayNameResolver.displayName(for:)) ?? item.appID
-            let resolved = WindowDisplayTitle.resolve(rawTitle: heldTitles[item.id] ?? item.title, fallbackName: appName)
+            let resolved = WindowDisplayTitle.resolve(
+                rawTitle: heldTitles[item.id] ?? item.title,
+                fallbackName: appName
+            )
             let withoutApp = WindowDisplayTitle.trimmingAppNameSuffix(resolved, appName: appName)
             itemsByApp[item.bundleIdentifier ?? item.appID, default: []].append((item.id, withoutApp))
         }
@@ -356,12 +385,15 @@ extension DockStripView {
     /// 渲染路径（`reconciled`）与副作用路径（`sync`）**必须喂同一份 appKeyOf**，否则落盘的记忆序
     /// 与显示序不一致。抽成一个函数，让两条路径无从写岔。
     static func appKeys(of liveNatural: [StripEntry]) -> [String: String] {
-        Dictionary(liveNatural.map { entry -> (String, String) in
-            switch entry {
-            case let .window(item): return (entry.id, item.bundleIdentifier ?? item.appID)
-            case let .keptApp(bid): return (entry.id, bid)
-            default: return (entry.id, entry.id)
-            }
-        }, uniquingKeysWith: { first, _ in first })
+        Dictionary(
+            liveNatural.map { entry -> (String, String) in
+                switch entry {
+                case let .window(item): return (entry.id, item.bundleIdentifier ?? item.appID)
+                case let .keptApp(bid): return (entry.id, bid)
+                default: return (entry.id, entry.id)
+                }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 }

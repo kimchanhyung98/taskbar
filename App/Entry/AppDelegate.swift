@@ -78,10 +78,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         collectDiagnostics: { [weak self] includesTitles, completion in
             guard let self else { return }
             DiagnosticSnapshotCollector.collect(
-                runtime: self.runtime, orchestrator: self.panelCoordinator, store: self.settingsStore,
-                kept: self.keptAppStore, drawer: self.drawerStore, messaging: self.messagingStore,
-                folders: self.pinnedFolderStore, appVersion: self.settingsCoordinator.versionTitle,
-                includeTitles: includesTitles, completion: completion
+                runtime: self.runtime,
+                orchestrator: self.panelCoordinator,
+                store: self.settingsStore,
+                kept: self.keptAppStore,
+                drawer: self.drawerStore,
+                messaging: self.messagingStore,
+                folders: self.pinnedFolderStore,
+                appVersion: self.settingsCoordinator.versionTitle,
+                includeTitles: includesTitles,
+                completion: completion
             )
         },
         // 直通 showWelcomeWindow()，不走 presentWelcomeGuideIfNeeded()——那条对
@@ -200,7 +206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 先注册热键再建状态菜单：菜单构建时要读注册状态决定是否显示快捷键提示。
             // Carbon 热键不依赖辅助功能权限，不用等权限引导分支。
             // 用户自定义过就用存的组合；坏数据在 store 读入时已回落 nil（= 默认 ⌥⇧⌘D）。
-            let shortcut = settingsStore.edgeToggleShortcut.map(GlobalHotKeyShortcut.init(stored:))
+            let shortcut =
+                settingsStore.edgeToggleShortcut.map(GlobalHotKeyShortcut.init(stored:))
                 ?? .edgeAutoHideMode
             let hotKey = GlobalHotKeyMonitor(shortcut: shortcut) { [weak self] in
                 self?.settingsStore.toggleEdgeAutoHideMode()
@@ -242,13 +249,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = info?["CFBundleVersion"] as? String ?? "unknown"
-        permissionLogger.info("""
+        permissionLogger.info(
+            """
             permission launch version=\(version, privacy: .public) \
             build=\(build, privacy: .public) \
             location=\(installLocation.rawValue, privacy: .public) \
             trusted=\(isTrusted, privacy: .public) \
             bundlePath=\(Bundle.main.bundleURL.path, privacy: .private(mask: .hash))
-            """)
+            """
+        )
     }
 
     /// 同一个 bundle id 的另一份包（`/Applications` 正式包 vs 构建目录里的开发包）可以
@@ -268,10 +277,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "instance")
         for app in others {
-            logger.warning("""
+            logger.warning(
+                """
                 发现另一个钨极实例，终止它：pid=\(app.processIdentifier, privacy: .public) \
                 path=\(app.bundleURL?.path ?? "(unknown)", privacy: .public)
-                """)
+                """
+            )
             app.terminate()
         }
 
@@ -308,7 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         IssueLog.shared.flush()
-        SystemResizeCursor.shared.reset()   // never leave the ▲▼ or a hidden pointer behind us
+        SystemResizeCursor.shared.reset()  // never leave the ▲▼ or a hidden pointer behind us
         SystemCursorHider.shared.show()
         trashSettingSubscription = nil
         TrashStateStore.shared.stop()
@@ -396,10 +407,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         probe.setFrameSize(NSSize(width: WelcomeGuideView.contentWidth, height: 0))
         probe.layoutSubtreeIfNeeded()
         let available = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 900
-        window.setContentSize(NSSize(
-            width: WelcomeGuideView.contentWidth,
-            height: max(200, min(probe.fittingSize.height, available - 80))
-        ))
+        window.setContentSize(
+            NSSize(
+                width: WelcomeGuideView.contentWidth,
+                height: max(200, min(probe.fittingSize.height, available - 80))
+            )
+        )
 
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -502,10 +515,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.setContentSize(size)
         // 保持视觉中心不动，别让窗口在文案变长时往下窜。
         let after = window.frame
-        window.setFrameOrigin(NSPoint(
-            x: before.midX - after.width / 2,
-            y: before.midY - after.height / 2
-        ))
+        window.setFrameOrigin(
+            NSPoint(
+                x: before.midX - after.width / 2,
+                y: before.midY - after.height / 2
+            )
+        )
     }
 
     private func closePermissionWindow() {
@@ -538,9 +553,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 let identifiable = MessagingZoneAdmission.mainWindowIdentifiableBundleIDs(
                     windows: StripItem.items(from: snapshot).map {
-                        .init(bundleID: $0.bundleIdentifier ?? "",
-                              title: $0.title,
-                              isAppLevelFallback: $0.isAppLevelFallback)
+                        .init(
+                            bundleID: $0.bundleIdentifier ?? "",
+                            title: $0.title,
+                            isAppLevelFallback: $0.isAppLevelFallback
+                        )
                     },
                     titleMatchesAppName: { title, bundleID in
                         AppDisplayNameResolver.titleMatchesAppName(title, bundleID: bundleID)
@@ -672,8 +689,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 任务条（少数派用户 2026-08-03 反馈的正是这个自相矛盾的画面）。所以一律改为把引导窗口置前。
     @objc func openSettings(_ sender: Any?) {
         guard !installLocation.isTransient,
-              hasStartedApp,
-              permissionService.hasRequiredPermissions() else {
+            hasStartedApp,
+            permissionService.hasRequiredPermissions()
+        else {
             showPermissionWindow()
             return
         }
@@ -817,7 +835,8 @@ extension AppDelegate: PermissionEffectHandler {
             let trusted = permissionService.hasRequiredPermissions()
             DispatchQueue.main.async { [weak self] in
                 guard let self,
-                      self.permissionWatchdogGate.completeProbe(generation: generation) else { return }
+                    self.permissionWatchdogGate.completeProbe(generation: generation)
+                else { return }
                 self.cachedAccessibilityTrusted = trusted
                 self.permissionCoordinator?.sampleTrust(trusted)
             }
@@ -907,8 +926,8 @@ private final class StallProbeClock: @unchecked Sendable {
     init(expected: CFTimeInterval) { self.expected = expected }
 }
 
-private extension AppearanceMode {
-    var nsAppearance: NSAppearance? {
+extension AppearanceMode {
+    fileprivate var nsAppearance: NSAppearance? {
         switch self {
         case .system: return nil
         case .light: return NSAppearance(named: .aqua)

@@ -59,22 +59,28 @@ struct StripFileDropDelegate: DropDelegate {
     }
 
     private func route(_ info: DropInfo, isApplicationDrag: Bool) -> StripDropRouting.Target {
-        StripDropRouting.route(location: info.location,
-                               isApplicationDrag: isApplicationDrag,
-                               isTrashItemDrag: DragPasteboardInspector.containsOnlyTrashItems(),
-                               shelfFrame: shelfFrame(),
-                               trashFrame: trashFrame(),
-                               folderFrames: folderFrames(),
-                               orderedPaths: orderedPaths,
-                               headSlack: headSlack,
-                               pinEdgeFraction: DragPasteboardInspector.pinsFolders()
-                                   ? StripDropRouting.folderPinEdgeFraction : 0,
-                               openGap: openFolderGap)
+        StripDropRouting.route(
+            location: info.location,
+            isApplicationDrag: isApplicationDrag,
+            isTrashItemDrag: DragPasteboardInspector.containsOnlyTrashItems(),
+            shelfFrame: shelfFrame(),
+            trashFrame: trashFrame(),
+            folderFrames: folderFrames(),
+            orderedPaths: orderedPaths,
+            headSlack: headSlack,
+            pinEdgeFraction: DragPasteboardInspector.pinsFolders()
+                ? StripDropRouting.folderPinEdgeFraction : 0,
+            openGap: openFolderGap
+        )
     }
 
     private func reportGhost(_ target: StripDropRouting.Target, _ info: DropInfo) {
-        onGhostMoved(target, DragPasteboardInspector.applicationBundleID(),
-                     DragPasteboardInspector.pinsFolders(), info.location)
+        onGhostMoved(
+            target,
+            DragPasteboardInspector.applicationBundleID(),
+            DragPasteboardInspector.pinsFolders(),
+            info.location
+        )
     }
 
     func validateDrop(info: DropInfo) -> Bool {
@@ -102,21 +108,23 @@ struct StripFileDropDelegate: DropDelegate {
     func dropExited(info: DropInfo) {
         Self.hoveredTarget = nil
         trace("exited", info, target: route(info))
-        onHoverEnded(false)   // 没有落定要接 → 空档当场收掉
+        onHoverEnded(false)  // 没有落定要接 → 空档当场收掉
     }
 
     /// 临时诊断（2026-09-08「加号一直闪」）。查清后连同 `HoverTrace.externalDrop` 一起删。
     private func trace(_ phase: String, _ info: DropInfo, target: StripDropRouting.Target) {
         guard HoverTrace.isEnabled else { return }
-        HoverTrace.externalDrop(phase: phase,
-                                x: info.location.x,
-                                isApp: DragPasteboardInspector.containsApplication(),
-                                target: "\(target)",
-                                fileTarget: "\(fileRoute(info))",
-                                operation: target == .none ? "forbidden" : "copy",
-                                ghostIndex: currentGhostIndex(),
-                                frozenWidth: currentFrozenWidth(),
-                                stripRect: currentStripRect())
+        HoverTrace.externalDrop(
+            phase: phase,
+            x: info.location.x,
+            isApp: DragPasteboardInspector.containsApplication(),
+            target: "\(target)",
+            fileTarget: "\(fileRoute(info))",
+            operation: target == .none ? "forbidden" : "copy",
+            ghostIndex: currentGhostIndex(),
+            frozenWidth: currentFrozenWidth(),
+            stripRect: currentStripRect()
+        )
     }
 
     func performDrop(info: DropInfo) -> Bool {
@@ -167,8 +175,12 @@ struct StripFileDropDelegate: DropDelegate {
             guard !urls.isEmpty else { return }
             // 落定这一刻按**真实 URL** 再判一次应用身份（悬停期读的是拖放剪贴板，只用来
             // 决定高亮和光标）。分流是硬的：`onCommit` 收到的绝不含应用。
-            let split = StripDropRouting.commitSplit(target: target, fileTarget: fileTarget, urls: urls,
-                                                     isApplication: DragPasteboardInspector.isApplication)
+            let split = StripDropRouting.commitSplit(
+                target: target,
+                fileTarget: fileTarget,
+                urls: urls,
+                isApplication: DragPasteboardInspector.isApplication
+            )
             if !split.trash.isEmpty {
                 onCommitTrash(split.trash)
             }
@@ -274,7 +286,8 @@ struct StripFileDropDelegate: DropDelegate {
                 pinsFolders: StripDropRouting.dragPinsFolders(
                     nonApplicationItemsAreDirectories: urls.filter { !isApplication($0) }.map { url in
                         url.isFileURL && ((try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false)
-                    }),
+                    }
+                ),
                 ejectsVolumes: !urls.isEmpty && urls.allSatisfy(TrashDropPlan.isVolumeRoot)
             )
             session = next
@@ -298,7 +311,8 @@ struct StripFileDropDelegate: DropDelegate {
         private(set) var urls: [URL?]
         init(count: Int) { urls = Array(repeating: nil, count: count) }
         func set(_ url: URL?, at index: Int) {
-            lock.lock(); defer { lock.unlock() }
+            lock.lock()
+            defer { lock.unlock() }
             urls[index] = url
         }
     }

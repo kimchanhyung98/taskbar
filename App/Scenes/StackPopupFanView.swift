@@ -40,8 +40,13 @@ final class StackPopupFanView: NSView, NSDraggingSource {
     private var pressedIndex: Int?
     private var pressLocation: CGPoint = .zero
 
-    init(items: [StackFanItem], layout: StackFanLayout, pileRects: [CGRect], windowFrame: CGRect,
-         actions: Actions) {
+    init(
+        items: [StackFanItem],
+        layout: StackFanLayout,
+        pileRects: [CGRect],
+        windowFrame: CGRect,
+        actions: Actions
+    ) {
         self.items = items
         self.layout = layout
         self.pileRects = pileRects
@@ -77,7 +82,7 @@ final class StackPopupFanView: NSView, NSDraggingSource {
         // The landed pose is the model, animated or not (reduced motion only skips the flight).
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        itemViews.forEach { $0.settle() }
+        for itemView in itemViews { itemView.settle() }
         CATransaction.commit()
         guard !reducedMotion else {
             completion()
@@ -168,8 +173,10 @@ final class StackPopupFanView: NSView, NSDraggingSource {
         }
     }
 
-    func draggingSession(_ session: NSDraggingSession,
-                         sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+    func draggingSession(
+        _ session: NSDraggingSession,
+        sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation {
         context == .outsideApplication ? [.copy, .move, .link, .generic] : [.copy, .move, .generic]
     }
 
@@ -179,8 +186,12 @@ final class StackPopupFanView: NSView, NSDraggingSource {
     func loadThumbnails(scale: CGFloat) {
         for (index, item) in items.enumerated() {
             guard case let .entry(entry) = item.kind, !entry.isDirectory else { continue }
-            let id = FolderIconResolver.ThumbnailID(path: entry.url.path, stamp: entry.dateModified,
-                                                     scale: scale, side: StackFanLayout.itemSide)
+            let id = FolderIconResolver.ThumbnailID(
+                path: entry.url.path,
+                stamp: entry.dateModified,
+                scale: scale,
+                side: StackFanLayout.itemSide
+            )
             if let hit = FolderIconResolver.cachedThumbnail(id) {
                 itemViews[index].setIcon(hit)
                 continue
@@ -216,8 +227,14 @@ private final class FanItemView: NSView {
         rotation = layoutItem.rotation
         let side = StackFanLayout.itemSide
         label = Self.makeLabel(title: item.title, size: layoutItem.labelSize)
-        super.init(frame: CGRect(x: layoutItem.center.x - side / 2, y: layoutItem.center.y - side / 2,
-                                 width: side, height: side))
+        super.init(
+            frame: CGRect(
+                x: layoutItem.center.x - side / 2,
+                y: layoutItem.center.y - side / 2,
+                width: side,
+                height: side
+            )
+        )
         wantsLayer = true
         if #available(macOS 14.0, *) { clipsToBounds = false }
 
@@ -299,8 +316,10 @@ private final class FanItemView: NSView {
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let tint = (dark ? DockThemeTokens.dark : .light).stackPopupGlyph
         guard let layer = glyphView.layer else { return }
-        layer.backgroundColor = (tint.base == .white ? NSColor(white: 1, alpha: tint.opacity)
-                                                      : NSColor(white: 0, alpha: tint.opacity)).cgColor
+        layer.backgroundColor =
+            (tint.base == .white
+            ? NSColor(white: 1, alpha: tint.opacity)
+            : NSColor(white: 0, alpha: tint.opacity)).cgColor
         // Core Animation's own plus-lighter / plus-darker.
         layer.compositingFilter = dark ? "plusL" : "plusD"
     }
@@ -348,8 +367,12 @@ private final class FanItemView: NSView {
         let textHeight = text.intrinsicContentSize.height
         // A label field's cell keeps 2pt on each side: the text itself starts at the padding.
         let cellInset: CGFloat = 2
-        text.frame = CGRect(x: StackFanLayout.labelPadding - cellInset, y: (size.height - textHeight) / 2,
-                            width: size.width - 2 * StackFanLayout.labelPadding + 2 * cellInset, height: textHeight)
+        text.frame = CGRect(
+            x: StackFanLayout.labelPadding - cellInset,
+            y: (size.height - textHeight) / 2,
+            width: size.width - 2 * StackFanLayout.labelPadding + 2 * cellInset,
+            height: textHeight
+        )
         let plateFrame = CGRect(origin: .zero, size: size)
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView(frame: plateFrame)
@@ -452,8 +475,13 @@ private final class FanItemView: NSView {
         flight.timingFunction = PopoverAnimation.fanCurve()
 
         let grow = CABasicAnimation(keyPath: "transform")
-        grow.fromValue = NSValue(caTransform3D: Self.transform(scale: pile.width / StackFanLayout.itemSide,
-                                                               rotation: 0, about: centerPivot))
+        grow.fromValue = NSValue(
+            caTransform3D: Self.transform(
+                scale: pile.width / StackFanLayout.itemSide,
+                rotation: 0,
+                about: centerPivot
+            )
+        )
         grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
         grow.timingFunction = CAMediaTimingFunction(name: .default)
 
@@ -499,8 +527,10 @@ private final class FanItemView: NSView {
         let side = StackFanLayout.itemSide
         let anchor = layer.anchorPoint
         let livePosition = presentation?.position ?? layer.position
-        let liveCenter = CGPoint(x: livePosition.x - anchor.x * side + side / 2,
-                                 y: livePosition.y - anchor.y * side + side / 2)
+        let liveCenter = CGPoint(
+            x: livePosition.x - anchor.x * side + side / 2,
+            y: livePosition.y - anchor.y * side + side / 2
+        )
         let liveTransform = presentation?.transform ?? layer.transform
         let liveTurn = presentation?.sublayerTransform ?? layer.sublayerTransform
         layer.removeAllAnimations()
@@ -559,8 +589,13 @@ private final class FanItemView: NSView {
         }
     }
 
-    private static func fade(_ layer: CALayer, to value: Float, beginAfter delay: CFTimeInterval,
-                             duration: CFTimeInterval, timing: CAMediaTimingFunctionName) {
+    private static func fade(
+        _ layer: CALayer,
+        to value: Float,
+        beginAfter delay: CFTimeInterval,
+        duration: CFTimeInterval,
+        timing: CAMediaTimingFunctionName
+    ) {
         let from = layer.presentation()?.opacity ?? layer.opacity
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = from

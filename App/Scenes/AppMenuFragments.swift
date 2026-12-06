@@ -51,8 +51,7 @@ final class MenuHostNSView: NSView {
 
     override func rightMouseDown(with event: NSEvent) { popUp(event) }
     override func mouseDown(with event: NSEvent) {
-        if event.modifierFlags.contains(.control) { popUp(event) }
-        else { super.mouseDown(with: event) }
+        if event.modifierFlags.contains(.control) { popUp(event) } else { super.mouseDown(with: event) }
     }
 
     private func popUp(_ event: NSEvent) {
@@ -210,14 +209,21 @@ enum AppMenuBuilder {
 
     /// Top recent-folders section for the Finder chip, inline. Opens each folder in Finder.
     static func appendFinderRecentFolders(to menu: NSMenu) {
-        appendRecentItems(to: menu, title: String(localized: "Recent Folders"),
-                          entries: RecentDocumentsReader.recentFinderFolders()) { NSWorkspace.shared.open($0) }
+        appendRecentItems(
+            to: menu,
+            title: String(localized: "Recent Folders"),
+            entries: RecentDocumentsReader.recentFinderFolders()
+        ) { NSWorkspace.shared.open($0) }
     }
 
     /// Shared builder: a grayed section header + the file/folder rows (16pt icon) added
     /// inline to `menu` (no submenu), then a separator.
-    private static func appendRecentItems(to menu: NSMenu, title: String,
-                                          entries: [RecentMenuEntry], open: @escaping (URL) -> Void) {
+    private static func appendRecentItems(
+        to menu: NSMenu,
+        title: String,
+        entries: [RecentMenuEntry],
+        open: @escaping (URL) -> Void
+    ) {
         guard !entries.isEmpty else { return }
         // Grayed, non-clickable section header (action == nil auto-disables it; macOS 12
         // compatible — not the macOS 14 NSMenuItem.sectionHeader).
@@ -239,7 +245,10 @@ enum AppMenuBuilder {
     /// Open a recent doc in its owning app (matches the native Dock); fall back to
     /// the default app if the owner can't be resolved or refuses to open it.
     private static func openRecent(_ url: URL, appURL: URL?) {
-        guard let appURL else { NSWorkspace.shared.open(url); return }
+        guard let appURL else {
+            NSWorkspace.shared.open(url)
+            return
+        }
         NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: .init()) { _, error in
             if error != nil { DispatchQueue.main.async { NSWorkspace.shared.open(url) } }
         }
@@ -248,7 +257,9 @@ enum AppMenuBuilder {
     /// Finder-only shortcuts at the top of the Finder chip menu, plus a separator.
     static func appendFinderItems(to menu: NSMenu) {
         menu.addItem(ClosureMenuItem(String(localized: "Go to Folder…")) { triggerFinderShortcut(goToFolder: true) })
-        menu.addItem(ClosureMenuItem(String(localized: "Connect to Server…")) { triggerFinderShortcut(goToFolder: false) })
+        menu.addItem(
+            ClosureMenuItem(String(localized: "Connect to Server…")) { triggerFinderShortcut(goToFolder: false) }
+        )
         menu.addItem(.separator())
     }
 
@@ -257,8 +268,11 @@ enum AppMenuBuilder {
     private static let keyK: CGKeyCode = 0x28  // kVK_ANSI_K
 
     private static func triggerFinderShortcut(goToFolder: Bool) {
-        guard let finder = NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.apple.finder").first else { return }
+        guard
+            let finder =
+                NSRunningApplication
+                .runningApplications(withBundleIdentifier: "com.apple.finder").first
+        else { return }
         finder.activate(options: .activateIgnoringOtherApps)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             let src = CGEventSource(stateID: .combinedSessionState)

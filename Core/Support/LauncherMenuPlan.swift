@@ -28,10 +28,12 @@ enum LauncherMenuPlan {
     ///   - isHidden: 显示态下 app 是否隐藏（决定「显示」还是「隐藏」）。
     ///   - hasWindows: 快照里该应用有没有真窗口（决定要不要窗口列表）。
     ///   - hasMembership: 是否有成员/管理项。
-    static func itemKinds(isRunning: Bool,
-                          isHidden: Bool,
-                          hasWindows: Bool,
-                          hasMembership: Bool) -> [LauncherMenuItemKind] {
+    static func itemKinds(
+        isRunning: Bool,
+        isHidden: Bool,
+        hasWindows: Bool,
+        hasMembership: Bool
+    ) -> [LauncherMenuItemKind] {
         // 次序（Docs/27 2026-08-24）：窗口列表 → 最近文件 → 动作项 → 成员项 → 退出。
         // 退出必须恒为末项——成员项夹在退出之后会让「退出」落到倒数第三，与用户预期相悖。
         var kinds: [LauncherMenuItemKind] = []

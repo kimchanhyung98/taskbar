@@ -29,8 +29,8 @@ struct AppEntry {
 /// 切标签而变；`token` 是座位的稳定身份，一旦分配**永不变**（即使 activeCgID 被顶替）——这就是
 /// 切标签/最小化时卡片不跳不裂的根。后台标签【不】单独占座位。
 struct WindowEntry {
-    var cgWindowID: CGWindowID   // 当前可见标签的 cgID（动作落点），切标签时被顶替
-    let token: String            // 物理座位稳定身份（tabgrp-<pid>-<种子cgID>），永不变
+    var cgWindowID: CGWindowID  // 当前可见标签的 cgID（动作落点），切标签时被顶替
+    let token: String  // 物理座位稳定身份（tabgrp-<pid>-<种子cgID>），永不变
     var title: String
     var bounds: CGRect?
     var isMinimized: Bool
@@ -252,7 +252,8 @@ final class AppTracker: ObservableObject {
     /// One coalesced timer per pid for an absence probe due within the next 5s tick.
     private var absenceProbeTimers: [pid_t: DispatchWorkItem] = [:]
     #if DEBUG
-    private var subscribedElementOverridesForTesting: [pid_t: [CGWindowID: (element: AXUIElement, instanceID: UInt64)]] = [:]
+    private var subscribedElementOverridesForTesting:
+        [pid_t: [CGWindowID: (element: AXUIElement, instanceID: UInt64)]] = [:]
     #endif
     private let windowEligibility = AppTrackerWindowEligibility()
     private let logger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "app-tracker")
@@ -281,12 +282,16 @@ final class AppTracker: ObservableObject {
             AppTrackerCGWindowSnapshot.captureOnScreenWindowIDs()
         },
         eventAXAsyncEnabled: Bool = DebugSwitch.eventAxAsync.isEnabled(in: ProcessInfo.processInfo.environment),
-        periodicAXTimeoutMS: Int = Int(DebugSwitch.reconcileAxTimeoutMs.value(in: ProcessInfo.processInfo.environment) ?? "") ?? 100,
+        periodicAXTimeoutMS: Int = Int(
+            DebugSwitch.reconcileAxTimeoutMs.value(in: ProcessInfo.processInfo.environment) ?? ""
+        ) ?? 100,
         reconcileSkipEnabled: Bool = DebugSwitch.reconcileSkip.isEnabled(in: ProcessInfo.processInfo.environment),
         scanGateEnabled: Bool = DebugSwitch.scanGate.isEnabled(in: ProcessInfo.processInfo.environment),
         frontmostCacheEnabled: Bool = DebugSwitch.frontmostCache.isEnabled(in: ProcessInfo.processInfo.environment),
         cgSnapshotReuseEnabled: Bool = DebugSwitch.cgSnapshotReuse.isEnabled(in: ProcessInfo.processInfo.environment),
-        absentSeatReleaseEnabled: Bool = DebugSwitch.absentSeatRelease.isEnabled(in: ProcessInfo.processInfo.environment),
+        absentSeatReleaseEnabled: Bool = DebugSwitch.absentSeatRelease.isEnabled(
+            in: ProcessInfo.processInfo.environment
+        ),
         absentSeatProber: any AbsentSeatProbing = LiveAbsentSeatProber(),
         uptimeProvider: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         displayTableProvider: @escaping @MainActor () -> WindowDisplayAttribution.Table = { .empty }
@@ -313,12 +318,16 @@ final class AppTracker: ObservableObject {
     func start() {
         guard workspaceObservers.isEmpty else { return }
         let info = Bundle.main.infoDictionary
-        inventoryLog.record(.sessionStart(InventorySessionStartPayload(
-            version: info?["CFBundleShortVersionString"] as? String,
-            build: info?["CFBundleVersion"] as? String,
-            processID: ProcessInfo.processInfo.processIdentifier,
-            operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString
-        )))
+        inventoryLog.record(
+            .sessionStart(
+                InventorySessionStartPayload(
+                    version: info?["CFBundleShortVersionString"] as? String,
+                    build: info?["CFBundleVersion"] as? String,
+                    processID: ProcessInfo.processInfo.processIdentifier,
+                    operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString
+                )
+            )
+        )
         // 通知先订阅再 seed：seed 期间的启动/退出事件不再漏（addApp 有 apps[pid] == nil guard，重复准入安全）。
         subscribeWorkspaceNotifications()
         // Screen parameters changed: skip one turn before refreshing so `TaskbarScreenOrchestrator`
@@ -413,7 +422,8 @@ final class AppTracker: ObservableObject {
     /// 各标签 frame 完全一致，新当前标签会出现在座位当前的 frame 上。
     private func frameKey(_ pid: pid_t, _ bounds: CGRect?) -> String? {
         guard let b = bounds else { return nil }
-        return "\(pid)|\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
+        return
+            "\(pid)|\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
     }
 
     /// 物理座位对账（单座位模型 · 拽标签根治 step 1）。把一个 app 当前的 AX 合格窗口收敛成
@@ -464,23 +474,31 @@ final class AppTracker: ObservableObject {
             }
         }
         let unreadIssue = issueUnreadStreaks[pid, default: IssueUnreadStreak()].read(
-            source: source, timed: preloadedReadMode == .timed, unread: axReadOutcome.kind == .unread)
+            source: source,
+            timed: preloadedReadMode == .timed,
+            unread: axReadOutcome.kind == .unread
+        )
         issueLog.record(unreadIssue, bundleID: app.bundleIdentifier, at: now)
         if axReadOutcome.kind == .unread {
             // An unread AX round is unknown, never evidence of absence. In particular it must not
             // start grace periods, update the shadow-tab pool, or advance phantom healing.
-            inventoryLog.record(.reconcileUnread(InventoryReconcileUnreadPayload(
-                pid: pid,
-                bundleID: app.bundleIdentifier,
-                source: source,
-                readMode: preloadedReadMode ?? .untimed,
-                usedPreloadedAX: preloadedEligible != nil,
-                errorCode: axReadOutcome.errorCode ?? AXError.failure.rawValue
-            )))
+            inventoryLog.record(
+                .reconcileUnread(
+                    InventoryReconcileUnreadPayload(
+                        pid: pid,
+                        bundleID: app.bundleIdentifier,
+                        source: source,
+                        readMode: preloadedReadMode ?? .untimed,
+                        usedPreloadedAX: preloadedEligible != nil,
+                        errorCode: axReadOutcome.errorCode ?? AXError.failure.rawValue
+                    )
+                )
+            )
             gateStates[pid]?.lastReadWasUnread = true
             return false
         }
-        let reconcileContext = inventoryLog.isEnabled
+        let reconcileContext =
+            inventoryLog.isEnabled
             ? inventoryReconcileContext(
                 pid: pid,
                 source: source,
@@ -507,15 +525,26 @@ final class AppTracker: ObservableObject {
         var usedEligible: Set<CGWindowID> = []
         var newOrder: [CGWindowID] = []
         var newByID: [CGWindowID: WindowEntry] = [:]
-        let createdAtByToken = Dictionary(app.windowsByID.values.map { ($0.token, $0.createdAt) },
-                                         uniquingKeysWith: { first, _ in first })
-        func place(_ e: WindowEntry) { newOrder.append(e.cgWindowID); newByID[e.cgWindowID] = e }
+        let createdAtByToken = Dictionary(
+            app.windowsByID.values.map { ($0.token, $0.createdAt) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        func place(_ e: WindowEntry) {
+            newOrder.append(e.cgWindowID)
+            newByID[e.cgWindowID] = e
+        }
         // history = 座位延续时继承的「曾任活跃标签」集合。与 CG 全列表求交集：真关掉的标签
         // 随之出列，防 cgID 复用后被误折叠进旧座位。wasEverVisible = 座位此前是否可见过（延续时
         // 继承）；本次以 min=false 现身也算——幽灵座位永远凑不齐这个标记（自愈判定的头号门槛）。
-        func make(token: String, _ s: AXWindowSnapshot, previousTitle: String? = nil,
-                  history: Set<CGWindowID> = [], wasEverVisible: Bool = false,
-                  previousDisplayUUID: String? = nil, previousHoldUntil: Date? = nil) -> WindowEntry {
+        func make(
+            token: String,
+            _ s: AXWindowSnapshot,
+            previousTitle: String? = nil,
+            history: Set<CGWindowID> = [],
+            wasEverVisible: Bool = false,
+            previousDisplayUUID: String? = nil,
+            previousHoldUntil: Date? = nil
+        ) -> WindowEntry {
             // 归属键只在可见时跟着帧走；最小化 / 隐藏沿用上一座位的值（冻结在最后可见的屏）；
             // 跨屏拖窗的乐观键在冻结期内也不动；钉死的（`.distantFuture`）要等这次 AX 真读到可见帧才放开。
             let visible = !s.isMinimized && !app.isHidden
@@ -534,14 +563,19 @@ final class AppTracker: ObservableObject {
                 displayUUID = fresh ?? previousDisplayUUID
                 holdUntil = nil
             }
-            return WindowEntry(cgWindowID: s.cgWindowID!, token: token,
-                               title: s.titleRead.resolvedTitle(previousTitle: previousTitle),
-                               bounds: s.bounds, isMinimized: s.isMinimized, isFocused: s.isFocusedWindow,
-                               everSeenVisible: wasEverVisible || !s.isMinimized,
-                               formerCgIDs: history.subtracting([s.cgWindowID!]).intersection(cgIDs),
-                               displayUUID: displayUUID,
-                               displayUUIDHoldUntil: holdUntil,
-                               createdAt: createdAtByToken[token] ?? now)
+            return WindowEntry(
+                cgWindowID: s.cgWindowID!,
+                token: token,
+                title: s.titleRead.resolvedTitle(previousTitle: previousTitle),
+                bounds: s.bounds,
+                isMinimized: s.isMinimized,
+                isFocused: s.isFocusedWindow,
+                everSeenVisible: wasEverVisible || !s.isMinimized,
+                formerCgIDs: history.subtracting([s.cgWindowID!]).intersection(cgIDs),
+                displayUUID: displayUUID,
+                displayUUIDHoldUntil: holdUntil,
+                createdAt: createdAtByToken[token] ?? now
+            )
         }
         // 某 frame 当前有几个老座位认领（>1 = 窗口重叠歧义，切标签顶替时跳过，保守不误并）
         func seatsAtFrame(_ key: String) -> Int {
@@ -559,7 +593,11 @@ final class AppTracker: ObservableObject {
         func axPresentSeatsForMerge(excluding candidate: CGWindowID) -> [TabMergeDecision.AXPresentSeat] {
             app.windowOrder.compactMap { id in
                 guard id != candidate, let snap = eligibleByCgID[id] else { return nil }
-                return TabMergeDecision.AXPresentSeat(activeCgID: id, bounds: snap.bounds, isMinimized: snap.isMinimized)
+                return TabMergeDecision.AXPresentSeat(
+                    activeCgID: id,
+                    bounds: snap.bounds,
+                    isMinimized: snap.isMinimized
+                )
             }
         }
 
@@ -582,36 +620,54 @@ final class AppTracker: ObservableObject {
                 // 新建座位：两张卡都在目标条，冻结一过旧座位又跳回来源屏（owner 2026-09-03，多标签访达）。
                 let moveHeld = seat.displayUUIDHoldUntil.map { $0 == .distantFuture || $0 > now } ?? false
                 if let seatKey, fk(snapX.bounds) != seatKey, !moveHeld,
-                   let Y = eligible.first(where: { s in
-                       guard let c = s.cgWindowID, c != X, !usedEligible.contains(c) else { return false }
-                       return fk(s.bounds) == seatKey
-                   }), let yc = Y.cgWindowID {
+                    let Y = eligible.first(where: { s in
+                        guard let c = s.cgWindowID, c != X, !usedEligible.contains(c) else { return false }
+                        return fk(s.bounds) == seatKey
+                    }), let yc = Y.cgWindowID
+                {
                     // 座位留旧 frame、顶替成 Y，token 不变。X 被赶出成独立窗口 → 【不】记入历史
-                    place(make(token: seat.token, Y, history: seat.formerCgIDs,
-                               wasEverVisible: seat.everSeenVisible,
-                               previousDisplayUUID: seat.displayUUID,
-                               previousHoldUntil: seat.displayUUIDHoldUntil))
+                    place(
+                        make(
+                            token: seat.token,
+                            Y,
+                            history: seat.formerCgIDs,
+                            wasEverVisible: seat.everSeenVisible,
+                            previousDisplayUUID: seat.displayUUID,
+                            previousHoldUntil: seat.displayUUIDHoldUntil
+                        )
+                    )
                     usedEligible.insert(yc)
-                    subscribeWindow(pid: pid, element: Y.element, cgWindowID: yc, context: reconcileContext)   // 接手新 activeCgID 必须订阅，理由见下面顶替分支
+                    // 接手新 activeCgID 必须订阅，理由见下面顶替分支
+                    subscribeWindow(pid: pid, element: Y.element, cgWindowID: yc, context: reconcileContext)
                     tearOutCgIDs.insert(X)
                     // X 不标 used → 落到 Pass B 成新座位（被赶出去的当前标签）
                 } else {
                     // 普通：跟着 X（frame 可移动）
                     if case .unread(let error) = snapX.titleRead, let reconcileContext {
-                        inventoryLog.record(.titleHeld(InventoryTitleHeldPayload(
-                            context: reconcileContext,
-                            pid: pid,
-                            bundleID: app.bundleIdentifier,
-                            seatToken: seat.token,
-                            activeCgID: X,
-                            errorCode: error.rawValue
-                        )))
+                        inventoryLog.record(
+                            .titleHeld(
+                                InventoryTitleHeldPayload(
+                                    context: reconcileContext,
+                                    pid: pid,
+                                    bundleID: app.bundleIdentifier,
+                                    seatToken: seat.token,
+                                    activeCgID: X,
+                                    errorCode: error.rawValue
+                                )
+                            )
+                        )
                     }
-                    place(make(token: seat.token, snapX, previousTitle: seat.title,
-                               history: seat.formerCgIDs,
-                               wasEverVisible: seat.everSeenVisible,
-                               previousDisplayUUID: seat.displayUUID,
-                               previousHoldUntil: seat.displayUUIDHoldUntil))
+                    place(
+                        make(
+                            token: seat.token,
+                            snapX,
+                            previousTitle: seat.title,
+                            history: seat.formerCgIDs,
+                            wasEverVisible: seat.everSeenVisible,
+                            previousDisplayUUID: seat.displayUUID,
+                            previousHoldUntil: seat.displayUUIDHoldUntil
+                        )
+                    )
                     usedEligible.insert(X)
                     // A continuing seat re-subscribes too: after an order-out/order-in blink the window
                     // answers with a new AX element and the old one's notifications never fire again —
@@ -621,10 +677,13 @@ final class AppTracker: ObservableObject {
             } else {
                 // X 离开 AX：旧 frame 有没有新当前标签顶上 → 切标签
                 if let seatKey, seatsAtFrame(seatKey) == 1,
-                   let Y = eligible.first(where: { s in
-                       guard let c = s.cgWindowID, !usedEligible.contains(c), app.windowsByID[c] == nil else { return false }
-                       return fk(s.bounds) == seatKey
-                   }), let yc = Y.cgWindowID {
+                    let Y = eligible.first(where: { s in
+                        guard let c = s.cgWindowID, !usedEligible.contains(c), app.windowsByID[c] == nil else {
+                            return false
+                        }
+                        return fk(s.bounds) == seatKey
+                    }), let yc = Y.cgWindowID
+                {
                     if inventoryLog.isEnabled, let episodeID = seat.absenceEpisodeID {
                         heldLogDeduplicator.clear(pid: pid, seatToken: seat.token, episodeID: episodeID)
                     }
@@ -636,10 +695,16 @@ final class AppTracker: ObservableObject {
                     // tombstone / 已离开 CG，make 的交集会把真关掉的挡在门外）
                     var history = seat.formerCgIDs
                     if !isTombstoned(X) { history.insert(X) }
-                    place(make(token: seat.token, Y, history: history,
-                               wasEverVisible: seat.everSeenVisible,
-                               previousDisplayUUID: seat.displayUUID,
-                               previousHoldUntil: seat.displayUUIDHoldUntil))
+                    place(
+                        make(
+                            token: seat.token,
+                            Y,
+                            history: history,
+                            wasEverVisible: seat.everSeenVisible,
+                            previousDisplayUUID: seat.displayUUID,
+                            previousHoldUntil: seat.displayUUIDHoldUntil
+                        )
+                    )
                     usedEligible.insert(yc)
                     // 接手的 Y 必须在这里订阅每窗口通知（destroy/min/demin/title 只在接手 activeCgID 的三处订阅：新建座位、顶替、拖出替换）。
                     // 否则 Y 关掉时没有 destroy 通知 → 没有 tombstone；Ghostty 关掉的窗口还赖在 CG 全列表里，
@@ -648,7 +713,7 @@ final class AppTracker: ObservableObject {
                 } else if cgIDs.contains(X) && !isTombstoned(X) {
                     // X 离开 AX 但仍在 CG。区分「最小化/隐藏(保座位)」vs「关窗后窗口赖在 CG(该删)」:
                     // 信号 = 离开 AX 前最后一次是不是 min(最小化会先经 Miniaturized 通知标 min；关窗不会)。
-                    seat.formerCgIDs.formIntersection(cgIDs)   // 历史防复用：出 CG 即出列
+                    seat.formerCgIDs.formIntersection(cgIDs)  // 历史防复用：出 CG 即出列
                     if seat.isMinimized || app.isHidden {
                         InventoryAbsenceEpisode.beginIfNeeded(
                             absentSince: &seat.minAbsentSince,
@@ -672,39 +737,46 @@ final class AppTracker: ObservableObject {
                             releasedSeats.append((seat, .phantomHealed))
                             if inventoryLog.isEnabled {
                                 heldLogDeduplicator.clear(
-                                    pid: pid, seatToken: seat.token, episodeID: episodeID
+                                    pid: pid,
+                                    seatToken: seat.token,
+                                    episodeID: episodeID
                                 )
                             }
                         } else {
                             if let reconcileContext,
-                               absentFor >= Self.phantomReapGrace,
-                               let episodeID = seat.absenceEpisodeID,
-                               heldLogDeduplicator.shouldRecord(
-                                   pid: pid,
-                                   seatToken: seat.token,
-                                   episodeID: episodeID,
-                                   reasons: evaluation.holdReasons
-                               ) {
-                                inventoryLog.record(.phantomHeld(InventoryPhantomHeldPayload(
-                                    context: reconcileContext,
+                                absentFor >= Self.phantomReapGrace,
+                                let episodeID = seat.absenceEpisodeID,
+                                heldLogDeduplicator.shouldRecord(
                                     pid: pid,
-                                    bundleID: app.bundleIdentifier,
                                     seatToken: seat.token,
-                                    activeCgID: X,
-                                    absenceEpisodeID: episodeID,
-                                    holdReasons: evaluation.holdReasons.map(\.rawValue).sorted(),
-                                    appHidden: app.isHidden,
-                                    everSeenVisible: seat.everSeenVisible,
-                                    absentForMs: Int((absentFor * 1_000).rounded()),
-                                    thresholdMs: Int((Self.phantomReapGrace * 1_000).rounded()),
-                                    eligibleWindowCount: eligible.count,
-                                    axPresentSiblingCount: axPresentSeatCount,
-                                    bounds: seat.bounds.map(InventoryLogRect.init)
-                                )))
+                                    episodeID: episodeID,
+                                    reasons: evaluation.holdReasons
+                                )
+                            {
+                                inventoryLog.record(
+                                    .phantomHeld(
+                                        InventoryPhantomHeldPayload(
+                                            context: reconcileContext,
+                                            pid: pid,
+                                            bundleID: app.bundleIdentifier,
+                                            seatToken: seat.token,
+                                            activeCgID: X,
+                                            absenceEpisodeID: episodeID,
+                                            holdReasons: evaluation.holdReasons.map(\.rawValue).sorted(),
+                                            appHidden: app.isHidden,
+                                            everSeenVisible: seat.everSeenVisible,
+                                            absentForMs: Int((absentFor * 1_000).rounded()),
+                                            thresholdMs: Int((Self.phantomReapGrace * 1_000).rounded()),
+                                            eligibleWindowCount: eligible.count,
+                                            axPresentSiblingCount: axPresentSeatCount,
+                                            bounds: seat.bounds.map(InventoryLogRect.init)
+                                        )
+                                    )
+                                )
                             }
                             seat.isFocused = false
                             seat.absentProbe = nil
-                            place(seat)                   // 真最小化(Safari 离开 AX)/ 应用隐藏 → 保座位
+                            place(seat)  // 真最小化(Safari 离开 AX)/ 应用隐藏 → 保座位
                         }
                     } else {
                         // 未最小化、app 未隐藏却离开 AX：先问是不是被合并进了别的窗成后台标签
@@ -726,9 +798,13 @@ final class AppTracker: ObservableObject {
                             // destroy tombstone，就保留原座位；AX 缺席永远不能自行证明窗口已关闭。
                             // The one exception is a confirmed dead element (`AbsentSeatReleaseDecision`).
                             if applyAbsentSeatProbe(
-                                seat: &seat, pid: pid, bundleID: app.bundleIdentifier,
-                                isOnScreen: onScreenCGIDs.contains(X), rawAXCgIDs: rawAXCgIDs,
-                                evidence: absenceEvidence[X], context: reconcileContext
+                                seat: &seat,
+                                pid: pid,
+                                bundleID: app.bundleIdentifier,
+                                isOnScreen: onScreenCGIDs.contains(X),
+                                rawAXCgIDs: rawAXCgIDs,
+                                evidence: absenceEvidence[X],
+                                context: reconcileContext
                             ) {
                                 releasedSeats.append((seat, .hiddenWithoutDestroy))
                             } else {
@@ -760,8 +836,12 @@ final class AppTracker: ObservableObject {
         }
         var placedForFold: [TabFoldDecision.PlacedSeat] = newOrder.compactMap { id in
             guard let e = newByID[id] else { return nil }
-            return TabFoldDecision.PlacedSeat(activeCgID: e.cgWindowID, bounds: e.bounds,
-                                              isMinimized: e.isMinimized, formerCgIDs: e.formerCgIDs)
+            return TabFoldDecision.PlacedSeat(
+                activeCgID: e.cgWindowID,
+                bounds: e.bounds,
+                isMinimized: e.isMinimized,
+                formerCgIDs: e.formerCgIDs
+            )
         }
         for s in eligible {
             guard let c = s.cgWindowID, !usedEligible.contains(c), newByID[c] == nil else { continue }
@@ -776,27 +856,48 @@ final class AppTracker: ObservableObject {
             )
             switch verdict {
             case .fold(let owner, _):
-                usedEligible.insert(c)   // 后台标签 → 折叠进已有座位,不另建
-                if let owner { newByID[owner]?.formerCgIDs.insert(c) }   // 成员学习
+                usedEligible.insert(c)  // 后台标签 → 折叠进已有座位,不另建
+                if let owner { newByID[owner]?.formerCgIDs.insert(c) }  // 成员学习
             case .newSeat:
                 let hadPlacedSeat = !placedForFold.isEmpty
                 if s.isMinimized, !placedForFold.isEmpty {
                     // 诊断（常驻）：min=true 候选在已有落座座位时四级判定全失败走到新建座位 =
                     // 潜在分裂点，dump 全部判定输入抓现场。placed 为空（seed 时本就最小化的
                     // 独立窗口）是正确新建，不打。正常路径零输出——别再当遗留清掉。
-                    let cand = s.bounds.map { "\(Int($0.origin.x)),\(Int($0.origin.y)) \(Int($0.width))x\(Int($0.height))" } ?? "nil"
+                    let cand =
+                        s.bounds.map { "\(Int($0.origin.x)),\(Int($0.origin.y)) \(Int($0.width))x\(Int($0.height))" }
+                        ?? "nil"
                     let placedDesc = placedForFold.map { p in
-                        let b = p.bounds.map { "\(Int($0.origin.x)),\(Int($0.origin.y)) \(Int($0.width))x\(Int($0.height))" } ?? "nil"
+                        let b =
+                            p.bounds.map {
+                                "\(Int($0.origin.x)),\(Int($0.origin.y)) \(Int($0.width))x\(Int($0.height))"
+                            } ?? "nil"
                         return "(cg=\(p.activeCgID) min=\(p.isMinimized) b=[\(b)] hist=\(p.formerCgIDs.sorted()))"
                     }.joined(separator: " ")
-                    print("[tabfold] 分裂点 pid=\(pid) 为 min 窗口新建座位 cg=\(c) b=[\(cand)] onScreen=\(onScreenCGIDs.contains(c)) shadow=\(shadowPool.contains(c)) pool=\(shadowPool.count) placed=\(placedDesc)")
-                    issueLog.record(IssueEvent.tabFoldSplit(isMinimized: s.isMinimized,
-                        hasPlacedSeat: hadPlacedSeat, createdNewSeat: true), bundleID: app.bundleIdentifier, at: now)
+                    print(
+                        "[tabfold] 分裂点 pid=\(pid) 为 min 窗口新建座位 cg=\(c) b=[\(cand)] onScreen=\(onScreenCGIDs.contains(c)) shadow=\(shadowPool.contains(c)) pool=\(shadowPool.count) placed=\(placedDesc)"
+                    )
+                    issueLog.record(
+                        IssueEvent.tabFoldSplit(
+                            isMinimized: s.isMinimized,
+                            hasPlacedSeat: hadPlacedSeat,
+                            createdNewSeat: true
+                        ),
+                        bundleID: app.bundleIdentifier,
+                        at: now
+                    )
                 }
                 nextSeatSerial += 1
                 let entry = make(token: "tabgrp-\(pid)-s\(nextSeatSerial)", s)
-                issueLog.record(IssueEvent.seatCreatedBySweep(alreadyTracked: true,
-                    source: source, isNewSeat: true), bundleID: app.bundleIdentifier, at: now)
+                issueLog.record(
+                    IssueEvent.seatCreatedBySweep(
+                        alreadyTracked: true,
+                        source: source,
+                        isNewSeat: true
+                    ),
+                    bundleID: app.bundleIdentifier,
+                    at: now
+                )
                 if let reconcileContext {
                     let isOnScreen = onScreenCGIDs.contains(c)
                     let creationReason = InventorySeatCreationReason.classify(
@@ -829,42 +930,53 @@ final class AppTracker: ObservableObject {
                             formerCgIDs: existing.formerCgIDs.sorted(),
                             formerContainsCandidate: existing.formerCgIDs.contains(c),
                             normalizedTitleMatches: WindowInventoryDiagnosticRelations.normalizedTitlesMatch(
-                                existing.title, s.title
+                                existing.title,
+                                s.title
                             ),
                             exactFrameMatches: exactFrame,
                             nearbyFrameMatches: nearbyFrame,
                             sizeMatches: sizeMatches
                         )
                     }
-                    inventoryLog.record(.seatCreated(InventorySeatCreatedPayload(
-                        context: reconcileContext,
-                        pid: pid,
-                        bundleID: app.bundleIdentifier,
-                        seatToken: entry.token,
-                        activeCgID: c,
-                        creationReason: creationReason,
-                        isMinimized: s.isMinimized,
-                        isOnScreen: isOnScreen,
-                        isFocused: s.isFocusedWindow,
-                        appHidden: app.isHidden,
-                        bounds: s.bounds.map(InventoryLogRect.init),
-                        candidateKnownShadow: shadowPool.contains(c),
-                        eligibleWindowCount: eligible.count,
-                        minimizedEligibleCount: eligible.filter(\.isMinimized).count,
-                        onScreenEligibleCount: eligible.compactMap(\.cgWindowID).filter {
-                            onScreenCGIDs.contains($0)
-                        }.count,
-                        cgWindowCount: cgPidIDs.count,
-                        eligibleCgIDs: eligible.compactMap(\.cgWindowID).sorted(),
-                        cgWindowIDs: cgPidIDs.sorted(),
-                        shadowPool: shadowPool.sorted(),
-                        existingSeats: relations
-                    )))
+                    inventoryLog.record(
+                        .seatCreated(
+                            InventorySeatCreatedPayload(
+                                context: reconcileContext,
+                                pid: pid,
+                                bundleID: app.bundleIdentifier,
+                                seatToken: entry.token,
+                                activeCgID: c,
+                                creationReason: creationReason,
+                                isMinimized: s.isMinimized,
+                                isOnScreen: isOnScreen,
+                                isFocused: s.isFocusedWindow,
+                                appHidden: app.isHidden,
+                                bounds: s.bounds.map(InventoryLogRect.init),
+                                candidateKnownShadow: shadowPool.contains(c),
+                                eligibleWindowCount: eligible.count,
+                                minimizedEligibleCount: eligible.filter(\.isMinimized).count,
+                                onScreenEligibleCount: eligible.compactMap(\.cgWindowID).filter {
+                                    onScreenCGIDs.contains($0)
+                                }.count,
+                                cgWindowCount: cgPidIDs.count,
+                                eligibleCgIDs: eligible.compactMap(\.cgWindowID).sorted(),
+                                cgWindowIDs: cgPidIDs.sorted(),
+                                shadowPool: shadowPool.sorted(),
+                                existingSeats: relations
+                            )
+                        )
+                    )
                 }
                 place(entry)
                 subscribeWindow(pid: pid, element: s.element, cgWindowID: c, context: reconcileContext)
-                placedForFold.append(TabFoldDecision.PlacedSeat(activeCgID: entry.cgWindowID, bounds: entry.bounds,
-                                                                isMinimized: entry.isMinimized, formerCgIDs: entry.formerCgIDs))
+                placedForFold.append(
+                    TabFoldDecision.PlacedSeat(
+                        activeCgID: entry.cgWindowID,
+                        bounds: entry.bounds,
+                        isMinimized: entry.isMinimized,
+                        formerCgIDs: entry.formerCgIDs
+                    )
+                )
             }
         }
 
@@ -882,17 +994,21 @@ final class AppTracker: ObservableObject {
                     newByID[owner.activeCgID]?.formerCgIDs.insert(healed.cgID)
                 }
                 if let reconcileContext {
-                    inventoryLog.record(.phantomHealed(InventoryPhantomHealedPayload(
-                        context: reconcileContext,
-                        pid: pid,
-                        bundleID: app.bundleIdentifier,
-                        releasedSeatToken: healed.token,
-                        releasedActiveCgID: healed.cgID,
-                        absenceEpisodeID: healed.episodeID,
-                        ownerSeatToken: owner?.seatToken,
-                        ownerActiveCgID: owner?.activeCgID,
-                        ownerCandidateCount: ownerCandidates.count
-                    )))
+                    inventoryLog.record(
+                        .phantomHealed(
+                            InventoryPhantomHealedPayload(
+                                context: reconcileContext,
+                                pid: pid,
+                                bundleID: app.bundleIdentifier,
+                                releasedSeatToken: healed.token,
+                                releasedActiveCgID: healed.cgID,
+                                absenceEpisodeID: healed.episodeID,
+                                ownerSeatToken: owner?.seatToken,
+                                ownerActiveCgID: owner?.activeCgID,
+                                ownerCandidateCount: ownerCandidates.count
+                            )
+                        )
+                    )
                 }
                 let ownerDescription = owner.map { String($0.activeCgID) } ?? "无(歧义)"
                 print("[tabheal] 自愈 pid=\(pid) 释放幽灵座位 cg=\(healed.cgID) 归入=\(ownerDescription)")
@@ -901,9 +1017,16 @@ final class AppTracker: ObservableObject {
         }
 
         for released in releasedSeats {
-            issueLog.record(IssueEvent.seatReleasedEarly(released.seat, reason: released.reason,
-                hasDestroyEvidence: isTombstoned(released.seat.cgWindowID), at: now),
-                bundleID: app.bundleIdentifier, at: now)
+            issueLog.record(
+                IssueEvent.seatReleasedEarly(
+                    released.seat,
+                    reason: released.reason,
+                    hasDestroyEvidence: isTombstoned(released.seat.cgWindowID),
+                    at: now
+                ),
+                bundleID: app.bundleIdentifier,
+                at: now
+            )
             let snapshot = inventorySeatReleaseSnapshot(app: app, seats: [released.seat])
             for payload in InventorySeatReleasePlan.payloads(
                 for: snapshot,
@@ -930,19 +1053,23 @@ final class AppTracker: ObservableObject {
             if let reconcileContext {
                 var diagnostic = shadowPoolDiagnosticsByPID[pid] ?? ShadowPoolDiagnosticState()
                 func recordShadowPool(_ status: InventoryShadowPoolStatus) {
-                    inventoryLog.record(.shadowPoolState(InventoryShadowPoolPayload(
-                        context: reconcileContext,
-                        pid: pid,
-                        bundleID: app.bundleIdentifier,
-                        status: status,
-                        previousSuccessfulRoundID: diagnostic.lastSuccessfulRoundID,
-                        before: shadowPool.sorted(),
-                        after: pool.sorted(),
-                        added: pool.subtracting(shadowPool).sorted(),
-                        removed: shadowPool.subtracting(pool).sorted(),
-                        eligibleWindowCount: eligible.count,
-                        cgWindowCount: cgPidIDs.count
-                    )))
+                    inventoryLog.record(
+                        .shadowPoolState(
+                            InventoryShadowPoolPayload(
+                                context: reconcileContext,
+                                pid: pid,
+                                bundleID: app.bundleIdentifier,
+                                status: status,
+                                previousSuccessfulRoundID: diagnostic.lastSuccessfulRoundID,
+                                before: shadowPool.sorted(),
+                                after: pool.sorted(),
+                                added: pool.subtracting(shadowPool).sorted(),
+                                removed: shadowPool.subtracting(pool).sorted(),
+                                eligibleWindowCount: eligible.count,
+                                cgWindowCount: cgPidIDs.count
+                            )
+                        )
+                    )
                 }
                 if !diagnostic.initialized {
                     recordShadowPool(.initialized)
@@ -960,19 +1087,23 @@ final class AppTracker: ObservableObject {
         } else if let reconcileContext {
             var diagnostic = shadowPoolDiagnosticsByPID[pid] ?? ShadowPoolDiagnosticState()
             if !diagnostic.updateWasSkipped {
-                inventoryLog.record(.shadowPoolState(InventoryShadowPoolPayload(
-                    context: reconcileContext,
-                    pid: pid,
-                    bundleID: app.bundleIdentifier,
-                    status: .updateSkipped,
-                    previousSuccessfulRoundID: diagnostic.lastSuccessfulRoundID,
-                    before: shadowPool.sorted(),
-                    after: shadowPool.sorted(),
-                    added: [],
-                    removed: [],
-                    eligibleWindowCount: eligible.count,
-                    cgWindowCount: cgPidIDs.count
-                )))
+                inventoryLog.record(
+                    .shadowPoolState(
+                        InventoryShadowPoolPayload(
+                            context: reconcileContext,
+                            pid: pid,
+                            bundleID: app.bundleIdentifier,
+                            status: .updateSkipped,
+                            previousSuccessfulRoundID: diagnostic.lastSuccessfulRoundID,
+                            before: shadowPool.sorted(),
+                            after: shadowPool.sorted(),
+                            added: [],
+                            removed: [],
+                            eligibleWindowCount: eligible.count,
+                            cgWindowCount: cgPidIDs.count
+                        )
+                    )
+                )
             }
             diagnostic.updateWasSkipped = true
             shadowPoolDiagnosticsByPID[pid] = diagnostic
@@ -987,11 +1118,17 @@ final class AppTracker: ObservableObject {
             )
             if inventoryLog.isEnabled {
                 for entry in dropped {
-                    recordSubscriptionEvent(InventoryWindowSubscriptionPayload(
-                        event: .leftCG, context: reconcileContext, flushID: nil, pid: pid,
-                        bundleID: app.bundleIdentifier, cgWindowID: entry.cgWindowID,
-                        instanceID: entry.instanceID
-                    ))
+                    recordSubscriptionEvent(
+                        InventoryWindowSubscriptionPayload(
+                            event: .leftCG,
+                            context: reconcileContext,
+                            flushID: nil,
+                            pid: pid,
+                            bundleID: app.bundleIdentifier,
+                            cgWindowID: entry.cgWindowID,
+                            instanceID: entry.instanceID
+                        )
+                    )
                 }
             }
         }
@@ -1031,7 +1168,8 @@ final class AppTracker: ObservableObject {
         guard absentSeatReleaseEnabled, let rawAXCgIDs else { return false }
         let cgID = seat.cgWindowID
         guard !isOnScreen, !rawAXCgIDs.contains(cgID),
-              let handle = subscribedElement(pid: pid, cgWindowID: cgID) else {
+            let handle = subscribedElement(pid: pid, cgWindowID: cgID)
+        else {
             seat.absentProbe = nil
             return false
         }
@@ -1041,23 +1179,27 @@ final class AppTracker: ObservableObject {
         guard let evidence else { return false }
 
         let firstHiddenAgeMs = probe.firstHidden.map { Int(((now - $0.uptime) * 1_000).rounded()) }
-        let verdict = AbsentSeatReleaseDecision.verdict(AbsentSeatReleaseDecision.Input(
-            evidenceMatchesSeat: evidence.request.seatToken == seat.token
-                && evidence.request.cgWindowID == cgID
-                && evidence.request.instanceID == handle.instanceID,
-            element: evidence.element,
-            spaces: evidence.spaces,
-            firstHidden: probe.firstHidden,
-            cgWindowID: cgID,
-            instanceID: evidence.request.instanceID,
-            now: now
-        ))
+        let verdict = AbsentSeatReleaseDecision.verdict(
+            AbsentSeatReleaseDecision.Input(
+                evidenceMatchesSeat: evidence.request.seatToken == seat.token
+                    && evidence.request.cgWindowID == cgID
+                    && evidence.request.instanceID == handle.instanceID,
+                element: evidence.element,
+                spaces: evidence.spaces,
+                firstHidden: probe.firstHidden,
+                cgWindowID: cgID,
+                instanceID: evidence.request.instanceID,
+                now: now
+            )
+        )
         switch verdict {
         case .release:
             break
         case .markFirst:
             probe.firstHidden = AbsentSeatProbeState.FirstHiddenMark(
-                uptime: now, cgWindowID: cgID, instanceID: evidence.request.instanceID
+                uptime: now,
+                cgWindowID: cgID,
+                instanceID: evidence.request.instanceID
             )
             probe.nextProbeUptime = now + AbsentSeatReleaseDecision.confirmMinInterval
         case .holdMark:
@@ -1068,8 +1210,12 @@ final class AppTracker: ObservableObject {
             probe.firstHidden = nil
         }
         recordAbsenceProbe(
-            evidence: evidence, verdict: verdict, pid: pid, bundleID: bundleID,
-            context: context, firstHiddenAgeMs: firstHiddenAgeMs
+            evidence: evidence,
+            verdict: verdict,
+            pid: pid,
+            bundleID: bundleID,
+            context: context,
+            firstHiddenAgeMs: firstHiddenAgeMs
         )
         return verdict == .release
     }
@@ -1088,9 +1234,15 @@ final class AppTracker: ObservableObject {
         var minimized: Bool?
         var errorCode: Int32?
         switch evidence.element {
-        case .dead: element = "dead"; errorCode = AXError.invalidUIElement.rawValue
-        case .alive(let value): element = "alive"; minimized = value
-        case .unknown(let code): element = "unknown"; errorCode = code
+        case .dead:
+            element = "dead"
+            errorCode = AXError.invalidUIElement.rawValue
+        case .alive(let value):
+            element = "alive"
+            minimized = value
+        case .unknown(let code):
+            element = "unknown"
+            errorCode = code
         }
         let verdictName: String
         switch verdict {
@@ -1100,23 +1252,27 @@ final class AppTracker: ObservableObject {
         case .notHidden(let reason): verdictName = "notHidden:\(reason.rawValue)"
         case nil: verdictName = "discarded:\(discardReason ?? "unknown")"
         }
-        inventoryLog.record(.absenceProbe(InventoryAbsenceProbePayload(
-            context: context,
-            pid: pid,
-            bundleID: bundleID,
-            seatToken: evidence.request.seatToken,
-            cgWindowID: evidence.request.cgWindowID,
-            instanceID: evidence.request.instanceID,
-            element: element,
-            elementMinimized: minimized,
-            elementErrorCode: errorCode,
-            windowSpaceIDs: evidence.windowSpaceIDs,
-            currentSpaceIDs: evidence.currentSpaceIDs.map { $0.sorted() },
-            spaceClass: evidence.spaces.rawValue,
-            verdict: verdictName,
-            probeCount: evidence.request.probeCount,
-            firstHiddenAgeMs: firstHiddenAgeMs
-        )))
+        inventoryLog.record(
+            .absenceProbe(
+                InventoryAbsenceProbePayload(
+                    context: context,
+                    pid: pid,
+                    bundleID: bundleID,
+                    seatToken: evidence.request.seatToken,
+                    cgWindowID: evidence.request.cgWindowID,
+                    instanceID: evidence.request.instanceID,
+                    element: element,
+                    elementMinimized: minimized,
+                    elementErrorCode: errorCode,
+                    windowSpaceIDs: evidence.windowSpaceIDs,
+                    currentSpaceIDs: evidence.currentSpaceIDs.map { $0.sorted() },
+                    spaceClass: evidence.spaces.rawValue,
+                    verdict: verdictName,
+                    probeCount: evidence.request.probeCount,
+                    firstHiddenAgeMs: firstHiddenAgeMs
+                )
+            )
+        )
     }
 
     private func subscribedElement(pid: pid_t, cgWindowID: CGWindowID) -> (element: AXUIElement, instanceID: UInt64)? {
@@ -1143,7 +1299,8 @@ final class AppTracker: ObservableObject {
         var requests: [AbsentSeatProbeRequest] = []
         for (cgID, state) in due {
             guard let token = app.windowsByID[cgID]?.token,
-                  let handle = subscribedElement(pid: pid, cgWindowID: cgID) else {
+                let handle = subscribedElement(pid: pid, cgWindowID: cgID)
+            else {
                 app.windowsByID[cgID]?.absentProbe = nil
                 continue
             }
@@ -1151,10 +1308,15 @@ final class AppTracker: ObservableObject {
             probe.probeCount += 1
             probe.nextProbeUptime = now + AbsentSeatReleaseDecision.backoff(afterDispatch: probe.probeCount)
             app.windowsByID[cgID]?.absentProbe = probe
-            requests.append(AbsentSeatProbeRequest(
-                cgWindowID: cgID, seatToken: token, element: handle.element,
-                instanceID: handle.instanceID, probeCount: probe.probeCount
-            ))
+            requests.append(
+                AbsentSeatProbeRequest(
+                    cgWindowID: cgID,
+                    seatToken: token,
+                    element: handle.element,
+                    instanceID: handle.instanceID,
+                    probeCount: probe.probeCount
+                )
+            )
         }
         apps[pid] = app
         return requests
@@ -1274,7 +1436,8 @@ final class AppTracker: ObservableObject {
     private func seatSignature(_ app: AppEntry) -> String {
         app.windowOrder.map { id -> String in
             let e = app.windowsByID[id]
-            return "\(id):\(e?.token ?? ""):\(e?.title ?? ""):\(e?.isMinimized == true ? 1 : 0):\(e?.isFocused == true ? 1 : 0):\(e?.displayUUID ?? "")"
+            return
+                "\(id):\(e?.token ?? ""):\(e?.title ?? ""):\(e?.isMinimized == true ? 1 : 0):\(e?.isFocused == true ? 1 : 0):\(e?.displayUUID ?? "")"
         }.joined(separator: "|")
     }
 
@@ -1301,10 +1464,11 @@ final class AppTracker: ObservableObject {
             guard let app = apps[pid], !app.isHidden else { continue }
             for cgID in app.windowOrder {
                 guard let seat = app.windowsByID[cgID], !seat.isMinimized,
-                      !(seat.displayUUIDHoldUntil.map { $0 > now } ?? false),
-                      let rect = cgSnapshot.boundsByWindowID[cgID],
-                      let key = WindowDisplayAttribution.displayUUID(for: rect, table: displayTable),
-                      key != seat.displayUUID else { continue }
+                    !(seat.displayUUIDHoldUntil.map { $0 > now } ?? false),
+                    let rect = cgSnapshot.boundsByWindowID[cgID],
+                    let key = WindowDisplayAttribution.displayUUID(for: rect, table: displayTable),
+                    key != seat.displayUUID
+                else { continue }
                 guard pendingCGDisplayKeys[cgID] == key else {
                     pending[cgID] = key
                     continue
@@ -1327,9 +1491,10 @@ final class AppTracker: ObservableObject {
             guard let app = apps[pid], !app.isHidden else { continue }
             for cgID in app.windowOrder {
                 guard let seat = app.windowsByID[cgID], !seat.isMinimized,
-                      !(seat.displayUUIDHoldUntil.map { $0 > now } ?? false),
-                      let key = WindowDisplayAttribution.displayUUID(for: seat.bounds, table: displayTable),
-                      key != seat.displayUUID else { continue }
+                    !(seat.displayUUIDHoldUntil.map { $0 > now } ?? false),
+                    let key = WindowDisplayAttribution.displayUUID(for: seat.bounds, table: displayTable),
+                    key != seat.displayUUID
+                else { continue }
                 apps[pid]?.windowsByID[cgID]?.displayUUID = key
                 changed = true
             }
@@ -1358,7 +1523,9 @@ final class AppTracker: ObservableObject {
             changed = true
         }
         if Self.displayTraceEnabled {
-            displayTraceLogger.info("noteNoWindowHome bundle=\(bundleID, privacy: .public) to=\(displayUUID, privacy: .public) matchedPIDs=\(matched) changed=\(changed)")
+            displayTraceLogger.info(
+                "noteNoWindowHome bundle=\(bundleID, privacy: .public) to=\(displayUUID, privacy: .public) matchedPIDs=\(matched) changed=\(changed)"
+            )
         }
         if changed { rebuildSnapshot(onScreenCGIDs: lastOnScreenCGIDs) }
     }
@@ -1368,7 +1535,12 @@ final class AppTracker: ObservableObject {
     enum FailedMoveVerdict: Equatable { case rolledBack, pinnedToTarget, seatGone }
 
     @discardableResult
-    func resolveFailedWindowMove(pid: pid_t, cgWindowID: CGWindowID, target: String, previous: String?) -> FailedMoveVerdict {
+    func resolveFailedWindowMove(
+        pid: pid_t,
+        cgWindowID: CGWindowID,
+        target: String,
+        previous: String?
+    ) -> FailedMoveVerdict {
         guard apps[pid]?.windowsByID[cgWindowID] != nil else { return .seatGone }
         if lastOnScreenCGIDs.contains(cgWindowID) {
             noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: previous, hold: .none)
@@ -1382,7 +1554,12 @@ final class AppTracker: ObservableObject {
     private let displayTraceLogger = Logger(subsystem: "com.caye.macosdockcc.v2", category: "display-trace")
 
     @discardableResult
-    func noteWindowMoved(pid: pid_t, cgWindowID: CGWindowID, displayUUID: String?, hold: DisplayKeyHold = .brief) -> Bool {
+    func noteWindowMoved(
+        pid: pid_t,
+        cgWindowID: CGWindowID,
+        displayUUID: String?,
+        hold: DisplayKeyHold = .brief
+    ) -> Bool {
         guard let seat = apps[pid]?.windowsByID[cgWindowID] else { return false }
         let holdUntil: Date?
         switch hold {
@@ -1392,7 +1569,9 @@ final class AppTracker: ObservableObject {
         }
         apps[pid]?.windowsByID[cgWindowID]?.displayUUIDHoldUntil = holdUntil
         if Self.displayTraceEnabled {
-            displayTraceLogger.info("noteWindowMoved pid=\(pid) cg=\(cgWindowID) \(seat.displayUUID ?? "nil", privacy: .public) → \(displayUUID ?? "nil", privacy: .public) hold=\(String(describing: hold), privacy: .public)")
+            displayTraceLogger.info(
+                "noteWindowMoved pid=\(pid) cg=\(cgWindowID) \(seat.displayUUID ?? "nil", privacy: .public) → \(displayUUID ?? "nil", privacy: .public) hold=\(String(describing: hold), privacy: .public)"
+            )
         }
         guard seat.displayUUID != displayUUID else { return true }
         apps[pid]?.windowsByID[cgWindowID]?.displayUUID = displayUUID
@@ -1511,7 +1690,9 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs)
 
         let elapsed = Date().timeIntervalSince(seedStart)
-        logger.info("seed done: \(admittedCount) admitted, \(unreadList.count) unread [\(unreadList.joined(separator: ", "))], elapsed=\(String(format: "%.2f", elapsed))s")
+        logger.info(
+            "seed done: \(admittedCount) admitted, \(unreadList.count) unread [\(unreadList.joined(separator: ", "))], elapsed=\(String(format: "%.2f", elapsed))s"
+        )
     }
 
     // MARK: - Workspace Notifications
@@ -1519,54 +1700,74 @@ final class AppTracker: ObservableObject {
     private func subscribeWorkspaceNotifications() {
         let nc = NSWorkspace.shared.notificationCenter
 
-        workspaceObservers.append(nc.addObserver(
-            forName: NSWorkspace.didLaunchApplicationNotification,
-            object: nil, queue: .main
-        ) { [weak self] notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            Task { @MainActor [weak self] in self?.handleAppLaunched(app) }
-        })
-
-        workspaceObservers.append(nc.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification,
-            object: nil, queue: .main
-        ) { [weak self] notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            let pid = app.processIdentifier
-            Task { @MainActor [weak self] in self?.handleAppTerminated(pid: pid) }
-        })
-
-        workspaceObservers.append(nc.addObserver(
-            forName: NSWorkspace.didHideApplicationNotification,
-            object: nil, queue: .main
-        ) { [weak self] notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            let pid = app.processIdentifier
-            Task { @MainActor [weak self] in self?.handleAppHidden(pid: pid) }
-        })
-
-        workspaceObservers.append(nc.addObserver(
-            forName: NSWorkspace.didUnhideApplicationNotification,
-            object: nil, queue: .main
-        ) { [weak self] notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            let pid = app.processIdentifier
-            Task { @MainActor [weak self] in self?.handleAppUnhidden(pid: pid) }
-        })
-
-        workspaceObservers.append(nc.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil, queue: .main
-        ) { [weak self] notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            let pid = app.processIdentifier
-            Task { @MainActor [weak self] in
-                // 前台缓存对所有激活生效（accessory/自身也占前台）；handleAppActivated 里
-                // 的 regular 过滤只管准入，不管前台事实。
-                self?.cachedFrontmostPID = pid
-                self?.handleAppActivated(app)
+        workspaceObservers.append(
+            nc.addObserver(
+                forName: NSWorkspace.didLaunchApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                else { return }
+                Task { @MainActor [weak self] in self?.handleAppLaunched(app) }
             }
-        })
+        )
+
+        workspaceObservers.append(
+            nc.addObserver(
+                forName: NSWorkspace.didTerminateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                else { return }
+                let pid = app.processIdentifier
+                Task { @MainActor [weak self] in self?.handleAppTerminated(pid: pid) }
+            }
+        )
+
+        workspaceObservers.append(
+            nc.addObserver(
+                forName: NSWorkspace.didHideApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                else { return }
+                let pid = app.processIdentifier
+                Task { @MainActor [weak self] in self?.handleAppHidden(pid: pid) }
+            }
+        )
+
+        workspaceObservers.append(
+            nc.addObserver(
+                forName: NSWorkspace.didUnhideApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                else { return }
+                let pid = app.processIdentifier
+                Task { @MainActor [weak self] in self?.handleAppUnhidden(pid: pid) }
+            }
+        )
+
+        workspaceObservers.append(
+            nc.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                else { return }
+                let pid = app.processIdentifier
+                Task { @MainActor [weak self] in
+                    // 前台缓存对所有激活生效（accessory/自身也占前台）；handleAppActivated 里
+                    // 的 regular 过滤只管准入，不管前台事实。
+                    self?.cachedFrontmostPID = pid
+                    self?.handleAppActivated(app)
+                }
+            }
+        )
     }
 
     // MARK: - Workspace Handlers
@@ -1685,7 +1886,9 @@ final class AppTracker: ObservableObject {
             obs.onWindowCreated = { [weak self] pid in self?.handleWindowCreated(pid: pid) }
             obs.onWindowDestroyed = { [weak self] pid, cgID in self?.handleWindowDestroyed(pid: pid, cgWindowID: cgID) }
             obs.onWindowMinimized = { [weak self] pid, cgID in self?.handleWindowMinimized(pid: pid, cgWindowID: cgID) }
-            obs.onWindowDeminiaturized = { [weak self] pid, cgID in self?.handleWindowDeminiaturized(pid: pid, cgWindowID: cgID) }
+            obs.onWindowDeminiaturized = { [weak self] pid, cgID in
+                self?.handleWindowDeminiaturized(pid: pid, cgWindowID: cgID)
+            }
             obs.onFocusedWindowChanged = { [weak self] pid in self?.handleFocusedWindowChanged(pid: pid) }
             obs.onTitleChanged = { [weak self] pid, cgID in self?.handleTitleChanged(pid: pid, cgWindowID: cgID) }
             obs.onSubscriptionDestroyNotified = { [weak self] pid, cgID, removedInstanceID in
@@ -1719,18 +1922,22 @@ final class AppTracker: ObservableObject {
                     }
                 }
                 guard self.processProvider.isAlive(pid: pid),
-                      ScanAdmissionDecision.ProcessIdentity.matches(
-                        probed: identity, current: self.processIdentity(pid: pid, bundleID: app.bundleIdentifier)
-                      ) else { return }
+                    ScanAdmissionDecision.ProcessIdentity.matches(
+                        probed: identity,
+                        current: self.processIdentity(pid: pid, bundleID: app.bundleIdentifier)
+                    )
+                else { return }
                 let windows = result.windowsOrEmpty
                 let cgSnapshot = self.cgSnapshotProvider()
                 let eligibilityApplication = self.eligibilityApplication(for: app)
                 let hasEligible = windows.contains {
                     self.isEligible($0, application: eligibilityApplication, cgSnapshot: cgSnapshot)
                 }
-                self.noteAdmissionVerdict(pid: pid,
+                self.noteAdmissionVerdict(
+                    pid: pid,
                     verdict: !result.isSuccess ? "skipUnread" : (hasEligible ? "admit" : "skipNoEligible"),
-                    source: "launchRetry")
+                    source: "launchRetry"
+                )
                 if hasEligible {
                     self.addApp(app, enumerateImmediately: true)
                     self.rebuildSnapshot()
@@ -1786,7 +1993,9 @@ final class AppTracker: ObservableObject {
     private func evictNonRegularEntry(pid: pid_t) {
         nonRegularEvictionTasks.removeValue(forKey: pid)?.cancel()
         guard let app = apps[pid], app.windowOrder.isEmpty else { return }
-        logger.info("evict: pid=\(pid) \(app.appName, privacy: .public) left .regular with no seats, dropping the app-level fallback")
+        logger.info(
+            "evict: pid=\(pid) \(app.appName, privacy: .public) left .regular with no seats, dropping the app-level fallback"
+        )
         cgEventGeneration &+= 1
         invalidateEventReads(pid: pid)
         observers[pid]?.stop()
@@ -1851,7 +2060,12 @@ final class AppTracker: ObservableObject {
     private func eligibilityApplication(for app: NSRunningApplication) -> AppTrackerWindowEligibility.Application {
         #if DEBUG
         if admissionAppsForTesting?.contains(where: { $0.processIdentifier == app.processIdentifier }) == true {
-            return .init(bundleIdentifier: "test.diagnostics", appName: "Diagnostics", activationPolicy: .regular, executablePath: nil)
+            return .init(
+                bundleIdentifier: "test.diagnostics",
+                appName: "Diagnostics",
+                activationPolicy: .regular,
+                executablePath: nil
+            )
         }
         #endif
         return AppTrackerWindowEligibility.Application(
@@ -1904,16 +2118,20 @@ final class AppTracker: ObservableObject {
         }
         let report = choice.picked.flatMap { observers[$0.pid]?.performRetry($0) }
         guard inventoryLog.isEnabled else { return }
-        inventoryLog.record(.subscriptionRetryFlush(InventorySubscriptionRetryFlushPayload(
-            flushID: flushID,
-            candidates: candidates.map {
-                InventorySubscriptionRetryCandidateEntry(pid: $0.pid, cgWindowID: $0.cgWindowID)
-            },
-            skippedInvalid: choice.skippedInvalid,
-            executedPID: report?.pid,
-            executedCgWindowID: report?.cgWindowID,
-            durationMs: report?.durationMs
-        )))
+        inventoryLog.record(
+            .subscriptionRetryFlush(
+                InventorySubscriptionRetryFlushPayload(
+                    flushID: flushID,
+                    candidates: candidates.map {
+                        InventorySubscriptionRetryCandidateEntry(pid: $0.pid, cgWindowID: $0.cgWindowID)
+                    },
+                    skippedInvalid: choice.skippedInvalid,
+                    executedPID: report?.pid,
+                    executedCgWindowID: report?.cgWindowID,
+                    durationMs: report?.durationMs
+                )
+            )
+        )
         if let report { recordSubscriptionAttempt(report, context: nil, flushID: flushID) }
     }
 
@@ -1923,24 +2141,39 @@ final class AppTracker: ObservableObject {
         flushID: UInt64?
     ) {
         guard inventoryLog.isEnabled else { return }
-        recordSubscriptionEvent(InventoryWindowSubscriptionPayload(
-            event: .attempt, context: context, flushID: flushID, pid: report.pid,
-            bundleID: apps[report.pid]?.bundleIdentifier, cgWindowID: report.cgWindowID,
-            instanceID: report.instanceID, previousInstanceID: report.previousInstanceID,
-            kind: report.kind,
-            results: Dictionary(uniqueKeysWithValues: report.results.map { ($0.key.logName, $0.value.rawValue) }),
-            stop: report.stop, covered: report.covered,
-            durationMs: (report.durationMs * 10).rounded() / 10
-        ))
+        recordSubscriptionEvent(
+            InventoryWindowSubscriptionPayload(
+                event: .attempt,
+                context: context,
+                flushID: flushID,
+                pid: report.pid,
+                bundleID: apps[report.pid]?.bundleIdentifier,
+                cgWindowID: report.cgWindowID,
+                instanceID: report.instanceID,
+                previousInstanceID: report.previousInstanceID,
+                kind: report.kind,
+                results: Dictionary(uniqueKeysWithValues: report.results.map { ($0.key.logName, $0.value.rawValue) }),
+                stop: report.stop,
+                covered: report.covered,
+                durationMs: (report.durationMs * 10).rounded() / 10
+            )
+        )
     }
 
     private func noteSubscriptionDestroyNotified(pid: pid_t, cgWindowID: CGWindowID, removedInstanceID: UInt64?) {
         guard inventoryLog.isEnabled else { return }
-        recordSubscriptionEvent(InventoryWindowSubscriptionPayload(
-            event: .destroyNotified, context: nil, flushID: nil, pid: pid,
-            bundleID: apps[pid]?.bundleIdentifier, cgWindowID: cgWindowID,
-            instanceID: removedInstanceID, removedCurrent: removedInstanceID != nil
-        ))
+        recordSubscriptionEvent(
+            InventoryWindowSubscriptionPayload(
+                event: .destroyNotified,
+                context: nil,
+                flushID: nil,
+                pid: pid,
+                bundleID: apps[pid]?.bundleIdentifier,
+                cgWindowID: cgWindowID,
+                instanceID: removedInstanceID,
+                removedCurrent: removedInstanceID != nil
+            )
+        )
     }
 
     private func recordSubscriptionEvent(_ payload: InventoryWindowSubscriptionPayload) {
@@ -2054,40 +2287,58 @@ final class AppTracker: ObservableObject {
             // 顺序硬规则：先探针、后全拍（理由见 CGSnapshotReuseDecision 头注释）。
             let acquisition: CGSnapshotAcquisition
             switch request.absenceProbes.isEmpty
-                ? CGSnapshotReuseDecision.preVerdict(ticket.input) : .captureWithoutProbe {
+                ? CGSnapshotReuseDecision.preVerdict(ticket.input) : .captureWithoutProbe
+            {
             case .captureWithoutProbe:
                 acquisition = CGSnapshotAcquisition(
-                    snapshot: cgSnapshotProvider(), probeIDs: nil, fresh: true, ticket: ticket
+                    snapshot: cgSnapshotProvider(),
+                    probeIDs: nil,
+                    fresh: true,
+                    ticket: ticket
                 )
             case .captureAndPrime:
                 let probe = probeProvider()
                 acquisition = CGSnapshotAcquisition(
-                    snapshot: cgSnapshotProvider(), probeIDs: probe, fresh: true, ticket: ticket
+                    snapshot: cgSnapshotProvider(),
+                    probeIDs: probe,
+                    fresh: true,
+                    ticket: ticket
                 )
             case .probeThenCompare:
                 let probe = probeProvider()
                 switch CGSnapshotReuseDecision.probeVerdict(
-                    probe: probe, cachedProbe: ticket.cachedProbeIDs ?? []
+                    probe: probe,
+                    cachedProbe: ticket.cachedProbeIDs ?? []
                 ) {
                 case .reuse:
                     if let cached = ticket.cachedSnapshot,
-                       !CGSnapshotReuseDecision.cachedLayerVetoApplies(
-                           axWindowIDs: Set(result.windowsOrEmpty.compactMap(\.cgWindowID)),
-                           cachedBelowNormalLayerIDs: cached.belowNormalLayerWindowIDs
-                       ) {
+                        !CGSnapshotReuseDecision.cachedLayerVetoApplies(
+                            axWindowIDs: Set(result.windowsOrEmpty.compactMap(\.cgWindowID)),
+                            cachedBelowNormalLayerIDs: cached.belowNormalLayerWindowIDs
+                        )
+                    {
                         acquisition = CGSnapshotAcquisition(
-                            snapshot: cached, probeIDs: probe, fresh: false, ticket: ticket
+                            snapshot: cached,
+                            probeIDs: probe,
+                            fresh: false,
+                            ticket: ticket
                         )
                     } else {
                         // No cache (preVerdict guarantees one; defensive), or the cached table
                         // would veto a window AX just listed — that verdict needs a fresh layer.
                         acquisition = CGSnapshotAcquisition(
-                            snapshot: cgSnapshotProvider(), probeIDs: probe, fresh: true, ticket: ticket
+                            snapshot: cgSnapshotProvider(),
+                            probeIDs: probe,
+                            fresh: true,
+                            ticket: ticket
                         )
                     }
                 case .captureAndPrime:
                     acquisition = CGSnapshotAcquisition(
-                        snapshot: cgSnapshotProvider(), probeIDs: probe, fresh: true, ticket: ticket
+                        snapshot: cgSnapshotProvider(),
+                        probeIDs: probe,
+                        fresh: true,
+                        ticket: ticket
                     )
                 }
             }
@@ -2153,8 +2404,9 @@ final class AppTracker: ObservableObject {
     /// 旧票的现拍不覆盖新缓存。代数记组票时刻的值：期间来了事件则缓存代数落后 → 下轮现拍，保守。
     private func noteCGSnapshotAcquisition(_ acquisition: CGSnapshotAcquisition) {
         guard cgSnapshotReuseEnabled, acquisition.fresh,
-              let probe = acquisition.probeIDs,
-              acquisition.ticket.uptime >= cachedCGAtUptime else { return }
+            let probe = acquisition.probeIDs,
+            acquisition.ticket.uptime >= cachedCGAtUptime
+        else { return }
         cachedCGSnapshot = acquisition.snapshot
         cachedCGProbeIDs = probe
         cachedCGAtUptime = acquisition.ticket.uptime
@@ -2162,8 +2414,8 @@ final class AppTracker: ObservableObject {
     }
 
     private enum EventReadLanding {
-        case staleToken                  // token 已被 invalidate/顶替：整次落地作废（trailing 由新在途读负责）
-        case skipped                     // token 吻合已消费，但代际/进程身份不符 → 不动任何状态
+        case staleToken  // token 已被 invalidate/顶替：整次落地作废（trailing 由新在途读负责）
+        case skipped  // token 吻合已消费，但代际/进程身份不符 → 不动任何状态
         case reconciled(seatsChanged: Bool)
     }
 
@@ -2184,10 +2436,11 @@ final class AppTracker: ObservableObject {
             processIdentity(pid: pid, bundleID: $0.bundleIdentifier)
         }
         guard mutationGenerations[pid, default: 0] == request.mutationGeneration,
-              currentIdentity.map({
-                  ScanAdmissionDecision.ProcessIdentity.matches(probed: request.identity, current: $0)
-              }) == true,
-              let app = apps[pid] else { return .skipped }
+            currentIdentity.map({
+                ScanAdmissionDecision.ProcessIdentity.matches(probed: request.identity, current: $0)
+            }) == true,
+            let app = apps[pid]
+        else { return .skipped }
 
         let readOutcome: InventoryAXReadOutcome
         let eligible: [AXWindowSnapshot]
@@ -2228,15 +2481,26 @@ final class AppTracker: ObservableObject {
         absenceEvidence: [AbsentSeatProbeEvidence] = []
     ) {
         let landing = landEventRead(
-            pid: pid, request: request, result: result, cgSnapshot: cgSnapshot,
+            pid: pid,
+            request: request,
+            result: result,
+            cgSnapshot: cgSnapshot,
             absenceEvidence: absenceEvidence
         )
-        if case .reconciled = landing {} else {
+        if case .reconciled = landing {
+        } else {
             for item in absenceEvidence {
                 recordAbsenceProbe(
-                    evidence: item, verdict: nil,
-                    discardReason: { if case .staleToken = landing { return "staleToken" }; return "skipped" }(),
-                    pid: pid, bundleID: apps[pid]?.bundleIdentifier, context: nil, firstHiddenAgeMs: nil
+                    evidence: item,
+                    verdict: nil,
+                    discardReason: {
+                        if case .staleToken = landing { return "staleToken" }
+                        return "skipped"
+                    }(),
+                    pid: pid,
+                    bundleID: apps[pid]?.bundleIdentifier,
+                    context: nil,
+                    firstHiddenAgeMs: nil
                 )
             }
         }
@@ -2246,7 +2510,8 @@ final class AppTracker: ObservableObject {
         case .skipped:
             break
         case .reconciled(let seatsChanged):
-            let onScreenChanged = request.source == .frontmostPoll
+            let onScreenChanged =
+                request.source == .frontmostPoll
                 && cgSnapshot.onScreenWindowIDs != lastOnScreenCGIDs
             if seatsChanged || onScreenChanged {
                 rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs)
@@ -2382,7 +2647,9 @@ final class AppTracker: ObservableObject {
         } else {
             // 旧路径（DOCK_RECONCILE_AX_TIMEOUT_MS=0 或 DOCK_EVENT_AX_ASYNC=0）：主线程逐 pid 不限时同步读。
             for pid in appOrder {
-                if reconcileSeats(pid: pid, cgSnapshot: cgSnapshot, now: now, source: .periodicReconcile) { changed = true }
+                if reconcileSeats(pid: pid, cgSnapshot: cgSnapshot, now: now, source: .periodicReconcile) {
+                    changed = true
+                }
             }
             if changed { rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs) }
         }
@@ -2416,11 +2683,13 @@ final class AppTracker: ObservableObject {
         Task.detached { [weak self] in
             var results: [(pid: pid_t, request: PendingEventRead, result: AXWindowReadResult)] = []
             for entry in batch {
-                results.append((
-                    entry.pid,
-                    entry.request,
-                    reader.inventoryWindows(forPID: entry.pid, messagingTimeout: timeout)
-                ))
+                results.append(
+                    (
+                        entry.pid,
+                        entry.request,
+                        reader.inventoryWindows(forPID: entry.pid, messagingTimeout: timeout)
+                    )
+                )
             }
             let landed = results
             await MainActor.run { [weak self] in
@@ -2449,9 +2718,10 @@ final class AppTracker: ObservableObject {
             observerActive: observerActive(pid: pid),
             allSeatsSubscribed: allSeatsSubscribed(pid: pid, app: app),
             uptimeSinceLastFullRead: gate.map { uptimeProvider() - $0.lastFullReadUptime } ?? .infinity,
-            seatOnScreenChanged: absentSeatReleaseEnabled && gate.map {
-                $0.lastSeatOnScreenIDs != Set(app.windowOrder).intersection(cgSnapshot.onScreenWindowIDs)
-            } ?? false
+            seatOnScreenChanged: absentSeatReleaseEnabled
+                && gate.map {
+                    $0.lastSeatOnScreenIDs != Set(app.windowOrder).intersection(cgSnapshot.onScreenWindowIDs)
+                } ?? false
         )
         return PeriodicReconcileSkipDecision.verdict(input) == .skip
     }
@@ -2502,9 +2772,10 @@ final class AppTracker: ObservableObject {
         var slowFullScanDue = false
         if cgSnapshot != nil, scanGateEnabled {
             let uptime = uptimeProvider()
-            slowFullScanDue = lastFullScanUptime.map {
-                uptime - $0 >= ScanProbeGateDecision.defaultFullScanInterval
-            } ?? true
+            slowFullScanDue =
+                lastFullScanUptime.map {
+                    uptime - $0 >= ScanProbeGateDecision.defaultFullScanInterval
+                } ?? true
             if slowFullScanDue {
                 lastFullScanUptime = uptime
                 // Catches a process that was seatless when it left `.regular` (no seat release
@@ -2523,14 +2794,16 @@ final class AppTracker: ObservableObject {
             candidates = (scanCandidateCache ?? []).compactMap { entry in
                 guard apps[entry.pid] == nil, processProvider.isAlive(pid: entry.pid) else { return nil }
                 let identity = processIdentity(pid: entry.pid, bundleID: entry.bundleID)
-                let verdict = ScanProbeGateDecision.verdict(.init(
-                    captureFailed: cgSnapshot.captureFailed,
-                    cgWindowIDs: cgSnapshot.windowIDsByPID[entry.pid] ?? [],
-                    memo: scanMemos[entry.pid],
-                    currentIdentity: identity,
-                    workspaceDirty: scanDirtyPIDs.contains(entry.pid),
-                    slowFullScanDue: slowFullScanDue
-                ))
+                let verdict = ScanProbeGateDecision.verdict(
+                    .init(
+                        captureFailed: cgSnapshot.captureFailed,
+                        cgWindowIDs: cgSnapshot.windowIDsByPID[entry.pid] ?? [],
+                        memo: scanMemos[entry.pid],
+                        currentIdentity: identity,
+                        workspaceDirty: scanDirtyPIDs.contains(entry.pid),
+                        slowFullScanDue: slowFullScanDue
+                    )
+                )
                 guard case .probe = verdict else { return nil }
                 scanDirtyPIDs.remove(entry.pid)
                 return (entry.pid, identity)
@@ -2555,11 +2828,13 @@ final class AppTracker: ObservableObject {
             let probeStart = DispatchTime.now().uptimeNanoseconds
             var probed: [(pid: pid_t, identity: ScanAdmissionDecision.ProcessIdentity, result: AXWindowReadResult)] = []
             for candidate in candidates {
-                probed.append((
-                    candidate.pid,
-                    candidate.identity,
-                    reader.inventoryWindows(forPID: candidate.pid, messagingTimeout: 0.1)
-                ))
+                probed.append(
+                    (
+                        candidate.pid,
+                        candidate.identity,
+                        reader.inventoryWindows(forPID: candidate.pid, messagingTimeout: 0.1)
+                    )
+                )
             }
             let results = probed
             let probeElapsed = TimeInterval(DispatchTime.now().uptimeNanoseconds - probeStart) / 1_000_000_000
@@ -2724,21 +2999,25 @@ final class AppTracker: ObservableObject {
             errorCode = error.rawValue
             rawWindowCount = nil
         }
-        inventoryLog.record(.admissionProbe(InventoryAdmissionProbePayload(
-            source: source,
-            pid: identity.pid,
-            bundleID: identity.bundleID,
-            processStartTimeSec: identity.startTimeSec,
-            processStartTimeUsec: identity.startTimeUsec,
-            readMode: readMode,
-            messagingTimeoutMs: messagingTimeoutMs,
-            maxAttempts: maxAttempts,
-            readResult: readResult,
-            errorCode: errorCode,
-            rawWindowCount: rawWindowCount,
-            eligibleWindowCount: eligibleWindowCount,
-            verdict: verdict
-        )))
+        inventoryLog.record(
+            .admissionProbe(
+                InventoryAdmissionProbePayload(
+                    source: source,
+                    pid: identity.pid,
+                    bundleID: identity.bundleID,
+                    processStartTimeSec: identity.startTimeSec,
+                    processStartTimeUsec: identity.startTimeUsec,
+                    readMode: readMode,
+                    messagingTimeoutMs: messagingTimeoutMs,
+                    maxAttempts: maxAttempts,
+                    readResult: readResult,
+                    errorCode: errorCode,
+                    rawWindowCount: rawWindowCount,
+                    eligibleWindowCount: eligibleWindowCount,
+                    verdict: verdict
+                )
+            )
+        )
     }
 
     private func inventoryAdmissionVerdict(
@@ -2764,25 +3043,28 @@ final class AppTracker: ObservableObject {
 
         var windows: [WindowID: WindowRecord] = [:]
         var orderedWindowIDs: [WindowID] = []
-        let fallbackByPID = Dictionary(uniqueKeysWithValues: AppFallbackChipDecision.fallbacks(
-            for: appOrder.compactMap { pid in
-                apps[pid].map { app in
-                    AppFallbackChipDecision.Process(
-                        pid: pid,
-                        bundleID: app.bundleIdentifier,
-                        appName: app.appName,
-                        hasSeats: !app.windowOrder.isEmpty,
-                        isFrontmost: pid == frontmostPID
-                    )
+        let fallbackByPID = Dictionary(
+            uniqueKeysWithValues: AppFallbackChipDecision.fallbacks(
+                for: appOrder.compactMap { pid in
+                    apps[pid].map { app in
+                        AppFallbackChipDecision.Process(
+                            pid: pid,
+                            bundleID: app.bundleIdentifier,
+                            appName: app.appName,
+                            hasSeats: !app.windowOrder.isEmpty,
+                            isFrontmost: pid == frontmostPID
+                        )
+                    }
                 }
-            }
-        ).map { ($0.pid, $0) })
+            ).map { ($0.pid, $0) }
+        )
 
         // 记住每个 app 的窗口最后在哪块屏：有座位时跟着第一个有归属键的座位走，没座位时保留。
         for pid in appOrder {
             guard let app = apps[pid],
-                  let home = app.windowOrder.compactMap({ app.windowsByID[$0]?.displayUUID }).first,
-                  home != app.lastWindowDisplayUUID else { continue }
+                let home = app.windowOrder.compactMap({ app.windowsByID[$0]?.displayUUID }).first,
+                home != app.lastWindowDisplayUUID
+            else { continue }
             apps[pid]?.lastWindowDisplayUUID = home
         }
 
@@ -2801,7 +3083,7 @@ final class AppTracker: ObservableObject {
                     bounds: nil,
                     status: app.isHidden ? .hidden : .inactive,
                     isOnDesktop: pid == frontmostPID,
-                    groupID: id.rawValue,   // 兜底卡自成一组，永不并入别人
+                    groupID: id.rawValue,  // 兜底卡自成一组，永不并入别人
                     displayUUID: app.lastWindowDisplayUUID
                 )
                 orderedWindowIDs.append(id)
@@ -2819,7 +3101,13 @@ final class AppTracker: ObservableObject {
                         bundleIdentifier: app.bundleIdentifier,
                         title: seat.title,
                         bounds: seat.bounds,
-                        status: windowStatus(isHidden: app.isHidden, isMinimized: seat.isMinimized, isFocused: seat.isFocused, pid: pid, frontmostPID: frontmostPID),
+                        status: windowStatus(
+                            isHidden: app.isHidden,
+                            isMinimized: seat.isMinimized,
+                            isFocused: seat.isFocused,
+                            pid: pid,
+                            frontmostPID: frontmostPID
+                        ),
                         cgWindowID: cgID,
                         isOnDesktop: !seat.isMinimized && !app.isHidden,
                         groupID: seat.token,
@@ -2835,7 +3123,13 @@ final class AppTracker: ObservableObject {
         snapshot = next
     }
 
-    private func windowStatus(isHidden: Bool, isMinimized: Bool, isFocused: Bool, pid: pid_t, frontmostPID: pid_t?) -> WindowStatus {
+    private func windowStatus(
+        isHidden: Bool,
+        isMinimized: Bool,
+        isFocused: Bool,
+        pid: pid_t,
+        frontmostPID: pid_t?
+    ) -> WindowStatus {
         if isHidden { return .hidden }
         if isMinimized { return .minimized }
         if isFocused && pid == frontmostPID { return .active }
@@ -2844,10 +3138,12 @@ final class AppTracker: ObservableObject {
 
     private func isRegularNonSelf(_ app: NSRunningApplication) -> Bool {
         #if DEBUG
-        if admissionAppsForTesting?.contains(where: { $0.processIdentifier == app.processIdentifier }) == true { return true }
+        if admissionAppsForTesting?.contains(where: { $0.processIdentifier == app.processIdentifier }) == true {
+            return true
+        }
         #endif
-        return app.activationPolicy == .regular &&
-        app.bundleIdentifier != DockWindowEligibilityPolicy.selfBundleIdentifier
+        return app.activationPolicy == .regular
+            && app.bundleIdentifier != DockWindowEligibilityPolicy.selfBundleIdentifier
     }
 
     #if DEBUG

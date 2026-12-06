@@ -17,7 +17,7 @@ enum DroppedApplication {
             // An alias whose volume is not mounted stays unresolved (not an app), never a mount prompt.
             // A dangling symlink resolves to its missing destination, which the extension test would pass.
             guard let resolved = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]),
-                  (try? resolved.checkResourceIsReachable()) == true
+                (try? resolved.checkResourceIsReachable()) == true
             else { return nil }
             // The Trash gate looks at the dragged item; a link into the Trash must not slip past it.
             guard !TrashPath.isInsideTrash(resolved, homeDirectory: homeDirectory) else { return nil }

@@ -21,7 +21,7 @@ struct IdentityRuleEngine {
         FinderIdentityRule(),
         ChromiumIdentityRule(),
         WeChatIdentityRule(),
-        FeishuIdentityRule()
+        FeishuIdentityRule(),
     ]
 
     func evaluate(_ observation: SystemObservation) -> IdentityRuleResult {
@@ -70,12 +70,13 @@ private struct ChromiumIdentityRule: IdentityRule {
         "com.google.Chrome",
         "com.google.Chrome.canary",
         "com.google.Chrome.beta",
-        "com.google.Chrome.dev"
+        "com.google.Chrome.dev",
     ]
 
     func apply(to observation: SystemObservation) -> IdentityRuleResult {
         guard let bundleIdentifier = observation.bundleIdentifier,
-              bundleIDs.contains(bundleIdentifier) else {
+            bundleIDs.contains(bundleIdentifier)
+        else {
             return IdentityRuleResult(accepted: true, normalizedTitle: nil, fallbackIdentity: nil)
         }
 
@@ -99,7 +100,7 @@ private struct ChromiumIdentityRule: IdentityRule {
             " - google chrome canary",
             " - google chrome beta",
             " - google chrome dev",
-            " - google chrome"
+            " - google chrome",
         ]
 
         for suffix in browserSuffixes where normalized.hasSuffix(suffix) {
@@ -126,7 +127,7 @@ private struct WeChatIdentityRule: IdentityRule {
         "朋友圈",
         "moments",
         "图片和视频",
-        "images and videos"
+        "images and videos",
     ]
 
     func apply(to observation: SystemObservation) -> IdentityRuleResult {
@@ -157,12 +158,13 @@ private struct FeishuIdentityRule: IdentityRule {
     private let bundleIDs: Set<String> = [
         "com.electron.lark",
         "com.feishu.app",
-        "com.bytedance.lark"
+        "com.bytedance.lark",
     ]
 
     func apply(to observation: SystemObservation) -> IdentityRuleResult {
         guard let bundleIdentifier = observation.bundleIdentifier,
-              bundleIDs.contains(bundleIdentifier) else {
+            bundleIDs.contains(bundleIdentifier)
+        else {
             return IdentityRuleResult(accepted: true, normalizedTitle: nil, fallbackIdentity: nil)
         }
 

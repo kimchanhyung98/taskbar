@@ -32,8 +32,10 @@ enum DragCarrierGeometry {
         guard scale > 0 else { return center }
         let originX = (center.x - size.width / 2) * scale
         let originY = (center.y - size.height / 2) * scale
-        return CGPoint(x: originX.rounded() / scale + size.width / 2,
-                       y: originY.rounded() / scale + size.height / 2)
+        return CGPoint(
+            x: originX.rounded() / scale + size.width / 2,
+            y: originY.rounded() / scale + size.height / 2
+        )
     }
 
     /// 屏幕点（左下原点）→ 载体面板内 AppKit 点（左下原点）。
@@ -51,16 +53,20 @@ enum DragCarrierGeometry {
     /// `grabOffset` 是在 `"strip"` / `"drawer"` 那种 **y 向下**的空间里量的
     ///（`frame.midY - value.startLocation.y`），所以纵向必须反号。
     static func carriedCenter(pointer: CGPoint, grabOffset: CGSize, panelFrame: CGRect) -> CGPoint {
-        CGPoint(x: pointer.x - panelFrame.minX + grabOffset.width,
-                y: pointer.y - panelFrame.minY - grabOffset.height)
+        CGPoint(
+            x: pointer.x - panelFrame.minX + grabOffset.width,
+            y: pointer.y - panelFrame.minY - grabOffset.height
+        )
     }
 
     /// `carriedCenter` 的逆运算：已知载体此刻的中心（面板内左下原点）和指针，反推 `grabOffset`
     /// ——归位飞行途中被重新抓住时用（`DragController.regrabLanding`），从图标当前位置接着拖，
     /// 不跳。纵向反号那条坑和 `carriedCenter` 是同一处：单测锁往返闭合。
     static func grabOffset(pointer: CGPoint, carriedCenter: CGPoint, panelFrame: CGRect) -> CGSize {
-        CGSize(width: carriedCenter.x - (pointer.x - panelFrame.minX),
-               height: (pointer.y - panelFrame.minY) - carriedCenter.y)
+        CGSize(
+            width: carriedCenter.x - (pointer.x - panelFrame.minX),
+            height: (pointer.y - panelFrame.minY) - carriedCenter.y
+        )
     }
 
     /// `DragLandingPlan` 算出来的点是「面板内左上原点、y 向下」，翻成 AppKit 的左下原点。
@@ -70,8 +76,10 @@ enum DragCarrierGeometry {
 
     /// 反过来：当前载体中心 → 「面板内左上原点、y 向下」，喂 `DragLandingPlan.flight` 的起点。
     static func topLeftCarriedCenter(pointer: CGPoint, grabOffset: CGSize, panelFrame: CGRect) -> CGPoint {
-        CGPoint(x: pointer.x - panelFrame.minX + grabOffset.width,
-                y: panelFrame.maxY - pointer.y + grabOffset.height)
+        CGPoint(
+            x: pointer.x - panelFrame.minX + grabOffset.width,
+            y: panelFrame.maxY - pointer.y + grabOffset.height
+        )
     }
 
     // MARK: - 起拖那一刻的姿态
@@ -100,9 +108,11 @@ enum DragCarrierGeometry {
     /// 推导：底锚放大 s_h 把中心抬高 (s_h − 1)·h/2；随后关于布局中心的按压 s_p 把这段位移也
     /// 乘上 s_p。两次都是竖直中线上的等比缩放，合成后仍是「关于中心的等比缩放 + 竖直平移」，
     /// 一个 `CALayer` 的 transform + position 就能精确复现。
-    static func pickUpPose(chipHeight: CGFloat,
-                           pressedScale: CGFloat?,
-                           hoverScale: CGFloat?) -> PickUpPose {
+    static func pickUpPose(
+        chipHeight: CGFloat,
+        pressedScale: CGFloat?,
+        hoverScale: CGFloat?
+    ) -> PickUpPose {
         let hover = max(0, hoverScale ?? 1)
         let press = max(0, pressedScale ?? 1)
         let dy = (hover - 1) * chipHeight / 2 * press

@@ -78,7 +78,6 @@ struct StoredHotKeyShortcut: Equatable {
     let glyphs: String
 }
 
-
 @MainActor
 final class AppSettingsStore: ObservableObject {
     static let delayStep: Double = 0.1
@@ -238,9 +237,12 @@ final class AppSettingsStore: ObservableObject {
         // never written or removed, so a rollback still finds it). Corrupt values fall back to
         // the native height and are rewritten immediately, like every other key here.
         dockPanelHeight = Self.storedDockPanelHeight(defaults: defaults)
-        windowLabelWidth = WindowLabelWidth(clamping: CGFloat(
-            DefaultsValueParsing.finiteNumericValue(defaults.object(forKey: Keys.windowLabelWidth))
-                ?? Double(WindowLabelWidth.default.points)))
+        windowLabelWidth = WindowLabelWidth(
+            clamping: CGFloat(
+                DefaultsValueParsing.finiteNumericValue(defaults.object(forKey: Keys.windowLabelWidth))
+                    ?? Double(WindowLabelWidth.default.points)
+            )
+        )
         fixedWindowLabelWidth = defaults.bool(forKey: Keys.fixedWindowLabelWidth)
         hoverStyle = HoverStyle(rawValue: defaults.string(forKey: Keys.hoverStyle) ?? "") ?? .default
         let nativeDelay = Self.sanitizedStoredDelay(
@@ -307,8 +309,7 @@ final class AppSettingsStore: ObservableObject {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            if let layoutChangeHandler { layoutChangeHandler(kind, mutation) }
-            else { mutation() }
+            if let layoutChangeHandler { layoutChangeHandler(kind, mutation) } else { mutation() }
         }
     }
 
@@ -360,7 +361,7 @@ final class AppSettingsStore: ObservableObject {
     /// Only a genuinely fresh install may arm this; the store's own init never creates the key.
     func armTaskbarPerDisplaySeedForFreshInstall(lineage: InstallLineage) {
         guard lineage == .pristine,
-              defaults.object(forKey: Keys.taskbarScreenPerDisplaySeedPending) == nil
+            defaults.object(forKey: Keys.taskbarScreenPerDisplaySeedPending) == nil
         else { return }
         defaults.set(true, forKey: Keys.taskbarScreenPerDisplaySeedPending)
     }
@@ -371,24 +372,24 @@ final class AppSettingsStore: ObservableObject {
 
     func consumeTaskbarPerDisplaySeedIfPresent() {
         guard defaults.object(forKey: Keys.taskbarScreenPerDisplaySeedPending) != nil,
-              defaults.bool(forKey: Keys.taskbarScreenPerDisplaySeedPending)
+            defaults.bool(forKey: Keys.taskbarScreenPerDisplaySeedPending)
         else { return }
         defaults.set(false, forKey: Keys.taskbarScreenPerDisplaySeedPending)
     }
 
     private static func storedPinnedScreenSelection(_ dict: [String: Any]?) -> PinnedScreenSelection? {
         guard let dict,
-              let uuid = dict["uuid"] as? String, !uuid.isEmpty,
-              let name = dict["name"] as? String
+            let uuid = dict["uuid"] as? String, !uuid.isEmpty,
+            let name = dict["name"] as? String
         else { return nil }
         return PinnedScreenSelection(uuid: uuid, name: name)
     }
 
     private static func storedHotKeyShortcut(_ dict: [String: Any]?) -> StoredHotKeyShortcut? {
         guard let dict,
-              let keyCode = dict["keyCode"] as? Int, keyCode >= 0, keyCode <= 0xFFFF,
-              let modifiers = dict["modifiers"] as? Int, modifiers >= 0,
-              let glyphs = dict["glyphs"] as? String, !glyphs.isEmpty
+            let keyCode = dict["keyCode"] as? Int, keyCode >= 0, keyCode <= 0xFFFF,
+            let modifiers = dict["modifiers"] as? Int, modifiers >= 0,
+            let glyphs = dict["glyphs"] as? String, !glyphs.isEmpty
         else { return nil }
         return StoredHotKeyShortcut(
             keyCode: UInt32(keyCode),
@@ -538,7 +539,10 @@ final class AppSettingsStore: ObservableObject {
         return Int(((clamped - finiteDelayMin) / delayStep).rounded()) + 1
     }
 
-    static func snapDelay(_ value: Double, fallbackForNonFinite fallback: Double = AppSettingsStore.defaultEnabledEdgeAutoHideDelay) -> Double {
+    static func snapDelay(
+        _ value: Double,
+        fallbackForNonFinite fallback: Double = AppSettingsStore.defaultEnabledEdgeAutoHideDelay
+    ) -> Double {
         // NaN/±inf 穿透到下面的 Int(...) 转换会直接 crash（NaN 的比较全为 false，clamp 不生效）。
         guard value.isFinite else { return fallback }
         if value <= neverHideDelay { return neverHideDelay }
@@ -556,7 +560,10 @@ final class AppSettingsStore: ObservableObject {
 
     /// remembered 值的防御收口：缺失、类型错误、非有限、吸附后为常驻，一律回退默认档位
     /// （edge 组 0.1，系统 Dock 组 1.0）。
-    static func sanitizedLastEnabledDelay(_ value: Double?, fallback: Double = AppSettingsStore.defaultEnabledEdgeAutoHideDelay) -> Double {
+    static func sanitizedLastEnabledDelay(
+        _ value: Double?,
+        fallback: Double = AppSettingsStore.defaultEnabledEdgeAutoHideDelay
+    ) -> Double {
         guard let value, value.isFinite else { return fallback }
         let snapped = snapDelay(value, fallbackForNonFinite: fallback)
         return snapped == neverHideDelay ? fallback : snapped
@@ -571,7 +578,8 @@ final class AppSettingsStore: ObservableObject {
             return DockPanelHeight(clamping: CGFloat(stored))
         }
         if let legacy = defaults.string(forKey: Keys.dockSize),
-           let migrated = DockPanelHeight.migratingLegacyTier(rawValue: legacy) {
+            let migrated = DockPanelHeight.migratingLegacyTier(rawValue: legacy)
+        {
             return migrated
         }
         return .default

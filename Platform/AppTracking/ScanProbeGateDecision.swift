@@ -50,10 +50,12 @@ enum ScanProbeGateDecision {
         if input.workspaceDirty { return .probe(.workspaceDirty) }
         if input.cgWindowIDs.isEmpty { return .skipNoCGWindows }
         guard let memo = input.memo else { return .probe(.noMemo) }
-        guard ScanAdmissionDecision.ProcessIdentity.matches(
-            probed: memo.identity,
-            current: input.currentIdentity
-        ) else { return .probe(.identityChanged) }
+        guard
+            ScanAdmissionDecision.ProcessIdentity.matches(
+                probed: memo.identity,
+                current: input.currentIdentity
+            )
+        else { return .probe(.identityChanged) }
         if memo.lastCGIDs != input.cgWindowIDs { return .probe(.cgSetChanged) }
         guard memo.verdictWasNoEligible else { return .probe(.memoNotConclusive) }
         return .skipMemoized

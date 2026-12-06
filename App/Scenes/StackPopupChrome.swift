@@ -60,7 +60,12 @@ struct StackPopupChrome<Grid: View>: View {
     private typealias Metrics = StackPopupMetrics
 
     private var plateSize: CGSize {
-        plate.plateSize(columns: layout.columns, rows: layout.visibleRows, hasNote: note != nil, scrolls: layout.scrolls)
+        plate.plateSize(
+            columns: layout.columns,
+            rows: layout.visibleRows,
+            hasNote: note != nil,
+            scrolls: layout.scrolls
+        )
     }
     private var gridWidth: CGFloat { CGFloat(layout.columns) * plate.cell.cellSize.width }
     private var gridHeight: CGFloat { CGFloat(layout.visibleRows) * plate.cell.cellSize.height }
@@ -82,10 +87,12 @@ struct StackPopupChrome<Grid: View>: View {
         .clipShape(RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous))
         .background {
             GeometryReader { proxy in
-                StackPopupBackdrop(plateSize: proxy.size,
-                                   arrowCenterX: proxy.size.width / 2 + arrow.offsetFromCenter,
-                                   usesLiquidGlass: usesLiquidGlass,
-                                   forcesDark: appearance == .alwaysDark)
+                StackPopupBackdrop(
+                    plateSize: proxy.size,
+                    arrowCenterX: proxy.size.width / 2 + arrow.offsetFromCenter,
+                    usesLiquidGlass: usesLiquidGlass,
+                    forcesDark: appearance == .alwaysDark
+                )
             }
         }
         .padding(.bottom, Metrics.arrowHeight)
@@ -127,8 +134,10 @@ struct StackPopupChrome<Grid: View>: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(theme.stackPopupText.color)
                         .frame(width: Metrics.backButtonSize.width, height: Metrics.backButtonSize.height)
-                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(theme.stackPopupBackFill.color))
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(theme.stackPopupBackFill.color)
+                        )
                 }
             }
             .frame(width: Metrics.backButtonSize.width, height: Metrics.backButtonSize.height)
@@ -165,8 +174,10 @@ struct StackPopupChrome<Grid: View>: View {
                 // out of the content area, and wider content would be centred, sliding the grid left.
                 cells.frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: gridWidth + plate.scrollerGutter,
-                   height: gridHeight + (plate.scrollsToBottomEdge ? plate.bottomPadding : 0))
+            .frame(
+                width: gridWidth + plate.scrollerGutter,
+                height: gridHeight + (plate.scrollsToBottomEdge ? plate.bottomPadding : 0)
+            )
             .padding(.leading, plate.sidePadding)
             .id(arrow.scrollGeneration)
         } else {

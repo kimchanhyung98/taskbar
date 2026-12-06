@@ -19,10 +19,12 @@ enum AppMembershipMenuPlan {
         case messaging(isChecked: Bool)
     }
 
-    static func items(surface: Surface,
-                      isFinder: Bool,
-                      isKept: Bool,
-                      isMessaging: Bool) -> [Item] {
+    static func items(
+        surface: Surface,
+        isFinder: Bool,
+        isKept: Bool,
+        isMessaging: Bool
+    ) -> [Item] {
         // 访达只给保留勾选：消息区的图标代表「这个应用的主窗口」，访达没有这种语义。
         if isFinder { return [.keep(isChecked: isKept)] }
         // 保留勾选恒在前，消息命令在后。

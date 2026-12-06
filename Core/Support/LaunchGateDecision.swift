@@ -89,7 +89,8 @@ enum LaunchGateDecision {
                 return .release(.processGone)
             }
 
-            let policyHasSettled = observation.elapsed >= policySettleDelay
+            let policyHasSettled =
+                observation.elapsed >= policySettleDelay
                 && process.isFinishedLaunching
             if processIsCurrent && policyHasSettled && !observation.hasOtherRegularProcess {
                 switch process.activationPolicy {

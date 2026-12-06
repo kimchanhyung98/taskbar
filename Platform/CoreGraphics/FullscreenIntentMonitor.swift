@@ -15,10 +15,11 @@ enum ManagedSpaceLayoutReader {
     private typealias CopySpacesFn = @convention(c) (Int32) -> CFArray?
 
     private static let symbols: (cid: Int32, copy: CopySpacesFn)? = {
-        guard let handle = dlopen(
-            "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
-            RTLD_LAZY
-        ),
+        guard
+            let handle = dlopen(
+                "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
+                RTLD_LAZY
+            ),
             let cidSym = dlsym(handle, "SLSMainConnectionID"),
             let copySym = dlsym(handle, "SLSCopyManagedDisplaySpaces")
         else { return nil }
@@ -29,9 +30,11 @@ enum ManagedSpaceLayoutReader {
     // 同样的 NSScreen→UUID 逻辑在 `DisplayIdentity.uuidString(for:)` 还有一份（固定到某屏用）；
     // 本文件细节被规则冻结，刻意不共享实现，改一边记得看另一边。
     static func displayUUIDString(for screen: NSScreen) -> String? {
-        guard let number = screen.deviceDescription[
-            NSDeviceDescriptionKey("NSScreenNumber")
-        ] as? NSNumber else { return nil }
+        guard
+            let number = screen.deviceDescription[
+                NSDeviceDescriptionKey("NSScreenNumber")
+            ] as? NSNumber
+        else { return nil }
         guard let uuid = CGDisplayCreateUUIDFromDisplayID(CGDirectDisplayID(number.uint32Value))
         else { return nil }
         return CFUUIDCreateString(nil, uuid.takeRetainedValue()) as String?
@@ -39,12 +42,14 @@ enum ManagedSpaceLayoutReader {
 
     static func layout(forDisplayUUID uuid: String) -> SpaceLayoutSnapshot? {
         guard let symbols,
-              let displays = symbols.copy(symbols.cid) as? [[String: Any]] else { return nil }
+            let displays = symbols.copy(symbols.cid) as? [[String: Any]]
+        else { return nil }
         for display in displays {
             guard display["Display Identifier"] as? String == uuid,
-                  let spaces = display["Spaces"] as? [[String: Any]],
-                  let current = display["Current Space"] as? [String: Any],
-                  let currentID = spaceID(current) else { continue }
+                let spaces = display["Spaces"] as? [[String: Any]],
+                let current = display["Current Space"] as? [String: Any],
+                let currentID = spaceID(current)
+            else { continue }
             var ordered: [Int] = []
             var fullscreen: Set<Int> = []
             for space in spaces {
@@ -80,10 +85,11 @@ enum WindowSpaceMembershipReader {
     private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> CFArray?
 
     private static let symbols: (cid: Int32, copy: CopySpacesForWindowsFn)? = {
-        guard let handle = dlopen(
-            "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
-            RTLD_LAZY
-        ),
+        guard
+            let handle = dlopen(
+                "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
+                RTLD_LAZY
+            ),
             let cidSym = dlsym(handle, "SLSMainConnectionID"),
             let copySym = dlsym(handle, "SLSCopySpacesForWindows")
         else { return nil }
@@ -95,11 +101,13 @@ enum WindowSpaceMembershipReader {
     /// 而不是「什么空间都不属于」，否则一次读失败会触发一轮无谓的修复。
     static func spaceIDs(forWindowNumber windowNumber: Int) -> [Int]? {
         guard windowNumber > 0, let symbols else { return nil }
-        guard let raw = symbols.copy(
-            symbols.cid,
-            0x7,
-            [NSNumber(value: windowNumber)] as CFArray
-        ) as? [NSNumber] else { return nil }
+        guard
+            let raw = symbols.copy(
+                symbols.cid,
+                0x7,
+                [NSNumber(value: windowNumber)] as CFArray
+            ) as? [NSNumber]
+        else { return nil }
         return raw.map(\.intValue)
     }
 }
@@ -230,11 +238,12 @@ private final class FullscreenIntentEventBridge {
             // 空间切换先判：它不依赖 AX 快照（切空间时前台窗口能不能全屏无关紧要），
             // 而 shortcutRequest 没有快照就直接返回 nil。
             if spaceSwitchEnabled,
-               let direction = FullscreenSpaceSwitchDecision.arrowDirection(
-                   keyCode: keyCode,
-                   flags: event.flags,
-                   isRepeat: isRepeat
-               ) {
+                let direction = FullscreenSpaceSwitchDecision.arrowDirection(
+                    keyCode: keyCode,
+                    flags: event.flags,
+                    isRepeat: isRepeat
+                )
+            {
                 handleSpaceSwitch(direction: direction, label: "arrow")
                 return
             }
@@ -300,7 +309,8 @@ private final class FullscreenIntentEventBridge {
         // 事件线程只做并集闸（任一显示器该方向有全屏空间）；落在哪块屏在主线程交接体里定
         //（键盘焦点屏读不到，多块候选时取鼠标所在屏）。
         guard let context = state.currentSpaceContext(),
-              !context.layouts.displays(withFullscreenNeighbor: direction).isEmpty else {
+            !context.layouts.displays(withFullscreenNeighbor: direction).isEmpty
+        else {
             return
         }
         performHandoff(label: label, pid: nil) { [weak self] in
@@ -399,20 +409,23 @@ private final class FullscreenIntentEventTapThread {
 
     private func run() {
         autoreleasepool {
-            var mask = (CGEventMask(1) << CGEventType.leftMouseDown.rawValue)
+            var mask =
+                (CGEventMask(1) << CGEventType.leftMouseDown.rawValue)
                 | (CGEventMask(1) << CGEventType.keyDown.rawValue)
             // 三指滑动切空间要看手势事件；掩码按事件原始值取位，CGEventType 没有具名 case。
             for raw in FullscreenIntentEventBridge.gestureEventRawValues {
                 mask |= (CGEventMask(1) << CGEventMask(raw))
             }
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: Self.callback,
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
+            guard
+                let tap = CGEvent.tapCreate(
+                    tap: .cgSessionEventTap,
+                    place: .headInsertEventTap,
+                    options: .defaultTap,
+                    eventsOfInterest: mask,
+                    callback: Self.callback,
+                    userInfo: Unmanaged.passUnretained(self).toOpaque()
+                )
+            else {
                 logger.error("event-tap-create-failed")
                 finished.signal()
                 return
@@ -577,11 +590,13 @@ final class FullscreenIntentMonitor {
     /// 按 UUID 匹配，不按数组顺序。
     func refreshSpaceLayout() {
         guard started, spaceSwitchEnabled else { return }
-        let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection")
+        let natural =
+            UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection")
             .map { ($0 as? Bool) ?? true } ?? true
         let entries: [SpaceLayoutDirectory.Entry] = NSScreen.screens.compactMap { screen in
             guard let uuid = ManagedSpaceLayoutReader.displayUUIDString(for: screen),
-                  let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid) else { return nil }
+                let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid)
+            else { return nil }
             return SpaceLayoutDirectory.Entry(displayUUID: uuid, appKitFrame: screen.frame, layout: layout)
         }
         atomicState.replaceSpaceLayout(
@@ -706,13 +721,15 @@ final class FullscreenIntentMonitor {
         guard !touching.isEmpty else { return }
         let xs = touching.map { $0.normalizedPosition.x }
         let ys = touching.map { $0.normalizedPosition.y }
-        guard let direction = swipeTracker.consume(
-            touches: touching.count,
-            x: xs.reduce(0, +) / Double(xs.count),
-            y: ys.reduce(0, +) / Double(ys.count),
-            at: ProcessInfo.processInfo.systemUptime,
-            naturalScrolling: context.naturalScrolling
-        ) else { return }
+        guard
+            let direction = swipeTracker.consume(
+                touches: touching.count,
+                x: xs.reduce(0, +) / Double(xs.count),
+                y: ys.reduce(0, +) / Double(ys.count),
+                at: ProcessInfo.processInfo.systemUptime,
+                naturalScrolling: context.naturalScrolling
+            )
+        else { return }
         // 三指滑动作用于光标所在的显示器：先定位到那块屏的布局，再判相邻空间。
         let mouse = NSEvent.mouseLocation
         guard let entry = context.layouts.entry(containing: mouse) else {
@@ -727,7 +744,8 @@ final class FullscreenIntentMonitor {
             // 桌面上凭空藏一下条，闪烁不降反升。起滑落在脏窗口内的手势漏预测是
             // 已接受的边界（正常节奏碰不到）。
             refreshSpaceLayout()
-            open = atomicState.currentSpaceContext()?.layouts
+            open =
+                atomicState.currentSpaceContext()?.layouts
                 .entry(forDisplayUUID: entry.displayUUID)?.layout
                 .neighborIsFullscreen(direction) ?? false
         }
@@ -740,12 +758,14 @@ final class FullscreenIntentMonitor {
     }
 
     private func accept(_ request: FullscreenIntentRequest) {
-        guard FullscreenIntentCacheDecision.isCurrentRequest(
-            request,
-            snapshot: atomicState.currentSnapshot(),
-            activePID: activePID,
-            started: started
-        ) else {
+        guard
+            FullscreenIntentCacheDecision.isCurrentRequest(
+                request,
+                snapshot: atomicState.currentSnapshot(),
+                activePID: activePID,
+                started: started
+            )
+        else {
             return
         }
         onIntent(request)
@@ -763,7 +783,8 @@ final class FullscreenIntentMonitor {
 
         var observer: AXObserver?
         guard AXObserverCreate(pid, Self.axCallback, &observer) == .success,
-              let observer else {
+            let observer
+        else {
             return
         }
         let app = AXUIElementCreateApplication(pid)
@@ -839,17 +860,19 @@ final class FullscreenIntentMonitor {
         ) {
             if let result {
                 registerFocusedElement(result.element, windowID: result.windowID)
-                atomicState.replaceSnapshot(FullscreenIntentSnapshot(
-                    generation: expectedCache,
-                    pid: result.pid,
-                    focusedWindowID: result.windowID,
-                    buttonFrame: result.buttonFrame,
-                    windowFrame: result.windowFrame,
-                    screenCGFrame: result.screenCGFrame,
-                    panelScreenCGFrames: panelScreenCGFrames,
-                    isFullscreen: result.isFullscreen,
-                    buttonEnabled: result.buttonEnabled
-                ))
+                atomicState.replaceSnapshot(
+                    FullscreenIntentSnapshot(
+                        generation: expectedCache,
+                        pid: result.pid,
+                        focusedWindowID: result.windowID,
+                        buttonFrame: result.buttonFrame,
+                        windowFrame: result.windowFrame,
+                        screenCGFrame: result.screenCGFrame,
+                        panelScreenCGFrames: panelScreenCGFrames,
+                        isFullscreen: result.isFullscreen,
+                        buttonEnabled: result.buttonEnabled
+                    )
+                )
             } else {
                 atomicState.replaceSnapshot(nil)
                 unregisterFocusedElement(observer: axObserver)
@@ -910,7 +933,8 @@ final class FullscreenIntentMonitor {
             invalidateCache()
             refreshCache()
         } else if name == (kAXWindowMovedNotification as String)
-            || name == (kAXWindowResizedNotification as String) {
+            || name == (kAXWindowResizedNotification as String)
+        {
             invalidateCache()
             refreshCache()
         } else if name == (kAXUIElementDestroyedNotification as String) {
@@ -939,31 +963,35 @@ final class FullscreenIntentMonitor {
         let reader = AXWindowReader()
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 0.1)
-        guard let focused = reader.elementAttribute(
-            kAXFocusedWindowAttribute as CFString,
-            from: app,
-            maxAttempts: 1
-        ) else { return nil }
+        guard
+            let focused = reader.elementAttribute(
+                kAXFocusedWindowAttribute as CFString,
+                from: app,
+                maxAttempts: 1
+            )
+        else { return nil }
         _ = AXUIElementSetMessagingTimeout(focused, 0.1)
         guard reader.stringAttribute(kAXRoleAttribute as CFString, from: focused, maxAttempts: 1) == kAXWindowRole,
-              let windowID = reader.cgWindowID(for: focused, maxAttempts: 1),
-              let windowFrame = reader.frame(of: focused, maxAttempts: 1),
-              let screenFrame = screenFrames.max(by: {
-                  $0.intersection(windowFrame).area < $1.intersection(windowFrame).area
-              }),
-              screenFrame.intersects(windowFrame),
-              let button = reader.elementAttribute(
-                  "AXFullScreenButton" as CFString,
-                  from: focused,
-                  maxAttempts: 1
-              ) else { return nil }
+            let windowID = reader.cgWindowID(for: focused, maxAttempts: 1),
+            let windowFrame = reader.frame(of: focused, maxAttempts: 1),
+            let screenFrame = screenFrames.max(by: {
+                $0.intersection(windowFrame).area < $1.intersection(windowFrame).area
+            }),
+            screenFrame.intersects(windowFrame),
+            let button = reader.elementAttribute(
+                "AXFullScreenButton" as CFString,
+                from: focused,
+                maxAttempts: 1
+            )
+        else { return nil }
         _ = AXUIElementSetMessagingTimeout(button, 0.1)
         guard let buttonFrame = reader.frame(of: button, maxAttempts: 1) else { return nil }
-        let isAXFullscreen = reader.boolAttribute(
-            "AXFullScreen" as CFString,
-            from: focused,
-            maxAttempts: 1
-        ) ?? false
+        let isAXFullscreen =
+            reader.boolAttribute(
+                "AXFullScreen" as CFString,
+                from: focused,
+                maxAttempts: 1
+            ) ?? false
         let isFullscreen = FullscreenWindowClassifier.isFullscreen(
             role: kAXWindowRole,
             isAXFullscreen: isAXFullscreen,
@@ -1003,6 +1031,6 @@ final class FullscreenIntentMonitor {
     }
 }
 
-private extension CGRect {
-    var area: CGFloat { isNull ? 0 : width * height }
+extension CGRect {
+    fileprivate var area: CGFloat { isNull ? 0 : width * height }
 }

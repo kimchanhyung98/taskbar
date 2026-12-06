@@ -127,11 +127,15 @@ struct PinnedFolderChip: View {
             coverSlot
             Spacer(minLength: 0)
         }
-        .frame(width: ChipPillMetrics.cardWidth * scale,
-               height: ChipPillMetrics.chipHeight * scale)
-        .chipQuietHoverScale(quietHoverFeedback,
-                             cardWidth: ChipPillMetrics.cardWidth * scale,
-                             scale: scale)
+        .frame(
+            width: ChipPillMetrics.cardWidth * scale,
+            height: ChipPillMetrics.chipHeight * scale
+        )
+        .chipQuietHoverScale(
+            quietHoverFeedback,
+            cardWidth: ChipPillMetrics.cardWidth * scale,
+            scale: scale
+        )
         .contentShape(Rectangle())
         .onTapGesture { onTap() }
         // After the tap, as on the other chips: attached before it, it takes the click.
@@ -174,7 +178,9 @@ struct PinnedFolderChip: View {
                     .frame(width: slot, height: slot)
             } else {
                 // Back to front: the first item of the sort is drawn last, on top.
-                ForEach(Array(layers.prefix(FolderCoverPile.depths.count).enumerated()).reversed(), id: \.offset) { index, layer in
+                ForEach(Array(layers.prefix(FolderCoverPile.depths.count).enumerated()).reversed(), id: \.offset) {
+                    index,
+                    layer in
                     layerImage(layer, canvas: slot * FolderCoverPile.depths[index].canvas)
                         .offset(y: slot * FolderCoverPile.depths[index].centerY)
                 }

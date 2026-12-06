@@ -76,11 +76,17 @@ final class TrashStateStore: ObservableObject {
     private var pending: TrashRefreshSource?
     private var revealOpenedWindow: @MainActor () -> Void = {}
 
-    init(client: FinderTrashClienting, fileTrasher: @escaping @Sendable (URL) throws -> Void,
-         workQueue: DispatchQueue, changeStamp: @escaping @Sendable () -> TrashChangeStamp,
-         directoryObserver: TrashDirectoryObserving,
-         confirmEmpty: @escaping @MainActor (@escaping @MainActor (Bool) -> Void) -> Void,
-         beep: @escaping () -> Void, effects: TrashDropEffects, notificationCenter: NotificationCenter) {
+    init(
+        client: FinderTrashClienting,
+        fileTrasher: @escaping @Sendable (URL) throws -> Void,
+        workQueue: DispatchQueue,
+        changeStamp: @escaping @Sendable () -> TrashChangeStamp,
+        directoryObserver: TrashDirectoryObserving,
+        confirmEmpty: @escaping @MainActor (@escaping @MainActor (Bool) -> Void) -> Void,
+        beep: @escaping () -> Void,
+        effects: TrashDropEffects,
+        notificationCenter: NotificationCenter
+    ) {
         self.client = client
         self.fileTrasher = fileTrasher
         self.workQueue = workQueue
@@ -100,8 +106,11 @@ final class TrashStateStore: ObservableObject {
         guard !started else { return }
         started = true
         self.revealOpenedWindow = revealOpenedWindow
-        observer = notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
-                                                   object: nil, queue: .main) { [weak self] _ in
+        observer = notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in self?.noteApplicationActivated() }
         }
         updateDirectoryObserver()
@@ -227,15 +236,20 @@ final class TrashStateStore: ObservableObject {
     }
 
     /// Explicit permission requests supersede background permission observations.
-    private func obtainPermission(trigger: TrashPermissionTrigger,
-                                  completion: @escaping @MainActor (Bool) -> Void) {
+    private func obtainPermission(
+        trigger: TrashPermissionTrigger,
+        completion: @escaping @MainActor (Bool) -> Void
+    ) {
         permissionSequence &+= 1
         let sequence = permissionSequence
         let life = lifetime
         reducer.setPermission(status)
         client.permission(ask: false) { [weak self] fresh in
             guard let self, self.active, self.lifetime == life else { return }
-            guard self.permissionSequence == sequence else { completion(false); return }
+            guard self.permissionSequence == sequence else {
+                completion(false)
+                return
+            }
             self.reducer.setPermission(fresh)
             self.publish()
             guard trigger.shouldAskUser(status: fresh) else {
@@ -244,7 +258,10 @@ final class TrashStateStore: ObservableObject {
             }
             self.client.permission(ask: true) { [weak self] result in
                 guard let self, self.active, self.lifetime == life else { return }
-                guard self.permissionSequence == sequence else { completion(false); return }
+                guard self.permissionSequence == sequence else {
+                    completion(false)
+                    return
+                }
                 self.reducer.setPermission(result)
                 self.publish()
                 completion(result == .granted)
@@ -261,8 +278,14 @@ final class TrashStateStore: ObservableObject {
             var successes = 0
             var failed = false
             for url in urls {
-                guard Self.canTrash(url) else { failed = true; continue }
-                do { try fileTrasher(url); successes += 1 } catch { failed = true }
+                guard Self.canTrash(url) else {
+                    failed = true
+                    continue
+                }
+                do {
+                    try fileTrasher(url)
+                    successes += 1
+                } catch { failed = true }
             }
             let didSucceed = successes > 0
             let hadFailure = failed
@@ -295,13 +318,24 @@ final class TrashStateStore: ObservableObject {
             if granted {
                 self.sendDelete(urls, mutation: mutation, life: life, interactive: false, completion: completion)
             } else {
-                self.recycleApplications(urls, reportingOver: urls, mutation: mutation, life: life, completion: completion)
+                self.recycleApplications(
+                    urls,
+                    reportingOver: urls,
+                    mutation: mutation,
+                    life: life,
+                    completion: completion
+                )
             }
         }
     }
 
-    private func sendDelete(_ urls: [URL], mutation: UInt64, life: UInt64, interactive: Bool,
-                            completion: @escaping @MainActor ([URL]) -> Void) {
+    private func sendDelete(
+        _ urls: [URL],
+        mutation: UInt64,
+        life: UInt64,
+        interactive: Bool,
+        completion: @escaping @MainActor ([URL]) -> Void
+    ) {
         let permissionVersion = permissionSequence
         client.delete(urls, interactive: interactive) { [weak self] outcome in
             guard let self, self.active, self.lifetime == life else { return }
@@ -317,27 +351,49 @@ final class TrashStateStore: ObservableObject {
             }
             switch outcome {
             case .denied, .wouldPrompt, .finderUnavailable:
-                self.recycleApplications(urls, reportingOver: urls, mutation: mutation, life: life, completion: completion)
+                self.recycleApplications(
+                    urls,
+                    reportingOver: urls,
+                    mutation: mutation,
+                    life: life,
+                    completion: completion
+                )
             default:
                 // Finder plays the Trash sound for its own move.
-                self.finishApplicationTrash(urls, mutation: mutation, life: life, playsSound: false,
-                                            reportsFailure: outcome != .cancelled, completion: completion)
+                self.finishApplicationTrash(
+                    urls,
+                    mutation: mutation,
+                    life: life,
+                    playsSound: false,
+                    reportsFailure: outcome != .cancelled,
+                    completion: completion
+                )
             }
         }
     }
 
     /// Finder may have moved part of the list before it stopped for a prompt; only what is still in
     /// place is sent again, and the result is still counted over the whole drop.
-    private func resendDeleteInteractively(_ urls: [URL], mutation: UInt64, life: UInt64,
-                                           completion: @escaping @MainActor ([URL]) -> Void) {
+    private func resendDeleteInteractively(
+        _ urls: [URL],
+        mutation: UInt64,
+        life: UInt64,
+        completion: @escaping @MainActor ([URL]) -> Void
+    ) {
         let itemExists = effects.itemExists
         workQueue.async { [weak self] in
             let remaining = urls.filter(itemExists)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.active, self.lifetime == life else { return }
                 guard !remaining.isEmpty else {
-                    return self.finishApplicationTrash(urls, mutation: mutation, life: life, playsSound: false,
-                                                       reportsFailure: true, completion: completion)
+                    return self.finishApplicationTrash(
+                        urls,
+                        mutation: mutation,
+                        life: life,
+                        playsSound: false,
+                        reportsFailure: true,
+                        completion: completion
+                    )
                 }
                 let permissionVersion = self.permissionSequence
                 self.client.delete(remaining, interactive: true) { [weak self] outcome in
@@ -347,11 +403,22 @@ final class TrashStateStore: ObservableObject {
                     }
                     switch outcome {
                     case .denied, .wouldPrompt, .finderUnavailable:
-                        self.recycleApplications(remaining, reportingOver: urls, mutation: mutation, life: life,
-                                                 completion: completion)
+                        self.recycleApplications(
+                            remaining,
+                            reportingOver: urls,
+                            mutation: mutation,
+                            life: life,
+                            completion: completion
+                        )
                     default:
-                        self.finishApplicationTrash(urls, mutation: mutation, life: life, playsSound: false,
-                                                    reportsFailure: outcome != .cancelled, completion: completion)
+                        self.finishApplicationTrash(
+                            urls,
+                            mutation: mutation,
+                            life: life,
+                            playsSound: false,
+                            reportsFailure: outcome != .cancelled,
+                            completion: completion
+                        )
                     }
                 }
             }
@@ -359,19 +426,36 @@ final class TrashStateStore: ObservableObject {
     }
 
     /// `reportingOver` is the whole drop: items Finder already moved before falling back count too.
-    private func recycleApplications(_ urls: [URL], reportingOver dropped: [URL], mutation: UInt64, life: UInt64,
-                                     completion: @escaping @MainActor ([URL]) -> Void) {
+    private func recycleApplications(
+        _ urls: [URL],
+        reportingOver dropped: [URL],
+        mutation: UInt64,
+        life: UInt64,
+        completion: @escaping @MainActor ([URL]) -> Void
+    ) {
         effects.recycle(urls) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.active, self.lifetime == life else { return }
-                self.finishApplicationTrash(dropped, mutation: mutation, life: life, playsSound: true,
-                                            reportsFailure: true, completion: completion)
+                self.finishApplicationTrash(
+                    dropped,
+                    mutation: mutation,
+                    life: life,
+                    playsSound: true,
+                    reportsFailure: true,
+                    completion: completion
+                )
             }
         }
     }
 
-    private func finishApplicationTrash(_ urls: [URL], mutation: UInt64, life: UInt64, playsSound: Bool,
-                                        reportsFailure: Bool, completion: @escaping @MainActor ([URL]) -> Void) {
+    private func finishApplicationTrash(
+        _ urls: [URL],
+        mutation: UInt64,
+        life: UInt64,
+        playsSound: Bool,
+        reportsFailure: Bool,
+        completion: @escaping @MainActor ([URL]) -> Void
+    ) {
         let itemExists = effects.itemExists
         workQueue.async { [weak self] in
             let moved = urls.filter { !itemExists($0) }
@@ -395,7 +479,10 @@ final class TrashStateStore: ObservableObject {
         let effects = effects
         workQueue.async { [weak self] in
             let failed = volumes.filter { volume in
-                do { try effects.eject(volume); return false } catch { return true }
+                do {
+                    try effects.eject(volume)
+                    return false
+                } catch { return true }
             }.map(effects.displayName)
             guard let first = failed.first else { return }
             DispatchQueue.main.async { [weak self] in
@@ -422,7 +509,8 @@ final class TrashStateStore: ObservableObject {
     nonisolated static func canTrash(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
         let values = try? url.resourceValues(forKeys: [.contentTypeKey, .isVolumeKey, .volumeURLKey])
-        let isApp = values?.contentType?.conforms(to: .application)
+        let isApp =
+            values?.contentType?.conforms(to: .application)
             ?? (url.pathExtension.lowercased() == "app")
         guard !isApp, values?.isVolume != true else { return false }
         let normalized = url.standardizedFileURL

@@ -3,9 +3,10 @@ import Foundation
 
 enum WindowDisplayTitle {
     static func resolve(rawTitle: String?, fallbackName: String) -> String {
-        let title = rawTitle.flatMap { title in
-            title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : title
-        } ?? fallbackName
+        let title =
+            rawTitle.flatMap { title in
+                title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : title
+            } ?? fallbackName
         return title == "macos-dock-cc-v2" ? String(localized: "Taskbar") : title
     }
 
@@ -81,7 +82,8 @@ struct StripItem: Hashable {
         // Keying on visibility (min flag) rather than focus is what makes tab-switching feel instant:
         // switching tabs fires Deminiaturized for the new tab (min→false) promptly, whereas the
         // .active/focus flag lags. So the title follows the Deminiaturized notification, not focus.
-        let representative = members.first { $0.status == .active }
+        let representative =
+            members.first { $0.status == .active }
             ?? members.first { $0.status != .minimized && $0.status != .hidden }
             ?? anchor
 
@@ -187,9 +189,13 @@ enum StripOrdering {
     /// 消息应用的弹出窗口紧邻消息区落地（owner 2026-07-12 #4）。只影响没记过的新 id；已记住的保持原位。
     /// `stableKeptRanks`：普通 kept 应用的跨重启排名（appKey → 名次）。无同伴、非 head-preferred 的
     /// 新 id 若属于排名内的应用，按名次落在已有排名卡之间，而非甩到末尾。
-    static func reconcile(remembered: [String], current: [String], appKeyOf: [String: String] = [:],
-                          headPreferredKeys: Set<String> = [],
-                          stableKeptRanks: [String: Int] = [:]) -> [String] {
+    static func reconcile(
+        remembered: [String],
+        current: [String],
+        appKeyOf: [String: String] = [:],
+        headPreferredKeys: Set<String> = [],
+        stableKeptRanks: [String: Int] = [:]
+    ) -> [String] {
         reconcileWithTrace(
             remembered: remembered,
             current: current,
@@ -265,7 +271,12 @@ enum StripOrdering {
 
     /// 应用一次拖动落位：把 `draggedID` 移到 `targetID` 的左边（`after == false`）或右边
     /// （`after == true`）。任一 id 不在序列、或两者相同 → 原样返回。
-    static func reordering(_ order: [String], move draggedID: String, relativeTo targetID: String, after: Bool) -> [String] {
+    static func reordering(
+        _ order: [String],
+        move draggedID: String,
+        relativeTo targetID: String,
+        after: Bool
+    ) -> [String] {
         guard draggedID != targetID, order.contains(draggedID), order.contains(targetID) else { return order }
         var result = order
         result.removeAll { $0 == draggedID }
@@ -278,7 +289,12 @@ enum StripOrdering {
     /// 左边（`after==false`）或右边（`after==true`）；`targetID==nil` → 整块移到**末尾**（append 不依赖
     /// reconcile 的"新窗口贴同伴/末尾"规则，那正是本功能要覆盖的）。只移动**已在 `order` 里**的 id（防重复
     /// 插入）；`targetID` 落在 `ids` 内或不在 `order` → 原样返回。
-    static func movingBlock(_ order: [String], move ids: [String], relativeTo targetID: String?, after: Bool) -> [String] {
+    static func movingBlock(
+        _ order: [String],
+        move ids: [String],
+        relativeTo targetID: String?,
+        after: Bool
+    ) -> [String] {
         let idSet = Set(ids)
         let block = ids.filter { order.contains($0) }
         guard !block.isEmpty else { return order }

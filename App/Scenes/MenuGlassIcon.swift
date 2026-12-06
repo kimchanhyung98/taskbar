@@ -112,7 +112,14 @@ struct MenuGlassGlyph {
         detail: { _ in }
     )
 
-    private static func roundedRect(_ path: inout Path, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ radius: CGFloat) {
+    private static func roundedRect(
+        _ path: inout Path,
+        _ x: CGFloat,
+        _ y: CGFloat,
+        _ width: CGFloat,
+        _ height: CGFloat,
+        _ radius: CGFloat
+    ) {
         path.addRoundedRect(
             in: CGRect(x: x, y: y, width: width, height: height),
             cornerSize: CGSize(width: radius, height: radius),
@@ -133,7 +140,8 @@ private struct GridShape: Shape {
         var path = Path()
         build(&path)
         let scale = rect.width / 24
-        return path
+        return
+            path
             .applying(CGAffineTransform(scaleX: scale, y: scale))
             .offsetBy(dx: rect.minX, dy: rect.minY)
     }
@@ -198,7 +206,10 @@ struct MenuGlassIconView: View {
             }
             .mask(front.fill(Color.white))
             GridShape(build: glyph.detail)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: size / (isSimplified ? 11 : 16), lineCap: .round, lineJoin: .round))
+                .stroke(
+                    Color.white,
+                    style: StrokeStyle(lineWidth: size / (isSimplified ? 11 : 16), lineCap: .round, lineJoin: .round)
+                )
                 .blendMode(onHighlight ? .destinationOut : .normal)
         }
         .compositingGroup()

@@ -281,9 +281,13 @@ struct SettingsWindowContent: View {
     }
 
     private var fixedWindowLabelWidthToggle: some View {
-        Toggle("Fixed window label width", isOn: binding(
-            get: { store.fixedWindowLabelWidth },
-            set: coordinator.setFixedWindowLabelWidth))
+        Toggle(
+            "Fixed window label width",
+            isOn: binding(
+                get: { store.fixedWindowLabelWidth },
+                set: coordinator.setFixedWindowLabelWidth
+            )
+        )
     }
 
     private var windowLabelWidthControls: some View {
@@ -306,7 +310,10 @@ struct SettingsWindowContent: View {
     }
 
     private var fullscreenIntentNote: String {
-        String(localized: "To keep the taskbar from flashing when you switch into full screen, Tungsten Edge has to hide it before your input reaches the app. It therefore watches global left-clicks, key presses and trackpad gestures, and recognizes only four of them: the window’s green button, Control-Command-F, Control-Left/Right arrow, and a three-finger horizontal swipe. What you type is never recorded, logged, or sent anywhere. Turning this off disables the watching completely.")
+        String(
+            localized:
+                "To keep the taskbar from flashing when you switch into full screen, Tungsten Edge has to hide it before your input reaches the app. It therefore watches global left-clicks, key presses and trackpad gestures, and recognizes only four of them: the window’s green button, Control-Command-F, Control-Left/Right arrow, and a three-finger horizontal swipe. What you type is never recorded, logged, or sent anywhere. Turning this off disables the watching completely."
+        )
     }
 
     @ViewBuilder
@@ -417,9 +424,11 @@ struct SettingsWindowContent: View {
     private var diagnosticsControls: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Diagnostic Report")
-            Text("The windows, permissions and settings Tungsten Edge currently sees. Your home directory is shown as ~.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "The windows, permissions and settings Tungsten Edge currently sees. Your home directory is shown as ~."
+            )
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
         diagnosticsTitlesToggle
         VStack(alignment: .leading, spacing: 8) {
@@ -449,8 +458,13 @@ struct SettingsWindowContent: View {
                             issueRow(entry)
                         }
                         if diagnostics.issueRows.count > 20 {
-                            Text(String(format: String(localized: "%d more — Copy Report includes all of them."), diagnostics.issueRows.count - 20))
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text(
+                                String(
+                                    format: String(localized: "%d more — Copy Report includes all of them."),
+                                    diagnostics.issueRows.count - 20
+                                )
+                            )
+                            .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.top, 4)
@@ -463,9 +477,11 @@ struct SettingsWindowContent: View {
                     }
                 }
             }
-            Text("Problems Tungsten Edge doesn't notice itself, such as an extra cell, won't appear here. If you see one, click Copy Report while it's still on screen.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Problems Tungsten Edge doesn't notice itself, such as an extra cell, won't appear here. If you see one, click Copy Report while it's still on screen."
+            )
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -483,8 +499,10 @@ struct SettingsWindowContent: View {
     private func issueRowText(_ entry: IssueLogEntry) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MM-dd HH:mm"
-        return [formatter.string(from: entry.ts), AppDisplayNameResolver.displayName(for: entry.bundleID),
-                entry.kind.sentence, String(format: String(localized: "%d times"), entry.count)].joined(separator: " · ")
+        return [
+            formatter.string(from: entry.ts), AppDisplayNameResolver.displayName(for: entry.bundleID),
+            entry.kind.sentence, String(format: String(localized: "%d times"), entry.count),
+        ].joined(separator: " · ")
     }
 
     /// The report box keeps one height whether empty, collecting or full: content that grows
@@ -646,25 +664,30 @@ struct SettingsWindowContent: View {
         HStack(spacing: 6) {
             Text("Reverse mouse scroll direction")
             // A text-sized symbol, not the system help bezel: that one is as tall as the row.
-            Button { showsScrollReverserHelp = true } label: {
+            Button {
+                showsScrollReverserHelp = true
+            } label: {
                 Image(systemName: "questionmark.circle")
                     .foregroundStyle(.secondary)
             }
-                .buttonStyle(.plain)
-                // A bare symbol reads as an unnamed button; say the disclosure itself.
-                .accessibilityLabel(Text(scrollReverserHelp))
-                .popover(isPresented: $showsScrollReverserHelp, arrowEdge: .bottom) {
-                    Text(scrollReverserHelp)
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(width: 300, alignment: .leading)
-                        .padding(14)
-                }
+            .buttonStyle(.plain)
+            // A bare symbol reads as an unnamed button; say the disclosure itself.
+            .accessibilityLabel(Text(scrollReverserHelp))
+            .popover(isPresented: $showsScrollReverserHelp, arrowEdge: .bottom) {
+                Text(scrollReverserHelp)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 300, alignment: .leading)
+                    .padding(14)
+            }
         }
     }
 
     private var scrollReverserHelp: String {
-        String(localized: "Flips mouse-wheel scrolling system-wide, like Scroll Reverser. Trackpads and Magic Mouse are not affected. Tungsten Edge only inverts the direction values of scroll-wheel events; nothing is recorded or sent anywhere. If Scroll Reverser or Mos is also running, the two cancel out — keep only one.")
+        String(
+            localized:
+                "Flips mouse-wheel scrolling system-wide, like Scroll Reverser. Trackpads and Magic Mouse are not affected. Tungsten Edge only inverts the direction values of scroll-wheel events; nothing is recorded or sent anywhere. If Scroll Reverser or Mos is also running, the two cancel out — keep only one."
+        )
     }
 
     /// 重开首次引导（那扇写系统 Dock 推荐设置的窗）。2026-09-01 从状态栏菜单搬来
@@ -727,18 +750,20 @@ struct SettingsWindowContent: View {
                         TextField(text: $licenseKeyInput, prompt: Text("Paste your license key")) {
                             Text("Paste your license key")
                         }
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { activateLicense() }
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { activateLicense() }
                         Button("Activate") { activateLicense() }
                             .disabled(licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 // 发放开始后它退回配角（输入框才是主角），所以字号跟着开关走。
-                Text("Licensing opens with version 1.0. Tungsten Edge is completely free until then, and founding users who have confirmed their email will receive a permanent free license key.")
-                    .font(LicenseStore.isIssuingLicenses ? .caption : .callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Licensing opens with version 1.0. Tungsten Edge is completely free until then, and founding users who have confirmed their email will receive a permanent free license key."
+                )
+                .font(LicenseStore.isIssuingLicenses ? .caption : .callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -752,7 +777,9 @@ struct SettingsWindowContent: View {
             // 换个写法就能过——真正的行动永远是「把邮件里那串完整复制一遍」。
             presentedAlert = SettingsAlert(
                 title: String(localized: "Couldn’t Activate"),
-                message: String(localized: "This license key isn’t valid. Copy the whole key from your email and paste it again.")
+                message: String(
+                    localized: "This license key isn’t valid. Copy the whole key from your email and paste it again."
+                )
             )
         }
     }
@@ -840,9 +867,9 @@ struct SettingsWindowContent: View {
             TextField(text: $feedbackDraft.contact, prompt: Text(String(localized: "Email or WeChat ID (optional)"))) {
                 Text(String(localized: "Email or WeChat ID (optional)"))
             }
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .disabled(!presentation.isEnabled)
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .disabled(!presentation.isEnabled)
             Button(presentation.title) { submitFeedback() }
                 .disabled(
                     !presentation.isEnabled
@@ -862,14 +889,17 @@ struct SettingsWindowContent: View {
     @ViewBuilder
     private func feedbackDiagnosticsControls(isEnabled: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle("Attach Diagnostics", isOn: Binding(
-                get: { feedbackDraft.includesDiagnostics },
-                set: {
-                    feedbackDraft.includesDiagnostics = $0
-                    diagnostics.discardReport()
-                    if $0 { refreshDiagnostics() }
-                }
-            ))
+            Toggle(
+                "Attach Diagnostics",
+                isOn: Binding(
+                    get: { feedbackDraft.includesDiagnostics },
+                    set: {
+                        feedbackDraft.includesDiagnostics = $0
+                        diagnostics.discardReport()
+                        if $0 { refreshDiagnostics() }
+                    }
+                )
+            )
             .toggleStyle(.checkbox)
             if feedbackDraft.includesDiagnostics {
                 diagnosticsTitlesToggle
@@ -894,10 +924,16 @@ struct SettingsWindowContent: View {
     }
 
     private var diagnosticsTitlesToggle: some View {
-        Toggle("Include Window Titles", isOn: Binding(
-            get: { diagnostics.includesTitles },
-            set: { diagnostics.setIncludesTitles($0); refreshDiagnostics() }
-        ))
+        Toggle(
+            "Include Window Titles",
+            isOn: Binding(
+                get: { diagnostics.includesTitles },
+                set: {
+                    diagnostics.setIncludesTitles($0)
+                    refreshDiagnostics()
+                }
+            )
+        )
     }
 
     private var diagnosticsReportBox: some View {
@@ -911,10 +947,12 @@ struct SettingsWindowContent: View {
     }
 
     private var feedbackDisclosure: some View {
-        Text("Only your message, the contact you enter, the app version, your macOS version, the interface language, the attachments you add (kept for at most 90 days) and diagnostics you choose to attach (app list and window state) are sent.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(
+            "Only your message, the contact you enter, the app version, your macOS version, the interface language, the attachments you add (kept for at most 90 days) and diagnostics you choose to attach (app list and window state) are sent."
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// 附件区：一行，**定高 44pt，始终渲染**（一个都没加时也占着这行）。
@@ -976,29 +1014,39 @@ struct SettingsWindowContent: View {
             let name = url.lastPathComponent
             let byteCount = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if let rejection = FeedbackAttachmentCheck.validate(
-                adding: name, byteCount: byteCount, to: feedbackDraft.attachments
+                adding: name,
+                byteCount: byteCount,
+                to: feedbackDraft.attachments
             ) {
                 presentedAlert = SettingsAlert(FeedbackAlertContent(attachmentRejection: rejection))
                 return
             }
             guard let mimeType = FeedbackAttachmentCheck.mimeType(forFileName: name) else { return }
-            feedbackDraft.attachments.append(FeedbackAttachment(
-                url: url, name: name, byteCount: byteCount, mimeType: mimeType
-            ))
+            feedbackDraft.attachments.append(
+                FeedbackAttachment(
+                    url: url,
+                    name: name,
+                    byteCount: byteCount,
+                    mimeType: mimeType
+                )
+            )
         }
     }
 
     /// 与 `FeedbackAttachmentCheck` 的扩展名白名单一一对应。多放一种，服务端会 400。
     private static let feedbackAttachmentContentTypes: [UTType] = [
-        .png, .jpeg, .gif, .heic, .quickTimeMovie, .mpeg4Movie
+        .png, .jpeg, .gif, .heic, .quickTimeMovie, .mpeg4Movie,
     ]
 
     private func submitFeedback() {
         guard diagnostics.canSendFeedback(includingDiagnostics: feedbackDraft.includesDiagnostics) else { return }
         // 先组装再上锁：空正文直接返回，不占 submitting 状态（按钮 disabled 已挡，这里兜底）。
-        guard let composed = FeedbackComposition.compose(
-            category: feedbackDraft.category, message: feedbackDraft.message
-        ) else { return }
+        guard
+            let composed = FeedbackComposition.compose(
+                category: feedbackDraft.category,
+                message: feedbackDraft.message
+            )
+        else { return }
         guard coordinator.beginFeedback() else { return }
         let contact = feedbackDraft.contact
         let attachments = feedbackDraft.attachments
@@ -1006,7 +1054,10 @@ struct SettingsWindowContent: View {
         let report = feedbackDraft.includesDiagnostics ? diagnostics.report : nil
         Task {
             let content = await coordinator.performFeedback(
-                message: composed, contact: contact, diagnostics: report, attachments: attachments
+                message: composed,
+                contact: contact,
+                diagnostics: report,
+                attachments: attachments
             )
             coordinator.finishFeedback()
             // 失败时草稿**全保留**（含附件列表）：40MB 重选一遍是很实在的惩罚。
@@ -1040,30 +1091,34 @@ struct SettingsWindowContent: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Founding Users · Free Forever")
                     .font(.callout.weight(.medium))
-                Text("Leave your email address and your license will be sent directly to you. It survives switching devices or reinstalling macOS.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Leave your email address and your license will be sent directly to you. It survives switching devices or reinstalling macOS."
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
                 let presentation = coordinator.subscriptionState.presentation
                 HStack(spacing: 10) {
                     TextField(text: $subscriptionEmail, prompt: Text("you@example.com")) {
                         Text("you@example.com")
                     }
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(!presentation.isEnabled)
-                        .onSubmit { submitSubscription() }
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(!presentation.isEnabled)
+                    .onSubmit { submitSubscription() }
                     Button(presentation.title) { submitSubscription() }
                         .disabled(!presentation.isEnabled || subscriptionEmail.isEmpty)
                 }
 
                 // ⚠️ 上报首装日期这件事必须写在界面上。一个常驻工具偷偷上报安装日期
                 // 被人发现，损失远大于这份名单的价值。
-                Text("Only your email address and first-launch date are sent, to confirm you as a founding user. No marketing email.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Only your email address and first-launch date are sent, to confirm you as a founding user. No marketing email."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1196,7 +1251,9 @@ private struct AppearanceModeCards: View {
         HStack(spacing: 8) {
             ForEach(AppearanceMode.allCases, id: \.self) { mode in
                 let isSelected = mode == selection
-                Button { onSelect(mode) } label: {
+                Button {
+                    onSelect(mode)
+                } label: {
                     VStack(spacing: 5) {
                         Image(systemName: Self.symbolName(for: mode))
                             .font(.system(size: 16))
@@ -1273,7 +1330,10 @@ private struct SettingsAlert: Identifiable {
         case .rejected(.reservedBySystem):
             self.init(
                 title: String(localized: "Can’t Use This Shortcut"),
-                message: String(localized: "This combination belongs to macOS (⌥⌘D shows/hides the Dock; Control-Option is VoiceOver’s).")
+                message: String(
+                    localized:
+                        "This combination belongs to macOS (⌥⌘D shows/hides the Dock; Control-Option is VoiceOver’s)."
+                )
             )
         case .rejected(.forbiddenKey):
             self.init(
@@ -1284,7 +1344,9 @@ private struct SettingsAlert: Identifiable {
             self.init(
                 title: String(localized: "Couldn’t Register the Shortcut"),
                 message: String(
-                    format: String(localized: "%@ is already taken by another app. The previous shortcut stays active."),
+                    format: String(
+                        localized: "%@ is already taken by another app. The previous shortcut stays active."
+                    ),
                     attemptedGlyphs
                 )
             )
@@ -1307,7 +1369,7 @@ extension LicenseKind {
 // which has neither the glass bridge nor the panels.
 extension DiagnosticReport {
     /// Variants read back for the report; the Dock's own material has been seen at 2 and at 3.
-    static let reportedVariants = 0 ... 6
+    static let reportedVariants = 0...6
 
     /// Main thread, from a user action only — the variant read-back builds throwaway windows,
     /// which must not happen inside a SwiftUI update.
@@ -1363,7 +1425,9 @@ extension DiagnosticReport {
     static func armFirstActivationSnapshot() {
         guard firstActivationObserver == nil, panelsAtFirstActivation == nil else { return }
         firstActivationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willBecomeActiveNotification, object: nil, queue: .main
+            forName: NSApplication.willBecomeActiveNotification,
+            object: nil,
+            queue: .main
         ) { _ in
             let panels = livePanelReadings()
             guard !panels.isEmpty else { return }
@@ -1378,8 +1442,9 @@ extension DiagnosticReport {
     /// predicates answer active). Nil for panels on another material.
     private static func glassState(of window: NSWindow) -> GlassState? {
         guard let variant = DockGlassPresentation.activeSystemVariant,
-              let plate = DockGlassPresentation.systemVariantGlassViews(in: window).first,
-              let reading = plate.layer.flatMap({ TEDockGlassDescribeLayer($0) }) else { return nil }
+            let plate = DockGlassPresentation.systemVariantGlassViews(in: window).first,
+            let reading = plate.layer.flatMap({ TEDockGlassDescribeLayer($0) })
+        else { return nil }
         let size = plate.bounds.size
         return classify(
             reading: reading,
@@ -1393,7 +1458,8 @@ extension DiagnosticReport {
     private static func referenceReading(variant: Int, size: NSSize, activePredicates: Bool) -> String? {
         guard #available(macOS 26.0, *), size.width > 0, size.height > 0 else { return nil }
         let frame = NSRect(origin: .zero, size: size)
-        let window: NSWindow = activePredicates
+        let window: NSWindow =
+            activePredicates
             ? DockLiquidGlassPanel(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
             : NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

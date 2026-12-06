@@ -35,28 +35,28 @@ final class MessagingAppStore: ObservableObject {
     /// match a running app); the social-networking category check below catches
     /// messengers this list misses.
     static let builtinMessagingIDs: Set<String> = [
-        "com.tencent.xinWeChat",              // 微信
-        "com.tencent.qq",                     // QQ
-        "com.tencent.WeWorkMac",              // 企业微信
-        "com.alibaba.DingTalkMac",            // 钉钉
-        "com.electron.lark",                  // 飞书 / Lark
-        "com.apple.MobileSMS",                // 信息（iMessage）
-        "ru.keepcoder.Telegram",              // Telegram（Mac App Store 原生版）
-        "org.telegram.desktop",               // Telegram Desktop
-        "net.whatsapp.WhatsApp",              // WhatsApp
-        "com.tinyspeck.slackmacgap",          // Slack
-        "com.hnc.Discord",                    // Discord
+        "com.tencent.xinWeChat",  // 微信
+        "com.tencent.qq",  // QQ
+        "com.tencent.WeWorkMac",  // 企业微信
+        "com.alibaba.DingTalkMac",  // 钉钉
+        "com.electron.lark",  // 飞书 / Lark
+        "com.apple.MobileSMS",  // 信息（iMessage）
+        "ru.keepcoder.Telegram",  // Telegram（Mac App Store 原生版）
+        "org.telegram.desktop",  // Telegram Desktop
+        "net.whatsapp.WhatsApp",  // WhatsApp
+        "com.tinyspeck.slackmacgap",  // Slack
+        "com.hnc.Discord",  // Discord
         "org.whispersystems.signal-desktop",  // Signal
-        "jp.naver.line.mac",                  // LINE
-        "com.skype.skype",                    // Skype
-        "com.microsoft.teams2",               // Microsoft Teams（新版）
-        "com.microsoft.teams",                // Microsoft Teams（旧版）
-        "com.kakao.KakaoTalkMac",             // KakaoTalk
-        "com.facebook.archon",                // Facebook Messenger
-        "Mattermost.Desktop",                 // Mattermost
-        "chat.rocket",                        // Rocket.Chat
-        "im.riot.app",                        // Element
-        "com.viber.osx",                      // Viber
+        "jp.naver.line.mac",  // LINE
+        "com.skype.skype",  // Skype
+        "com.microsoft.teams2",  // Microsoft Teams（新版）
+        "com.microsoft.teams",  // Microsoft Teams（旧版）
+        "com.kakao.KakaoTalkMac",  // KakaoTalk
+        "com.facebook.archon",  // Facebook Messenger
+        "Mattermost.Desktop",  // Mattermost
+        "chat.rocket",  // Rocket.Chat
+        "im.riot.app",  // Element
+        "com.viber.osx",  // Viber
     ]
 
     init(defaults: UserDefaults = .standard) {
@@ -123,7 +123,8 @@ final class MessagingAppStore: ObservableObject {
     /// Callers guarantee both ids are currently visible zone chips.
     func reorder(draggedID: String, relativeTo targetID: String, after: Bool) {
         guard draggedID != targetID,
-              let from = bundleIDs.firstIndex(of: draggedID) else { return }
+            let from = bundleIDs.firstIndex(of: draggedID)
+        else { return }
         var next = bundleIDs
         next.remove(at: from)
         guard let t = next.firstIndex(of: targetID) else { return }
@@ -151,8 +152,10 @@ final class MessagingAppStore: ObservableObject {
     /// match) and put it back on reopen — zone flapping that would also break the owner's daily
     /// "main window closed → click the zone icon to wake it" flow.
     @discardableResult
-    func autoRegister(runningBundleIDs: Set<String>,
-                      mainWindowIdentifiableBundleIDs: Set<String>) -> [String] {
+    func autoRegister(
+        runningBundleIDs: Set<String>,
+        mainWindowIdentifiableBundleIDs: Set<String>
+    ) -> [String] {
         var added: [String] = []
         for id in runningBundleIDs {
             guard !id.isEmpty, !bundleIDs.contains(id), !optOutIDs.contains(id) else { continue }
@@ -181,7 +184,8 @@ final class MessagingAppStore: ObservableObject {
         if let cached = socialCategoryCache[id] { return cached }
         var result = false
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
-           let category = Bundle(url: url)?.infoDictionary?["LSApplicationCategoryType"] as? String {
+            let category = Bundle(url: url)?.infoDictionary?["LSApplicationCategoryType"] as? String
+        {
             result = category == "public.app-category.social-networking"
         }
         socialCategoryCache[id] = result

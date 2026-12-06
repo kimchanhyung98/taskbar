@@ -100,11 +100,17 @@ final class AppRuntime: ObservableObject {
     private static let launchTraceEnabled = DebugSwitch.launchTrace.isEnabled(in: ProcessInfo.processInfo.environment)
     private static let chipProbeEnabled = DebugSwitch.chipProbe.isEnabled(in: ProcessInfo.processInfo.environment)
     /// 最小化沉降门杀开关（默认开）。关掉时既不记 minimize 锚也不 hold，派发路径与旧行为逐位一致。
-    private static let settleGateEnabled = DebugSwitch.minimizeSettleGate.isEnabled(in: ProcessInfo.processInfo.environment)
+    private static let settleGateEnabled = DebugSwitch.minimizeSettleGate.isEnabled(
+        in: ProcessInfo.processInfo.environment
+    )
     /// 过渡宽限杀开关（默认开）。关掉时兄弟顶替清除回到 2026-08-22 原语义（无过渡豁免）。
-    private static let handoffActiveGraceEnabled = DebugSwitch.handoffActiveGrace.isEnabled(in: ProcessInfo.processInfo.environment)
+    private static let handoffActiveGraceEnabled = DebugSwitch.handoffActiveGrace.isEnabled(
+        in: ProcessInfo.processInfo.environment
+    )
     /// 交接预测杀开关（默认开）。关掉时收起交接不再给接手窗口写乐观 .active 预测。
-    private static let handoffActivePredictionEnabled = DebugSwitch.handoffActivePrediction.isEnabled(in: ProcessInfo.processInfo.environment)
+    private static let handoffActivePredictionEnabled = DebugSwitch.handoffActivePrediction.isEnabled(
+        in: ProcessInfo.processInfo.environment
+    )
     private static let launchPolicyRecheckDeadlines: [TimeInterval] = [1.5, 3.0, 5.0]
 
     init(
@@ -197,7 +203,9 @@ final class AppRuntime: ObservableObject {
         appearanceGeneration &+= 1
         pendingAppearanceFind = nil
         if let windowID = find(snapshot) {
-            if Self.chipProbeEnabled { chipProbeLogger.info("appear-activate immediate windowID=\(windowID, privacy: .public)") }
+            if Self.chipProbeEnabled {
+                chipProbeLogger.info("appear-activate immediate windowID=\(windowID, privacy: .public)")
+            }
             activate(windowID: windowID)
             return
         }
@@ -206,9 +214,15 @@ final class AppRuntime: ObservableObject {
         pendingAppearanceStartedAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, self.appearanceGeneration == generation, self.pendingAppearanceFind != nil else { return }
+                guard let self, self.appearanceGeneration == generation, self.pendingAppearanceFind != nil else {
+                    return
+                }
                 self.pendingAppearanceFind = nil
-                if Self.chipProbeEnabled { self.chipProbeLogger.info("appear-activate dropped after \(Int(timeout * 1000), privacy: .public)ms") }
+                if Self.chipProbeEnabled {
+                    self.chipProbeLogger.info(
+                        "appear-activate dropped after \(Int(timeout * 1000), privacy: .public)ms"
+                    )
+                }
             }
         }
     }
@@ -218,7 +232,11 @@ final class AppRuntime: ObservableObject {
     private func resolvePendingAppearance() {
         guard let find = pendingAppearanceFind, let windowID = find(snapshot) else { return }
         pendingAppearanceFind = nil
-        if Self.chipProbeEnabled { chipProbeLogger.info("appear-activate found windowID=\(windowID, privacy: .public) afterMs=\(Int(Date().timeIntervalSince(self.pendingAppearanceStartedAt) * 1000), privacy: .public)") }
+        if Self.chipProbeEnabled {
+            chipProbeLogger.info(
+                "appear-activate found windowID=\(windowID, privacy: .public) afterMs=\(Int(Date().timeIntervalSince(self.pendingAppearanceStartedAt) * 1000), privacy: .public)"
+            )
+        }
         activate(windowID: windowID)
     }
 
@@ -227,12 +245,16 @@ final class AppRuntime: ObservableObject {
     func handleCrossStripDrop(payload: DragPayload, toDisplayUUID uuid: String) {
         if let item = payload.item, !item.isAppLevelFallback {
             if Self.displayTraceEnabled {
-                displayTraceLogger.info("drop window id=\(item.id, privacy: .public) pid=\(item.pid) cg=\(item.cgWindowID ?? 0) from=\(item.displayUUID ?? "nil", privacy: .public) to=\(uuid, privacy: .public)")
+                displayTraceLogger.info(
+                    "drop window id=\(item.id, privacy: .public) pid=\(item.pid) cg=\(item.cgWindowID ?? 0) from=\(item.displayUUID ?? "nil", privacy: .public) to=\(uuid, privacy: .public)"
+                )
             }
             moveWindow(item: item, toDisplayUUID: uuid)
         } else {
             if Self.displayTraceEnabled {
-                displayTraceLogger.info("drop no-window bundle=\(payload.bundleID, privacy: .public) id=\(payload.id, privacy: .public) to=\(uuid, privacy: .public)")
+                displayTraceLogger.info(
+                    "drop no-window bundle=\(payload.bundleID, privacy: .public) id=\(payload.id, privacy: .public) to=\(uuid, privacy: .public)"
+                )
             }
             guard !payload.bundleID.isEmpty else { return }
             noWindowHomeByBundle[payload.bundleID] = uuid
@@ -258,7 +280,9 @@ final class AppRuntime: ObservableObject {
         let previous = liveRecord?.displayUUID ?? item.displayUUID
         let noted = tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid)
         if Self.displayTraceEnabled {
-            displayTraceLogger.info("moveWindow optimistic noted=\(noted) pid=\(pid) cg=\(cgWindowID) to=\(uuid, privacy: .public)")
+            displayTraceLogger.info(
+                "moveWindow optimistic noted=\(noted) pid=\(pid) cg=\(cgWindowID) to=\(uuid, privacy: .public)"
+            )
         }
         guard noted else { return }
         let trace = Self.displayTraceEnabled ? displayTraceLogger : nil
@@ -267,10 +291,16 @@ final class AppRuntime: ObservableObject {
             // AX 里根本找不到这扇窗（关完窗口后赖在 CG 里的离屏 / 幽灵窗口，卡看着就是「有圆点没窗口」）：
             // 没有东西可搬，拖动的含义就是「改住址」——把键钉在目标屏，直到它下次真的在 AX 里可见。
             guard let handle = reader.captureHandle(forPID: pid, cgWindowID: cgWindowID, messagingTimeout: 0.1),
-                  let current = reader.frame(of: handle.element, messagingTimeout: 0.1) else {
+                let current = reader.frame(of: handle.element, messagingTimeout: 0.1)
+            else {
                 trace?.info("moveWindow no AX handle pid=\(pid) cg=\(cgWindowID) → pin untilVisible")
                 Task { @MainActor [weak self] in
-                    self?.tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid, hold: .untilVisible)
+                    self?.tracker.noteWindowMoved(
+                        pid: pid,
+                        cgWindowID: cgWindowID,
+                        displayUUID: uuid,
+                        hold: .untilVisible
+                    )
                 }
                 return
             }
@@ -278,15 +308,20 @@ final class AppRuntime: ObservableObject {
             // 成败看**回读帧归属到的屏**（`WindowDisplayMove.landedOnTarget`），不按 ±2pt 判：跨屏时 AppKit
             // 常自己修正几 pt，按像素判失败会把已经搬过去的窗口又挪回来。所以不传 `restoreOnFailureTo`，
             // 没到目标屏时自己写回原帧。
-            let result = reader.setFrame(frame, for: handle.element,
-                                         messagingTimeout: 0.1,
-                                         verificationTolerance: 8)
+            let result = reader.setFrame(
+                frame,
+                for: handle.element,
+                messagingTimeout: 0.1,
+                verificationTolerance: 8
+            )
             let landedFrame: CGRect? = {
                 if case let .success(actual) = result { return actual }
                 return reader.frame(of: handle.element, messagingTimeout: 0.1)
             }()
             if let landedFrame, WindowDisplayMove.landedOnTarget(actual: landedFrame, target: uuid, table: table) {
-                trace?.info("moveWindow landed pid=\(pid) cg=\(cgWindowID) frame=\(String(describing: landedFrame), privacy: .public)")
+                trace?.info(
+                    "moveWindow landed pid=\(pid) cg=\(cgWindowID) frame=\(String(describing: landedFrame), privacy: .public)"
+                )
                 // 冻结从真正写完这一刻重新起算：乐观写那一刻起的 1.5s 有大半花在两次 AX 往返 + 写帧上，
                 // 剩下的不够挡住随后落地的旧位置读。
                 Task { @MainActor [weak self] in
@@ -294,13 +329,20 @@ final class AppRuntime: ObservableObject {
                 }
                 return
             }
-            trace?.info("moveWindow setFrame failed pid=\(pid) cg=\(cgWindowID) result=\(String(describing: result), privacy: .public) landed=\(String(describing: landedFrame), privacy: .public)")
+            trace?.info(
+                "moveWindow setFrame failed pid=\(pid) cg=\(cgWindowID) result=\(String(describing: result), privacy: .public) landed=\(String(describing: landedFrame), privacy: .public)"
+            )
             _ = reader.setFrame(current, for: handle.element, messagingTimeout: 0.1, verificationTolerance: 8)
             // 写不成：窗口在屏上（用户看得见的真窗口，全屏 / 不可写）→ 回滚，卡飞回来源条；
             // 不在屏上（离屏 / 幽灵）→ 当「改住址」钉死到目标屏。由清单按 on-screen 集合判。
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                let verdict = self.tracker.resolveFailedWindowMove(pid: pid, cgWindowID: cgWindowID, target: uuid, previous: previous)
+                let verdict = self.tracker.resolveFailedWindowMove(
+                    pid: pid,
+                    cgWindowID: cgWindowID,
+                    target: uuid,
+                    previous: previous
+                )
                 trace?.info("moveWindow failed → \(String(describing: verdict), privacy: .public)")
             }
         }
@@ -333,12 +375,15 @@ final class AppRuntime: ObservableObject {
         // ChipProbe: log the planner's actual decision inputs at tap time (main thread, no AX).
         // freshActive = 新建实例即时读（规划用的就是它）；不打滞后的 frontmostApplication，会误导诊断。
         if Self.chipProbeEnabled,
-           case .toggle(let wid) = intent,
-           let record = snapshot.windows[wid] {
+            case .toggle(let wid) = intent,
+            let record = snapshot.windows[wid]
+        {
             let runningApp = NSRunningApplication(processIdentifier: record.pid)
             let freshActive = runningApp?.isActive == true
             let optimisticStatus = optimisticStatesByWindowID[wid.rawValue]?.status.rawValue ?? "none"
-            chipProbeLogger.info("toggle-planned windowID=\(wid.rawValue, privacy: .public) app=\(runningApp?.localizedName ?? "(unknown)", privacy: .public) bundleID=\(record.bundleIdentifier ?? "(none)", privacy: .public) recordStatus=\(record.status.rawValue, privacy: .public) optimisticStatus=\(optimisticStatus, privacy: .public) freshActive=\(freshActive, privacy: .public) plannedAction=\(request.kind.rawValue, privacy: .public)")
+            chipProbeLogger.info(
+                "toggle-planned windowID=\(wid.rawValue, privacy: .public) app=\(runningApp?.localizedName ?? "(unknown)", privacy: .public) bundleID=\(record.bundleIdentifier ?? "(none)", privacy: .public) recordStatus=\(record.status.rawValue, privacy: .public) optimisticStatus=\(optimisticStatus, privacy: .public) freshActive=\(freshActive, privacy: .public) plannedAction=\(request.kind.rawValue, privacy: .public)"
+            )
         }
 
         if ClickLatencyTrace.isEnabled, let wid = request.windowID?.rawValue {
@@ -435,7 +480,11 @@ final class AppRuntime: ObservableObject {
         let generation = settleGateGeneration
         let workItem = makeFlushWorkItem(windowID: windowID, generation: generation)
         heldActionsByWindowID[windowID] = HeldAction(
-            intent: intent, request: request, anchor: anchor, generation: generation, workItem: workItem
+            intent: intent,
+            request: request,
+            anchor: anchor,
+            generation: generation,
+            workItem: workItem
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow), execute: workItem)
     }
@@ -450,8 +499,9 @@ final class AppRuntime: ObservableObject {
 
     private func flushHeldAction(windowID: String, generation: UInt64) {
         guard isRunning,
-              let held = heldActionsByWindowID[windowID],
-              held.generation == generation else { return }
+            let held = heldActionsByWindowID[windowID],
+            held.generation == generation
+        else { return }
         let verdict = MinimizeSettleGate.verdict(
             requestKind: held.request.kind,
             minimizeDispatchedAt: held.anchor,
@@ -524,7 +574,8 @@ final class AppRuntime: ObservableObject {
         // 沉降门先验(v2):主线程读锚表算好随闭包带走——单一咽喉,四个派发口自动一致。
         // activate 且锚在先验窗口(2.0s)内 → 执行层强制走还原分支 + 跳过 earlyFocus +
         // 封死 app 兜底。开关关闭时锚表恒空,先验自然恒 false。
-        let forcedMinimizedPrior = request.kind == .activateWindow
+        let forcedMinimizedPrior =
+            request.kind == .activateWindow
             && MinimizeSettleGate.dispatchPrior(
                 minimizeDispatchedAt: request.windowID.flatMap { recentMinimizeDispatchAtByWindowID[$0.rawValue] },
                 now: Date()
@@ -546,9 +597,13 @@ final class AppRuntime: ObservableObject {
                     // 写入时对当下快照复核：交接判定用的是派发时快照，风暴中可能已过时——
                     // 快照说接手者 minimized/hidden 就不写（写了也会被证伪清除，不如不写）。
                     guard let current = self.snapshot.windows[windowID],
-                          current.status != .minimized, current.status != .hidden else { return }
+                        current.status != .minimized, current.status != .hidden
+                    else { return }
                     self.optimisticStatesByWindowID[windowID.rawValue] = OptimisticWindowState(
-                        status: .active, createdAt: Date(), focusHandoffGrace: true, systemPredicted: true
+                        status: .active,
+                        createdAt: Date(),
+                        focusHandoffGrace: true,
+                        systemPredicted: true
                     )
                 }
             }
@@ -583,7 +638,8 @@ final class AppRuntime: ObservableObject {
     @discardableResult
     func beginLaunch(_ bundleID: String) -> Bool {
         guard !bundleID.isEmpty,
-              let launchTarget = Self.resolveLaunchTarget(bundleID: bundleID) else {
+            let launchTarget = Self.resolveLaunchTarget(bundleID: bundleID)
+        else {
             launchLogger.warning("launch rejected: app URL missing bundleID=\(bundleID, privacy: .public)")
             traceLaunch("REJECT bid=\(bundleID) reason=no-app-url")
             return false
@@ -595,10 +651,11 @@ final class AppRuntime: ObservableObject {
         // the chip and swallow taps for that long on every click (LaunchOS, 2026-09-18).
         // The system Dock bounces only on a real launch; forward the reopen and stop.
         if launchSessions.entry(for: bundleID) == nil,
-           let running = Self.settledNonRegularProcess(
-               bundleID: bundleID,
-               bundleDeclaresNoWindow: declaresNoWindow
-           ) {
+            let running = Self.settledNonRegularProcess(
+                bundleID: bundleID,
+                bundleDeclaresNoWindow: declaresNoWindow
+            )
+        {
             traceLaunch(
                 "REOPEN bid=\(bundleID) pid=\(running.processIdentifier) "
                     + "policy=\(Self.activationPolicyText(running.activationPolicy)) "
@@ -615,15 +672,20 @@ final class AppRuntime: ObservableObject {
 
         let startedAt = ProcessInfo.processInfo.systemUptime
         let baseline = realWindowIdentities(in: snapshot, bundleID: bundleID)
-        guard let token = launchSessions.begin(bundleID: bundleID, makeValue: { token in
-            LaunchSession(
+        guard
+            let token = launchSessions.begin(
                 bundleID: bundleID,
-                token: token,
-                startedAt: startedAt,
-                baselineRealWindows: baseline,
-                bundleDeclaresNoWindow: declaresNoWindow
+                makeValue: { token in
+                    LaunchSession(
+                        bundleID: bundleID,
+                        token: token,
+                        startedAt: startedAt,
+                        baselineRealWindows: baseline,
+                        bundleDeclaresNoWindow: declaresNoWindow
+                    )
+                }
             )
-        }) else {
+        else {
             traceLaunch("REJECT bid=\(bundleID) reason=session-active")
             return false
         }
@@ -695,11 +757,17 @@ final class AppRuntime: ObservableObject {
         error: Error?
     ) {
         let identity = app.flatMap { Self.processIdentity(pid: $0.processIdentifier) }
-        guard launchSessions.update(bundleID: bundleID, token: token, { session in
-            session.app = app
-            session.processIdentity = identity
-            session.openFailed = error != nil
-        }) else {
+        guard
+            launchSessions.update(
+                bundleID: bundleID,
+                token: token,
+                { session in
+                    session.app = app
+                    session.processIdentity = identity
+                    session.openFailed = error != nil
+                }
+            )
+        else {
             traceLaunch(
                 Self.launchCompletionTrace(
                     prefix: "SUPERSEDED",
@@ -775,7 +843,8 @@ final class AppRuntime: ObservableObject {
                 bundleDeclaresNoWindow: session.bundleDeclaresNoWindow
             )
         }
-        let hasOtherRegularProcess = NSRunningApplication
+        let hasOtherRegularProcess =
+            NSRunningApplication
             .runningApplications(withBundleIdentifier: bundleID)
             .contains { app in
                 app.processIdentifier != targetPID
@@ -841,25 +910,29 @@ final class AppRuntime: ObservableObject {
         in snapshot: DockSnapshot,
         bundleID: String
     ) -> Set<LaunchWindowIdentity> {
-        Set(StripItem.items(from: snapshot).compactMap { item in
-            guard item.bundleIdentifier == bundleID,
-                  !item.isAppLevelFallback,
-                  ProcessLiveness.isAlive(pid: item.pid),
-                  let startTime = ProcessLiveness.startTime(pid: item.pid) else {
-                return nil
+        Set(
+            StripItem.items(from: snapshot).compactMap { item in
+                guard item.bundleIdentifier == bundleID,
+                    !item.isAppLevelFallback,
+                    ProcessLiveness.isAlive(pid: item.pid),
+                    let startTime = ProcessLiveness.startTime(pid: item.pid)
+                else {
+                    return nil
+                }
+                return LaunchWindowIdentity(
+                    chipID: item.id,
+                    pid: item.pid,
+                    startTimeSec: Int64(startTime.tv_sec),
+                    startTimeUsec: Int64(startTime.tv_usec)
+                )
             }
-            return LaunchWindowIdentity(
-                chipID: item.id,
-                pid: item.pid,
-                startTimeSec: Int64(startTime.tv_sec),
-                startTimeUsec: Int64(startTime.tv_usec)
-            )
-        })
+        )
     }
 
     private static func processIdentity(pid: pid_t) -> LaunchProcessIdentity? {
         guard ProcessLiveness.isAlive(pid: pid),
-              let startTime = ProcessLiveness.startTime(pid: pid) else {
+            let startTime = ProcessLiveness.startTime(pid: pid)
+        else {
             return nil
         }
         return LaunchProcessIdentity(
@@ -982,7 +1055,7 @@ final class AppRuntime: ObservableObject {
             "fin=\(process.map { $0.isFinishedLaunching ? 1 : 0 } ?? -1)",
             "decl=\(process.map { $0.bundleDeclaresNoWindow ? 1 : 0 } ?? -1)",
             "other=\(observation.hasOtherRegularProcess ? 1 : 0)",
-            "verdict=\(String(describing: verdict))"
+            "verdict=\(String(describing: verdict))",
         ].joined(separator: " ")
         guard launchSessions.entry(for: bundleID)?.value.lastTraceClassification != classification else {
             return
@@ -1133,22 +1206,29 @@ final class AppRuntime: ObservableObject {
             } else if snapshot.windows[WindowID(rawValue: windowID)] == nil {
                 cleared = "window-gone"
             } else if let record = snapshot.windows[WindowID(rawValue: windowID)],
-                      Self.optimisticConfirmed(predicted: state.status, actual: record.status) {
+                Self.optimisticConfirmed(predicted: state.status, actual: record.status)
+            {
                 cleared = "confirmed"
             } else if let record = snapshot.windows[WindowID(rawValue: windowID)],
-                      OptimisticWindowState.systemPredictionFalsified(state: state, actual: record.status) {
+                OptimisticWindowState.systemPredictionFalsified(state: state, actual: record.status)
+            {
                 cleared = "prediction-falsified"
             } else if OptimisticWindowState.supersededByActiveSibling(
-                windowID: windowID, state: state, now: now,
+                windowID: windowID,
+                state: state,
+                now: now,
                 optimisticStates: optimisticStatesByWindowID,
-                snapshot: snapshot, handoffGraceEnabled: Self.handoffActiveGraceEnabled
+                snapshot: snapshot,
+                handoffGraceEnabled: Self.handoffActiveGraceEnabled
             ) {
                 cleared = "superseded-by-active-sibling"
             } else {
                 cleared = nil
             }
             if Self.chipProbeEnabled, let cleared {
-                chipProbeLogger.info("optimistic-cleared windowID=\(windowID, privacy: .public) predicted=\(state.status.rawValue, privacy: .public) ageMs=\(Int(now.timeIntervalSince(state.createdAt) * 1000), privacy: .public) reason=\(cleared, privacy: .public)")
+                chipProbeLogger.info(
+                    "optimistic-cleared windowID=\(windowID, privacy: .public) predicted=\(state.status.rawValue, privacy: .public) ageMs=\(Int(now.timeIntervalSince(state.createdAt) * 1000), privacy: .public) reason=\(cleared, privacy: .public)"
+                )
             }
             return cleared == nil
         }

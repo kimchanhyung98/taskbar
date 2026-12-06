@@ -77,12 +77,14 @@ extension View {
         isEnabled: Bool = true,
         onEvent: @escaping (Bool) -> Void = { _ in }
     ) -> some View {
-        modifier(ChipPressGestureModifier(
-            isPressed: isPressed,
-            pulseNonce: pulseNonce,
-            isEnabled: isEnabled,
-            onEvent: onEvent
-        ))
+        modifier(
+            ChipPressGestureModifier(
+                isPressed: isPressed,
+                pulseNonce: pulseNonce,
+                isEnabled: isEnabled,
+                onEvent: onEvent
+            )
+        )
     }
 }
 

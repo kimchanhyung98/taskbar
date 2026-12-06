@@ -43,21 +43,24 @@ final class SystemResizeCursor {
 
         static let shared: Native? = {
             guard let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
-                  let connectionSymbol = dlsym(skyLight, "SLSMainConnectionID"),
-                  let propertySymbol = dlsym(skyLight, "SLSSetConnectionProperty"),
-                  let setSymbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CoreCursorSet"),   // RTLD_DEFAULT
-                  let cursor = frameResizeCursor(),
-                  let resizeType = coreCursorType(of: cursor) else { return nil }
+                let connectionSymbol = dlsym(skyLight, "SLSMainConnectionID"),
+                let propertySymbol = dlsym(skyLight, "SLSSetConnectionProperty"),
+                let setSymbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CoreCursorSet"),  // RTLD_DEFAULT
+                let cursor = frameResizeCursor(),
+                let resizeType = coreCursorType(of: cursor)
+            else { return nil }
             let connection = unsafeBitCast(connectionSymbol, to: ConnectionFn.self)()
             let setProperty = unsafeBitCast(propertySymbol, to: SetPropertyFn.self)
             guard setProperty(connection, connection, "SetsCursorInBackground" as CFString, kCFBooleanTrue) == 0 else {
                 return nil
             }
-            return Native(connection: connection,
-                          coreCursorSet: unsafeBitCast(setSymbol, to: CoreCursorSetFn.self),
-                          resizeType: resizeType,
-                          arrowType: coreCursorType(of: .arrow) ?? 0,
-                          resizeCursor: cursor)
+            return Native(
+                connection: connection,
+                coreCursorSet: unsafeBitCast(setSymbol, to: CoreCursorSetFn.self),
+                resizeType: resizeType,
+                arrowType: coreCursorType(of: .arrow) ?? 0,
+                resizeCursor: cursor
+            )
         }()
 
         /// The ▲▼ without the horizontal bar `resizeUpDown` carries. Public on macOS 15+; the
@@ -79,19 +82,21 @@ final class SystemResizeCursor {
         }
     }
 
-    init(setResize: @escaping () -> Bool = {
-             guard let native = Native.shared else { return false }
-             return native.coreCursorSet(native.connection, native.resizeType) == 0
-         },
-         setArrow: @escaping () -> Bool = {
-             guard let native = Native.shared else { return false }
-             return native.coreCursorSet(native.connection, native.arrowType) == 0
-         },
-         readBackMatches: @escaping () -> Bool = {
-             guard let native = Native.shared, let current = NSCursor.currentSystem else { return false }
-             return current.image.size == native.resizeCursor.image.size
-                 && current.hotSpot == native.resizeCursor.hotSpot
-         }) {
+    init(
+        setResize: @escaping () -> Bool = {
+            guard let native = Native.shared else { return false }
+            return native.coreCursorSet(native.connection, native.resizeType) == 0
+        },
+        setArrow: @escaping () -> Bool = {
+            guard let native = Native.shared else { return false }
+            return native.coreCursorSet(native.connection, native.arrowType) == 0
+        },
+        readBackMatches: @escaping () -> Bool = {
+            guard let native = Native.shared, let current = NSCursor.currentSystem else { return false }
+            return current.image.size == native.resizeCursor.image.size
+                && current.hotSpot == native.resizeCursor.hotSpot
+        }
+    ) {
         self.setResize = setResize
         self.setArrow = setArrow
         self.readBackMatches = readBackMatches

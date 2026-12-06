@@ -57,8 +57,12 @@ final class AppMembershipController: ObservableObject {
     /// 单一变更边界（2026-09-05）。**每次拖入都重新打开**，不是一次性播种——与 `markMessaging`
     /// 的首次补勾不同，见 drag-and-drawer 规则。只在 `endDrag()` 落定后、drawer 已是最终成员关系时调用。
     func applyDragLanding(bundleID: String, originSource: DragSource) {
-        guard DragConversionPlan.enablesKeptOnDrop(originSource: originSource,
-                                                   endedInDrawer: drawerStore.contains(bundleID)) else { return }
+        guard
+            DragConversionPlan.enablesKeptOnDrop(
+                originSource: originSource,
+                endedInDrawer: drawerStore.contains(bundleID)
+            )
+        else { return }
         keptAppStore.add(bundleID)
     }
 
@@ -73,8 +77,10 @@ final class AppMembershipController: ObservableObject {
     /// Auto-tier registration: seed kept for each newly auto-detected messaging app
     /// (first registration only, so a later user un-check is not reopened). Does not
     /// change drawer placement.
-    func autoRegisterMessaging(runningBundleIDs: Set<String>,
-                               mainWindowIdentifiableBundleIDs: Set<String>) {
+    func autoRegisterMessaging(
+        runningBundleIDs: Set<String>,
+        mainWindowIdentifiableBundleIDs: Set<String>
+    ) {
         let added = messagingStore.autoRegister(
             runningBundleIDs: runningBundleIDs,
             mainWindowIdentifiableBundleIDs: mainWindowIdentifiableBundleIDs
@@ -143,7 +149,8 @@ enum AppMembershipProjection {
         runningIDs: Set<String>
     ) -> [String] {
         let drawer = Set(drawerIDs)
-        return runningIDs
+        return
+            runningIDs
             .filter { !$0.isEmpty && !drawer.contains($0) && isMessagingApp($0) }
             .sorted()
     }
@@ -154,11 +161,13 @@ enum AppMembershipProjection {
         runningIDs: Set<String>,
         limit: Int
     ) -> [String] {
-        Array(visibleDrawerIDs(
-            drawerIDs: drawerIDs,
-            keptIDs: keptIDs,
-            runningIDs: runningIDs
-        ).prefix(max(0, limit)))
+        Array(
+            visibleDrawerIDs(
+                drawerIDs: drawerIDs,
+                keptIDs: keptIDs,
+                runningIDs: runningIDs
+            ).prefix(max(0, limit))
+        )
     }
 
     private static func filteredUnique(_ bundleIDs: [String], excluding excluded: Set<String>) -> [String] {

@@ -77,10 +77,12 @@ enum DockPanelMaterial: Equatable {
     /// 一轮迭代约 8 秒，方便一次拍完整张候选对照表。名字就是上面这些 case（大小写不敏感）。
     /// 认不出的名字**回落到传入的默认值**，绝不崩——调参时手滑打错不该让应用起不来。
     static func resolved(from environment: [String: String], fallback: DockPanelMaterial) -> DockPanelMaterial {
-        guard let raw = DebugSwitch.panelMaterial.value(in: environment)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased(),
-              !raw.isEmpty else { return fallback }
+        guard
+            let raw = DebugSwitch.panelMaterial.value(in: environment)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(),
+            !raw.isEmpty
+        else { return fallback }
         return all.first { "\($0)".lowercased() == raw } ?? fallback
     }
 
@@ -135,7 +137,8 @@ enum DockShelfTileStyle: String, CaseIterable {
 
     static func resolve(_ raw: String?) -> DockShelfTileStyle {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              let style = DockShelfTileStyle(rawValue: raw) else { return .tray }
+            let style = DockShelfTileStyle(rawValue: raw)
+        else { return .tray }
         return style
     }
 
@@ -353,14 +356,22 @@ struct DockThemeTokens: Equatable {
     /// 整层根本不进视图树。`.blur(radius: 0)` 在 SwiftUI 里仍可能触发离屏渲染，
     /// 多一层就可能让深色的逐像素比对出现差异，冻结就不再是严格的。
     var drawsPanelThickness: Bool {
-        Self.drawsThickness(highlight: panelInnerHighlight, highlightWidth: panelInnerHighlightWidth,
-                            shadow: panelInnerShadow, shadowWidth: panelInnerShadowWidth)
+        Self.drawsThickness(
+            highlight: panelInnerHighlight,
+            highlightWidth: panelInnerHighlightWidth,
+            shadow: panelInnerShadow,
+            shadowWidth: panelInnerShadowWidth
+        )
     }
 
     /// 上面那条判断的纯函数形式（单测直接打这个，不用为了试 4 个值去构造整张 44 字段的表）。
     /// 颜色透明**或**线宽为 0 都等于看不见，两个条件必须同时满足才算"要画"。
-    static func drawsThickness(highlight: DockTint, highlightWidth: CGFloat,
-                               shadow: DockTint, shadowWidth: CGFloat) -> Bool {
+    static func drawsThickness(
+        highlight: DockTint,
+        highlightWidth: CGFloat,
+        shadow: DockTint,
+        shadowWidth: CGFloat
+    ) -> Bool {
         (highlight.opacity > 0 && highlightWidth > 0) || (shadow.opacity > 0 && shadowWidth > 0)
     }
 }

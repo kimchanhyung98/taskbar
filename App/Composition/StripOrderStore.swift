@@ -55,12 +55,14 @@ final class StripOrderStore: ObservableObject {
     /// 那份载荷含整份 appKey 字典，日志关着时构造它纯属白干（`AppTracker` 同款写法）。
     var isInventoryLogEnabled: Bool { inventoryLog.isEnabled }
 
-    init(defaults: UserDefaults = .standard,
-         now: @escaping () -> Date = Date.init,
-         keptIDsProvider: @escaping () -> Set<String> = { [] },
-         stableKeptOrderProvider: (() -> [String])? = nil,
-         bootTimeProvider: () -> Int = StripOrderStore.bootTimeSeconds,
-         inventoryLog: WindowInventoryAnomalyLog = WindowInventoryAnomalyLog()) {
+    init(
+        defaults: UserDefaults = .standard,
+        now: @escaping () -> Date = Date.init,
+        keptIDsProvider: @escaping () -> Set<String> = { [] },
+        stableKeptOrderProvider: (() -> [String])? = nil,
+        bootTimeProvider: () -> Int = StripOrderStore.bootTimeSeconds,
+        inventoryLog: WindowInventoryAnomalyLog = WindowInventoryAnomalyLog()
+    ) {
         self.defaults = defaults
         self.now = now
         self.keptIDsProvider = keptIDsProvider
@@ -89,8 +91,9 @@ final class StripOrderStore: ObservableObject {
         // 仅当存档来自**同一开机周期**才信任精确 chip 序（cgWindowID 跨重启会重排/复用）。
         // 跨开机不接管任何 chip id——由 `stableKeptAppOrder` 的 bundleID 排名在 reconcile 里现排。
         if defaults.object(forKey: bootKey) != nil,
-           defaults.integer(forKey: bootKey) == bootTime,
-           let saved = defaults.stringArray(forKey: orderKey) {
+            defaults.integer(forKey: bootKey) == bootTime,
+            let saved = defaults.stringArray(forKey: orderKey)
+        {
             liveOrder = saved
         }
     }
@@ -116,8 +119,11 @@ final class StripOrderStore: ObservableObject {
     /// `sync` 打戳之前，此刻刚缺席的旧条目 `absentSince` 还是 nil，`absentRankAnchors` 把它按 grace
     /// 内 anchor 参与定位——否则退出/重开的新 `app-*`/`tabgrp-*` 首帧尾插、被 spring 拉回 = 影子滑动。
     /// anchor 只用于把新 id 定位到同 app 同伴旁，算完即从可见输出滤除（用户只看到真实 current）。
-    func reconciled(current: [String], appKeyOf: [String: String] = [:],
-                    headPreferred: Set<String> = []) -> [String] {
+    func reconciled(
+        current: [String],
+        appKeyOf: [String: String] = [:],
+        headPreferred: Set<String> = []
+    ) -> [String] {
         var merged = stickyAppKeys
         merged.merge(appKeyOf) { _, new in new }
         let currentSet = Set(current)
@@ -142,7 +148,7 @@ final class StripOrderStore: ObservableObject {
     private func absentRankAnchors(current: Set<String>, now: Date) -> [String] {
         liveOrder.filter { id in
             guard !current.contains(id) else { return false }
-            guard let t = absentSince[id] else { return true }   // 刚缺席（sync 尚未打戳）→ elapsed=0
+            guard let t = absentSince[id] else { return true }  // 刚缺席（sync 尚未打戳）→ elapsed=0
             return now.timeIntervalSince(t) <= Self.rankRetentionGrace
         }
     }
@@ -167,9 +173,11 @@ final class StripOrderStore: ObservableObject {
     ) {
         let now = self.now()
         if let projectionSample, projectionSample != lastProjectionSample {
-            inventoryLog.record(.orderProjectionChanged(
-                projectionSample.payload(previousLiveIDs: lastProjectionSample?.currentLiveIDs ?? [])
-            ))
+            inventoryLog.record(
+                .orderProjectionChanged(
+                    projectionSample.payload(previousLiveIDs: lastProjectionSample?.currentLiveIDs ?? [])
+                )
+            )
             lastProjectionSample = projectionSample
         }
         syncStableKeptMembership()
@@ -218,22 +226,30 @@ final class StripOrderStore: ObservableObject {
             }
         }
         for (chipID, since) in expiredMemory {
-            inventoryLog.record(.orderMemoryDropped(InventoryOrderMemoryDroppedPayload(
-                chipID: chipID,
-                appKey: stickyAppKeys[chipID],
-                previousIndex: liveOrder.firstIndex(of: chipID) ?? -1,
-                absentForMs: max(0, Int((now.timeIntervalSince(since) * 1_000).rounded()))
-            )))
+            inventoryLog.record(
+                .orderMemoryDropped(
+                    InventoryOrderMemoryDroppedPayload(
+                        chipID: chipID,
+                        appKey: stickyAppKeys[chipID],
+                        previousIndex: liveOrder.firstIndex(of: chipID) ?? -1,
+                        absentForMs: max(0, Int((now.timeIntervalSince(since) * 1_000).rounded()))
+                    )
+                )
+            )
         }
         let currentSetForLog = Set(current)
         let visibleNextForLog = next.filter(currentSetForLog.contains)
         for placement in reconcileResult.placements where currentSetForLog.contains(placement.chipID) {
-            inventoryLog.record(.orderChipPlaced(InventoryOrderChipPlacedPayload(
-                chipID: placement.chipID,
-                appKey: stickyAppKeys[placement.chipID],
-                index: visibleNextForLog.firstIndex(of: placement.chipID) ?? placement.index,
-                reason: placement.reason.rawValue
-            )))
+            inventoryLog.record(
+                .orderChipPlaced(
+                    InventoryOrderChipPlacedPayload(
+                        chipID: placement.chipID,
+                        appKey: stickyAppKeys[placement.chipID],
+                        index: visibleNextForLog.firstIndex(of: placement.chipID) ?? placement.index,
+                        reason: placement.reason.rawValue
+                    )
+                )
+            )
         }
         if next != liveOrder {
             liveOrder = next
@@ -258,7 +274,11 @@ final class StripOrderStore: ObservableObject {
     /// 连续重排（窗口卡已实体化、暂存已消费后）：把这组 id 整块移到 `targetID` 处。变化才发布。
     func reorderBlock(ids: [String], relativeTo targetID: String, after: Bool) {
         let next = StripOrdering.movingBlock(liveOrder, move: ids, relativeTo: targetID, after: after)
-        if next != liveOrder { liveOrder = next; updateStableKeptOrder(from: next); persistLiveOrder() }
+        if next != liveOrder {
+            liveOrder = next
+            updateStableKeptOrder(from: next)
+            persistLiveOrder()
+        }
     }
 
     /// 落定：仅清暂存追踪，`boundIDs` 留在 `liveOrder`（已是正常成员）。
@@ -272,7 +292,11 @@ final class StripOrderStore: ObservableObject {
         if !ids.isEmpty {
             let next = liveOrder.filter { !ids.contains($0) }
             for id in ids { absentSince.removeValue(forKey: id) }
-            if next != liveOrder { liveOrder = next; updateStableKeptOrder(from: next); persistLiveOrder() }
+            if next != liveOrder {
+                liveOrder = next
+                updateStableKeptOrder(from: next)
+                persistLiveOrder()
+            }
         }
         externalBlock = nil
     }
@@ -282,7 +306,11 @@ final class StripOrderStore: ObservableObject {
     func reorder(draggedID: String, relativeTo targetID: String, after: Bool, current: [String]) {
         let base = StripOrdering.reconcile(remembered: liveOrder, current: current, appKeyOf: stickyAppKeys)
         let next = StripOrdering.reordering(base, move: draggedID, relativeTo: targetID, after: after)
-        if next != liveOrder { liveOrder = next; updateStableKeptOrder(from: next); persistLiveOrder() }
+        if next != liveOrder {
+            liveOrder = next
+            updateStableKeptOrder(from: next)
+            persistLiveOrder()
+        }
     }
 
     /// 落盘当前顺序：存 `tabgrp-*` + kept 的 `app-*` + 本次开机时间。

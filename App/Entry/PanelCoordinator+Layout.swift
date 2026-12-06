@@ -22,7 +22,7 @@ extension PanelCoordinator {
                 let idsChanged = self.lastSnapshotWindowIDs != ids
                 self.lastSnapshotWindowIDs = ids
                 if idsChanged {
-                    self.relayout(animated: true)   // layoutPanels 内含抽屉重定位
+                    self.relayout(animated: true)  // layoutPanels 内含抽屉重定位
                 } else if !self.isLabelFollowActive {
                     self.relayout(animated: true)
                 }
@@ -46,20 +46,23 @@ extension PanelCoordinator {
     /// 条宽任何时候都等于此刻渲染内容的宽度，收纳松手时条已经是窄的，胶囊 / 抽屉不再在飞行途中滑动。
     /// 写法同 store 订阅（先 receive(on:) 再 async 一轮，让 SwiftUI 先按新投影布局，`fittingSize` 才是新宽度）。
     func subscribeStripSlotCollapse() {
-        stripSlotCollapseSubscription = heightResizePresentation.deferredChanges(from: dragController.$stripSlotCollapsed
-            .removeDuplicates()
-            .dropFirst())
-            .sink { [weak self] _ in
-                guard let self else { return }
-                // 换档事务里 cancelDrag() 也会走到这里排队一次带动画的布局；用代次吞掉它，
-                // 否则会先按新 metrics 动画一次、再被事务的无动画布局跳一次。
-                let generation = self.heightResizePresentation.generation
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, !self.layoutChangeActive,
-                          generation == self.heightResizePresentation.generation else { return }
-                    self.relayout(animated: true)
-                }
+        stripSlotCollapseSubscription = heightResizePresentation.deferredChanges(
+            from: dragController.$stripSlotCollapsed
+                .removeDuplicates()
+                .dropFirst()
+        )
+        .sink { [weak self] _ in
+            guard let self else { return }
+            // 换档事务里 cancelDrag() 也会走到这里排队一次带动画的布局；用代次吞掉它，
+            // 否则会先按新 metrics 动画一次、再被事务的无动画布局跳一次。
+            let generation = self.heightResizePresentation.generation
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.layoutChangeActive,
+                    generation == self.heightResizePresentation.generation
+                else { return }
+                self.relayout(animated: true)
             }
+        }
     }
 
     /// 抽屉顺序按完整 placement 集合收敛，不按当前可见项裁。即便抽屉没开也同步，
@@ -115,7 +118,8 @@ extension PanelCoordinator {
                 guard let self else { return }
                 self.cancelHoverSwitch()
                 if let home = self.resolvedPinnedScreen(), let panel = self.dockPanel,
-                   self.panelCurrentScreen(panel: panel) != home {
+                    self.panelCurrentScreen(panel: panel) != home
+                {
                     self.layoutPanels(contentWidth: self.lastDesiredWidth, on: home, animated: false)
                 }
                 self.onHoverMonitorsNeedReconcile?()
@@ -151,22 +155,25 @@ extension PanelCoordinator {
                 if self.folderPopupWantsOpen, self.openPopupContent == .trash { self.closeFolderPopup() }
                 DispatchQueue.main.async { [weak self] in self?.relayout(animated: true) }
             }
-        dockPanelHeightSubscription = heightResizePresentation
+        dockPanelHeightSubscription =
+            heightResizePresentation
             .nonInteractiveHeightChanges(from: settingsStore.$dockPanelHeight)
             .sink { [weak self] _ in
                 self?.beginPanelHeightChange()
             }
-        labelSizingSubscription = heightResizePresentation.deferredChanges(from:
-            Publishers.Merge(
-                settingsStore.$windowLabelWidth.removeDuplicates().dropFirst().map { _ in () },
-                settingsStore.$fixedWindowLabelWidth.removeDuplicates().dropFirst().map { _ in () }
-            ))
-            .sink { [weak self] in
-                guard let self else { return }
-                self.beginLayoutChange(.labelWidth)
-                self.commitLayoutChange()
-                self.endLayoutChange()
-            }
+        labelSizingSubscription = heightResizePresentation.deferredChanges(
+            from:
+                Publishers.Merge(
+                    settingsStore.$windowLabelWidth.removeDuplicates().dropFirst().map { _ in () },
+                    settingsStore.$fixedWindowLabelWidth.removeDuplicates().dropFirst().map { _ in () }
+                )
+        )
+        .sink { [weak self] in
+            guard let self else { return }
+            self.beginLayoutChange(.labelWidth)
+            self.commitLayoutChange()
+            self.endLayoutChange()
+        }
     }
 
     /// A height change is a **transaction**, not a content change: panel height, capsule width
@@ -208,8 +215,12 @@ extension PanelCoordinator {
     /// (`beginInteractiveResize`) because an inhibitor also clears an existing auto-hide and
     /// would wake bars other screens had hidden.
     func setInteractiveHeightResizeActive(_ active: Bool) {
-        if active { beginLayoutChange(.height) }
-        else { commitLayoutChange(); endLayoutChange() }
+        if active {
+            beginLayoutChange(.height)
+        } else {
+            commitLayoutChange()
+            endLayoutChange()
+        }
     }
 
     func beginLayoutChange(_ kind: TaskbarLayoutKind) {
@@ -236,8 +247,10 @@ extension PanelCoordinator {
     func beginInteractiveResize(pointer: CGPoint) {
         guard interactiveResize == nil else { return }
         interactiveResizeToken = onInteractiveHeightResizeBegin?()
-        interactiveResize = DockHeightDragSession(startHeight: settingsStore.dockPanelHeight.points,
-                                                  startPointerY: pointer.y)
+        interactiveResize = DockHeightDragSession(
+            startHeight: settingsStore.dockPanelHeight.points,
+            startPointerY: pointer.y
+        )
         showResizeCursor(at: pointer)
         setAutoHideInhibitor(.interactiveResize, active: true)
         // No orchestrator (tests, tools): still behave as a one-unit session.
@@ -294,7 +307,11 @@ extension PanelCoordinator {
 
     /// Bar target frame: content width, capped; bar + drawer capsule centered as one group.
     func dockTargetFrame(contentWidth: CGFloat, on screen: NSScreen) -> NSRect {
-        PanelGeometry.dockTargetFrame(contentWidth: contentWidth, on: Self.screenGeometry(screen), metrics: layoutMetrics)
+        PanelGeometry.dockTargetFrame(
+            contentWidth: contentWidth,
+            on: Self.screenGeometry(screen),
+            metrics: layoutMetrics
+        )
     }
 
     /// 胶囊目标 frame（贴任务条右边、纵向居中）。只依赖传入的 dock **目标** frame。
@@ -308,7 +325,12 @@ extension PanelCoordinator {
     func drawerTargetFrame(forCapsule capsuleFrame: NSRect, size: CGSize, on screen: NSScreen) -> NSRect {
         // 底部/左右定位使用 screen.frame，切断与原生 Dock visibleFrame 的耦合；
         // 顶部高度仍由 topUsableY 封顶，避免菜单栏和刘海遮挡。
-        PanelGeometry.drawerTargetFrame(forCapsule: capsuleFrame, size: size, on: Self.screenGeometry(screen), metrics: layoutMetrics)
+        PanelGeometry.drawerTargetFrame(
+            forCapsule: capsuleFrame,
+            size: size,
+            on: Self.screenGeometry(screen),
+            metrics: layoutMetrics
+        )
     }
 
     /// 统一布局入口：算齐三个目标 frame、存好（给 drop zone / 开抽屉读），三面板同组动画到目标。
@@ -317,7 +339,8 @@ extension PanelCoordinator {
         guard let dock = dockPanel, let capsule = capsulePanel else { return }
         let panelScreenCGFrame = Self.toCGRect(screen)
         if let transaction = fullscreenIntentTransaction,
-           transaction.screenCGFrame != panelScreenCGFrame {
+            transaction.screenCGFrame != panelScreenCGFrame
+        {
             cancelFullscreenIntent(generation: transaction.generation, reason: "panel-screen-changed")
         }
         // First frame is instant (no slide from the initial position); so is every frame while a
@@ -347,13 +370,15 @@ extension PanelCoordinator {
                 configuration: DockGlassPresentation.configuration
             )
             // 背景窗口贴着可视底板（内容窗口减掉 20pt 阴影透明边）。
-            pairs.append((
-                background,
-                DockLiquidGlassPanelGeometry.backgroundFrame(
-                    for: dockT,
-                    shadowPadding: Self.shadowPadding
+            pairs.append(
+                (
+                    background,
+                    DockLiquidGlassPanelGeometry.backgroundFrame(
+                        for: dockT,
+                        shadowPadding: Self.shadowPadding
+                    )
                 )
-            ))
+            )
         }
         pairs.append((dock, dockT))
         pairs.append((capsule, capsuleT))
@@ -372,7 +397,8 @@ extension PanelCoordinator {
     /// 量当前内容宽度后布局（内容变化的统一入口）。
     func relayout(animated: Bool, batched: Bool = false) {
         guard let panel = dockPanel, let hosting = dockContentHost else { return }
-        let spanStart = HoverTrace.now(); defer { HoverTrace.span("relayout", since: spanStart) }
+        let spanStart = HoverTrace.now()
+        defer { HoverTrace.span("relayout", since: spanStart) }
         if layoutChangeActive {
             panel.disableScreenUpdatesUntilFlush()
             dockGlassBackgroundPanel?.disableScreenUpdatesUntilFlush()
@@ -384,16 +410,22 @@ extension PanelCoordinator {
         // 探针量的就是它 + 宽度到底变没变（没变还跑动画就是纯浪费）。
         let measureStart = CACurrentMediaTime()
         let measured = hosting.fittingSize.width - 2 * Self.shadowPadding
-        HoverTrace.relayout(measureMs: CACurrentMediaTime() - measureStart,
-                            width: measured,
-                            changed: measured != lastDesiredWidth,
-                            animated: animated,
-                            timing: (isLabelFollowActive ? "follow" : "standard") + ":" + String(stripSurfaceID.suffix(4)))
+        HoverTrace.relayout(
+            measureMs: CACurrentMediaTime() - measureStart,
+            width: measured,
+            changed: measured != lastDesiredWidth,
+            animated: animated,
+            timing: (isLabelFollowActive ? "follow" : "standard") + ":" + String(stripSurfaceID.suffix(4))
+        )
         lastDesiredWidth = measured
         // 跨面板转正进行中 → 任务条宽度钳在拖动前的值（窗口卡溢出/留空而非改变面板宽度，owner 2026-06-22）；
         // 松手/还原解钳后，下一次 relayout 用真实测量值把任务条变到最终长度。
-        layoutPanels(contentWidth: measured, on: panelCurrentScreen(panel: panel), animated: animated,
-                     batched: batched || layoutChangeActive)
+        layoutPanels(
+            contentWidth: measured,
+            on: panelCurrentScreen(panel: panel),
+            animated: animated,
+            batched: batched || layoutChangeActive
+        )
         if layoutChangeActive {
             panel.layoutIfNeeded()
             capsulePanel?.layoutIfNeeded()
@@ -476,13 +508,16 @@ extension PanelCoordinator {
         guard labelFollowTimer == nil else { return }
         // 计时器只负责收尾：截止后量一次终值、清状态。逐帧的 frame 由 `labelBoxWidthDidTick` 设。
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] t in
-            guard let self else { t.invalidate(); return }
+            guard let self else {
+                t.invalidate()
+                return
+            }
             guard CACurrentMediaTime() >= self.labelFollowDeadline else { return }
             t.invalidate()
             self.labelFollowTimer = nil
             self.labelBoxStart = [:]
             self.labelBoxLive = [:]
-            self.relayout(animated: false)   // 收尾量一次终值，吃掉起始宽估算的零点几 pt
+            self.relayout(animated: false)  // 收尾量一次终值，吃掉起始宽估算的零点几 pt
         }
         RunLoop.main.add(timer, forMode: .common)
         labelFollowTimer = timer
@@ -508,29 +543,38 @@ extension PanelCoordinator {
         let delta = labelBoxStart.reduce(CGFloat(0)) { acc, entry in
             acc + ((labelBoxLive[entry.key] ?? entry.value) - entry.value)
         }
-        layoutPanels(contentWidth: labelFollowRestWidth + delta,
-                     on: panelCurrentScreen(panel: panel), animated: false, batched: true)
+        layoutPanels(
+            contentWidth: labelFollowRestWidth + delta,
+            on: panelCurrentScreen(panel: panel),
+            animated: false,
+            batched: true
+        )
     }
 
     /// 由编排层在 `didChangeScreenParametersNotification` 时转发（它先按屏集合建 / 拆单元，再转给幸存者）。
     /// 跨面板拖动的取消与监视器重估也由编排层做一次，这里不重复。
     func screenParametersChanged() {
         cancelHoverSwitch()
-        closeFolderPopup()             // 屏幕参数变了,旧锚点坐标作废
+        closeFolderPopup()  // 屏幕参数变了,旧锚点坐标作废
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         guard dockPanel != nil else { return }
         // 固定到某屏：屏幕集合变了先归位（拔固定屏 → 回落主屏；接回 → 搬回去）。
         // 必须在 relayout 之前——relayout 用 panelCurrentScreen 从面板坐标反推所在屏。
         if let home = resolvedPinnedScreen(), let panel = dockPanel,
-           panelCurrentScreen(panel: panel) != home {
+            panelCurrentScreen(panel: panel) != home
+        {
             layoutPanels(contentWidth: lastDesiredWidth, on: home, animated: false)
         }
-        relayout(animated: false)      // 切屏瞬时,不滑
+        relayout(animated: false)  // 切屏瞬时,不滑
         cancelFullscreenIntentIfContextChanged()
         reconcilePanelVisibility()
     }
 
     static func screenGeometry(_ screen: NSScreen) -> PanelScreenGeometry {
-        PanelScreenGeometry(frame: screen.frame, visibleFrame: screen.visibleFrame, safeAreaTop: screen.safeAreaInsets.top)
+        PanelScreenGeometry(
+            frame: screen.frame,
+            visibleFrame: screen.visibleFrame,
+            safeAreaTop: screen.safeAreaInsets.top
+        )
     }
 }

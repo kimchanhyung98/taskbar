@@ -31,11 +31,11 @@ enum WindowListMenuPlan {
         var indexByGroup: [String: Int] = [:]
         for id in snapshot.orderedWindowIDs {
             guard let record = snapshot.windows[id],
-                  record.bundleIdentifier == bundleID,
-                  // app-* 兜底座位不是真窗口；已在关闭途中 / 已消失的也不列。
-                  !record.groupID.hasPrefix("app-"),
-                  record.status != .closedPending,
-                  record.status != .disappeared
+                record.bundleIdentifier == bundleID,
+                // app-* 兜底座位不是真窗口；已在关闭途中 / 已消失的也不列。
+                !record.groupID.hasPrefix("app-"),
+                record.status != .closedPending,
+                record.status != .disappeared
             else { continue }
             if let idx = indexByGroup[record.groupID] {
                 groups[idx].append(record)
@@ -46,7 +46,8 @@ enum WindowListMenuPlan {
         }
         return groups.map { members in
             // 代表窗与 `StripItem.init(members:)` 同一规则：active ?? 首个可见成员 ?? 首个。
-            let representative = members.first { $0.status == .active }
+            let representative =
+                members.first { $0.status == .active }
                 ?? members.first { $0.status != .minimized && $0.status != .hidden }
                 ?? members[0]
             let marker: WindowMenuEntry.Marker

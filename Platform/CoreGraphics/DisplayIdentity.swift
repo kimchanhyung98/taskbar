@@ -8,9 +8,11 @@ import AppKit
 enum DisplayIdentity {
     @MainActor
     static func uuidString(for screen: NSScreen) -> String? {
-        guard let number = screen.deviceDescription[
-            NSDeviceDescriptionKey("NSScreenNumber")
-        ] as? NSNumber else { return nil }
+        guard
+            let number = screen.deviceDescription[
+                NSDeviceDescriptionKey("NSScreenNumber")
+            ] as? NSNumber
+        else { return nil }
         guard let uuid = CGDisplayCreateUUIDFromDisplayID(CGDirectDisplayID(number.uint32Value))
         else { return nil }
         return CFUUIDCreateString(nil, uuid.takeRetainedValue()) as String?
@@ -36,8 +38,10 @@ enum DisplayIdentity {
             return WindowDisplayAttribution.Display(
                 uuid: uuid,
                 cgFrame: WindowLiftAvoidance.quartzFrame(fromAppKit: screen.frame, primaryScreenHeight: primaryHeight),
-                visibleCGFrame: WindowLiftAvoidance.quartzFrame(fromAppKit: screen.visibleFrame,
-                                                                primaryScreenHeight: primaryHeight)
+                visibleCGFrame: WindowLiftAvoidance.quartzFrame(
+                    fromAppKit: screen.visibleFrame,
+                    primaryScreenHeight: primaryHeight
+                )
             )
         }
         return WindowDisplayAttribution.Table(

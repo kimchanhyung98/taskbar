@@ -35,9 +35,9 @@ enum DragVisualKind { case stripChip, drawerIcon, folderChip, keptAppIcon, messa
 /// 排序用（strip = chip 身份令牌 `item.id`，drawer = bundleID），免得来源面板从载荷里猜。
 struct DragPayload {
     let source: DragSource
-    let id: String          // strip = item.id（chip token）；drawer = bundleID
+    let id: String  // strip = item.id（chip token）；drawer = bundleID
     let bundleID: String
-    let item: StripItem?     // 仅任务条窗口卡有
+    let item: StripItem?  // 仅任务条窗口卡有
     let visualKind: DragVisualKind
     /// 能否投到「另一面板」触发收纳/移回。strip = `canStash`；drawer = 真收纳项（`drawerStore.contains`）。
     /// 纯固定项 = false：只能抽屉内排序，拖到任务条不高亮、不动作（Codex 二审）。
@@ -200,8 +200,11 @@ final class DragController: ObservableObject {
     /// 悬停闸的组合值。视图用它做重判触发——光看 `hoverSuppressed` 的话，
     /// 「豁免对象换人了」不会触发重判（飞行结束那一刻正是换人）。
     var hoverGate: HoverGate {
-        HoverGate(suppressed: hoverSuppressed, exemptID: hoverExemptPayload?.id,
-                  exemptSource: hoverExemptPayload?.source)
+        HoverGate(
+            suppressed: hoverSuppressed,
+            exemptID: hoverExemptPayload?.id,
+            exemptSource: hoverExemptPayload?.source
+        )
     }
     struct HoverGate: Equatable {
         let suppressed: Bool
@@ -287,9 +290,10 @@ final class DragController: ObservableObject {
     /// 每发一次都要重算整条 body）。
     private func retargetLandingIfNeeded() {
         guard var current = landing,
-              DragLandingPlan.allowsRetarget(
+            DragLandingPlan.allowsRetarget(
                 remainingBeforeDeadline: landingDeadline - CACurrentMediaTime(),
-                flightDuration: current.flight.duration)
+                flightDuration: current.flight.duration
+            )
         else { return }
         // **两种飞行跟的是两个不同的终点，绝不能混。**
         // `.returnToSlot` 跟卡槽锚点；`.stash` 跟**胶囊**（重新取一次 `stashTargetProvider`）。
@@ -305,25 +309,32 @@ final class DragController: ObservableObject {
             // 还没起飞、锚点却在另一块屏上（跨屏拖窗松手时锚点由另一条 strip 晚一轮报上来）：
             // 先切载体面板、按新面板原点重算起点，和 `plannedLanding` 同一套。起飞后不换屏。
             if !landingLaunched, let rect = landingAnchor?.rect,
-               !carrierScreenFrame.contains(CGPoint(x: rect.midX, y: rect.midY)) {
+                !carrierScreenFrame.contains(CGPoint(x: rect.midX, y: rect.midY))
+            {
                 followScreenIfNeeded(CGPoint(x: rect.midX, y: rect.midY))
                 placeCarrierUnderPointer()
-                from = DragCarrierGeometry.topLeftCarriedCenter(pointer: globalLocation,
-                                                                grabOffset: grabOffset,
-                                                                panelFrame: carrierScreenFrame)
+                from = DragCarrierGeometry.topLeftCarriedCenter(
+                    pointer: globalLocation,
+                    grabOffset: grabOffset,
+                    panelFrame: carrierScreenFrame
+                )
             }
-            updatedFlight = DragLandingPlan.flight(from: from,
-                                                   fromScale: current.flight.fromScale,
-                                                   anchorScreenRect: landingAnchor?.rect,
-                                                   carrierScreenFrame: carrierScreenFrame)
+            updatedFlight = DragLandingPlan.flight(
+                from: from,
+                fromScale: current.flight.fromScale,
+                anchorScreenRect: landingAnchor?.rect,
+                carrierScreenFrame: carrierScreenFrame
+            )
         case .stash:
-            updatedFlight = DragLandingPlan.stashFlight(from: current.flight.from,
-                                                        fromScale: current.flight.fromScale,
-                                                        targetScreenRect: stashTargetProvider(),
-                                                        carrierScreenFrame: carrierScreenFrame)
+            updatedFlight = DragLandingPlan.stashFlight(
+                from: current.flight.from,
+                fromScale: current.flight.fromScale,
+                targetScreenRect: stashTargetProvider(),
+                carrierScreenFrame: carrierScreenFrame
+            )
         }
         guard let updated = updatedFlight,
-              hypot(updated.to.x - current.flight.to.x, updated.to.y - current.flight.to.y) > 0.5
+            hypot(updated.to.x - current.flight.to.x, updated.to.y - current.flight.to.y) > 0.5
         else { return }
         HoverTrace.landingRetarget(from: updated.from, to: updated.to, previous: current.flight.to)
         // 还在按住期（`DragLandingPlan.landingSettle`）就只改终点、不起飞：这一下改的多半正是
@@ -338,7 +349,8 @@ final class DragController: ObservableObject {
         // 重发一整段——每次都从此刻位置重新起步再缓停；锚点逐帧漂那 0.22s 里重发十来次，
         // 就是 owner 2026-09-03 报的「归位一抽一抽」。飞完了的就别再改（交给 finish）。
         guard let timeline = flightTimeline,
-              CACurrentMediaTime() - timeline.beganAt < timeline.duration else { return }
+            CACurrentMediaTime() - timeline.beganAt < timeline.duration
+        else { return }
         let slid = current.flight.sliding(to: updated.to, toScale: updated.toScale)
         current.flight = slid
         landing = current
@@ -352,7 +364,9 @@ final class DragController: ObservableObject {
     private func slideLanding(to flight: DragLandingFlight, token: Int) {
         guard let layer = carrierLayer, let timeline = flightTimeline else { return }
         let destination = alignedCenter(
-            DragCarrierGeometry.panelPoint(fromTopLeft: flight.to, panelFrame: carrierScreenFrame), on: layer)
+            DragCarrierGeometry.panelPoint(fromTopLeft: flight.to, panelFrame: carrierScreenFrame),
+            on: layer
+        )
         let toTransform = Self.scaleTransform(flight.toScale)
         landingAnimation &+= 1
         let generation = landingAnimation
@@ -360,7 +374,7 @@ final class DragController: ObservableObject {
         let timing = CAMediaTimingFunction(controlPoints: Float(c.c0x), Float(c.c0y), Float(c.c1x), Float(c.c1y))
         let beginTime = layer.convertTime(timeline.beganAt, from: nil)
         CATransaction.begin()
-        CATransaction.setDisableActions(true)   // model 值直接到位；动画由下面两条显式动画负责
+        CATransaction.setDisableActions(true)  // model 值直接到位；动画由下面两条显式动画负责
         CATransaction.setCompletionBlock { [weak self] in
             Task { @MainActor in
                 guard let self, self.landingAnimation == generation else { return }
@@ -369,8 +383,10 @@ final class DragController: ObservableObject {
         }
         let tracks: [(String, Any, Any)] = [
             ("position", NSValue(point: timeline.start.position), NSValue(point: destination)),
-            ("transform", NSValue(caTransform3D: Self.scaleTransform(timeline.start.scale)),
-                          NSValue(caTransform3D: toTransform))
+            (
+                "transform", NSValue(caTransform3D: Self.scaleTransform(timeline.start.scale)),
+                NSValue(caTransform3D: toTransform)
+            ),
         ]
         for (keyPath, from, to) in tracks {
             let animation = CABasicAnimation(keyPath: keyPath)
@@ -384,9 +400,13 @@ final class DragController: ObservableObject {
         layer.position = destination
         layer.transform = toTransform
         CATransaction.commit()
-        flightTimeline = FlightTimeline(beganAt: timeline.beganAt, start: timeline.start,
-                                        destination: LayerPose(position: destination, scale: flight.toScale),
-                                        duration: timeline.duration, curve: timeline.curve)
+        flightTimeline = FlightTimeline(
+            beganAt: timeline.beganAt,
+            start: timeline.start,
+            destination: LayerPose(position: destination, scale: flight.toScale),
+            duration: timeline.duration,
+            curve: timeline.curve
+        )
     }
 
     /// 飞到终点。**先让条上那张卡显形，晚一轮 run loop 再撤载体**——两头都是「先新后旧」：
@@ -394,18 +414,21 @@ final class DragController: ObservableObject {
     /// 反过来先撤载体就必然露出一帧空位（owner 2026-08-18 报的「落位重影」的另一面）。幂等。
     func finishLanding(token: Int) {
         guard let current = landing, current.token == token else { return }
-        let spanStart = HoverTrace.now(); defer { HoverTrace.span("finishLanding", since: spanStart) }
-        landingTimer?.invalidate(); landingTimer = nil
-        landingLaunchTask?.cancel(); landingLaunchTask = nil
+        let spanStart = HoverTrace.now()
+        defer { HoverTrace.span("finishLanding", since: spanStart) }
+        landingTimer?.invalidate()
+        landingTimer = nil
+        landingLaunchTask?.cancel()
+        landingLaunchTask = nil
         landingAnimation &+= 1
         endLandingGrabWatch()
         flightTimeline = nil
         recordLandingDelta()
-        beginHoverHold(for: current.payload)   // 先按住悬停，再让卡显形——顺序反了就抖一下
-        landing = nil            // ← 条 / 抽屉在本轮 SwiftUI 提交里让卡显形
-        convertedChipID = nil    // 转正那张卡的空槽撑到这里为止，和 `landing` 同一轮放开
+        beginHoverHold(for: current.payload)  // 先按住悬停，再让卡显形——顺序反了就抖一下
+        landing = nil  // ← 条 / 抽屉在本轮 SwiftUI 提交里让卡显形
+        convertedChipID = nil  // 转正那张卡的空槽撑到这里为止，和 `landing` 同一轮放开
         clearStripClaims()
-        setStripSlotCollapsed(false)   // 吸进胶囊的那张此刻已是抽屉成员，条上本来就没它了
+        setStripSlotCollapsed(false)  // 吸进胶囊的那张此刻已是抽屉成员，条上本来就没它了
         lastKnownSlotAnchor = nil
         hideCarrierInSlotRevealCommit()
         retireCarrierAfterHandoff()
@@ -459,7 +482,8 @@ final class DragController: ObservableObject {
     @discardableResult
     func regrabLanding(at screenPoint: CGPoint, requireHit: Bool = true) -> Bool {
         guard let current = landing, current.kind == .returnToSlot,
-              let layer = carrierLayer, carrierScreenFrame.width > 0 else { return false }
+            let layer = carrierLayer, carrierScreenFrame.width > 0
+        else { return false }
         if requireHit {
             guard let iconFrame = landingIconScreenFrame(), iconFrame.contains(screenPoint) else { return false }
         }
@@ -467,10 +491,12 @@ final class DragController: ObservableObject {
         let elapsedMs = flightTimeline.map { (CACurrentMediaTime() - $0.beganAt) * 1000 } ?? 0
         // 略往前估（`grabFreezeLead`）：两次抽帧实测冻结点比屏幕最后一帧落后 2–3pt（约 0.25 帧）。
         // 往前多走一两 pt 看着是「又动了一下停住」，往回退才是肉眼可见的抖。
-        let pose = landingPose(at: CACurrentMediaTime() + Self.grabFreezeLead)
+        let pose =
+            landingPose(at: CACurrentMediaTime() + Self.grabFreezeLead)
             ?? LayerPose(position: layer.position, scale: Self.scale(of: layer.transform))
-        landingTimer?.invalidate(); landingTimer = nil
-        landingAnimation &+= 1          // CA 完成回调按代次丢弃
+        landingTimer?.invalidate()
+        landingTimer = nil
+        landingAnimation &+= 1  // CA 完成回调按代次丢弃
         endLandingGrabWatch()
         Self.instantly {
             layer.removeAllAnimations()
@@ -478,8 +504,11 @@ final class DragController: ObservableObject {
             layer.transform = Self.scaleTransform(pose.scale)
             layer.opacity = 1
         }
-        grabOffset = DragCarrierGeometry.grabOffset(pointer: screenPoint, carriedCenter: pose.position,
-                                                    panelFrame: carrierScreenFrame)
+        grabOffset = DragCarrierGeometry.grabOffset(
+            pointer: screenPoint,
+            carriedCenter: pose.position,
+            panelFrame: carrierScreenFrame
+        )
         // 点 / 拖二选一要等松手才知道：记下按下点；按下期间载体微缩（同 chip 的按压反馈），
         // 挪过 `regrabClickSlop` 就回到拎着的样子（`update`），没挪就是点击（`endDrag`）。
         regrabOrigin = screenPoint
@@ -499,7 +528,7 @@ final class DragController: ObservableObject {
         installMonitors()
         startPoll()
         flightTimeline = nil
-        applyCarrierVisualState(animated: true)   // 按住期缩放 0.93
+        applyCarrierVisualState(animated: true)  // 按住期缩放 0.93
         HoverTrace.dragHandoff("regrab", msSinceBegin: elapsedMs)
         return true
     }
@@ -515,11 +544,17 @@ final class DragController: ObservableObject {
     private func landingIconPanelFrame() -> CGRect? {
         guard let layer = carrierLayer else { return nil }
         let now = CACurrentMediaTime()
-        guard let current = landingPose(at: now), let trailing = landingPose(at: now - Self.grabTrail) else { return nil }
+        guard let current = landingPose(at: now), let trailing = landingPose(at: now - Self.grabTrail) else {
+            return nil
+        }
         func frame(_ pose: LayerPose) -> CGRect {
             let size = CGSize(width: layer.bounds.width * pose.scale, height: layer.bounds.height * pose.scale)
-            return CGRect(x: pose.position.x - size.width / 2, y: pose.position.y - size.height / 2,
-                          width: size.width, height: size.height)
+            return CGRect(
+                x: pose.position.x - size.width / 2,
+                y: pose.position.y - size.height / 2,
+                width: size.width,
+                height: size.height
+            )
         }
         return frame(current).union(frame(trailing))
     }
@@ -545,8 +580,14 @@ final class DragController: ObservableObject {
         refreshLandingGrabState()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             Task { @MainActor in
-                guard let self else { timer.invalidate(); return }
-                guard self.landing != nil else { timer.invalidate(); return }
+                guard let self else {
+                    timer.invalidate()
+                    return
+                }
+                guard self.landing != nil else {
+                    timer.invalidate()
+                    return
+                }
                 self.refreshLandingGrabState()
             }
         }
@@ -555,7 +596,8 @@ final class DragController: ObservableObject {
     }
 
     private func endLandingGrabWatch() {
-        landingGrabTimer?.invalidate(); landingGrabTimer = nil
+        landingGrabTimer?.invalidate()
+        landingGrabTimer = nil
         setCarrierAcceptsMouse(false)
     }
 
@@ -589,8 +631,14 @@ final class DragController: ObservableObject {
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             Task { @MainActor in
                 // 控制器没了就把自己停掉：`repeats: true` 的计时器不会因为 self 释放而停。
-                guard let self else { timer.invalidate(); return }
-                guard self.hoverHoldPayload != nil else { timer.invalidate(); return }
+                guard let self else {
+                    timer.invalidate()
+                    return
+                }
+                guard self.hoverHoldPayload != nil else {
+                    timer.invalidate()
+                    return
+                }
                 let now = NSEvent.mouseLocation
                 let moved = hypot(now.x - self.hoverHoldOrigin.x, now.y - self.hoverHoldOrigin.y) > 0.5
                 let expired = CACurrentMediaTime() - self.hoverHoldStartedAt > DragLandingPlan.hoverHoldMaximum
@@ -602,13 +650,15 @@ final class DragController: ObservableObject {
     }
 
     private func endHoverHold() {
-        hoverHoldTimer?.invalidate(); hoverHoldTimer = nil
+        hoverHoldTimer?.invalidate()
+        hoverHoldTimer = nil
         if hoverHoldPayload != nil { hoverHoldPayload = nil }
     }
 
     /// 立刻收掉载体位图与面板。**只在「卡已经显形」或「压根没有卡可显形」时调**。
     private func retireCarrier() {
-        let spanStart = HoverTrace.now(); defer { HoverTrace.span("retireCarrier", since: spanStart) }
+        let spanStart = HoverTrace.now()
+        defer { HoverTrace.span("retireCarrier", since: spanStart) }
         if let layer = carrierLayer {
             Self.instantly {
                 layer.removeAllAnimations()
@@ -627,8 +677,10 @@ final class DragController: ObservableObject {
     /// 立刻结束飞行、不做交接（新拖动打断、异常取消、面板拆除）。
     /// 这些路径下卡槽可能压根不存在了，所以不延后收载体。
     func abortLanding() {
-        landingTimer?.invalidate(); landingTimer = nil
-        landingLaunchTask?.cancel(); landingLaunchTask = nil
+        landingTimer?.invalidate()
+        landingTimer = nil
+        landingLaunchTask?.cancel()
+        landingLaunchTask = nil
         landingAnimation &+= 1
         endLandingGrabWatch()
         flightTimeline = nil
@@ -758,14 +810,16 @@ final class DragController: ObservableObject {
     /// 消息 / 文件夹 chip 不跨条、认领一直是起拖那条。
     func noteStripEntered(surfaceID: String, displayUUID: String?) {
         guard let p = draggingPayload, p.source != .drawer, conversion == nil,
-              activeStripSurfaceID == surfaceID else { return }
+            activeStripSurfaceID == surfaceID
+        else { return }
         setStripSlotCollapsed(false)
     }
 
     /// 指针清楚出了这条 strip 的判定框。只有当前认领那条离开才算「离开任务条」（认领不因此换手）。
     func noteStripLeft(surfaceID: String) {
         guard let p = draggingPayload, p.source != .drawer, conversion == nil,
-              activeStripSurfaceID == surfaceID else { return }
+            activeStripSurfaceID == surfaceID
+        else { return }
         setStripSlotCollapsed(true)
     }
 
@@ -800,7 +854,7 @@ final class DragController: ObservableObject {
     func setFolderDragZone(_ zone: FolderChipDropZone?) {
         guard folderDragZone != zone else { return }
         folderDragZone = zone
-        applyCarrierVisualState(animated: true)   // 拖出条外 → 淡下去 + 略放大
+        applyCarrierVisualState(animated: true)  // 拖出条外 → 淡下去 + 略放大
     }
     private var folderDropGeometry: FolderChipDropGeometry?
     func setFolderDropGeometry(_ geometry: FolderChipDropGeometry?) {
@@ -816,8 +870,8 @@ final class DragController: ObservableObject {
         guard let payload = draggingPayload else { return nil }
         switch conversion {
         case let .stripToDrawer(original),
-             let .messagingToDrawer(original),
-             let .drawerToMessaging(original):
+            let .messagingToDrawer(original),
+            let .drawerToMessaging(original):
             return original.source
         case .drawerToStrip:
             return .drawer
@@ -867,7 +921,7 @@ final class DragController: ObservableObject {
     private final class CarrierLayerActionGate: NSObject, CALayerDelegate {
         var suppressesImplicitActions = false
         func action(for layer: CALayer, forKey event: String) -> CAAction? {
-            suppressesImplicitActions ? NSNull() : nil   // nil = 交回默认查找，平时完全不干预
+            suppressesImplicitActions ? NSNull() : nil  // nil = 交回默认查找，平时完全不干预
         }
     }
     private let carrierActionGate = CarrierLayerActionGate()
@@ -896,12 +950,14 @@ final class DragController: ObservableObject {
     private var globalMonitor: Any?
     private var pollTimer: Timer?
 
-    init(drawerStore: DrawerStore,
-         messagingStore: MessagingAppStore,
-         membershipController: AppMembershipController,
-         dropZonesProvider: @escaping (DragSource) -> [CGRect],
-         screensProvider: @escaping () -> [NSScreen],
-         stashTargetProvider: @escaping () -> CGRect? = { nil }) {
+    init(
+        drawerStore: DrawerStore,
+        messagingStore: MessagingAppStore,
+        membershipController: AppMembershipController,
+        dropZonesProvider: @escaping (DragSource) -> [CGRect],
+        screensProvider: @escaping () -> [NSScreen],
+        stashTargetProvider: @escaping () -> CGRect? = { nil }
+    ) {
         self.pointerMoves = pointerSubject.eraseToAnyPublisher()
         self.carrierClicks = carrierClickSubject.eraseToAnyPublisher()
         self.capsuleStashes = capsuleStashSubject.eraseToAnyPublisher()
@@ -938,18 +994,27 @@ final class DragController: ObservableObject {
     /// 0.01 肉眼不可见（深色底板上不到 3/255 的亮度），但会真的走一遍上传。
     /// 一次点击付 ~0.6ms 的快照 + 一次透明面板 order front，可以接受。
     /// 松手没起拖 → `clearCandidate`。候选按 `payloadID` 认领，对不上就退回没有候选那条路。
-    func prepareCandidate(payloadID: String, sourceScreenRect: CGRect,
-                          snapshot: @autoclosure () -> CarrierSnapshot?) {
+    func prepareCandidate(
+        payloadID: String,
+        sourceScreenRect: CGRect,
+        snapshot: @autoclosure () -> CarrierSnapshot?
+    ) {
         guard draggingPayload == nil, landing == nil,
-              sourceScreenRect.width > 0, sourceScreenRect.height > 0 else { return }
+            sourceScreenRect.width > 0, sourceScreenRect.height > 0
+        else { return }
         // 幂等：`minimumDistance: 0` 的手势按住不放会一直 `onChanged`，同一次按下只预备一次。
         if let current = candidate, current.payloadID == payloadID,
-           CACurrentMediaTime() - current.preparedAt < Self.candidateFreshness {
+            CACurrentMediaTime() - current.preparedAt < Self.candidateFreshness
+        {
             return
         }
         guard let snapshot = snapshot() else { return }
-        candidate = Candidate(payloadID: payloadID, snapshot: snapshot,
-                              sourceScreenRect: sourceScreenRect, preparedAt: CACurrentMediaTime())
+        candidate = Candidate(
+            payloadID: payloadID,
+            snapshot: snapshot,
+            sourceScreenRect: sourceScreenRect,
+            preparedAt: CACurrentMediaTime()
+        )
         let frame = ensureCarrierPanel(for: CGPoint(x: sourceScreenRect.midX, y: sourceScreenRect.midY))
         guard let layer = carrierLayer, let panel = carrierPanel else { return }
         carrierGeneration &+= 1
@@ -957,7 +1022,9 @@ final class DragController: ObservableObject {
             layer.removeAllAnimations()
             self.apply(snapshot, to: layer)
             layer.position = self.alignedCenter(
-                DragCarrierGeometry.panelCenter(ofScreenRect: sourceScreenRect, panelFrame: frame), on: layer)
+                DragCarrierGeometry.panelCenter(ofScreenRect: sourceScreenRect, panelFrame: frame),
+                on: layer
+            )
             layer.transform = CATransform3DIdentity
             layer.opacity = DragLandingPlan.candidateOpacity
         }
@@ -969,7 +1036,8 @@ final class DragController: ObservableObject {
     /// `beginDrag` 认领、载体正在手里。
     func clearCandidate(payloadID: String) {
         guard draggingPayload == nil, landing == nil, !carrierRetiring,
-              candidate?.payloadID == payloadID else { return }
+            candidate?.payloadID == payloadID
+        else { return }
         candidate = nil
         retireCarrier()
     }
@@ -985,19 +1053,22 @@ final class DragController: ObservableObject {
     ///     **是 autoclosure**：按下时已经预备了候选的话（`prepareCandidate`），这里不会再拍一张。
     ///     两边都拍不出来就不起拖：没有位图就没有能拎的东西，硬起拖只会让图标凭空消失。
     /// - Parameter stripSurfaceID: 起拖的那条 strip 的表面身份（`activeStripSurfaceID`）；抽屉起拖传 nil。
-    func beginDrag(payload: DragPayload,
-                   stripSurfaceID: String? = nil,
-                   startScreenLocation: CGPoint,
-                   grabOffset: CGSize,
-                   sourceScreenRect: CGRect,
-                   pose: DragCarrierGeometry.PickUpPose,
-                   snapshot: @autoclosure () -> CarrierSnapshot?) {
+    func beginDrag(
+        payload: DragPayload,
+        stripSurfaceID: String? = nil,
+        startScreenLocation: CGPoint,
+        grabOffset: CGSize,
+        sourceScreenRect: CGRect,
+        pose: DragCarrierGeometry.PickUpPose,
+        snapshot: @autoclosure () -> CarrierSnapshot?
+    ) {
         guard draggingPayload == nil else { return }
         // 同一张卡还在归位飞行 → 从图标此刻的位置接着拖，不走「瞬收 + 从卡槽重新抬起」那一下跳
         //（见 `regrabLanding`）。任务条上这条路平时到不了——空卡槽是 opacity 0，SwiftUI 不给它
         // 命中（合成实测）——留着是护栏：哪个面板 / 哪个系统版本要是给了，也得是接着拖而不是跳。
         if let current = landing, current.payload.id == payload.id,
-           regrabLanding(at: startScreenLocation, requireHit: false) {
+            regrabLanding(at: startScreenLocation, requireHit: false)
+        {
             return
         }
         let prepared = candidate.flatMap { $0.payloadID == payload.id ? $0 : nil }
@@ -1010,7 +1081,7 @@ final class DragController: ObservableObject {
         // 上一次的归位还在飞就立刻收掉（**不走延后交接**：那是给正常落地用的）。
         abortLanding()
         endHoverHold()
-        activeStripSurfaceID = stripSurfaceID   // 放在 abortLanding 之后：中止上一趟飞行会清掉认领
+        activeStripSurfaceID = stripSurfaceID  // 放在 abortLanding 之后：中止上一趟飞行会清掉认领
         originStripSurfaceID = stripSurfaceID
         activeStripDisplayUUID = nil
         let started = CACurrentMediaTime()
@@ -1018,8 +1089,10 @@ final class DragController: ObservableObject {
         let hadCarrier = carrierPanel != nil
         carrierArmed = false
         carrierLifted = false
-        liftTimer?.invalidate(); liftTimer = nil
-        armTask?.cancel(); armTask = nil
+        liftTimer?.invalidate()
+        liftTimer = nil
+        armTask?.cancel()
+        armTask = nil
         self.grabOffset = grabOffset
         globalLocation = startScreenLocation
         pointerSubject.send(startScreenLocation)
@@ -1027,7 +1100,8 @@ final class DragController: ObservableObject {
         // 所以卡下一帧才藏也看不出来，空档不可能出现。
         let beforeCarrier = CACurrentMediaTime()
         // 卡槽帧以起拖这一刻量到的为准（按下到起拖之间条可能重排过）；量不到才用预备时的。
-        let slotRect = sourceScreenRect.width > 0 && sourceScreenRect.height > 0
+        let slotRect =
+            sourceScreenRect.width > 0 && sourceScreenRect.height > 0
             ? sourceScreenRect : (prepared?.sourceScreenRect ?? sourceScreenRect)
         presentCarrier(snapshot: image, at: slotRect, pose: pose)
         let afterCarrier = CACurrentMediaTime()
@@ -1047,10 +1121,12 @@ final class DragController: ObservableObject {
             armTask = task
             DispatchQueue.main.asyncAfter(deadline: .now() + DragLandingPlan.pickUpSettle, execute: task)
         }
-        HoverTrace.dragStart(totalMs: (CACurrentMediaTime() - started) * 1000,
-                             carrierMs: (afterCarrier - beforeCarrier) * 1000,
-                             carrierCreated: !hadCarrier,
-                             prepared: prepared != nil)
+        HoverTrace.dragStart(
+            totalMs: (CACurrentMediaTime() - started) * 1000,
+            carrierMs: (afterCarrier - beforeCarrier) * 1000,
+            carrierCreated: !hadCarrier,
+            prepared: prepared != nil
+        )
     }
 
     /// 藏卡（当轮）+ 抬起（晚 `DragLandingPlan.liftDelay`）。幂等。
@@ -1063,7 +1139,8 @@ final class DragController: ObservableObject {
     /// 姿态压着不动等两帧，藏卡这一提交就一定先到；重叠那两帧两者逐像素相同，看不出来。
     private func armCarrier() {
         guard draggingPayload != nil, !carrierArmed else { return }
-        armTask?.cancel(); armTask = nil
+        armTask?.cancel()
+        armTask = nil
         carrierArmed = true
         HoverTrace.dragHandoff("slotHidden", msSinceBegin: (CACurrentMediaTime() - dragBeganAt) * 1000)
         liftTimer?.invalidate()
@@ -1073,7 +1150,7 @@ final class DragController: ObservableObject {
                 self.liftCarrier()
             }
         }
-        RunLoop.main.add(timer, forMode: .common)   // 拖动中的计时器必须 .common（AGENTS）
+        RunLoop.main.add(timer, forMode: .common)  // 拖动中的计时器必须 .common（AGENTS）
         liftTimer = timer
     }
     private var liftTimer: Timer?
@@ -1090,11 +1167,17 @@ final class DragController: ObservableObject {
     func convertStripToDrawer() {
         guard let p = draggingPayload, p.source == .strip, p.canExternalDrop, conversion == nil else { return }
         conversion = .stripToDrawer(original: p)  // 先置、先翻载荷再动 store（成员消失监听按来源豁免）
-        draggingPayload = DragPayload(source: .drawer, id: p.bundleID, bundleID: p.bundleID,
-                                      item: p.item, visualKind: p.visualKind, canExternalDrop: true)
-        setStripSlotCollapsed(true)               // 进了抽屉体 = 离开了条（撤销后由条的判定框决定何时复原）
+        draggingPayload = DragPayload(
+            source: .drawer,
+            id: p.bundleID,
+            bundleID: p.bundleID,
+            item: p.item,
+            visualKind: p.visualKind,
+            canExternalDrop: true
+        )
+        setStripSlotCollapsed(true)  // 进了抽屉体 = 离开了条（撤销后由条的判定框决定何时复原）
         drawerStore.add(p.bundleID)
-        refreshDropZone()   // 投放区集合随来源变,重算
+        refreshDropZone()  // 投放区集合随来源变,重算
     }
 
     /// 撤销转正：卡拖出抽屉体 → 从抽屉成员里移除（抽屉缩回原样、其他图标归位）、来源还原成任务条卡。
@@ -1102,7 +1185,7 @@ final class DragController: ObservableObject {
     /// 先清转换态、先还原载荷，**再**动 store——成员监听按新载荷来源豁免，无取消竞态（评审 P1-2）。
     func revertStripFromDrawer() {
         guard case let .stripToDrawer(original) = conversion, draggingPayload?.source == .drawer else { return }
-        conversion = nil    // 解冻 + 触发 relayout（拖出抽屉还原 → 任务条恢复原宽）
+        conversion = nil  // 解冻 + 触发 relayout（拖出抽屉还原 → 任务条恢复原宽）
         draggingPayload = original
         drawerStore.remove(original.bundleID)
         refreshDropZone()
@@ -1116,9 +1199,15 @@ final class DragController: ObservableObject {
     func convertMessagingToDrawer() {
         guard let p = draggingPayload, p.source == .messaging, p.canExternalDrop, conversion == nil else { return }
         conversion = .messagingToDrawer(original: p)
-        draggingPayload = DragPayload(source: .drawer, id: p.bundleID, bundleID: p.bundleID,
-                                      item: nil, visualKind: .drawerIcon, canExternalDrop: true)
-        setStripSlotCollapsed(true)               // 同 convertStripToDrawer
+        draggingPayload = DragPayload(
+            source: .drawer,
+            id: p.bundleID,
+            bundleID: p.bundleID,
+            item: nil,
+            visualKind: .drawerIcon,
+            canExternalDrop: true
+        )
+        setStripSlotCollapsed(true)  // 同 convertStripToDrawer
         drawerStore.add(p.bundleID)
         refreshDropZone()
     }
@@ -1141,7 +1230,7 @@ final class DragController: ObservableObject {
         guard let p = draggingPayload, p.source == .drawer, p.canExternalDrop, conversion == nil else { return }
         conversion = .drawerToStrip(bundleID: p.bundleID)  // 先置（宽度冻结），再动 drawerStore
         drawerStore.remove(p.bundleID)
-        applyCarrierVisualState(animated: true)   // 转正后不再缩到 0.82，保持拎着的常态尺寸
+        applyCarrierVisualState(animated: true)  // 转正后不再缩到 0.82，保持拎着的常态尺寸
     }
 
     /// 撤销转正：拖出任务条区 → `drawerStore.add(bid)` 还原 placement；kept 始终不变。
@@ -1150,9 +1239,9 @@ final class DragController: ObservableObject {
         guard case let .drawerToStrip(bid) = conversion else { return }
         drawerStore.add(bid)
         conversion = nil
-        convertedRepresentative = nil   // 载体恢复抽屉小图标
-        convertedChipID = nil           // 条上不再有卡需要让位
-        activeStripSurfaceID = nil      // 放手认领：拖回抽屉区后换哪条 strip 转正都行
+        convertedRepresentative = nil  // 载体恢复抽屉小图标
+        convertedChipID = nil  // 条上不再有卡需要让位
+        activeStripSurfaceID = nil  // 放手认领：拖回抽屉区后换哪条 strip 转正都行
         applyCarrierVisualState(animated: true)
     }
 
@@ -1164,8 +1253,14 @@ final class DragController: ObservableObject {
     func convertDrawerToMessaging() {
         guard let p = draggingPayload, p.source == .drawer, p.canExternalDrop, conversion == nil else { return }
         conversion = .drawerToMessaging(original: p)
-        draggingPayload = DragPayload(source: .messaging, id: p.bundleID, bundleID: p.bundleID,
-                                      item: nil, visualKind: .messagingIcon, canExternalDrop: true)
+        draggingPayload = DragPayload(
+            source: .messaging,
+            id: p.bundleID,
+            bundleID: p.bundleID,
+            item: nil,
+            visualKind: .messagingIcon,
+            canExternalDrop: true
+        )
         drawerStore.remove(p.bundleID)
         refreshDropZone()
     }
@@ -1176,7 +1271,7 @@ final class DragController: ObservableObject {
         conversion = nil
         draggingPayload = original
         drawerStore.add(original.bundleID)
-        activeStripSurfaceID = nil      // 放手认领（同 revertDrawerToStrip）：再进哪条的消息区都能重新释放
+        activeStripSurfaceID = nil  // 放手认领（同 revertDrawerToStrip）：再进哪条的消息区都能重新释放
         refreshDropZone()
     }
 
@@ -1189,12 +1284,13 @@ final class DragController: ObservableObject {
         followScreenIfNeeded(loc)
         moveCarrier()
         if regrabPressed, let origin = regrabOrigin,
-           hypot(loc.x - origin.x, loc.y - origin.y) > DragLandingPlan.regrabClickSlop {
-            regrabPressed = false                    // 挪过门槛 = 拖动：回到拎着的样子（等于抬起）
+            hypot(loc.x - origin.x, loc.y - origin.y) > DragLandingPlan.regrabClickSlop
+        {
+            regrabPressed = false  // 挪过门槛 = 拖动：回到拎着的样子（等于抬起）
             applyCarrierVisualState(animated: true)
         }
         refreshDropZone()
-        pointerSubject.send(loc)    // 副作用订阅方（条 / 抽屉），不建立视图依赖
+        pointerSubject.send(loc)  // 副作用订阅方（条 / 抽屉），不建立视图依赖
         auditCarrierVisibility()
     }
 
@@ -1206,18 +1302,26 @@ final class DragController: ObservableObject {
     /// 两者的时序由同一轮 run loop 保证，不存在"谁先谁后"这个自由度。
     private func auditCarrierVisibility() {
         guard HoverTrace.isEnabled, carriedPayload != nil,
-              let panel = carrierPanel, let layer = carrierLayer else { return }
+            let panel = carrierPanel, let layer = carrierLayer
+        else { return }
         let onScreen = panel.isVisible && panel.alphaValue > 0.99
         let drawn = layer.contents != nil && layer.opacity > 0.01
         // 位图中心必须真的落在面板（= 所有屏的并集）里，多留 24pt 容错。
         let inFrame = CGRect(origin: .zero, size: carrierScreenFrame.size)
             .insetBy(dx: -24, dy: -24).contains(layer.position)
         guard !onScreen || !drawn || !inFrame else { return }
-        let reason = !panel.isVisible ? "panelHidden"
-            : (panel.alphaValue <= 0.99 ? "panelFaded"
-               : (!drawn ? "emptyContent" : "iconOffscreen"))
-        HoverTrace.carrierGap(reason: reason, alpha: panel.alphaValue,
-                              hostX: layer.position.x, hostY: layer.position.y)
+        let reason =
+            !panel.isVisible
+            ? "panelHidden"
+            : (panel.alphaValue <= 0.99
+                ? "panelFaded"
+                : (!drawn ? "emptyContent" : "iconOffscreen"))
+        HoverTrace.carrierGap(
+            reason: reason,
+            alpha: panel.alphaValue,
+            hostX: layer.position.x,
+            hostY: layer.position.y
+        )
     }
 
     /// **只在结论真的变了才写**：`@Published` 是每次赋值都发通知，不比较旧值。
@@ -1229,7 +1333,7 @@ final class DragController: ObservableObject {
         }()
         guard isOverDropZone != next else { return }
         isOverDropZone = next
-        applyCarrierVisualState(animated: true)   // 进/出投放区 → 0.82 ↔ 常态
+        applyCarrierVisualState(animated: true)  // 进/出投放区 → 0.82 ↔ 常态
     }
 
     // MARK: - 收尾（幂等，先清后提交）
@@ -1238,11 +1342,13 @@ final class DragController: ObservableObject {
     /// `.messaging`/`.drawer` 的收尾决策走纯逻辑 `DragConversionPlan.endAction`（单测覆盖）。
     func endDrag() {
         guard let p = draggingPayload else { return }
-        let spanStart = HoverTrace.now(); defer { HoverTrace.span("endDrag", since: spanStart) }
+        let spanStart = HoverTrace.now()
+        defer { HoverTrace.span("endDrag", since: spanStart) }
         // 飞行途中重抓、松手没挪 = **点了一下这张卡**：图标照常接着飞回卡槽（不收纳、不落定什么），
         // 然后把「被点了」交给拥有它的面板去做唤醒 / 最小化（owner 2026-08-19：落地前点它没反应）。
         if let origin = regrabOrigin,
-           hypot(globalLocation.x - origin.x, globalLocation.y - origin.y) < DragLandingPlan.regrabClickSlop {
+            hypot(globalLocation.x - origin.x, globalLocation.y - origin.y) < DragLandingPlan.regrabClickSlop
+        {
             let folderZone = folderDropGeometry?.classify(screenPoint: globalLocation) ?? .folderZone
             teardown(landing: plannedLanding(for: p, folderZone: folderZone, allowStash: false))
             HoverTrace.dragHandoff("click", msSinceBegin: 0)
@@ -1252,13 +1358,15 @@ final class DragController: ObservableObject {
         let external = isOverDropZone
         let converted = isConvertedToStrip
         let convertedBid = convertedDrawerBundleID
-        let origin = originSource ?? p.source   // 必须赶在 teardown() 清 conversion 之前取
+        let origin = originSource ?? p.source  // 必须赶在 teardown() 清 conversion 之前取
         let finalLocation = globalLocation
         let folderZone = folderDropGeometry?.classify(screenPoint: finalLocation) ?? .folderZone
-        let action = DragConversionPlan.endAction(source: p.source,
-                                                  isConvertedToStrip: converted,
-                                                  isOverDropZone: external,
-                                                  isMessagingMember: messagingStore.contains(p.bundleID))
+        let action = DragConversionPlan.endAction(
+            source: p.source,
+            isConvertedToStrip: converted,
+            isOverDropZone: external,
+            isMessagingMember: messagingStore.contains(p.bundleID)
+        )
         // 跨屏投放（多屏 ③④）：松手时认领在**别的** strip 上（那条早在指针悬上去时就接管了：
         // 空槽、重排、落点锚点都是它的）→ 飞行照常飞向它报的槽位，窗口搬到那块屏。
         let crossStripDisplayUUID = crossStripDropDisplayUUID(for: p, external: external)
@@ -1347,8 +1455,11 @@ final class DragController: ObservableObject {
     }
 
     /// 这次松手该不该飞、飞到哪。拿不到落点锚点（或被 `DOCK_DRAG_LANDING=0` 关掉）→ nil → 瞬时收尾。
-    private func plannedLanding(for payload: DragPayload, folderZone: FolderChipDropZone,
-                                allowStash: Bool = true) -> Landing? {
+    private func plannedLanding(
+        for payload: DragPayload,
+        folderZone: FolderChipDropZone,
+        allowStash: Bool = true
+    ) -> Landing? {
         guard DragLandingSwitches.enabled else { return nil }
         // 文件夹 chip 拖出任务条（松手 = 取消固定 / 打开）→ 那一格马上就没了，
         // 飞回一个正在消失的位置只会更怪。载体保持淡出的样子直接收掉。
@@ -1357,12 +1468,19 @@ final class DragController: ObservableObject {
         // `drawerStore.add` 的那两支一致。**不能飞回卡槽**：收纳一提交那格就没了（owner 2026-08-19 截图：
         // 图标往任务条那头飘一段再凭空消失）。拿不到胶囊帧就瞬时收尾。
         if allowStash, willStash(payload) {
-            let from = DragCarrierGeometry.topLeftCarriedCenter(pointer: globalLocation,
-                                                                grabOffset: grabOffset,
-                                                                panelFrame: carrierScreenFrame)
-            guard let flight = DragLandingPlan.stashFlight(from: from, fromScale: carriedScale,
-                                                           targetScreenRect: stashTargetProvider(),
-                                                           carrierScreenFrame: carrierScreenFrame) else {
+            let from = DragCarrierGeometry.topLeftCarriedCenter(
+                pointer: globalLocation,
+                grabOffset: grabOffset,
+                panelFrame: carrierScreenFrame
+            )
+            guard
+                let flight = DragLandingPlan.stashFlight(
+                    from: from,
+                    fromScale: carriedScale,
+                    targetScreenRect: stashTargetProvider(),
+                    carrierScreenFrame: carrierScreenFrame
+                )
+            else {
                 HoverTrace.landing(from: from, to: nil, source: "stash:\(payload.source)")
                 return nil
             }
@@ -1372,24 +1490,30 @@ final class DragController: ObservableObject {
         }
         // 空位刚重开、槽位帧还没报上来（拖出即合拢后在条外松手）：先朝最后一次已知槽位飞，
         // 按住期 / 起飞后由纠偏接到真实位置。只有条上起拖的载荷才有这份记忆。
-        let slotAnchor = landingAnchor?.rect
+        let slotAnchor =
+            landingAnchor?.rect
             ?? ((payload.source == .strip || payload.source == .messaging) ? lastKnownSlotAnchor : nil)
         // 卡槽在另一块屏上（跨屏拖回）：面板先挪到卡槽那块屏，飞行才在同一块面板里算。
         if let rect = slotAnchor {
             followScreenIfNeeded(CGPoint(x: rect.midX, y: rect.midY))
-            placeCarrierUnderPointer()   // 载体在新面板坐标里的当前位置 = 起点
+            placeCarrierUnderPointer()  // 载体在新面板坐标里的当前位置 = 起点
         }
-        let from = DragCarrierGeometry.topLeftCarriedCenter(pointer: globalLocation,
-                                                            grabOffset: grabOffset,
-                                                            panelFrame: carrierScreenFrame)
-        var flight = DragLandingPlan.flight(from: from,
-                                            fromScale: carriedScale,
-                                            anchorScreenRect: slotAnchor,
-                                            carrierScreenFrame: carrierScreenFrame)
+        let from = DragCarrierGeometry.topLeftCarriedCenter(
+            pointer: globalLocation,
+            grabOffset: grabOffset,
+            panelFrame: carrierScreenFrame
+        )
+        var flight = DragLandingPlan.flight(
+            from: from,
+            fromScale: carriedScale,
+            anchorScreenRect: slotAnchor,
+            carrierScreenFrame: carrierScreenFrame
+        )
         // 一个锚点都没有、但空槽刚重开（条上起拖的载荷）：原地按住等它——按住期里纠偏会整段换成
         // 真正的飞行；到点还没来就直接落定（`launchLanding`）。理由见 `DragLandingPlan.holdingFlight`。
         if flight == nil, slotAnchor == nil, payload.source == .strip || payload.source == .messaging,
-           carrierScreenFrame.width > 0 {
+            carrierScreenFrame.width > 0
+        {
             flight = DragLandingPlan.holdingFlight(at: from, scale: carriedScale)
         }
         HoverTrace.landing(from: from, to: flight?.to, source: "\(payload.source)")
@@ -1402,9 +1526,11 @@ final class DragController: ObservableObject {
     /// 守卫：归位阶段 `carrierLifted` 已被 `teardown` 清掉，而跨屏切面板后载体必须重新摆位才有起点。
     private func placeCarrierUnderPointer() {
         guard let layer = carrierLayer, carrierScreenFrame.width > 0 else { return }
-        let center = DragCarrierGeometry.carriedCenter(pointer: globalLocation,
-                                                       grabOffset: grabOffset,
-                                                       panelFrame: carrierScreenFrame)
+        let center = DragCarrierGeometry.carriedCenter(
+            pointer: globalLocation,
+            grabOffset: grabOffset,
+            panelFrame: carrierScreenFrame
+        )
         let aligned = alignedCenter(center, on: layer)
         Self.instantly { layer.position = aligned }
     }
@@ -1413,8 +1539,9 @@ final class DragController: ObservableObject {
     /// 起拖那条。①② 只有一条 strip，永远 nil。返回目标 strip 固定的屏。
     private func crossStripDropDisplayUUID(for payload: DragPayload, external: Bool) -> String? {
         guard !external, conversion == nil, payload.source == .strip,
-              let origin = originStripSurfaceID, let active = activeStripSurfaceID,
-              active != origin else { return nil }
+            let origin = originStripSurfaceID, let active = activeStripSurfaceID,
+            active != origin
+        else { return nil }
         return activeStripDisplayUUID
     }
 
@@ -1424,10 +1551,12 @@ final class DragController: ObservableObject {
         case .strip:
             return isOverDropZone
         case .messaging:
-            return DragConversionPlan.endAction(source: .messaging,
-                                                isConvertedToStrip: isConvertedToStrip,
-                                                isOverDropZone: isOverDropZone,
-                                                isMessagingMember: messagingStore.contains(payload.bundleID))
+            return DragConversionPlan.endAction(
+                source: .messaging,
+                isConvertedToStrip: isConvertedToStrip,
+                isOverDropZone: isOverDropZone,
+                isMessagingMember: messagingStore.contains(payload.bundleID)
+            )
                 == .stashMessagingChip
         case .drawer, .folder:
             return false
@@ -1436,9 +1565,10 @@ final class DragController: ObservableObject {
 
     /// 收尾。`landing` 非空时**不收载体**——它还要飞一段；到点由 `finishLanding()` 收。
     private func teardown(landing flight: Landing?) {
-        let spanStart = HoverTrace.now(); defer { HoverTrace.span("teardown", since: spanStart) }
+        let spanStart = HoverTrace.now()
+        defer { HoverTrace.span("teardown", since: spanStart) }
         let released = draggingPayload
-        conversion = nil                  // 落定路径：清转换态不回滚（commit）
+        conversion = nil  // 落定路径：清转换态不回滚（commit）
         convertedRepresentative = nil
         // **转正那张卡的空槽要撑到落地**，与条内拖动同口径（那边由 `hiddenSlotPayload` 撑着整段飞行）。
         // 当场清掉的话，卡片立刻全不透明显形、而载体还在飞 = 双影。由 `finishLanding` / `abortLanding` 清。
@@ -1455,15 +1585,20 @@ final class DragController: ObservableObject {
         carrierLifted = false
         regrabOrigin = nil
         regrabPressed = false
-        liftTimer?.invalidate(); liftTimer = nil
-        armTask?.cancel(); armTask = nil
+        liftTimer?.invalidate()
+        liftTimer = nil
+        armTask?.cancel()
+        armTask = nil
         candidate = nil
         isOverDropZone = false
         landingAnchor = nil
         removeMonitors()
-        pollTimer?.invalidate(); pollTimer = nil
-        landingTimer?.invalidate(); landingTimer = nil
-        landingLaunchTask?.cancel(); landingLaunchTask = nil
+        pollTimer?.invalidate()
+        pollTimer = nil
+        landingTimer?.invalidate()
+        landingTimer = nil
+        landingLaunchTask?.cancel()
+        landingLaunchTask = nil
         landing = flight
         guard let flight else {
             // **不飞也要「先显后撤」。** `draggingPayload` 刚清空，条上那张卡要等 SwiftUI
@@ -1508,12 +1643,17 @@ final class DragController: ObservableObject {
     /// one the new bitmap may show a frame late. The caller commits the stores in the same turn and,
     /// for `.returnToSlot`, reports the slot right after (`setLandingAnchor`) — an unchanged layout
     /// reports nothing on its own, and the flight would land in place.
-    func beginExternalLanding(payload: DragPayload, snapshot: @autoclosure () -> CarrierSnapshot?,
-                              fromScreenRect: CGRect, kind: Landing.Kind) {
+    func beginExternalLanding(
+        payload: DragPayload,
+        snapshot: @autoclosure () -> CarrierSnapshot?,
+        fromScreenRect: CGRect,
+        kind: Landing.Kind
+    ) {
         let prepared = candidate.flatMap { $0.payloadID == payload.id ? $0 : nil }
         guard draggingPayload == nil, DragLandingSwitches.enabled,
-              fromScreenRect.width > 0, fromScreenRect.height > 0,
-              let image = prepared?.snapshot ?? snapshot() else {
+            fromScreenRect.width > 0, fromScreenRect.height > 0,
+            let image = prepared?.snapshot ?? snapshot()
+        else {
             if prepared != nil { clearCandidate(payloadID: payload.id) }
             return
         }
@@ -1528,20 +1668,30 @@ final class DragController: ObservableObject {
         // Inside the drop callback an outer implicit transaction would hold this until the turn
         // ends, behind the stores' re-render: two blank frames after the system image goes, not one.
         CATransaction.flush()
-        let from = DragCarrierGeometry.topLeftCarriedCenter(pointer: center, grabOffset: .zero,
-                                                            panelFrame: carrierScreenFrame)
+        let from = DragCarrierGeometry.topLeftCarriedCenter(
+            pointer: center,
+            grabOffset: .zero,
+            panelFrame: carrierScreenFrame
+        )
         let scale = DragLandingPlan.carriedScale
         let flight: DragLandingFlight?
         switch kind {
         case .stash:
-            flight = DragLandingPlan.stashFlight(from: from, fromScale: scale,
-                                                 targetScreenRect: stashTargetProvider(),
-                                                 carrierScreenFrame: carrierScreenFrame)
+            flight = DragLandingPlan.stashFlight(
+                from: from,
+                fromScale: scale,
+                targetScreenRect: stashTargetProvider(),
+                carrierScreenFrame: carrierScreenFrame
+            )
         case .returnToSlot:
             // No slot reported yet: hold in place; the anchor the caller reports next replaces it.
-            flight = DragLandingPlan.flight(from: from, fromScale: scale,
-                                            anchorScreenRect: landingAnchor?.rect,
-                                            carrierScreenFrame: carrierScreenFrame)
+            flight =
+                DragLandingPlan.flight(
+                    from: from,
+                    fromScale: scale,
+                    anchorScreenRect: landingAnchor?.rect,
+                    carrierScreenFrame: carrierScreenFrame
+                )
                 ?? DragLandingPlan.holdingFlight(at: from, scale: scale)
         }
         HoverTrace.landing(from: from, to: flight?.to, source: "external:\(kind)")
@@ -1560,7 +1710,10 @@ final class DragController: ObservableObject {
         guard !landingLaunched, let current = landing, current.token == token else { return }
         landingLaunched = true
         // 按住期结束还是原地按住（锚点始终没来）→ 直接落定，别让载体原地挂满一段时长。
-        guard !current.flight.isStationary else { finishLanding(token: token); return }
+        guard !current.flight.isStationary else {
+            finishLanding(token: token)
+            return
+        }
         flyCarrier(along: current.flight, token: token)
     }
 
@@ -1570,8 +1723,13 @@ final class DragController: ObservableObject {
     private func scheduleLandingFinish(token: Int) {
         landingTimer?.invalidate()
         let flightDuration = landing?.flight.duration ?? DragLandingPlan.duration
-        let remaining = max(0.05, min(flightDuration + DragLandingPlan.settleMargin,
-                                      landingDeadline - CACurrentMediaTime()))
+        let remaining = max(
+            0.05,
+            min(
+                flightDuration + DragLandingPlan.settleMargin,
+                landingDeadline - CACurrentMediaTime()
+            )
+        )
         let timer = Timer(timeInterval: remaining, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
@@ -1606,7 +1764,10 @@ final class DragController: ObservableObject {
     /// 面板拆除（权限丢失挂起等）：常驻的几套面板要显式收掉，`NSWindow` 在屏上时不会随控制器一起走。
     func closeCarrierSurfaces() {
         abortLanding()
-        for surface in surfaces { surface.panel.orderOut(nil); surface.panel.close() }
+        for surface in surfaces {
+            surface.panel.orderOut(nil)
+            surface.panel.close()
+        }
         surfaces.removeAll()
         activeSurface = nil
         carrierScreenFrame = .zero
@@ -1630,7 +1791,8 @@ final class DragController: ObservableObject {
         let frames = screensProvider().map(\.frame)
         // 屏幕排列变了：不再存在的屏那一套收掉（它们本来就是空的、看不见）。
         for stale in surfaces where !frames.contains(stale.frame) {
-            stale.panel.orderOut(nil); stale.panel.close()
+            stale.panel.orderOut(nil)
+            stale.panel.close()
             if activeSurface?.panel === stale.panel { activeSurface = nil }
         }
         surfaces.removeAll { !frames.contains($0.frame) }
@@ -1639,7 +1801,10 @@ final class DragController: ObservableObject {
         let next = surface(for: frame)
         if activeSurface?.panel !== next.panel {
             if let old = activeSurface {
-                Self.instantly { old.layer.removeAllAnimations(); old.layer.contents = nil }
+                Self.instantly {
+                    old.layer.removeAllAnimations()
+                    old.layer.contents = nil
+                }
             }
             activeSurface = next
         }
@@ -1670,19 +1835,26 @@ final class DragController: ObservableObject {
     private func followScreenIfNeeded(_ point: CGPoint) {
         guard carrierScreenFrame.width > 0, !carrierScreenFrame.contains(point) else { return }
         let frames = screensProvider().map(\.frame)
-        guard frames.contains(where: { $0.contains(point) }) else { return }   // 屏与屏之间的缝，先不动
+        guard frames.contains(where: { $0.contains(point) }) else { return }  // 屏与屏之间的缝，先不动
         ensureCarrierPanel(for: point)
         if let layer = carrierLayer, let snapshot = carrierSnapshot {
-            Self.instantly { self.apply(snapshot, to: layer); layer.opacity = 1 }
+            Self.instantly {
+                self.apply(snapshot, to: layer)
+                layer.opacity = 1
+            }
             applyCarrierVisualState(animated: false)
         }
         HoverTrace.dragHandoff("screenSwitch", msSinceBegin: (CACurrentMediaTime() - dragBeganAt) * 1000)
     }
 
     /// 把位图摆到卡槽原位、按卡槽此刻的姿态出现（还没抬起）。整段同步、无隐式动画。
-    private func presentCarrier(snapshot: CarrierSnapshot, at sourceScreenRect: CGRect,
-                                pose: DragCarrierGeometry.PickUpPose) {
-        let anchor = sourceScreenRect.width > 0 && sourceScreenRect.height > 0
+    private func presentCarrier(
+        snapshot: CarrierSnapshot,
+        at sourceScreenRect: CGRect,
+        pose: DragCarrierGeometry.PickUpPose
+    ) {
+        let anchor =
+            sourceScreenRect.width > 0 && sourceScreenRect.height > 0
             ? CGPoint(x: sourceScreenRect.midX, y: sourceScreenRect.midY) : globalLocation
         let frame = ensureCarrierPanel(for: anchor)
         guard let layer = carrierLayer, let panel = carrierPanel else { return }
@@ -1690,14 +1862,15 @@ final class DragController: ObservableObject {
         carrierSnapshot = snapshot
         originSnapshot = snapshot
         // 帧还没量到（`.zero`）就退回「直接摆在指针下」——总比摆到屏幕左下角强。
-        var center = sourceScreenRect.width > 0 && sourceScreenRect.height > 0
+        var center =
+            sourceScreenRect.width > 0 && sourceScreenRect.height > 0
             ? DragCarrierGeometry.panelCenter(ofScreenRect: sourceScreenRect, panelFrame: frame)
             : DragCarrierGeometry.carriedCenter(pointer: globalLocation, grabOffset: grabOffset, panelFrame: frame)
         // 卡槽此刻若正被安静档悬停底锚顶着、又被按压缩着，视觉中心不在卡槽中心：按姿态补上。
         center.y += pose.dy
         Self.instantly {
             layer.removeAllAnimations()
-            self.apply(snapshot, to: layer)          // 先换图：`alignedCenter` 要用新 bounds
+            self.apply(snapshot, to: layer)  // 先换图：`alignedCenter` 要用新 bounds
             layer.position = self.alignedCenter(center, on: layer)
             layer.transform = Self.scaleTransform(pose.scale)
             layer.opacity = 1
@@ -1735,9 +1908,11 @@ final class DragController: ObservableObject {
         guard let layer = carrierLayer else { return }
         carrierLifted = true
         HoverTrace.dragHandoff("lift", msSinceBegin: (CACurrentMediaTime() - dragBeganAt) * 1000)
-        let rawTarget = DragCarrierGeometry.carriedCenter(pointer: globalLocation,
-                                                       grabOffset: grabOffset,
-                                                       panelFrame: carrierScreenFrame)
+        let rawTarget = DragCarrierGeometry.carriedCenter(
+            pointer: globalLocation,
+            grabOffset: grabOffset,
+            panelFrame: carrierScreenFrame
+        )
         let target = alignedCenter(rawTarget, on: layer)
         let from = layer.position
         // model 值直接到位（跟手每帧改的就是它），位移用**叠加式**动画补上那段差。
@@ -1767,10 +1942,12 @@ final class DragController: ObservableObject {
         // 少了这个 guard，起拖当轮先到的一个 dragged 事件就会把载体瞬移到指针下，
         // `liftCarrier` 随后量到的起点已经是终点，那段滑行就静默地没有了。
         guard carrierLifted, let layer = carrierLayer, carrierScreenFrame.width > 0 else { return }
-        let center = DragCarrierGeometry.carriedCenter(pointer: globalLocation,
-                                                       grabOffset: grabOffset,
-                                                       panelFrame: carrierScreenFrame)
-        let aligned = alignedCenter(center, on: layer)   // 不对齐就是整段拖动都糊，见 `alignedCenter`
+        let center = DragCarrierGeometry.carriedCenter(
+            pointer: globalLocation,
+            grabOffset: grabOffset,
+            panelFrame: carrierScreenFrame
+        )
+        let aligned = alignedCenter(center, on: layer)  // 不对齐就是整段拖动都糊，见 `alignedCenter`
         Self.instantly { layer.position = aligned }
     }
 
@@ -1797,12 +1974,19 @@ final class DragController: ObservableObject {
     /// 给一个图层属性做一段显式动画：model 值立刻到位，动画从**当前呈现值**接到新值。
     /// `duration == 0` 就是瞬时。图层的隐式动作全关了（见 `makeCarrierPanel`），
     /// 所以想动就只能走这里；反过来，不想动的地方直接赋值就是瞬时的，不用再包事务。
-    private static func animate(_ layer: CALayer, _ keyPath: String, to value: Any,
-                                duration: TimeInterval,
-                                timing: CAMediaTimingFunction = CAMediaTimingFunction(name: .easeOut)) {
+    private static func animate(
+        _ layer: CALayer,
+        _ keyPath: String,
+        to value: Any,
+        duration: TimeInterval,
+        timing: CAMediaTimingFunction = CAMediaTimingFunction(name: .easeOut)
+    ) {
         let from = (layer.presentation() ?? layer).value(forKeyPath: keyPath)
         layer.setValue(value, forKeyPath: keyPath)
-        guard duration > 0 else { layer.removeAnimation(forKey: keyPath); return }
+        guard duration > 0 else {
+            layer.removeAnimation(forKey: keyPath)
+            return
+        }
         let animation = CABasicAnimation(keyPath: keyPath)
         animation.fromValue = from
         animation.toValue = value
@@ -1825,18 +2009,24 @@ final class DragController: ObservableObject {
     ///   指针的相对握持点也跟着跳。
     func setCarrierSnapshot(_ snapshot: CarrierSnapshot?, reanchor: Bool = false) {
         guard let layer = carrierLayer, draggingPayload != nil,
-              let next = snapshot ?? originSnapshot else { return }
+            let next = snapshot ?? originSnapshot
+        else { return }
         let previousSize = carrierSnapshot?.size ?? layer.bounds.size
         carrierSnapshot = next
         guard reanchor, carrierLifted, previousSize.width > 0, previousSize.height > 0 else {
             Self.instantly { self.apply(next, to: layer) }
             return
         }
-        grabOffset = CGSize(width: grabOffset.width * next.size.width / previousSize.width,
-                            height: grabOffset.height * next.size.height / previousSize.height)
+        grabOffset = CGSize(
+            width: grabOffset.width * next.size.width / previousSize.width,
+            height: grabOffset.height * next.size.height / previousSize.height
+        )
         let from = layer.position
-        let rawTarget = DragCarrierGeometry.carriedCenter(pointer: globalLocation, grabOffset: grabOffset,
-                                                       panelFrame: carrierScreenFrame)
+        let rawTarget = DragCarrierGeometry.carriedCenter(
+            pointer: globalLocation,
+            grabOffset: grabOffset,
+            panelFrame: carrierScreenFrame
+        )
         // bounds 隐式动画 + contents 交叉淡：位图在同一段时间里换样子、换尺寸。
         CATransaction.begin()
         CATransaction.setAnimationDuration(DragLandingPlan.stateChangeDuration)
@@ -1872,14 +2062,17 @@ final class DragController: ObservableObject {
         guard let layer = carrierLayer else { return }
         // 起点：还在飞（纠偏重发）就用时间线算出的此刻位置，否则就是拎着时的 model 值。
         let now = CACurrentMediaTime()
-        let start = landingPose(at: now)
+        let start =
+            landingPose(at: now)
             ?? LayerPose(position: layer.position, scale: Self.scale(of: layer.transform))
         landingAnimation &+= 1
         let generation = landingAnimation
-        let c = flight.curve   // 每次飞行自带曲线（近缓远快），和 duration 一样不许分开算
+        let c = flight.curve  // 每次飞行自带曲线（近缓远快），和 duration 一样不许分开算
         let timing = CAMediaTimingFunction(controlPoints: Float(c.c0x), Float(c.c0y), Float(c.c1x), Float(c.c1y))
         let destination = alignedCenter(
-            DragCarrierGeometry.panelPoint(fromTopLeft: flight.to, panelFrame: carrierScreenFrame), on: layer)
+            DragCarrierGeometry.panelPoint(fromTopLeft: flight.to, panelFrame: carrierScreenFrame),
+            on: layer
+        )
         CATransaction.begin()
         CATransaction.setAnimationDuration(flight.duration)
         CATransaction.setAnimationTimingFunction(timing)
@@ -1895,14 +2088,18 @@ final class DragController: ObservableObject {
         //（`DragCarrierGeometry.pixelAligned`；owner 2026-08-19 报「落位前一帧糊、最后一帧突然清晰」）。
         layer.position = destination
         layer.transform = Self.scaleTransform(flight.toScale)
-        layer.opacity = flight.toOpacity        // 飞回卡槽 = 1（文件夹拖出条外的淡出要还原）；吸进胶囊 = 0
+        layer.opacity = flight.toOpacity  // 飞回卡槽 = 1（文件夹拖出条外的淡出要还原）；吸进胶囊 = 0
         CATransaction.commit()
         // 时间线：起飞时刻取事务开始前那一刻（`now`）。commit 本身是一次到 WindowServer 的往返，
         // 取 commit 之后会比屏幕慢几 ms（抽帧实测重抓时往回退 3pt）；宁可估得略靠前——
         // 冻结点比屏幕多走一两 pt 看着就是「又动了一下停住」，往回退才是跳。
-        flightTimeline = FlightTimeline(beganAt: now, start: start,
-                                        destination: LayerPose(position: destination, scale: flight.toScale),
-                                        duration: flight.duration, curve: flight.curve)
+        flightTimeline = FlightTimeline(
+            beganAt: now,
+            start: start,
+            destination: LayerPose(position: destination, scale: flight.toScale),
+            duration: flight.duration,
+            curve: flight.curve
+        )
         scheduleLandingFinish(token: token)
     }
 
@@ -1923,9 +2120,13 @@ final class DragController: ObservableObject {
         let curve: DragLandingCurve
         func pose(at time: CFTimeInterval) -> LayerPose {
             let p = CGFloat(curve.progress(at: (time - beganAt) / duration))
-            return LayerPose(position: CGPoint(x: start.position.x + (destination.position.x - start.position.x) * p,
-                                               y: start.position.y + (destination.position.y - start.position.y) * p),
-                             scale: start.scale + (destination.scale - start.scale) * p)
+            return LayerPose(
+                position: CGPoint(
+                    x: start.position.x + (destination.position.x - start.position.x) * p,
+                    y: start.position.y + (destination.position.y - start.position.y) * p
+                ),
+                scale: start.scale + (destination.scale - start.scale) * p
+            )
         }
     }
     private var flightTimeline: FlightTimeline?
@@ -1962,17 +2163,22 @@ final class DragController: ObservableObject {
     /// 缩放态（悬在投放区的 0.82、起拖姿态的 1.023）本来就要重采样，对齐它无害也无益，
     /// 但统一走这里省得两份算法漂移。
     private func alignedCenter(_ center: CGPoint, on layer: CALayer) -> CGPoint {
-        DragCarrierGeometry.pixelAligned(center: center,
-                                         size: layer.bounds.size,
-                                         scale: carrierSnapshot?.scale ?? 2)
+        DragCarrierGeometry.pixelAligned(
+            center: center,
+            size: layer.bounds.size,
+            scale: carrierSnapshot?.scale ?? 2
+        )
     }
 
     private func makeCarrierSurface(frame: CGRect) -> CarrierSurface {
         // NonConstrainingPanel: 载体铺满**一块屏**（不是并集，见 `DragCarrierGeometry.screenFrame`），
         // 被系统约束到可用区会错位，同 dock/胶囊。
-        let panel = NonConstrainingPanel(contentRect: frame,
-                            styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false)
+        let panel = NonConstrainingPanel(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         panel.collectionBehavior = PanelCollectionBehavior.standard
         panel.isFloatingPanel = true
         // **Set after `isFloatingPanel = true`, which silently resets it to `.floating`, and keep it
@@ -1985,8 +2191,8 @@ final class DragController: ObservableObject {
         panel.backgroundColor = NSColor(white: 1.0, alpha: 0.0)
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true          // 纯绘制，不抢事件；唯一例外见 `refreshLandingGrabState`
-        panel.alphaValue = 1                     // 恒 1：再没有任何面板级 alpha 动画
+        panel.ignoresMouseEvents = true  // 纯绘制，不抢事件；唯一例外见 `refreshLandingGrabState`
+        panel.alphaValue = 1  // 恒 1：再没有任何面板级 alpha 动画
         // 面板的 contentView 是一块普通全屏 NSView（AGENTS「面板不得拿 hosting 当 contentView」），
         // 载体是挂在它图层里的一个子图层。非 flipped 视图 → 子图层坐标是左下原点、y 向上。
         let container = CarrierContainerView(frame: CGRect(origin: .zero, size: frame.size))
@@ -2025,22 +2231,37 @@ final class DragController: ObservableObject {
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] ev in
             guard let self else { return ev }
             let loc = NSEvent.mouseLocation
-            if ev.type == .leftMouseUp { self.update(loc); self.endDrag() }
-            else { self.update(loc) }
+            if ev.type == .leftMouseUp {
+                self.update(loc)
+                self.endDrag()
+            } else {
+                self.update(loc)
+            }
             return ev
         }
         // global 实测全程 0 次（隐式抓取锁给本 app），留作廉价兜底。
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] ev in
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) {
+            [weak self] ev in
             guard let self else { return }
             let loc = NSEvent.mouseLocation
-            if ev.type == .leftMouseUp { self.update(loc); self.endDrag() }
-            else { self.update(loc) }
+            if ev.type == .leftMouseUp {
+                self.update(loc)
+                self.endDrag()
+            } else {
+                self.update(loc)
+            }
         }
     }
 
     private func removeMonitors() {
-        if let m = localMonitor  { NSEvent.removeMonitor(m); localMonitor  = nil }
-        if let m = globalMonitor { NSEvent.removeMonitor(m); globalMonitor = nil }
+        if let m = localMonitor {
+            NSEvent.removeMonitor(m)
+            localMonitor = nil
+        }
+        if let m = globalMonitor {
+            NSEvent.removeMonitor(m)
+            globalMonitor = nil
+        }
     }
 
     private func startPoll() {

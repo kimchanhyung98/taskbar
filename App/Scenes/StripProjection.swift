@@ -85,15 +85,17 @@ struct StripProjection {
 
     func item(forID id: String) -> StripItem? {
         guard let entry = liveNatural.first(where: { $0.id == id }),
-              case let .window(item) = entry else { return nil }
+            case let .window(item) = entry
+        else { return nil }
         return item
     }
 
     func liveChipIDs(bundleID: String) -> [String] {
         entries.compactMap { entry -> String? in
             guard case let .window(item) = entry,
-                  item.bundleIdentifier == bundleID,
-                  !item.isAppLevelFallback else { return nil }
+                item.bundleIdentifier == bundleID,
+                !item.isAppLevelFallback
+            else { return nil }
             return item.id
         }
     }
@@ -142,7 +144,9 @@ enum MessagingZoneDiagnostics {
         guard !unchanged else { return }
         let known = AppDisplayNameResolver.knownAppNames(for: bundleID).sorted().joined(separator: ", ")
         // notice 而不是 info：info 级默认不落盘，`log show` 事后读不到（只有 `log stream` 当场能看）。
-        logger.notice("[msgmain] bid=\(bundleID, privacy: .public) windows=[\(described.joined(separator: ", "), privacy: .public)] known=[\(known, privacy: .public)] main=\(mainID ?? "none", privacy: .public)")
+        logger.notice(
+            "[msgmain] bid=\(bundleID, privacy: .public) windows=[\(described.joined(separator: ", "), privacy: .public)] known=[\(known, privacy: .public)] main=\(mainID ?? "none", privacy: .public)"
+        )
     }
 }
 
@@ -158,21 +162,25 @@ struct StripLayoutKey: Equatable {
         id = entry.id
         switch entry {
         case let .window(item):
-            if item.isAppLevelFallback { form = .zero }
-            else if item.showsTitle    { form = .multi }
-            else                        { form = .single }
+            if item.isAppLevelFallback {
+                form = .zero
+            } else if item.showsTitle {
+                form = .multi
+            } else {
+                form = .single
+            }
         case .messagingApp:
-            form = .launcher    // both states render as a fixed-size icon chip
+            form = .launcher  // both states render as a fixed-size icon chip
         case .keptApp:
-            form = .launcher    // fixed-size kept-app icon chip
+            form = .launcher  // fixed-size kept-app icon chip
         case .pinnedFolder:
-            form = .launcher    // fixed-size folder chip
+            form = .launcher  // fixed-size folder chip
         case .shelf, .trash:
-            form = .launcher    // fixed-size shelf chip
+            form = .launcher  // fixed-size shelf chip
         case .divider:
-            form = .launcher    // fixed-size separator, no animation form change
+            form = .launcher  // fixed-size separator, no animation form change
         case .externalDropGhost:
-            form = .launcher    // 一张卡的宽度，和保留占位同形
+            form = .launcher  // 一张卡的宽度，和保留占位同形
         }
     }
 }

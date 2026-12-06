@@ -144,8 +144,10 @@ struct StackFanLayout: Equatable {
 
     /// A capsule for a name of `textSize` (one line, already cut to `labelMaxTextWidth`).
     static func labelSize(textSize: CGSize) -> CGSize {
-        CGSize(width: min(textSize.width, labelMaxTextWidth) + 2 * labelPadding,
-               height: max(textSize.height, labelMinHeight))
+        CGSize(
+            width: min(textSize.width, labelMaxTextWidth) + 2 * labelPadding,
+            height: max(textSize.height, labelMinHeight)
+        )
     }
 
     init(items: [Item]) { self.items = items }
@@ -155,9 +157,11 @@ struct StackFanLayout: Equatable {
         items = labelSizes.enumerated().map { index, labelSize in
             let t = rise + Self.itemSide * CGFloat(index)
             let dx = Self.radius - (Self.radius * Self.radius - t * t).squareRoot()
-            return Item(center: CGPoint(x: tileCenter.x + dx, y: tileCenter.y + t),
-                        rotation: -asin(t / Self.radius),
-                        labelSize: labelSize)
+            return Item(
+                center: CGPoint(x: tileCenter.x + dx, y: tileCenter.y + t),
+                rotation: -asin(t / Self.radius),
+                labelSize: labelSize
+            )
         }
     }
 
@@ -170,9 +174,12 @@ struct StackFanLayout: Equatable {
 
     /// The name capsule in the item's own frame (origin at the item's centre, unturned).
     static func labelRect(for item: Item) -> CGRect {
-        CGRect(x: -itemSide / 2 - labelGap - item.labelSize.width,
-               y: -item.labelSize.height / 2,
-               width: item.labelSize.width, height: item.labelSize.height)
+        CGRect(
+            x: -itemSide / 2 - labelGap - item.labelSize.width,
+            y: -item.labelSize.height / 2,
+            width: item.labelSize.width,
+            height: item.labelSize.height
+        )
     }
 
     static func shadowRect() -> CGRect {
@@ -184,20 +191,36 @@ struct StackFanLayout: Equatable {
         items.reduce(CGRect.null) { box, item in
             box.union(Self.turnedBox(Self.labelRect(for: item), item: item))
                 .union(Self.turnedBox(Self.shadowRect(), item: item))
-                .union(Self.turnedBox(CGRect(x: -Self.itemSide / 2, y: -Self.itemSide / 2,
-                                             width: Self.itemSide, height: Self.itemSide), item: item))
+                .union(
+                    Self.turnedBox(
+                        CGRect(
+                            x: -Self.itemSide / 2,
+                            y: -Self.itemSide / 2,
+                            width: Self.itemSide,
+                            height: Self.itemSide
+                        ),
+                        item: item
+                    )
+                )
         }
     }
 
     /// `rect` (in the item's frame) turned with the item, as an axis-aligned box on screen.
     static func turnedBox(_ rect: CGRect, item: Item) -> CGRect {
         let turn = CGAffineTransform(rotationAngle: item.rotation)
-        let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
-                       CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY)]
-            .map { $0.applying(turn) }
-        let xs = corners.map(\.x), ys = corners.map(\.y)
-        return CGRect(x: item.center.x + xs.min()!, y: item.center.y + ys.min()!,
-                      width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+        let corners = [
+            CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+            CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY),
+        ]
+        .map { $0.applying(turn) }
+        let xs = corners.map(\.x)
+        let ys = corners.map(\.y)
+        return CGRect(
+            x: item.center.x + xs.min()!,
+            y: item.center.y + ys.min()!,
+            width: xs.max()! - xs.min()!,
+            height: ys.max()! - ys.min()!
+        )
     }
 
     /// Whether a screen point lands on item `index`'s icon square (not its capsule).

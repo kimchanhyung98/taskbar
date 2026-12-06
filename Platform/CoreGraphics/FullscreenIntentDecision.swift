@@ -34,7 +34,7 @@ enum FullscreenIntentDecision {
 
     private static let intentModifiers: CGEventFlags = [
         .maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn, .maskHelp,
-        .maskNumericPad
+        .maskNumericPad,
     ]
 
     static func normalizedModifiers(_ flags: CGEventFlags) -> CGEventFlags {
@@ -47,11 +47,12 @@ enum FullscreenIntentDecision {
         snapshot: FullscreenIntentSnapshot?
     ) -> FullscreenIntentRequest? {
         guard let snapshot,
-              snapshot.buttonEnabled,
-              !snapshot.isFullscreen,
-              snapshot.panelScreenCGFrames.contains(snapshot.screenCGFrame),
-              normalizedModifiers(flags).isEmpty,
-              snapshot.buttonFrame.contains(location) else {
+            snapshot.buttonEnabled,
+            !snapshot.isFullscreen,
+            snapshot.panelScreenCGFrames.contains(snapshot.screenCGFrame),
+            normalizedModifiers(flags).isEmpty,
+            snapshot.buttonFrame.contains(location)
+        else {
             return nil
         }
         return request(source: .greenButton, snapshot: snapshot)
@@ -64,12 +65,13 @@ enum FullscreenIntentDecision {
         snapshot: FullscreenIntentSnapshot?
     ) -> FullscreenIntentRequest? {
         guard let snapshot,
-              snapshot.buttonEnabled,
-              !snapshot.isFullscreen,
-              snapshot.panelScreenCGFrames.contains(snapshot.screenCGFrame),
-              !isRepeat,
-              keyCode == ansiFKeyCode,
-              normalizedModifiers(flags) == [.maskCommand, .maskControl] else {
+            snapshot.buttonEnabled,
+            !snapshot.isFullscreen,
+            snapshot.panelScreenCGFrames.contains(snapshot.screenCGFrame),
+            !isRepeat,
+            keyCode == ansiFKeyCode,
+            normalizedModifiers(flags) == [.maskCommand, .maskControl]
+        else {
             return nil
         }
         return request(source: .keyboardShortcut, snapshot: snapshot)
@@ -122,7 +124,8 @@ struct SpaceLayoutSnapshot: Equatable {
     /// 复议条件：系统提供空间切换的**前置通知**（真信号，不是猜手势）。
     func neighborIsFullscreen(_ direction: SpaceSwitchDirection) -> Bool {
         guard !fullscreenSpaceIDs.contains(currentSpaceID),
-              let index = orderedSpaceIDs.firstIndex(of: currentSpaceID) else { return false }
+            let index = orderedSpaceIDs.firstIndex(of: currentSpaceID)
+        else { return false }
         let neighbor = direction == .right ? index + 1 : index - 1
         guard orderedSpaceIDs.indices.contains(neighbor) else { return false }
         return fullscreenSpaceIDs.contains(orderedSpaceIDs[neighbor])
@@ -253,7 +256,7 @@ enum FullscreenSpaceSwitchDecision {
     /// 归一化（它把 Fn / 小键盘算作用户修饰键）——那样永远匹配不上，得到的是一个
     /// 「什么都不触发」的假阴性，而它极容易被读成「提前量不够，这条路走不通」。
     private static let userModifiers: CGEventFlags = [
-        .maskCommand, .maskControl, .maskAlternate, .maskShift, .maskHelp
+        .maskCommand, .maskControl, .maskAlternate, .maskShift, .maskHelp,
     ]
 
     static func normalizedModifiers(_ flags: CGEventFlags) -> CGEventFlags {

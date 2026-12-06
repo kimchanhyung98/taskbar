@@ -22,7 +22,8 @@ enum UserIntent: Hashable, Sendable {
 
     var windowID: WindowID {
         switch self {
-        case let .toggle(id), let .activate(id), let .minimize(id), let .hide(id), let .close(id), let .quit(id), let .newWindow(id):
+        case let .toggle(id), let .activate(id), let .minimize(id), let .hide(id), let .close(id), let .quit(id),
+            let .newWindow(id):
             return id
         }
     }
@@ -55,9 +56,11 @@ final class LifecycleActionPlanner {
     private static let staleActiveGuardEnabled =
         DebugSwitch.staleActiveGuard.isEnabled(in: ProcessInfo.processInfo.environment)
 
-    init(isAppFrontmost: @escaping (pid_t) -> Bool = {
-        NSRunningApplication(processIdentifier: $0)?.isActive == true
-    }) {
+    init(
+        isAppFrontmost: @escaping (pid_t) -> Bool = {
+            NSRunningApplication(processIdentifier: $0)?.isActive == true
+        }
+    ) {
         self.isAppFrontmost = isAppFrontmost
     }
 
@@ -92,9 +95,12 @@ final class LifecycleActionPlanner {
                 // 点后台窗曾被误收起。降级为多余 activate，与 supersededByActiveSibling 同一
                 // 哲学；兄弟兑现或 4s 超时后乐观态清除，判定自动恢复，同窗口连点交替不受影响。
                 if Self.staleActiveGuardEnabled,
-                   OptimisticWindowState.siblingActivationInFlight(
-                       windowID: id.rawValue, optimisticStates: optimisticStates, snapshot: snapshot
-                   ) {
+                    OptimisticWindowState.siblingActivationInFlight(
+                        windowID: id.rawValue,
+                        optimisticStates: optimisticStates,
+                        snapshot: snapshot
+                    )
+                {
                     return PlatformActionRequest(kind: .activateWindow, windowID: id)
                 }
                 return PlatformActionRequest(kind: .minimizeWindow, windowID: id)

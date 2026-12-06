@@ -74,7 +74,7 @@ struct ScreenRectReader: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
 
         deinit {
-            pendingTasks.values.forEach { $0.cancel() }
+            for task in pendingTasks.values { task.cancel() }
             windowObservers.forEach(NotificationCenter.default.removeObserver)
         }
 
@@ -148,7 +148,7 @@ struct ScreenRectReader: NSViewRepresentable {
         }
 
         private func cancelScheduledTasks(incrementGeneration: Bool) {
-            pendingTasks.values.forEach { $0.cancel() }
+            for task in pendingTasks.values { task.cancel() }
             pendingTasks.removeAll()
             if incrementGeneration { deliveryGeneration &+= 1 }
         }

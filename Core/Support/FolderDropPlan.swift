@@ -20,16 +20,27 @@ enum FolderDropPlan {
             let caseSensitive = candidate.caseSensitive && destinationCaseSensitive
 
             guard !pathsEqual(candidate.canonical, destination, caseSensitive: caseSensitive) else { continue }
-            guard !pathsEqual(candidate.canonical.deletingLastPathComponent(), destination,
-                              caseSensitive: caseSensitive) else { continue }
+            guard
+                !pathsEqual(
+                    candidate.canonical.deletingLastPathComponent(),
+                    destination,
+                    caseSensitive: caseSensitive
+                )
+            else { continue }
             if candidate.isDirectory, !candidate.isSymbolicLink,
-               isDescendant(destination, of: candidate.canonical, caseSensitive: caseSensitive) {
+                isDescendant(destination, of: candidate.canonical, caseSensitive: caseSensitive)
+            {
                 continue
             }
-            guard !unique.contains(where: {
-                pathsEqual($0.canonical, candidate.canonical,
-                           caseSensitive: $0.caseSensitive && candidate.caseSensitive)
-            }) else { continue }
+            guard
+                !unique.contains(where: {
+                    pathsEqual(
+                        $0.canonical,
+                        candidate.canonical,
+                        caseSensitive: $0.caseSensitive && candidate.caseSensitive
+                    )
+                })
+            else { continue }
             unique.append(candidate)
         }
 
@@ -37,10 +48,14 @@ enum FolderDropPlan {
         return unique.filter { candidate in
             !unique.contains { possibleParent in
                 guard possibleParent.canonical != candidate.canonical,
-                      possibleParent.isDirectory,
-                      !possibleParent.isSymbolicLink else { return false }
-                return isDescendant(candidate.canonical, of: possibleParent.canonical,
-                                    caseSensitive: candidate.caseSensitive && possibleParent.caseSensitive)
+                    possibleParent.isDirectory,
+                    !possibleParent.isSymbolicLink
+                else { return false }
+                return isDescendant(
+                    candidate.canonical,
+                    of: possibleParent.canonical,
+                    caseSensitive: candidate.caseSensitive && possibleParent.caseSensitive
+                )
             }
         }.map(\.original)
     }
@@ -51,7 +66,8 @@ enum FolderDropPlan {
             .resolvingSymlinksInPath()
             .standardizedFileURL
         // 只解析父路径，保留叶子：拖入符号链接时搬的是链接本身，而非链接目标。
-        let canonical = canonicalParent
+        let canonical =
+            canonicalParent
             .appendingPathComponent(original.lastPathComponent)
             .standardizedFileURL
         let values = try? original.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
@@ -78,9 +94,11 @@ enum FolderDropPlan {
         let childComponents = child.pathComponents
         let parentComponents = parent.pathComponents
         guard childComponents.count > parentComponents.count else { return false }
-        return componentsEqual(Array(childComponents.prefix(parentComponents.count)),
-                               parentComponents,
-                               caseSensitive: caseSensitive)
+        return componentsEqual(
+            Array(childComponents.prefix(parentComponents.count)),
+            parentComponents,
+            caseSensitive: caseSensitive
+        )
     }
 
     private static func componentsEqual(_ lhs: [String], _ rhs: [String], caseSensitive: Bool) -> Bool {

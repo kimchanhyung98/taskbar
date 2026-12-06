@@ -22,11 +22,11 @@ enum CGSnapshotReuseDecision {
     static let defaultMaxCacheAge: TimeInterval = 2.0
 
     enum FreshReason: Equatable {
-        case disabled          // 杀开关：连探针都不拍，与关门前逐位一致
+        case disabled  // 杀开关：连探针都不拍，与关门前逐位一致
         case noCache
         case cachedCaptureFailed
         case cacheExpired
-        case eventSinceCache   // 缓存那轮之后有 AX/workspace 事件（全局代数变了）
+        case eventSinceCache  // 缓存那轮之后有 AX/workspace 事件（全局代数变了）
         case absenceClockRunning
         case phantomCandidate
         case observerInactive  // 该 pid 的 AXObserver 不在 → 事件根本到不了，代数判据失效
@@ -35,8 +35,8 @@ enum CGSnapshotReuseDecision {
 
     /// 静态条件（主线程组票时可知的部分）的裁决。探针比对在后台任务里做（`probeVerdict`）。
     enum PreVerdict: Equatable {
-        case captureWithoutProbe          // 杀开关路径
-        case captureAndPrime(FreshReason) // 现拍全表，并用同轮探针把缓存链重新接上
+        case captureWithoutProbe  // 杀开关路径
+        case captureAndPrime(FreshReason)  // 现拍全表，并用同轮探针把缓存链重新接上
         case probeThenCompare
     }
 

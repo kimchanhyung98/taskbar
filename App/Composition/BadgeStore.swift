@@ -105,18 +105,20 @@ final class BadgeStore: ObservableObject {
     }
 
     private func readOnce() {
-        guard !isReading else { return }   // serialize: skip a tick if the last read is still running
+        guard !isReading else { return }  // serialize: skip a tick if the last read is still running
         guard targetedEnabled else {
             performLegacyRead()
             return
         }
-        switch BadgeReadPlan.verdict(.init(
-            messagingBundleIDs: readableMessagingIDs,
-            taskbarVisible: taskbarVisible,
-            hasCache: itemCache != nil,
-            cacheAgeSeconds: uptimeProvider() - cacheCapturedAt,
-            rewalkRequested: rewalkRequested
-        )) {
+        switch BadgeReadPlan.verdict(
+            .init(
+                messagingBundleIDs: readableMessagingIDs,
+                taskbarVisible: taskbarVisible,
+                hasCache: itemCache != nil,
+                cacheAgeSeconds: uptimeProvider() - cacheCapturedAt,
+                rewalkRequested: rewalkRequested
+            )
+        ) {
         case .pause:
             if readableMessagingIDs.isEmpty, !badgesByBundleID.isEmpty { publishIfChanged([:]) }
         case .fullWalk:
@@ -194,7 +196,9 @@ final class BadgeStore: ObservableObject {
         badgesByBundleID = badges
         // Diagnostic: badge dict as published, logged on change only. Scoped to messaging
         // apps since the targeted-read rework (legacy kill-switch path still logs all).
-        logger.info("badges-changed \(badges.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "), privacy: .public)")
+        logger.info(
+            "badges-changed \(badges.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "), privacy: .public)"
+        )
     }
 
     #if DEBUG

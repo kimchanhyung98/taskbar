@@ -48,7 +48,8 @@ enum AccessoryWindowPresentation {
         preferExplicit: Bool
     ) -> CGRect {
         if preferExplicit, let preferredVisibleFrame,
-           visibleFrames.contains(preferredVisibleFrame) {
+            visibleFrames.contains(preferredVisibleFrame)
+        {
             return preferredVisibleFrame
         }
         let best = visibleFrames.max {

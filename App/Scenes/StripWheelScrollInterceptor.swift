@@ -41,10 +41,11 @@ final class WheelScrollInterceptorView: NSView {
     /// 会整体错位，让条上一整条带子收不到滚轮。
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard super.hitTest(point) != nil,
-              let event = NSApp.currentEvent,
-              event.type == .scrollWheel,
-              StripWheelScroll.horizontalStep(for: Self.input(from: event)) != nil,
-              overflowExtent() > 0 else {
+            let event = NSApp.currentEvent,
+            event.type == .scrollWheel,
+            StripWheelScroll.horizontalStep(for: Self.input(from: event)) != nil,
+            overflowExtent() > 0
+        else {
             return nil
         }
         return self
@@ -55,8 +56,9 @@ final class WheelScrollInterceptorView: NSView {
     override func scrollWheel(with event: NSEvent) {
         let input = Self.input(from: event)
         guard let delta = StripWheelScroll.horizontalStep(for: input),
-              let scrollView = resolveScrollViewIfNeeded(),
-              let documentView = scrollView.documentView else {
+            let scrollView = resolveScrollViewIfNeeded(),
+            let documentView = scrollView.documentView
+        else {
             super.scrollWheel(with: event)
             return
         }
@@ -66,8 +68,10 @@ final class WheelScrollInterceptorView: NSView {
         let currentX = clipView.bounds.origin.x
         let nextX = min(max(currentX + delta, 0), maxX)
         if Self.trace {
-            print("[stripwheel] precise=\(input.hasPreciseDeltas) dx=\(input.deltaX) dy=\(input.deltaY)"
-                + " inverted=\(input.isDirectionInverted) step=\(delta) x=\(currentX)->\(nextX) maxX=\(maxX)")
+            print(
+                "[stripwheel] precise=\(input.hasPreciseDeltas) dx=\(input.deltaX) dy=\(input.deltaY)"
+                    + " inverted=\(input.isDirectionInverted) step=\(delta) x=\(currentX)->\(nextX) maxX=\(maxX)"
+            )
         }
         guard maxX > 0, nextX != currentX else { return }
 
@@ -91,7 +95,8 @@ final class WheelScrollInterceptorView: NSView {
     /// 正常空查询误报。
     private func overflowExtent() -> CGFloat {
         guard let scrollView = resolveScrollViewIfNeeded(),
-              let documentView = scrollView.documentView else {
+            let documentView = scrollView.documentView
+        else {
             reportMissingScrollViewOnce()
             return 0
         }
@@ -103,8 +108,10 @@ final class WheelScrollInterceptorView: NSView {
     private func reportMissingScrollViewOnce() {
         guard !reportedMissingScrollView else { return }
         reportedMissingScrollView = true
-        print("[stripwheel] 找不到 NSScrollView —— 任务条横向滚动已失效"
-            + "（SwiftUI 的 ScrollView 可能不再由 NSScrollView 承载）")
+        print(
+            "[stripwheel] 找不到 NSScrollView —— 任务条横向滚动已失效"
+                + "（SwiftUI 的 ScrollView 可能不再由 NSScrollView 承载）"
+        )
     }
 
     @discardableResult

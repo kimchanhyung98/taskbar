@@ -47,10 +47,12 @@ struct FileMover {
     private let fileSystem: FileMovingFileSystem
     private let temporaryName: (String) -> String
 
-    init(fileSystem: FileMovingFileSystem = LiveFileMovingFileSystem(),
-         temporaryName: @escaping (String) -> String = {
-             ".tungsten-drop-\(UUID().uuidString)-\($0)"
-         }) {
+    init(
+        fileSystem: FileMovingFileSystem = LiveFileMovingFileSystem(),
+        temporaryName: @escaping (String) -> String = {
+            ".tungsten-drop-\(UUID().uuidString)-\($0)"
+        }
+    ) {
         self.fileSystem = fileSystem
         self.temporaryName = temporaryName
     }

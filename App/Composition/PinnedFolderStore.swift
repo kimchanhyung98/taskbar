@@ -33,12 +33,16 @@ final class PinnedFolderStore: ObservableObject {
 
     /// A fresh install starts with Downloads pinned, as the native Dock does. Fresh is decided by
     /// `InstallLineage` only (AGENTS.md): an upgrader who never pinned a folder has no key either.
-    func seedDownloadsForFreshInstall(lineage: InstallLineage,
-                                      downloadsURL: URL? = FileManager.default.urls(for: .downloadsDirectory,
-                                                                                    in: .userDomainMask).first) {
+    func seedDownloadsForFreshInstall(
+        lineage: InstallLineage,
+        downloadsURL: URL? = FileManager.default.urls(
+            for: .downloadsDirectory,
+            in: .userDomainMask
+        ).first
+    ) {
         guard lineage == .pristine,
-              defaults.object(forKey: key) == nil,
-              let downloads = downloadsURL
+            defaults.object(forKey: key) == nil,
+            let downloads = downloadsURL
         else { return }
         // Before `add`: its publication is what makes the cover store look at the folder.
         setUnopenedSeeds([Self.normalized(downloads.path)])
@@ -88,10 +92,12 @@ final class PinnedFolderStore: ObservableObject {
 
     /// 区内拖拽重排：把 draggedPath 移到 targetPath 左/右（复用 StripOrdering 纯函数）。
     func reorder(draggedPath: String, relativeTo targetPath: String, after: Bool) {
-        let next = StripOrdering.reordering(folderPaths,
-                                            move: Self.normalized(draggedPath),
-                                            relativeTo: Self.normalized(targetPath),
-                                            after: after)
+        let next = StripOrdering.reordering(
+            folderPaths,
+            move: Self.normalized(draggedPath),
+            relativeTo: Self.normalized(targetPath),
+            after: after
+        )
         guard next != folderPaths else { return }
         folderPaths = next
         persist()

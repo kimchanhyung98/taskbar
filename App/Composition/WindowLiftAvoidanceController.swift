@@ -29,10 +29,12 @@ enum WindowLiftCGWindowProbe {
         on screenCGFrame: CGRect,
         excludingPID selfPID: pid_t
     ) -> WindowLiftCGCandidate? {
-        guard let list = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else {
+        guard
+            let list = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else {
             return nil
         }
         return frontmostLargeWindow(in: list, on: screenCGFrame, excludingPID: selfPID)
@@ -45,24 +47,27 @@ enum WindowLiftCGWindowProbe {
         includesTiles: Bool,
         trackedKeys: Set<WindowLiftAvoidance.WindowKey>
     ) -> WindowLiftCGScanResult {
-        let onScreenList = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] ?? []
+        let onScreenList =
+            CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]] ?? []
 
         var onScreenFrames: [WindowLiftAvoidance.WindowKey: CGRect] = [:]
         for info in onScreenList {
             guard let key = windowKey(in: info),
-                  let bounds = windowBounds(in: info) else { continue }
+                let bounds = windowBounds(in: info)
+            else { continue }
             onScreenFrames[key] = bounds
         }
 
         let liveWindowKeys: Set<WindowLiftAvoidance.WindowKey>?
         if includeLiveWindowKeys,
-           let fullList = CGWindowListCopyWindowInfo(
-               [.optionAll, .excludeDesktopElements],
-               kCGNullWindowID
-           ) as? [[String: Any]] {
+            let fullList = CGWindowListCopyWindowInfo(
+                [.optionAll, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        {
             liveWindowKeys = Set(fullList.compactMap(windowKey(in:)))
         } else {
             liveWindowKeys = nil
@@ -91,10 +96,12 @@ enum WindowLiftCGWindowProbe {
     }
 
     static func liveWindowKeys() -> Set<WindowLiftAvoidance.WindowKey>? {
-        guard let list = CGWindowListCopyWindowInfo(
-            [.optionAll, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else {
+        guard
+            let list = CGWindowListCopyWindowInfo(
+                [.optionAll, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else {
             return nil
         }
         return Set(list.compactMap(windowKey(in:)))
@@ -107,12 +114,14 @@ enum WindowLiftCGWindowProbe {
 
         var frames: [WindowLiftAvoidance.WindowKey: CGRect] = [:]
         for key in keys {
-            guard let list = CGWindowListCopyWindowInfo(
-                [.optionOnScreenAboveWindow, .optionIncludingWindow, .excludeDesktopElements],
-                key.cgWindowID
-            ) as? [[String: Any]],
-                  let info = list.first(where: { windowKey(in: $0) == key }),
-                  let bounds = windowBounds(in: info) else {
+            guard
+                let list = CGWindowListCopyWindowInfo(
+                    [.optionOnScreenAboveWindow, .optionIncludingWindow, .excludeDesktopElements],
+                    key.cgWindowID
+                ) as? [[String: Any]],
+                let info = list.first(where: { windowKey(in: $0) == key }),
+                let bounds = windowBounds(in: info)
+            else {
                 continue
             }
             frames[key] = bounds
@@ -131,14 +140,15 @@ enum WindowLiftCGWindowProbe {
     ) -> WindowLiftCGCandidate? {
         for info in list {
             guard number(in: info, key: kCGWindowLayer)?.intValue == 0,
-                  let key = windowKey(in: info),
-                  key.pid != selfPID,
-                  let bounds = windowBounds(in: info),
-                  bounds.intersects(screenCGFrame),
-                  bounds.width > screenCGFrame.width * 0.7,
-                  bounds.width >= 80,
-                  bounds.height >= 40,
-                  (number(in: info, key: kCGWindowAlpha)?.doubleValue ?? 1) > 0 else {
+                let key = windowKey(in: info),
+                key.pid != selfPID,
+                let bounds = windowBounds(in: info),
+                bounds.intersects(screenCGFrame),
+                bounds.width > screenCGFrame.width * 0.7,
+                bounds.width >= 80,
+                bounds.height >= 40,
+                (number(in: info, key: kCGWindowAlpha)?.doubleValue ?? 1) > 0
+            else {
                 continue
             }
             return WindowLiftCGCandidate(key: key, quartzFrame: bounds)
@@ -155,19 +165,20 @@ enum WindowLiftCGWindowProbe {
     ) -> WindowLiftCGCandidate? {
         for info in list {
             guard number(in: info, key: kCGWindowLayer)?.intValue == 0,
-                  let key = windowKey(in: info),
-                  key.pid != selfPID,
-                  let bounds = windowBounds(in: info),
-                  bounds.intersects(context.screenCGFrame),
-                  bounds.width >= 80,
-                  bounds.height >= 40,
-                  (number(in: info, key: kCGWindowAlpha)?.doubleValue ?? 1) > 0,
-                  WindowLiftAvoidance.isLiftCandidate(
-                      quartzFrame: bounds,
-                      isTracked: trackedKeys.contains(key),
-                      context: context,
-                      includesTiles: includesTiles
-                  ) else {
+                let key = windowKey(in: info),
+                key.pid != selfPID,
+                let bounds = windowBounds(in: info),
+                bounds.intersects(context.screenCGFrame),
+                bounds.width >= 80,
+                bounds.height >= 40,
+                (number(in: info, key: kCGWindowAlpha)?.doubleValue ?? 1) > 0,
+                WindowLiftAvoidance.isLiftCandidate(
+                    quartzFrame: bounds,
+                    isTracked: trackedKeys.contains(key),
+                    context: context,
+                    includesTiles: includesTiles
+                )
+            else {
                 continue
             }
             return WindowLiftCGCandidate(key: key, quartzFrame: bounds)
@@ -177,8 +188,9 @@ enum WindowLiftCGWindowProbe {
 
     private static func windowKey(in info: [String: Any]) -> WindowLiftAvoidance.WindowKey? {
         guard let pid = number(in: info, key: kCGWindowOwnerPID)?.int32Value,
-              let windowID = number(in: info, key: kCGWindowNumber)?.uint32Value,
-              windowID != 0 else {
+            let windowID = number(in: info, key: kCGWindowNumber)?.uint32Value,
+            windowID != 0
+        else {
             return nil
         }
         return WindowLiftAvoidance.WindowKey(pid: pid, cgWindowID: windowID)
@@ -289,9 +301,7 @@ final class WindowLiftAvoidanceController {
     private var trackedProbeTask: Task<Void, Never>?
     private var restoreTask: Task<Void, Never>?
     private var writeTasks: [WindowLiftAvoidance.WindowKey: Task<Void, Never>] = [:]
-    private var writeDrainTasks: [
-        WindowLiftAvoidance.WindowKey: [Task<Void, Never>]
-    ] = [:]
+    private var writeDrainTasks: [WindowLiftAvoidance.WindowKey: [Task<Void, Never>]] = [:]
     private var workspaceObservers: [NSObjectProtocol] = []
     private var geometryObserver: FrontmostWindowGeometryObserver?
     private var states: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.SessionState] = [:]
@@ -306,9 +316,7 @@ final class WindowLiftAvoidanceController {
     private var detourCarries: [WindowLiftAvoidance.WindowKey: DetourCarry] = [:]
     private var observationWatermarks: [WindowLiftAvoidance.WindowKey: UInt64] = [:]
     private var validationGenerations: [WindowLiftAvoidance.WindowKey: UInt64] = [:]
-    private var lastTraceClassifications: [
-        WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.FrameClassification
-    ] = [:]
+    private var lastTraceClassifications: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.FrameClassification] = [:]
     /// 宿主上一次给出的上下文集合（每屏一份）。集合一变 = 还原全部已抬窗口、重扫（今天换屏行为的推广）。
     private var lastContexts: [WindowLiftAvoidanceContext] = []
     /// 每个会话归属的那块屏的上下文（多屏下各会话不同屏）。随 `states` 增删，探测时按它分别处理。
@@ -434,11 +442,13 @@ final class WindowLiftAvoidanceController {
         writeTasks.removeAll()
         writeDrainTasks.removeAll()
 
-        logger.notice("""
+        logger.notice(
+            """
             lift frozen reason=\(reason, privacy: .public) \
             sessions=\(self.states.count, privacy: .public) \
             pending=\(self.pendingRestorations.count, privacy: .public)
-            """)
+            """
+        )
     }
 
     /// 解冻收敛：writer 已经被取消的 `.writing` 会话不可能自己走完，就地清掉。
@@ -526,15 +536,19 @@ final class WindowLiftAvoidanceController {
         updatePollTimerLifecycle()
         poll()
         if traceEnabled {
-            logger.info("window lift trace started animated=\(self.usesAnimatedLift, privacy: .public) tiles=\(self.includesTiles, privacy: .public)")
+            logger.info(
+                "window lift trace started animated=\(self.usesAnimatedLift, privacy: .public) tiles=\(self.includesTiles, privacy: .public)"
+            )
         }
     }
 
     func stop() {
         // 冻结之后 isEnabled 和 pollTimer 都已经清掉，只看这两个条件会让 stop() 空转、
         // 待还原的窗口永远回不去——所以还得看有没有欠着的还原。
-        guard isEnabled || pollTimer != nil || geometryObserver != nil
-            || !states.isEmpty || !pendingRestorations.isEmpty else { return }
+        guard
+            isEnabled || pollTimer != nil || geometryObserver != nil
+                || !states.isEmpty || !pendingRestorations.isEmpty
+        else { return }
         tracePollSummary(reason: "stop")
         isEnabled = false
         pollTimer?.invalidate()
@@ -568,32 +582,36 @@ final class WindowLiftAvoidanceController {
 
     private func subscribeWorkspaceNotifications() {
         let center = NSWorkspace.shared.notificationCenter
-        workspaceObservers.append(center.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            let activePID = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
-                .processIdentifier
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.cancelWrites(except: activePID)
-                self.geometryObserver?.activate(pid: activePID)
-                self.requestEventPoll()
+        workspaceObservers.append(
+            center.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                let activePID = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
+                    .processIdentifier
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.cancelWrites(except: activePID)
+                    self.geometryObserver?.activate(pid: activePID)
+                    self.requestEventPoll()
+                }
             }
-        })
-        workspaceObservers.append(center.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
-                .processIdentifier
-            Task { @MainActor [weak self] in
-                guard let self, let pid else { return }
-                self.removeStates(forPID: pid)
+        )
+        workspaceObservers.append(
+            center.addObserver(
+                forName: NSWorkspace.didTerminateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
+                    .processIdentifier
+                Task { @MainActor [weak self] in
+                    guard let self, let pid else { return }
+                    self.removeStates(forPID: pid)
+                }
             }
-        })
+        )
     }
 
     private func hostContexts() -> [WindowLiftAvoidanceContext] {
@@ -672,7 +690,8 @@ final class WindowLiftAvoidanceController {
         // The old fixed 0.2s timer always supplied one more convergence scan after a
         // transient validation/session clear. Preserve that behavior when dropping to idle.
         if previousInterval == WindowLiftAvoidance.globalDetectionInterval,
-           interval == WindowLiftAvoidance.PollCadence.idleInterval {
+            interval == WindowLiftAvoidance.PollCadence.idleInterval
+        {
             Task { @MainActor [weak self] in self?.requestEventPoll() }
         }
     }
@@ -770,9 +789,10 @@ final class WindowLiftAvoidanceController {
 
     private func probeTrackedFrames() {
         guard isEnabled,
-              restoreTask == nil,
-              trackedProbeTask == nil,
-              !lastContexts.isEmpty else {
+            restoreTask == nil,
+            trackedProbeTask == nil,
+            !lastContexts.isEmpty
+        else {
             updateTrackedProbeLifecycle()
             return
         }
@@ -857,8 +877,9 @@ final class WindowLiftAvoidanceController {
         traceClassification(classification, for: key)
 
         if case let .writing(attempt) = state,
-           validationGenerations[key] == attempt.generation,
-           classification == .external {
+            validationGenerations[key] == attempt.generation,
+            classification == .external
+        {
             // The bounded CG/AX confirmation owns zoom-tail movement until it either stabilizes or
             // returns candidateMoved. No AX write has happened yet, so never suppress this frame.
             return true
@@ -866,7 +887,8 @@ final class WindowLiftAvoidanceController {
 
         if case .lifted = state, classification == .native {
             guard NSRunningApplication(processIdentifier: key.pid)?.isActive == true,
-                  hostContexts().contains(context) else {
+                hostContexts().contains(context)
+            else {
                 return true
             }
             if restoreUserFrameIfZoomToggled(for: key, state: state, frames: frames) {
@@ -952,8 +974,10 @@ final class WindowLiftAvoidanceController {
         let screenCGFrames = contexts.map(\.screenCGFrame)
         for (index, context) in contexts.enumerated() {
             guard let candidate = result.candidatesByScreenIndex[index],
-                  WindowLiftAvoidance.owningContextIndex(for: candidate.quartzFrame, screenCGFrames: screenCGFrames) == index,
-                  !reconciledKeys.contains(candidate.key) else { continue }
+                WindowLiftAvoidance.owningContextIndex(for: candidate.quartzFrame, screenCGFrames: screenCGFrames)
+                    == index,
+                !reconciledKeys.contains(candidate.key)
+            else { continue }
             if handleScanCandidate(
                 candidate,
                 context: context,
@@ -970,10 +994,12 @@ final class WindowLiftAvoidanceController {
         context: WindowLiftAvoidanceContext,
         observationGeneration: UInt64
     ) -> Bool {
-        guard acceptObservation(
-            for: candidate.key,
-            generation: observationGeneration
-        ) else {
+        guard
+            acceptObservation(
+                for: candidate.key,
+                generation: observationGeneration
+            )
+        else {
             return false
         }
         let appKitFrame = WindowLiftAvoidance.appKitFrame(
@@ -988,21 +1014,24 @@ final class WindowLiftAvoidanceController {
                 targetFrame: suppressed.targetAppKit
             )
             traceClassification(classification, for: candidate.key)
-            guard classification == .native
-                || context.geometry.suppressionReleasesOnNewFrame(
-                    appKitFrame,
-                    suppressedNative: suppressed.nativeAppKit,
-                    userEra: userEraSuppressedKeys.contains(candidate.key),
-                    includesTiles: includesTiles
-                ) else {
+            guard
+                classification == .native
+                    || context.geometry.suppressionReleasesOnNewFrame(
+                        appKitFrame,
+                        suppressedNative: suppressed.nativeAppKit,
+                        userEra: userEraSuppressedKeys.contains(candidate.key),
+                        includesTiles: includesTiles
+                    )
+            else {
                 return false
             }
             if classification == .native,
-               let carry = detourCarries[candidate.key],
-               WindowLiftAvoidance.isDetourReturn(
-                   clearedAt: carry.clearedAt,
-                   at: ProcessInfo.processInfo.systemUptime
-               ) {
+                let carry = detourCarries[candidate.key],
+                WindowLiftAvoidance.isDetourReturn(
+                    clearedAt: carry.clearedAt,
+                    at: ProcessInfo.processInfo.systemUptime
+                )
+            {
                 detourReturn = (carry, suppressed)
             }
             clearSuppression(for: candidate.key)
@@ -1013,21 +1042,24 @@ final class WindowLiftAvoidanceController {
                 )
             }
         }
-        guard let targetFrame = context.geometry.liftTargetFrame(
-                  for: appKitFrame,
-                  includesTiles: includesTiles
-              ),
-              let app = NSRunningApplication(processIdentifier: candidate.key.pid),
-              app.isActive,
-              !app.isTerminated,
-              app.activationPolicy == .regular || app.activationPolicy == .accessory else {
+        guard
+            let targetFrame = context.geometry.liftTargetFrame(
+                for: appKitFrame,
+                includesTiles: includesTiles
+            ),
+            let app = NSRunningApplication(processIdentifier: candidate.key.pid),
+            app.isActive,
+            !app.isTerminated,
+            app.activationPolicy == .regular || app.activationPolicy == .accessory
+        else {
             return false
         }
 
         if let state = states[candidate.key],
-           let frames = managedFrames[candidate.key],
-           WindowLiftAvoidance.framesMatch(appKitFrame, frames.nativeAppKit),
-           restoreUserFrameIfZoomToggled(for: candidate.key, state: state, frames: frames) {
+            let frames = managedFrames[candidate.key],
+            WindowLiftAvoidance.framesMatch(appKitFrame, frames.nativeAppKit),
+            restoreUserFrameIfZoomToggled(for: candidate.key, state: state, frames: frames)
+        {
             return true
         }
 
@@ -1074,7 +1106,8 @@ final class WindowLiftAvoidanceController {
         var reconciled: Set<WindowLiftAvoidance.WindowKey> = []
         for key in Array(states.keys) {
             guard let quartzFrame = quartzFrames[key],
-                  let context = sessionContexts[key], contexts.contains(context) else { continue }
+                let context = sessionContexts[key], contexts.contains(context)
+            else { continue }
             if handleTrackedObservation(
                 quartzFrame,
                 for: key,
@@ -1150,7 +1183,8 @@ final class WindowLiftAvoidanceController {
     ) {
         let key = candidate.key
         guard case let .writing(attempt) = states[key],
-              attempt.generation == generation else {
+            attempt.generation == generation
+        else {
             return
         }
         let nativeQuartz = WindowLiftAvoidance.quartzFrame(
@@ -1298,21 +1332,25 @@ final class WindowLiftAvoidanceController {
                 lastTransientStage = .candidateMoved
                 continue
             }
-            guard let handle = reader.captureHandle(
-                forPID: candidate.key.pid,
-                cgWindowID: candidate.key.cgWindowID,
-                messagingTimeout: windowLiftAXMessagingTimeout
-            ) else {
+            guard
+                let handle = reader.captureHandle(
+                    forPID: candidate.key.pid,
+                    cgWindowID: candidate.key.cgWindowID,
+                    messagingTimeout: windowLiftAXMessagingTimeout
+                )
+            else {
                 lastTransientStage = .handleUnavailable
                 continue
             }
 
             let element = handle.element
-            guard let role = reader.stringAttribute(
-                kAXRoleAttribute as CFString,
-                from: element,
-                maxAttempts: 1
-            ) else {
+            guard
+                let role = reader.stringAttribute(
+                    kAXRoleAttribute as CFString,
+                    from: element,
+                    maxAttempts: 1
+                )
+            else {
                 lastTransientStage = .roleUnavailable
                 continue
             }
@@ -1335,10 +1373,12 @@ final class WindowLiftAvoidanceController {
                 }
                 return .unsupported(.minimized)
             }
-            guard let confirmedAXFrame = reader.frame(
-                of: element,
-                messagingTimeout: windowLiftAXMessagingTimeout
-            ) else {
+            guard
+                let confirmedAXFrame = reader.frame(
+                    of: element,
+                    messagingTimeout: windowLiftAXMessagingTimeout
+                )
+            else {
                 lastTransientStage = .frameUnavailable
                 continue
             }
@@ -1356,15 +1396,18 @@ final class WindowLiftAvoidanceController {
                 continue
             }
 
-            guard WindowLiftAvoidance.samplesAreStable(
-                initialCGFrame: candidate.quartzFrame,
-                confirmedCGFrame: confirmedCGFrame,
-                confirmedAXFrame: confirmedAXFrame
-            ) else {
-                lastTransientStage = WindowLiftAvoidance.samplesAreStable(
-                    confirmedCGFrame,
-                    comparedTo: candidate.quartzFrame
-                ) ? .frameMismatch : .candidateMoved
+            guard
+                WindowLiftAvoidance.samplesAreStable(
+                    initialCGFrame: candidate.quartzFrame,
+                    confirmedCGFrame: confirmedCGFrame,
+                    confirmedAXFrame: confirmedAXFrame
+                )
+            else {
+                lastTransientStage =
+                    WindowLiftAvoidance.samplesAreStable(
+                        confirmedCGFrame,
+                        comparedTo: candidate.quartzFrame
+                    ) ? .frameMismatch : .candidateMoved
                 continue
             }
 
@@ -1455,16 +1498,17 @@ final class WindowLiftAvoidanceController {
                     // 仍未到位才清会话交还给下一轮扫描。
                     try? await Task.sleep(nanoseconds: 150_000_000)
                     if !Task.isCancelled,
-                       let settledFrame = reader.frame(
-                           of: element,
-                           messagingTimeout: windowLiftAXMessagingTimeout
-                       ),
-                       WindowLiftAvoidance.framesMatch(settledFrame, targetFrame) {
+                        let settledFrame = reader.frame(
+                            of: element,
+                            messagingTimeout: windowLiftAXMessagingTimeout
+                        ),
+                        WindowLiftAvoidance.framesMatch(settledFrame, targetFrame)
+                    {
                         return .completed(settledFrame, reliftCount: initialReliftCount, anomalies: [anomaly])
                     }
                     return .externalFrame(actualFrame, anomalies: [anomaly])
                 case let .clearSession(frame),
-                     let .restartFromNative(frame, _):
+                    let .restartFromNative(frame, _):
                     // Instant mode owns exactly one AX write. A mismatch that did not mutate the
                     // window clears this attempt and lets the next CG observation start cleanly.
                     return .externalFrame(frame, anomalies: [anomaly])
@@ -1587,20 +1631,26 @@ final class WindowLiftAvoidanceController {
                             anomalies: anomalies
                         )
                     case let .clearSession(frame):
-                        recordBounded(WriteAnomaly(
-                            reason: reason,
-                            rollback: rollback,
-                            decision: decision,
-                            progress: 1
-                        ), in: &anomalies)
+                        recordBounded(
+                            WriteAnomaly(
+                                reason: reason,
+                                rollback: rollback,
+                                decision: decision,
+                                progress: 1
+                            ),
+                            in: &anomalies
+                        )
                         return .externalFrame(frame, anomalies: anomalies)
                     case let .restartFromNative(frame, nextReliftCount):
-                        recordBounded(WriteAnomaly(
-                            reason: reason,
-                            rollback: rollback,
-                            decision: decision,
-                            progress: 1
-                        ), in: &anomalies)
+                        recordBounded(
+                            WriteAnomaly(
+                                reason: reason,
+                                rollback: rollback,
+                                decision: decision,
+                                progress: 1
+                            ),
+                            in: &anomalies
+                        )
                         let safeRollback = rollbackAfterAnimationFailure(
                             rollback,
                             reader: reader,
@@ -1616,20 +1666,26 @@ final class WindowLiftAvoidanceController {
                             anomalies: anomalies
                         )
                     case let .reliftLimitReached(frame, count):
-                        recordBounded(WriteAnomaly(
-                            reason: reason,
-                            rollback: rollback,
-                            decision: decision,
-                            progress: 1
-                        ), in: &anomalies)
+                        recordBounded(
+                            WriteAnomaly(
+                                reason: reason,
+                                rollback: rollback,
+                                decision: decision,
+                                progress: 1
+                            ),
+                            in: &anomalies
+                        )
                         return .reliftLimitReached(frame, reliftCount: count, anomalies: anomalies)
                     case .abandonWriteFailed:
-                        recordBounded(WriteAnomaly(
-                            reason: reason,
-                            rollback: rollback,
-                            decision: decision,
-                            progress: 1
-                        ), in: &anomalies)
+                        recordBounded(
+                            WriteAnomaly(
+                                reason: reason,
+                                rollback: rollback,
+                                decision: decision,
+                                progress: 1
+                            ),
+                            in: &anomalies
+                        )
                         let safeRollback = rollbackAfterAnimationFailure(
                             rollback,
                             reader: reader,
@@ -1804,11 +1860,13 @@ final class WindowLiftAvoidanceController {
             fromQuartz: targetFrame,
             primaryScreenHeight: primaryScreenHeight
         )
-        guard !WindowLiftAvoidance.framesMatch(
-            actualAppKit,
-            targetAppKit,
-            tolerance: WindowLiftAvoidance.verificationTolerance
-        ) else {
+        guard
+            !WindowLiftAvoidance.framesMatch(
+                actualAppKit,
+                targetAppKit,
+                tolerance: WindowLiftAvoidance.verificationTolerance
+            )
+        else {
             return .completed(actualFrame, reliftCount: reliftCount, anomalies: anomalies)
         }
 
@@ -1854,11 +1912,13 @@ final class WindowLiftAvoidanceController {
         // verificationMismatch 同样携带真实 actual：慢应用屏（1x 外接屏）上写后立刻回读
         // 常拿到旧值，按 terminal 处理会在第一帧 ~2pt 缓动步长上必然放弃。
         case let .initialFrameMismatch(_, actualFrame),
-             let .verificationMismatch(_, actualFrame):
-            failure = .initialFrameMismatch(actualFrame: WindowLiftAvoidance.appKitFrame(
-                fromQuartz: actualFrame,
-                primaryScreenHeight: primaryScreenHeight
-            ))
+            let .verificationMismatch(_, actualFrame):
+            failure = .initialFrameMismatch(
+                actualFrame: WindowLiftAvoidance.appKitFrame(
+                    fromQuartz: actualFrame,
+                    primaryScreenHeight: primaryScreenHeight
+                )
+            )
         default:
             failure = .terminalWriteFailure
         }
@@ -1974,7 +2034,8 @@ final class WindowLiftAvoidanceController {
         currentManagedFrame: CGRect
     ) -> AXWindowFrameRollbackResult {
         guard rollback == .notRequested,
-              !WindowLiftAvoidance.framesMatch(currentManagedFrame, nativeFrame) else {
+            !WindowLiftAvoidance.framesMatch(currentManagedFrame, nativeFrame)
+        else {
             return rollback
         }
         return rollbackManagedFrame(
@@ -1992,11 +2053,13 @@ final class WindowLiftAvoidanceController {
         attemptedFrame: CGRect
     ) {
         let currentFrame = reader.frame(of: element, messagingTimeout: windowLiftAXMessagingTimeout)
-        guard case let .restore(frame) = WindowLiftAvoidance.rollbackDecision(
-            originalFrame: nativeFrame,
-            attemptedFrame: attemptedFrame,
-            currentFrame: currentFrame
-        ) else {
+        guard
+            case let .restore(frame) = WindowLiftAvoidance.rollbackDecision(
+                originalFrame: nativeFrame,
+                attemptedFrame: attemptedFrame,
+                currentFrame: currentFrame
+            )
+        else {
             return
         }
         _ = reader.setFrame(
@@ -2014,9 +2077,10 @@ final class WindowLiftAvoidanceController {
         context: WindowLiftAvoidanceContext
     ) -> Bool {
         guard hostContexts().contains(context),
-              NSRunningApplication(processIdentifier: key.pid)?.isActive == true,
-              case let .writing(attempt) = states[key],
-              attempt.generation == generation else {
+            NSRunningApplication(processIdentifier: key.pid)?.isActive == true,
+            case let .writing(attempt) = states[key],
+            attempt.generation == generation
+        else {
             return false
         }
         return true
@@ -2181,7 +2245,8 @@ final class WindowLiftAvoidanceController {
     ) {
         for anomaly in anomalies.prefix(4) {
             let progress = String(format: "%.3f", anomaly.progress)
-            let message = "lift animation anomaly pid=\(key.pid) wid=\(key.cgWindowID) progress=\(progress) reason=\(String(describing: anomaly.reason)) decision=\(String(describing: anomaly.decision)) rollback=\(String(describing: anomaly.rollback))"
+            let message =
+                "lift animation anomaly pid=\(key.pid) wid=\(key.cgWindowID) progress=\(progress) reason=\(String(describing: anomaly.reason)) decision=\(String(describing: anomaly.decision)) rollback=\(String(describing: anomaly.rollback))"
             if terminal {
                 logger.error("\(message, privacy: .public)")
             } else {
@@ -2328,12 +2393,14 @@ final class WindowLiftAvoidanceController {
     /// the double-click interval (or in one tick) are a double-click at the pointer's location.
     private func sampleClicks() {
         let count = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
-        guard let click = clickSampler.sample(
-            count: count,
-            location: NSEvent.mouseLocation,
-            at: ProcessInfo.processInfo.systemUptime,
-            doubleClickInterval: NSEvent.doubleClickInterval + Self.trackedProbeInterval
-        ) else { return }
+        guard
+            let click = clickSampler.sample(
+                count: count,
+                location: NSEvent.mouseLocation,
+                at: ProcessInfo.processInfo.systemUptime,
+                doubleClickInterval: NSEvent.doubleClickInterval + Self.trackedProbeInterval
+            )
+        else { return }
         lastDoubleClick = click
         if traceEnabled {
             logger.info(
@@ -2355,11 +2422,12 @@ final class WindowLiftAvoidanceController {
         }
         for (key, quartzFrame) in quartzFrames {
             guard states[key] == nil,
-                  pendingRestorations[key] == nil,
-                  let index = WindowLiftAvoidance.owningContextIndex(
-                      for: quartzFrame,
-                      screenCGFrames: screenCGFrames
-                  ) else { continue }
+                pendingRestorations[key] == nil,
+                let index = WindowLiftAvoidance.owningContextIndex(
+                    for: quartzFrame,
+                    screenCGFrames: screenCGFrames
+                )
+            else { continue }
             let context = contexts[index]
             let frame = WindowLiftAvoidance.appKitFrame(
                 fromQuartz: quartzFrame,
@@ -2396,12 +2464,13 @@ final class WindowLiftAvoidanceController {
         frames: ManagedFrames
     ) -> Bool {
         guard case let .lifted(session) = state,
-              WindowLiftAvoidance.isUserZoomToggle(
-                  lastDoubleClick,
-                  liftedFrame: frames.targetAppKit,
-                  settledAt: session.settledAt,
-                  at: ProcessInfo.processInfo.systemUptime
-              ) else {
+            WindowLiftAvoidance.isUserZoomToggle(
+                lastDoubleClick,
+                liftedFrame: frames.targetAppKit,
+                settledAt: session.settledAt,
+                at: ProcessInfo.processInfo.systemUptime
+            )
+        else {
             return false
         }
         lastDoubleClick = nil
@@ -2459,22 +2528,25 @@ final class WindowLiftAvoidanceController {
     ) async -> RestoreOutcome {
         if let expected = expectedStartTime {
             guard let current = ProcessLiveness.startTime(pid: key.pid),
-                  current.tv_sec == expected.tv_sec,
-                  current.tv_usec == expected.tv_usec else {
+                current.tv_sec == expected.tv_sec,
+                current.tv_usec == expected.tv_usec
+            else {
                 return .handled
             }
         }
         if liveWindowKeys?.contains(key) == false { return .handled }
 
-        guard let handle = reader.captureHandle(
-                  forPID: key.pid,
-                  cgWindowID: key.cgWindowID,
-                  messagingTimeout: windowLiftAXMessagingTimeout
-              ),
-              let currentAXFrame = reader.frame(
-                  of: handle.element,
-                  messagingTimeout: windowLiftAXMessagingTimeout
-              ) else {
+        guard
+            let handle = reader.captureHandle(
+                forPID: key.pid,
+                cgWindowID: key.cgWindowID,
+                messagingTimeout: windowLiftAXMessagingTimeout
+            ),
+            let currentAXFrame = reader.frame(
+                of: handle.element,
+                messagingTimeout: windowLiftAXMessagingTimeout
+            )
+        else {
             // 多半是还没拿到辅助功能权限。留在队列里，等授权回来再还。
             return .unreachable
         }
@@ -2554,7 +2626,7 @@ final class WindowLiftAvoidanceController {
                 writtenFrames += 1
                 return WindowLiftAvoidance.framesMatch(actual, end) ? .done : .proceed
             case let .failure(.initialFrameMismatch(_, actual), _),
-                 let .failure(.verificationMismatch(_, actual), _):
+                let .failure(.verificationMismatch(_, actual), _):
                 switch WindowLiftAvoidance.userRestoreObservation(actual, from: start, to: end) {
                 case .reached:
                     lastAcknowledged = actual
@@ -2578,14 +2650,16 @@ final class WindowLiftAvoidanceController {
             )
         }
         func write(_ frame: CGRect) -> Step {
-            absorb(reader.setFrame(
-                frame,
-                for: element,
-                messagingTimeout: windowLiftAXMessagingTimeout,
-                verificationTolerance: WindowLiftAvoidance.verificationTolerance,
-                onlyIfCurrentMatches: lastAcknowledged,
-                restoreOnFailureTo: nil
-            ))
+            absorb(
+                reader.setFrame(
+                    frame,
+                    for: element,
+                    messagingTimeout: windowLiftAXMessagingTimeout,
+                    verificationTolerance: WindowLiftAvoidance.verificationTolerance,
+                    onlyIfCurrentMatches: lastAcknowledged,
+                    restoreOnFailureTo: nil
+                )
+            )
         }
 
         while ProcessInfo.processInfo.systemUptime - startedAt < duration {
@@ -2653,7 +2727,8 @@ final class WindowLiftAvoidanceController {
         }.map { screen -> IssueScreen in
             let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
             return IssueScreen(
-                width: Int(screen.frame.width), height: Int(screen.frame.height),
+                width: Int(screen.frame.width),
+                height: Int(screen.frame.height),
                 scale: Double(screen.backingScaleFactor),
                 builtIn: number.map { CGDisplayIsBuiltin(CGDirectDisplayID($0.uint32Value)) != 0 } ?? false
             )

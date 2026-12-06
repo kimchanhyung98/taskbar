@@ -22,7 +22,8 @@ enum BarArrowCursorDecision: String {
     ) -> Self {
         guard panelVisible else { return .panelHidden }
         guard let dockWindowNumber, dockWindowNumber > 0,
-              frontmostWindowNumber == dockWindowNumber else { return .differentWindow }
+            frontmostWindowNumber == dockWindowNumber
+        else { return .differentWindow }
         guard pointInContent else { return .outsideContent }
         guard !pointInGrip else { return .resizeGrip }
         guard pressedMouseButtons == 0 else { return .mouseButtonPressed }

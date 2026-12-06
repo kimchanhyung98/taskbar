@@ -39,18 +39,38 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
-    private let permissionWarningItem = NSMenuItem(title: String(localized: "Accessibility Permission Required"), action: #selector(openAccessibilitySettings), keyEquivalent: "")
+    private let permissionWarningItem = NSMenuItem(
+        title: String(localized: "Accessibility Permission Required"),
+        action: #selector(openAccessibilitySettings),
+        keyEquivalent: ""
+    )
     private let permissionWarningSeparator = NSMenuItem.separator()
-    private let settingsItem = NSMenuItem(title: String(localized: "Settings…"), action: #selector(showSettings), keyEquivalent: ",")
+    private let settingsItem = NSMenuItem(
+        title: String(localized: "Settings…"),
+        action: #selector(showSettings),
+        keyEquivalent: ","
+    )
     /// 登录项 2026-08-24 当天两度搬家：随菜单去重挪去设置窗口，owner 复议后**回到菜单做第一项**、
     /// 设置窗口不再放（仍不重复）。别再挪回设置窗口，除非 owner 再开口。
-    private let launchAtLoginItem = NSMenuItem(title: String(localized: "Open at Login"), action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
-    private let openLoginItemsSettingsItem = NSMenuItem(title: String(localized: "Open Login Items Settings…"), action: #selector(openLoginItemsSettings), keyEquivalent: "")
+    private let launchAtLoginItem = NSMenuItem(
+        title: String(localized: "Open at Login"),
+        action: #selector(toggleLaunchAtLogin),
+        keyEquivalent: ""
+    )
+    private let openLoginItemsSettingsItem = NSMenuItem(
+        title: String(localized: "Open Login Items Settings…"),
+        action: #selector(openLoginItemsSettings),
+        keyEquivalent: ""
+    )
     /// The menu's one update row, always present: 「检查更新…」, or 「安装 vX.Y.Z…」 with a red dot
     /// while an update waits — the dot has to be seen even when nobody went looking. Both
     /// states run the same Sparkle check, and swapping text instead of adding a row keeps the
     /// menu's height fixed while it is on screen (a taskbar-anchored menu would drift).
-    private let updateItem = NSMenuItem(title: String(localized: "Check for Updates…"), action: #selector(checkForUpdates), keyEquivalent: "")
+    private let updateItem = NSMenuItem(
+        title: String(localized: "Check for Updates…"),
+        action: #selector(checkForUpdates),
+        keyEquivalent: ""
+    )
     /// 钨极组的分组标题，恒不可点（title 在 refreshEdgeSectionTitle 里随热键注册状态落）。
     private let edgeSectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let edgeSectionHeader = MenuStaticSectionHeaderView(title: "")
@@ -60,19 +80,29 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     /// 分组标题，恒不可点（title 在 configureMenu 里落）。
     private let nativeDockSectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let nativeDockSectionHeader = MenuStaticSectionHeaderView(title: AutoHideToggleMenuModel.nativeDockSectionTitle)
+    private let nativeDockSectionHeader = MenuStaticSectionHeaderView(
+        title: AutoHideToggleMenuModel.nativeDockSectionTitle
+    )
     /// 滑块草稿的唯一提交入口，默认隐藏。承载的是**真按钮**而不是普通菜单文字行：
     /// 做成菜单行时它和邻居（「打开系统 Dock 设置…」）视觉权重一样，混在菜单里不显眼，
     /// 而用户刚拖完滑块视线还在滑块上，错过它就从「会闪但生效了」变成
     /// 「以为设好了其实没生效」——比原来的闪更糟（owner 2026-08-02 验收时指出）。
     private let nativeDockApplyItem = NSMenuItem()
     private let nativeDockApplyRow = NativeDockApplyRowView()
-    private let openNativeDockSettingsItem = NSMenuItem(title: String(localized: "Dock Settings…"), action: #selector(openNativeDockSettings), keyEquivalent: "")
+    private let openNativeDockSettingsItem = NSMenuItem(
+        title: String(localized: "Dock Settings…"),
+        action: #selector(openNativeDockSettings),
+        keyEquivalent: ""
+    )
     /// 「单/多屏模式 ▸」：二级子菜单，单屏 / 多屏两组（owner 2026-08-26 把这个
     /// 设置从设置窗口搬到菜单，不两边都放）。做成子菜单是为了**主菜单只多一行、高度恒定**——
     /// 屏幕数变化不会改主菜单高度，任务条那条按左上角定位的路径就不会漂。
     /// 整行的显隐只允许在 `prepareMenuForPresentation` 翻转（菜单开着时增删行的老规矩）。
-    private let taskbarScreenItem = NSMenuItem(title: String(localized: "Single/Multi-Display Mode"), action: nil, keyEquivalent: "")
+    private let taskbarScreenItem = NSMenuItem(
+        title: String(localized: "Single/Multi-Display Mode"),
+        action: nil,
+        keyEquivalent: ""
+    )
     /// Shown and hidden together with `taskbarScreenItem`: alone it would sit right under the
     /// separator above this block and draw two lines in a row.
     private let taskbarScreenSeparator = NSMenuItem.separator()
@@ -85,10 +115,26 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// Always present (rows must not be added or removed while the menu is up); state lands in
     /// `refreshTaskbarPreferenceStates`.
     private lazy var taskbarToggleTiles = MenuToggleTileRowView(specs: [
-        MenuToggleTileSpec(glyph: .shelf, shortTitle: String(localized: "Shelf"), fullTitle: String(localized: "Show Shelf")) { [weak self] in self?.toggleShowShelf() },
-        MenuToggleTileSpec(glyph: .trash, shortTitle: String(localized: "Trash"), fullTitle: String(localized: "Show Trash")) { [weak self] in self?.toggleShowTrash() },
-        MenuToggleTileSpec(glyph: .hoverName, shortTitle: String(localized: "Name on Hover"), fullTitle: String(localized: "Show app name on hover")) { [weak self] in self?.toggleHoverName() },
-        MenuToggleTileSpec(glyph: .avoidTaskbar, shortTitle: String(localized: "Avoid Taskbar"), fullTitle: String(localized: "Keep maximized windows above the taskbar")) { [weak self] in self?.toggleWindowLift() },
+        MenuToggleTileSpec(
+            glyph: .shelf,
+            shortTitle: String(localized: "Shelf"),
+            fullTitle: String(localized: "Show Shelf")
+        ) { [weak self] in self?.toggleShowShelf() },
+        MenuToggleTileSpec(
+            glyph: .trash,
+            shortTitle: String(localized: "Trash"),
+            fullTitle: String(localized: "Show Trash")
+        ) { [weak self] in self?.toggleShowTrash() },
+        MenuToggleTileSpec(
+            glyph: .hoverName,
+            shortTitle: String(localized: "Name on Hover"),
+            fullTitle: String(localized: "Show app name on hover")
+        ) { [weak self] in self?.toggleHoverName() },
+        MenuToggleTileSpec(
+            glyph: .avoidTaskbar,
+            shortTitle: String(localized: "Avoid Taskbar"),
+            fullTitle: String(localized: "Keep maximized windows above the taskbar")
+        ) { [weak self] in self?.toggleWindowLift() },
     ])
     private let nativeDockSliderView: PreferenceSliderMenuItemView
     private let edgeSliderView: PreferenceSliderMenuItemView
@@ -96,17 +142,19 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let taskbarSizeSectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let taskbarSizeSliderView = TaskbarSizeMenuItemView(accessibilityTitle: String(localized: "Taskbar Size"))
 
-    init(store: AppSettingsStore,
-         settingsCoordinator: SettingsCoordinator,
-         isAccessibilityTrusted: @escaping () -> Bool,
-         onShowDebugConsole: @escaping () -> Void,
-         onExportDebugSnapshot: @escaping () -> Void,
-         onShowSettings: @escaping () -> Void,
-         onMenuVisibilityChanged: @escaping (Bool) -> Void = { _ in },
-         onQuit: @escaping () -> Void,
-         hotKeyGlyphs: @escaping () -> String,
-         isToggleHotKeyRegistered: @escaping () -> Bool = { false },
-         connectedScreens: @escaping () -> [(uuid: String, title: String)] = { [] }) {
+    init(
+        store: AppSettingsStore,
+        settingsCoordinator: SettingsCoordinator,
+        isAccessibilityTrusted: @escaping () -> Bool,
+        onShowDebugConsole: @escaping () -> Void,
+        onExportDebugSnapshot: @escaping () -> Void,
+        onShowSettings: @escaping () -> Void,
+        onMenuVisibilityChanged: @escaping (Bool) -> Void = { _ in },
+        onQuit: @escaping () -> Void,
+        hotKeyGlyphs: @escaping () -> String,
+        isToggleHotKeyRegistered: @escaping () -> Bool = { false },
+        connectedScreens: @escaping () -> [(uuid: String, title: String)] = { [] }
+    ) {
         self.store = store
         self.settingsCoordinator = settingsCoordinator
         self.isAccessibilityTrusted = isAccessibilityTrusted
@@ -176,7 +224,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.delegate = self
 
         permissionWarningItem.target = self
-        permissionWarningItem.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: String(localized: "Warning"))
+        permissionWarningItem.image = NSImage(
+            systemSymbolName: "exclamationmark.triangle.fill",
+            accessibilityDescription: String(localized: "Warning")
+        )
         permissionWarningItem.isHidden = true
         permissionWarningSeparator.isHidden = true
         menu.addItem(permissionWarningItem)
@@ -279,10 +330,18 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         #if DEBUG
         let debugMenu = NSMenu()
-        let showDebug = NSMenuItem(title: String(localized: "Show Debug Console"), action: #selector(showDebugConsole), keyEquivalent: "")
+        let showDebug = NSMenuItem(
+            title: String(localized: "Show Debug Console"),
+            action: #selector(showDebugConsole),
+            keyEquivalent: ""
+        )
         showDebug.target = self
         debugMenu.addItem(showDebug)
-        let exportSnapshot = NSMenuItem(title: String(localized: "Export Taskbar Snapshot"), action: #selector(exportDebugSnapshot), keyEquivalent: "")
+        let exportSnapshot = NSMenuItem(
+            title: String(localized: "Export Taskbar Snapshot"),
+            action: #selector(exportDebugSnapshot),
+            keyEquivalent: ""
+        )
         exportSnapshot.target = self
         debugMenu.addItem(exportSnapshot)
         let debugItem = NSMenuItem(title: String(localized: "Debug"), action: nil, keyEquivalent: "")
@@ -305,11 +364,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         updateItem.target = self
         menu.addItem(updateItem)
 
-        let quitItem = NSMenuItem(title: String(localized: "Quit Tungsten Edge"), action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(
+            title: String(localized: "Quit Tungsten Edge"),
+            action: #selector(quit),
+            keyEquivalent: "q"
+        )
         quitItem.target = self
         menu.addItem(quitItem)
     }
-
 
     /// 任务条 / 胶囊右键的弹出入口。
     ///
@@ -464,9 +526,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             async let nativeDockAccepted = settingsCoordinator.reconcileNativeDockMirror()
             let accepted = await (launchAccepted, nativeDockAccepted)
             guard let self,
-                  !Task.isCancelled,
-                  self.isMenuOpen,
-                  !self.isPresentedFromTaskbar else { return }
+                !Task.isCancelled,
+                self.isMenuOpen,
+                !self.isPresentedFromTaskbar
+            else { return }
             if accepted.0 {
                 self.refreshCheckmarks(allowsLayoutChange: false)
             }
@@ -512,7 +575,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         guard settingsCoordinator.openNativeDockSettings() else {
             presentError(
                 title: String(localized: "Can’t Open Dock Settings"),
-                message: String(localized: "Open System Settings and go to Desktop & Dock (on macOS 12, Dock & Menu Bar).")
+                message: String(
+                    localized: "Open System Settings and go to Desktop & Dock (on macOS 12, Dock & Menu Bar)."
+                )
             )
             return
         }
@@ -555,7 +620,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if let version = settingsCoordinator.pendingUpdateVersion {
             // Already downloaded → the click re-opens Sparkle's window whose main button relaunches.
             let isReady = settingsCoordinator.isPendingUpdateReadyToInstall
-            let title = isReady
+            let title =
+                isReady
                 ? String(format: String(localized: "Restart to Update to %@…"), version)
                 : String(format: String(localized: "Install %@…"), version)
             updateItem.title = title
@@ -584,7 +650,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             string: text,
             attributes: [
                 .font: NSFont.menuFont(ofSize: 0),
-                .foregroundColor: NSColor.secondaryLabelColor
+                .foregroundColor: NSColor.secondaryLabelColor,
             ]
         )
     }
@@ -595,25 +661,33 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// prefix (English) just gets the plain space.
     /// Fonts and colours must be explicit, same as `sectionTitle` — an attributed title without
     /// them falls back to black at the default size and vanishes in dark menus.
-    private static func titleWithHint(_ title: String, _ hint: String, alignedAfter prefix: String) -> NSAttributedString {
+    private static func titleWithHint(
+        _ title: String,
+        _ hint: String,
+        alignedAfter prefix: String
+    ) -> NSAttributedString {
         let titleAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.menuFont(ofSize: 0),
-            .foregroundColor: NSColor.labelColor
+            .foregroundColor: NSColor.labelColor,
         ]
         // Measured without trailing whitespace on either side, so both widths mean the same thing.
-        let prefixWidth = (prefix.trimmingCharacters(in: .whitespaces) as NSString).size(withAttributes: titleAttributes).width
+        let prefixWidth = (prefix.trimmingCharacters(in: .whitespaces) as NSString).size(
+            withAttributes: titleAttributes
+        ).width
         let titleWidth = (title as NSString).size(withAttributes: titleAttributes).width
         var gapAttributes = titleAttributes
         gapAttributes[.kern] = max(0, prefixWidth - titleWidth)
         let text = NSMutableAttributedString(string: title, attributes: titleAttributes)
         text.append(NSAttributedString(string: " ", attributes: gapAttributes))
-        text.append(NSAttributedString(
-            string: hint,
-            attributes: [
-                .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
-                .foregroundColor: NSColor.tertiaryLabelColor
-            ]
-        ))
+        text.append(
+            NSAttributedString(
+                string: hint,
+                attributes: [
+                    .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
+                    .foregroundColor: NSColor.tertiaryLabelColor,
+                ]
+            )
+        )
         return text
     }
 
@@ -627,18 +701,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             string: title,
             attributes: [
                 .font: NSFont.menuFont(ofSize: 0),
-                .foregroundColor: NSColor.labelColor
+                .foregroundColor: NSColor.labelColor,
             ]
         )
-        text.append(NSAttributedString(
-            string: "●",
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 7),
-                .foregroundColor: NSColor.systemRed,
-                // 抬到文字右上角，贴着最后一个字符——owner 画的就是这个位置。
-                .baselineOffset: 5
-            ]
-        ))
+        text.append(
+            NSAttributedString(
+                string: "●",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 7),
+                    .foregroundColor: NSColor.systemRed,
+                    // 抬到文字右上角，贴着最后一个字符——owner 画的就是这个位置。
+                    .baselineOffset: 5,
+                ]
+            )
+        )
         return text
     }
 
@@ -659,7 +735,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// 的高亮底上图标都会糊掉。所以用「先挖空一圈、再填实心点」的画法让它和图形本体分开，
     /// 靠形状而不是颜色让人看见。
     private static func statusItemImage(badged: Bool) -> NSImage? {
-        let base = NSImage(named: "MenuBarIcon")
+        let base =
+            NSImage(named: "MenuBarIcon")
             ?? NSImage(systemSymbolName: "rectangle.3.offgrid.fill", accessibilityDescription: "Tungsten Edge")
         guard let base else { return nil }
         base.isTemplate = true
@@ -694,7 +771,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func toggleLaunchAtLogin() {
-        guard let enable = LaunchAtLoginMenuModel.requestedEnabledValue(afterSelecting: settingsCoordinator.launchAtLoginState) else { return }
+        guard
+            let enable = LaunchAtLoginMenuModel.requestedEnabledValue(
+                afterSelecting: settingsCoordinator.launchAtLoginState
+            )
+        else { return }
         if case .failure(let error) = settingsCoordinator.setLaunchAtLogin(enable) {
             presentError(title: String(localized: "Couldn’t Change Open at Login"), message: error.localizedDescription)
         }
@@ -703,7 +784,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func selectTaskbarScreen(_ sender: NSMenuItem) {
         guard let token = sender.representedObject as? String,
-              let selection = TaskbarScreenMenuPresentation.Selection(token: token) else { return }
+            let selection = TaskbarScreenMenuPresentation.Selection(token: token)
+        else { return }
         switch selection {
         case .followMouse:
             store.setTaskbarScreenPlacement(.followMouse)
@@ -713,7 +795,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             store.setTaskbarScreenPlacement(.allScreensPerDisplay)
         case .screen(let uuid):
             // name 只是展示快照：在场屏取去重后的展示名；重选那块断开的屏时沿用旧快照。
-            let name = connectedScreensCache.first(where: { $0.uuid == uuid })?.title
+            let name =
+                connectedScreensCache.first(where: { $0.uuid == uuid })?.title
                 ?? store.taskbarScreenPlacement.pinnedSelection?.name
                 ?? ""
             store.setTaskbarScreenPlacement(.pinned(PinnedScreenSelection(uuid: uuid, name: name)))
@@ -762,7 +845,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         NSWorkspace.shared.open(url)
     }
 
-
     /// 系统 Dock 的唯一写入路径。先收菜单——写入以 `killall Dock` 收尾，
     /// 菜单不该在系统 Dock 重启时还开着；下一轮再执行。
     private func scheduleNativeDockWrite(target: Double) {
@@ -773,7 +855,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             self.nativeDockSliderView.sync(delay: outcome.resolvedDelay)
             self.nativeDockApplyItem.isHidden = true
             if let error = outcome.error {
-                self.presentError(title: String(localized: "Couldn’t Change Dock Settings"), message: error.localizedDescription)
+                self.presentError(
+                    title: String(localized: "Couldn’t Change Dock Settings"),
+                    message: error.localizedDescription
+                )
             }
         }
     }
@@ -833,7 +918,8 @@ final class MenuGlassIconSwapper: NSObject, NSMenuDelegate {
             ).bitmapImage()
         }
         guard let normal = bitmap(onHighlight: false), let highlighted = bitmap(onHighlight: true) else { return false }
-        let icon = NSImage(size: NSSize(width: iconSide, height: iconSide), flipped: false) { [weak self, weak item] rect in
+        let icon = NSImage(size: NSSize(width: iconSide, height: iconSide), flipped: false) {
+            [weak self, weak item] rect in
             let isHighlighted = item != nil && self?.highlightedItem === item
             (isHighlighted ? highlighted : normal).draw(in: rect)
             return true

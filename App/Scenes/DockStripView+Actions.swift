@@ -48,9 +48,12 @@ extension DockStripView {
 
     /// strip 空间帧 → 屏幕矩形（stripPoint(from:) 的逆；弹窗锚点用）。
     func stripFrameToScreen(_ frame: CGRect) -> CGRect {
-        CGRect(x: stripRootScreenRect.minX + frame.minX,
-               y: stripRootScreenRect.maxY - frame.maxY,
-               width: frame.width, height: frame.height)
+        CGRect(
+            x: stripRootScreenRect.minX + frame.minX,
+            y: stripRootScreenRect.maxY - frame.maxY,
+            width: frame.width,
+            height: frame.height
+        )
     }
 
     /// 手势（重击/中键）命中回调：全局屏幕坐标 → strip 空间 → 命中固定文件夹 / 具体访达窗口 → 预览。
@@ -66,8 +69,9 @@ extension DockStripView {
         }
         for (cid, frame) in chipFrames where frame.contains(p) {
             guard let item = StripItem.items(from: runtime.snapshot).first(where: { $0.id == cid }),
-                  FinderTaskbarPolicy.isFinder(item.bundleIdentifier), item.isAppLevelFallback == false else { return }
-            chipPulseNonces[cid, default: 0] += 1   // 立刻"点到了"反馈，兜住反查那 ~200ms
+                FinderTaskbarPolicy.isFinder(item.bundleIdentifier), item.isAppLevelFallback == false
+            else { return }
+            chipPulseNonces[cid, default: 0] += 1  // 立刻"点到了"反馈，兜住反查那 ~200ms
             previewFinderWindow(item, anchor: stripFrameToScreen(frame))
             return
         }
@@ -76,8 +80,16 @@ extension DockStripView {
     /// 具体访达窗口 → 反查路径 → 预览。AX 定位 + 权限流在主线程，AppleEvents 枚举放后台，
     /// 成功回主线程开预览；拒授权 / 无唯一匹配 / 超时 → beep + log，不弹空窗（spike#2 已验证）。
     private func previewFinderWindow(_ item: StripItem, anchor: CGRect) {
-        let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.caye.macosdockcc.v2", category: "FinderWindowPreview")
-        let ref = FinderWindowReference(pid: item.pid, cgWindowID: item.cgWindowID, title: item.title, bounds: item.bounds)
+        let logger = Logger(
+            subsystem: Bundle.main.bundleIdentifier ?? "com.caye.macosdockcc.v2",
+            category: "FinderWindowPreview"
+        )
+        let ref = FinderWindowReference(
+            pid: item.pid,
+            cgWindowID: item.cgWindowID,
+            title: item.title,
+            bounds: item.bounds
+        )
         let reader = FinderWindowContentsReader()
         let onToggle = onFolderPopupToggle
 
@@ -87,7 +99,9 @@ extension DockStripView {
                     let url = try FinderWindowContentsReader.folderURLViaAppleEvents(for: aeTarget)
                     DispatchQueue.main.async { onToggle(url.path, anchor, .finderWindowPreview) }
                 } catch {
-                    logger.error("finder-window-preview AppleEvents failed: \(String(describing: error), privacy: .public)")
+                    logger.error(
+                        "finder-window-preview AppleEvents failed: \(String(describing: error), privacy: .public)"
+                    )
                     DispatchQueue.main.async { NSSound.beep() }
                 }
             }
@@ -95,7 +109,10 @@ extension DockStripView {
         // 最小化窗口在 AX 里按 cgWindowID 定位不到（缺失/对不上）→ 用 StripItem 自带的 title+frame
         // 直接走 AppleEvents 唯一匹配（AppleScript 的 `Finder windows` 含最小化窗口，报还原态 bounds）。
         func resolveFromItem() {
-            guard let bounds = item.bounds else { NSSound.beep(); return }
+            guard let bounds = item.bounds else {
+                NSSound.beep()
+                return
+            }
             resolveViaAppleEvents(FinderWindowAppleEventsTarget(title: item.title, cocoaFrame: bounds))
         }
 
@@ -111,7 +128,11 @@ extension DockStripView {
         } catch FinderWindowContentsError.missingWindowID {
             resolveFromItem()
         } catch FinderWindowContentsError.automationPermissionRequired {
-            if FinderWindowContentsReader.requestFinderAutomationPermission() { resolveFromItem() } else { NSSound.beep() }
+            if FinderWindowContentsReader.requestFinderAutomationPermission() {
+                resolveFromItem()
+            } else {
+                NSSound.beep()
+            }
         } catch {
             logger.error("finder-window-preview target failed: \(String(describing: error), privacy: .public)")
             NSSound.beep()
@@ -142,9 +163,13 @@ extension DockStripView {
             reopenMainWindow(bundleID: bundleID)
             return
         }
-        LauncherChip.performDefaultTap(bundleID: bundleID, isRunning: true,
-                                       finderHasRealWindow: false,   // 访达进不了消息区
-                                       launch: {}, onOpen: nil)
+        LauncherChip.performDefaultTap(
+            bundleID: bundleID,
+            isRunning: true,
+            finderHasRealWindow: false,  // 访达进不了消息区
+            launch: {},
+            onOpen: nil
+        )
     }
 
     static func reopenMainWindow(bundleID: String) {

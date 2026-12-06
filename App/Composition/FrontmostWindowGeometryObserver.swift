@@ -58,7 +58,8 @@ final class FrontmostWindowGeometryObserver {
 
         var newObserver: AXObserver?
         guard AXObserverCreate(pid, Self.callback, &newObserver) == .success,
-              let newObserver else { return }
+            let newObserver
+        else { return }
 
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 0.1)
@@ -243,7 +244,8 @@ final class FrontmostWindowGeometryObserver {
             onEvent?(.windowCreated)
             requestFocusedRefresh()
         } else if name == (kAXWindowMovedNotification as String)
-            || name == (kAXWindowResizedNotification as String) {
+            || name == (kAXWindowResizedNotification as String)
+        {
             onEvent?(.geometryChanged)
         } else if name == (kAXUIElementDestroyedNotification as String) {
             onEvent?(.windowDestroyed)
@@ -256,15 +258,17 @@ final class FrontmostWindowGeometryObserver {
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 0.1)
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            app,
-            kAXFocusedWindowAttribute as CFString,
-            &value
-        ) == .success,
-        let value,
-        // 跨进程 AX 返回值的类型由对方进程决定，实现有 bug 的 App 可能返回别的 CF 类型。
-        // 强制转换在那里会直接 trap，代价是整条任务条崩掉——先验类型再转。
-        CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        guard
+            AXUIElementCopyAttributeValue(
+                app,
+                kAXFocusedWindowAttribute as CFString,
+                &value
+            ) == .success,
+            let value,
+            // 跨进程 AX 返回值的类型由对方进程决定，实现有 bug 的 App 可能返回别的 CF 类型。
+            // 强制转换在那里会直接 trap，代价是整条任务条崩掉——先验类型再转。
+            CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
         return (value as! AXUIElement)
     }
 

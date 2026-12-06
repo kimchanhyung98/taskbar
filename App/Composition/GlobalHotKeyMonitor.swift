@@ -21,7 +21,7 @@ struct GlobalHotKeyShortcut: Equatable {
         keyCode: UInt32(kVK_ANSI_D),
         carbonModifiers: UInt32(optionKey | shiftKey | cmdKey),
         displayGlyphs: "⌥⇧⌘D",
-        signature: 0x5467_4567, // 'TgEg'
+        signature: 0x5467_4567,  // 'TgEg'
         id: 1
     )
 
@@ -86,9 +86,11 @@ final class GlobalHotKeyMonitor {
     /// 每实例只尝试一次；重复 start() 返回上次结果，本次启动不自动重试。
     private var attemptedStatus: RegistrationStatus?
 
-    init(shortcut: GlobalHotKeyShortcut,
-         backend: HotKeyBackend = CarbonHotKeyBackend(),
-         onPressed: @escaping () -> Void) {
+    init(
+        shortcut: GlobalHotKeyShortcut,
+        backend: HotKeyBackend = CarbonHotKeyBackend(),
+        onPressed: @escaping () -> Void
+    ) {
         self.shortcut = shortcut
         self.backend = backend
         self.onPressed = onPressed
@@ -176,8 +178,9 @@ final class GlobalHotKeyMonitor {
             DispatchQueue.main.async { [weak self] in
                 // 已排队回调只属于捕获它的注册生命周期；stop/start 会换代。
                 guard let self,
-                      self.isRegistered,
-                      self.registrationGeneration == queuedGeneration else { return }
+                    self.isRegistered,
+                    self.registrationGeneration == queuedGeneration
+                else { return }
                 self.onPressed()
             }
             return true

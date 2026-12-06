@@ -5,16 +5,20 @@ import Foundation
 /// 纯几何：尺寸不变（超过目标屏可用区就缩到可用区），位置 = 相对**来源屏可用区**左上角的同样偏移，
 /// 夹进目标屏可用区；来源未知 → 目标可用区居中。全部 Quartz 坐标（左上原点）。
 enum WindowDisplayMove {
-    static func targetFrame(window: CGRect,
-                            from source: WindowDisplayAttribution.Display?,
-                            to target: WindowDisplayAttribution.Display) -> CGRect {
+    static func targetFrame(
+        window: CGRect,
+        from source: WindowDisplayAttribution.Display?,
+        to target: WindowDisplayAttribution.Display
+    ) -> CGRect {
         let area = target.visibleCGFrame
         let width = min(window.width, area.width)
         let height = min(window.height, area.height)
         var origin: CGPoint
         if let source {
-            let offset = CGPoint(x: window.minX - source.visibleCGFrame.minX,
-                                 y: window.minY - source.visibleCGFrame.minY)
+            let offset = CGPoint(
+                x: window.minX - source.visibleCGFrame.minX,
+                y: window.minY - source.visibleCGFrame.minY
+            )
             origin = CGPoint(x: area.minX + offset.x, y: area.minY + offset.y)
         } else {
             origin = CGPoint(x: area.midX - width / 2, y: area.midY - height / 2)
