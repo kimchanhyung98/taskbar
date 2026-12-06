@@ -50,7 +50,7 @@ AppKit 패널에 SwiftUI 콘텐츠를 표시하는 macOS 앱.
 | `Platform/AppTracking/` | 앱·창 관찰과 창 목록 발행 | `AppTracker`, `AppWindowObserver` |
 | `Platform/Accessibility/` | AX 창 읽기·탐색·제어, Dock 배지 조회 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor` |
 | `Platform/CoreGraphics/` | CG 창 정보, 디스플레이, 전체 화면·입력 감지 | `DisplayIdentity`, `FullscreenIntentMonitor` |
-| `Platform/Finder/` | Finder 창·폴더 연동 | `FinderSource`, `FinderWindowContentsReader` |
+| `Platform/Finder/` | Finder 창 연동 | `FinderSource`, `FinderNewWindowOpener` |
 | `Platform/Permissions/` | 권한 판단·안내·복구 | `PermissionService`, `PermissionRecoveryCoordinator` |
 | `Core/Model/` | 창 식별자·기록·스냅샷·동작 계약 | `WindowID`, `WindowRecord`, `DockSnapshot` |
 | `Core/Support/` | 기능별 계산·판단과 지원 도구 | `*Decision`, `*Filter`, 파일·표시 헬퍼 |
@@ -100,7 +100,7 @@ flowchart TD
 화면 연결 변경과 전체 화면 조건은 [화면 배치](/docs/windows/displays.md) 참조.
 
 `AppMembershipController`는 고정 앱·서랍 스토어의 변경을 연결.
-설정·고정 폴더·순서 등은 각각의 스토어에서 관리.[^composition]
+설정·순서 등은 각각의 스토어에서 관리.[^composition]
 저장 대상은 [로컬 저장과 복원](/docs/system/storage.md), 통신 경로는 [외부 연동](/docs/system/integrations.md) 참조.
 
 ## 앱과 WindowLab의 경계
@@ -147,7 +147,7 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 2. `AppDelegate`의 첫 저장 프로퍼티에서 설치 이력 판정에 필요한 기존 defaults 캡처.
 3. 각 저장소·공유 서비스 구성.
 4. `applicationDidFinishLaunching`에서 로그 출력과 첫 실행 시각 기록.
-5. 신규 설치에만 창 피하기·Downloads 폴더·시스템 런처 초기 설정과 화면별 배치의 보류 플래그 적용.
+5. 신규 설치에만 창 피하기·시스템 런처 초기 설정과 화면별 배치의 보류 플래그 적용.
 6. 외관 설정 구독 연결.
 7. 설치 위치 분류와 손쉬운 사용 권한 읽기.
 8. 임시 복사본이 아니면 같은 bundle ID의 다른 인스턴스 종료 요청.
@@ -172,7 +172,7 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 3. `AppRuntime` 시작.
 4. 서랍·실행 앱 집합과 기존 메신저 분류로 배지 대상 구독 연결.
 5. 공통 저장소를 주입한 `TaskbarScreenOrchestrator` 생성.
-6. 서랍 토글·크기 조절 세션·폴더 추가·문맥 메뉴 콜백 연결.
+6. 서랍 토글·크기 조절 세션·문맥 메뉴 콜백 연결.
 7. 오케스트레이터의 화면별 패널 시작.
 8. 창 피하기 컨트롤러 구성 및 설정 구독 연결.
 9. 최근 문서 사용 기록 감시 시작.

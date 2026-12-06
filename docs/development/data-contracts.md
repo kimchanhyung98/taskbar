@@ -164,7 +164,6 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 |---|---|---|
 | `window` | `StripItem` | 카드 ID |
 | `keptApp` | `bundleID: String` | `app-{bundleID}` |
-| `pinnedFolder` | `path: String` | `folder-{path}` |
 | `divider` | `id: String` | 전달한 고유 ID |
 | `externalDropGhost` | `key: String` | `extghost-{key}` |
 

@@ -4,6 +4,9 @@ title: 작업 순서와 드래그
 description: 작업 카드의 배치 우선순위, 순서 저장과 서랍 사이 드래그의 적용 경계.
 tags: [taskbar, ordering, drag, persistence]
 sources:
+  - id: external-drop
+    resource: taskbar 저장소의 App/Scenes/StripFileDropDelegate.swift, DockStripView+ExternalDrop.swift 및 Core/Support/StripDropRouting.swift, DroppedApplication.swift, FinderTrash.swift
+    title: 외부 앱 드롭과 입력 검증
   - id: ordering
     resource: taskbar 저장소의 UI/ReadModel/StripItem.swift
     title: 순서 조정과 블록 배치 판단
@@ -145,7 +148,6 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 본문에서 다시 나오면 추가한 소속을 제거하고 원래 출처 복구.[^drag]
 서랍 버튼에 바로 놓으면 해당 앱을 서랍 앞쪽에 배치.[^drag]
 일반 카드를 바탕화면에 놓는 동작만으로 보존·소속을 제거하지 않음.[^drag]
-폴더를 밖으로 놓는 해제 동작은 [고정 폴더](/docs/files/folders.md)의 별도 규칙 적용.
 
 ## 서랍에서 작업표시줄로
 
@@ -211,7 +213,24 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 여러 작업표시줄이 있어도 현재 드래그를 담당하는 표면만 빈 공간을 처리.[^projection]
 
 다른 화면의 작업표시줄에 놓을 때의 실제 창 이동·실패 처리는 [화면 배치](/docs/windows/displays.md)에서 정의.
-파일을 끌어와 고정하거나 폴더로 옮기는 흐름은 [파일·폴더](/docs/files/folders.md) 참조.
+
+## Finder에서 앱 고정
+
+파일 URL 드롭은 앱 번들만 고정 대상으로 수락.
+일반 파일·폴더는 무시하고, 휴지통 내부 항목은 앱 여부와 관계없이 제외.[^external-drop]
+앱별 순서는 놓은 위치를 기준으로 정하며 원본 앱 번들을 이동·복사하지 않음.
+이미 서랍에 있는 앱은 서랍에서 꺼내고 보존을 활성화.[^external-drop]
+
+호버 중에는 drag pasteboard를 세션별로 읽고 앱 식별 결과와 삽입 위치 사용.
+놓을 때 각 item provider의 URL을 원래 순서로 모음.
+제공자 하나라도 성공하면 해당 결과만 사용하고, 모두 실패했을 때만 저장한 pasteboard 목록 사용.
+휴지통 경로를 다시 제외한 후 실제 URL의 앱·별칭 판정 결과만 등록.
+별칭은 대화상자·볼륨 마운트 없이 해석하며, 해석 실패·접근 불가·휴지통 대상은 제외.[^external-drop]
+
+`performDrop == true`는 비동기 조회 시작을 뜻하며 등록 성공의 보장은 아님.
+제공자 조회에 별도 제한 시간·취소·드래그 세대 검사는 없음.
+늦은 완료도 놓은 시점의 좌표로 처리하며, 완료 콜백이 없으면 등록되지 않음.
+호버 종료 뒤 새 호버 갱신은 무시하고, 삽입 공간은 완료 시 또는 1초 정리 타이머로 제거.[^external-drop]
 
 ## 구성 요소와 테스트
 
@@ -235,3 +254,5 @@ Mac 재부팅 후에는 이전 창 식별자를 재사용하지 않고, 고정 �
 [^landing]: [StripBlockLanding](/Core/Support/StripBlockLanding.swift), [StripPointerBox](/Core/Support/StripPointerBox.swift).
 [^membership]: [AppMembershipController](/App/Composition/AppMembershipController.swift).
 [^tests]: [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [StripBlockLandingTests](/Tests/Unit/StripBlockLandingTests.swift), [DragConversionPlanTests](/Tests/Unit/DragConversionPlanTests.swift).
+
+[^external-drop]: [StripFileDropDelegate](/App/Scenes/StripFileDropDelegate.swift), [StripDropRouting](/Core/Support/StripDropRouting.swift), [외부 앱 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [앱 판정](/Core/Support/DroppedApplication.swift), [휴지통 경로](/Core/Support/FinderTrash.swift).

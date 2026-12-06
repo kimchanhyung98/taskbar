@@ -170,7 +170,7 @@ Finder 등 외부에서 앱 번들을 드롭할 때 다음 규칙 적용.[^exter
 
 외부 드롭은 활성 드래그 세션이며 대상 영역에 진입한 상태에서만 수락.[^external-drop]
 파일 URL 중 휴지통 안의 항목을 먼저 제외하고 앱 번들로 해석 가능한 항목만 전달.[^external-drop]
-앱·별칭·심볼릭 링크 판별은 [외부 파일 전달](/docs/files/file-transfer.md)의 공통 입력 규칙 적용.
+앱·별칭·심볼릭 링크 판별은 [외부 앱 드롭](/docs/taskbar/ordering.md#finder에서-앱-고정)의 공통 입력 규칙 적용.
 앱이 하나도 남지 않으면 드롭 실패 반환.[^external-drop]
 번들 ID를 읽지 못한 앱은 최종 소속 추가에서 제외.[^external-drop]
 일반 파일이 섞여 있어도 앱으로 해석한 항목만 서랍 처리 대상으로 사용.[^external-drop]
