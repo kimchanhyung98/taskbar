@@ -206,103 +206,103 @@
       }
     },
     "NSAppleEventsUsageDescription" : {
-      "comment" : "Finder 폴더 내용 미리보기를 위한 시스템 자동화 권한.",
+      "comment" : "Finder 새 창 열기에 사용하는 자동화 권한.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar uses this to preview the folder shown in Finder."
+            "value" : "Taskbar uses Finder automation to open Finder windows."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用于读取当前访达窗口所在文件夹以显示快捷面板。"
+            "value" : "Taskbar使用访达自动化来打开访达窗口。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar會使用這項權限來預覽Finder顯示的檔案夾。"
+            "value" : "Taskbar使用Finder自動化來開啟Finder視窗。"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbarは、Finderで表示しているフォルダの内容をプレビューするためにこの権限を使用します。"
+            "value" : "Taskbar は Finder のオートメーションを使い、Finder ウインドウを開きます。"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar verwendet diese Berechtigung, um den im Finder angezeigten Ordner in der Vorschau zu zeigen."
+            "value" : "Taskbar verwendet die Finder-Automatisierung, um Finder-Fenster zu öffnen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar utilise cette autorisation pour prévisualiser le dossier affiché dans le Finder."
+            "value" : "Taskbar utilise l’automatisation du Finder pour ouvrir des fenêtres du Finder."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar usa este permiso para previsualizar la carpeta abierta en el Finder."
+            "value" : "Taskbar usa la automatización del Finder para abrir ventanas del Finder."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar usa este permiso para mostrar una vista previa de la carpeta abierta en el Finder."
+            "value" : "Taskbar usa la automatización del Finder para abrir ventanas del Finder."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Taskbar usa esta permissão para pré-visualizar a pasta exibida no Finder."
+            "value" : "O Taskbar usa a automação do Finder para abrir janelas do Finder."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Taskbar utiliza esta permissão para pré-visualizar a pasta apresentada no Finder."
+            "value" : "O Taskbar utiliza a automatização do Finder para abrir janelas do Finder."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar usa questa autorizzazione per mostrare l’anteprima della cartella visualizzata nel Finder."
+            "value" : "Taskbar usa l’automazione del Finder per aprire finestre del Finder."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar는 Finder에 표시된 폴더를 미리 보는 데 이 권한을 사용합니다."
+            "value" : "Taskbar는 Finder 자동화로 Finder 창을 엽니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar использует это разрешение, чтобы показывать содержимое папки, открытой в Finder."
+            "value" : "Taskbar использует автоматизацию Finder для открытия окон Finder."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar bu izni, Finder’da gösterilen klasörü önizlemek için kullanır."
+            "value" : "Taskbar, Finder pencerelerini açmak için Finder otomasyonunu kullanır."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar इस अनुमति का उपयोग Finder में दिखाए गए फ़ोल्डर का प्रीव्यू दिखाने के लिए करता है।"
+            "value" : "Taskbar, Finder विंडो खोलने के लिए Finder ऑटोमेशन का उपयोग करता है।"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taskbar sử dụng quyền này để xem trước thư mục đang hiển thị trong Finder."
+            "value" : "Taskbar sử dụng tính năng tự động hóa Finder để mở cửa sổ Finder."
           }
         }
       }

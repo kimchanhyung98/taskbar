@@ -20,8 +20,8 @@ sources:
     resource: taskbar 저장소의 Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift, App/Scenes/ChipView.swift 및 LauncherChip.swift
     title: 창·앱의 클릭과 메뉴 동작
   - id: file-actions
-    resource: taskbar 저장소의 App/Scenes/DockStripView+ExternalDrop.swift, App/Composition/FileMover.swift
-    title: 앱 등록·파일 참조·실제 파일 변경의 경계
+    resource: taskbar 저장소의 App/Scenes/DockStripView+ExternalDrop.swift
+    title: 외부 앱 등록
   - id: settings
     resource: taskbar 저장소의 App/Entry/StatusMenuController.swift, App/Scenes/SettingsTab.swift, SettingsWindowView.swift 및 App/Composition/SettingsCoordinator.swift
     title: 설정 진입점과 시스템 설정 적용
@@ -63,9 +63,7 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 |---|---|---|
 | 창 전환 | 창별 선택·최소화·복원, 앱 숨기기, 새 창·닫기·앱 종료 | [작업 실행](/docs/taskbar/interaction.md) |
 | 앱 정리 | 앱 고정, 서랍 보관, 메신저 배지 표시 | [고정 앱과 서랍](/docs/apps/membership.md) |
-| 문서 다시 열기 | 앱별 사용 빈도 순위, Finder 최근 폴더 | [파일과 폴더](/docs/files/folders.md) |
-| 파일 접근 | 고정 폴더 내용 탐색 | [파일 영역](/docs/files/index.md) |
-| 파일 변경 | 폴더로 이동·복사, 파일 메뉴에서 휴지통 이동 | [파일 드롭](/docs/files/file-transfer.md) |
+| 문서 다시 열기 | 앱별 사용 빈도 순위, Finder 최근 폴더 | [앱 메뉴](/docs/apps/membership.md) |
 | 화면 관리 | 단일·다중 디스플레이, 자동 숨김, 전체 화면 대응, 최대화 창 겹침 방지 | [화면 배치](/docs/windows/displays.md) |
 | 환경 설정 | 언어, 단축키, 로그인 시 실행, 시스템 Dock 설정 | [설정](/docs/system/settings.md) |
 | 권한 연동 | 손쉬운 사용 권한, Finder 자동화, 실행 중 권한 상실 복구 | [권한](/docs/system/permissions.md) |
@@ -85,12 +83,11 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 작업표시줄의 실제 창 카드 | 클릭으로 전환·최소화, 오른쪽 클릭으로 창·앱 명령 | 현재 추적한 대상 창 |
 | 앱 단위 아이콘 | 실행·다시 열기·표시·숨김, 창 목록과 보존 설정 | 해당 bundle ID의 앱 |
 | 서랍 | 배치한 앱 접근과 순서 변경 | 현재 실행 중이거나 보존한 서랍 앱 |
-| 폴더 | 내용 확인, 파일 열기·전달·관리 | 등록 경로 |
 | 메뉴 막대와 작업표시줄의 설정 메뉴 | 표시 위치·자동 숨김·설정 창·종료 | 앱 실행과 표시 설정 |
 | 설정 창 | General·Advanced·Diagnostics·About | 4개 탭 |
 
 창·앱 메뉴의 근거는 클릭 계획과 카드 메뉴.[^interactions]
-서랍·파일 진입점의 구성은 앱 조립과 표시 항목.[^app-composition]
+서랍 진입점의 구성은 앱 조립과 표시 항목.[^app-composition]
 설정 창의 탭 수는 주석 설명이 아닌 `SettingsTab`의 실제 case 기준.[^settings]
 
 ## 변경 대상과 데이터 경계
@@ -99,19 +96,16 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 |---|---|---|
 | 창과 앱 | OS 창 추적, 활성화·최소화·숨김·닫기·종료 요청 | 요청 수락과 실제 OS 결과 |
 | 앱 배치 | 보존·서랍·순서의 로컬 저장 | 앱 설치·실행·삭제와 배치 변경 |
-| 파일 참조 | 폴더 고정 | 참조 제거와 원본 파일 삭제 |
-| 파일 시스템 | 명시적 드롭·메뉴로 이동·복사·삭제·추출 | 전체 성공과 부분 실패 |
 | 시스템 설정 | Dock 설정 변경, 로그인 항목 | 앱 내부 설정과 macOS 상태 |
 | 외부 요청 | 배포 설정에 따른 업데이트 경로 | 로컬 진단 수집과 네트워크 전송 |
 
-폴더의 등록만으로 원본 파일 이동·복제 없음.[^file-actions]
 외부 앱을 작업표시줄에 놓는 동작은 보존·배치 변경.[^file-actions]
 시스템 Dock 숨김·지연 변경은 사용자 적용 동작 뒤 쓰기·재시작·회독으로 결과 확인.[^settings]
 저장 파일·설정 키·진단 데이터의 상세 범위는 [로컬 저장](/docs/system/storage.md)과 [진단](/docs/system/diagnostics.md) 참조.
 
 ## 구현과 운영 정책의 경계
 
-일반 창·앱·파일 기능은 로컬 macOS API와 저장소를 사용하는 구조.[^app-composition][^file-actions]
+일반 창·앱 기능은 로컬 macOS API와 저장소를 사용하는 구조.[^app-composition][^file-actions]
 기존 외부 통신 경로가 있으므로 앱 전체를 네트워크 요청이 없는 제품으로 정의하지 않음.[^integrations]
 Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 사용자 변경은 별도 저장.[^build-identity][^integrations]
 ## 문서의 읽는 순서
@@ -127,7 +121,6 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 |---|---|---|
 | [작업표시줄](/docs/taskbar/index.md) | 어떤 카드를 표시하고 클릭하면 무엇을 하는가 | 표시 구성·사용자 동작·순서·드래그 |
 | [앱](/docs/apps/index.md) | 앱을 어디에 보관하고 종료 후에도 남길 것인가 | 보존·서랍·배지 |
-| [파일](/docs/files/index.md) | 파일을 참조할 것인가, 실제로 옮길 것인가 | 폴더·파일 이동 |
 | [창과 화면](/docs/windows/index.md) | 어떤 창을 같은 작업으로 보고 어느 화면에 둘 것인가 | 창 추적·화면 귀속·전체 화면 |
 | [시스템](/docs/system/index.md) | 어떤 설정·권한·데이터가 필요한가 | 설정·권한·저장·진단·외부 연동 |
 | [개발](/docs/development/index.md) | 어떤 구성 요소를 변경하고 어떻게 검증하는가 | 실제 실행 경로·개발 절차·검증 경계 |
@@ -152,7 +145,7 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 [^panel-geometry]: [패널 배치 계산](/App/Composition/PanelGeometry.swift).
 [^build-identity]: [Xcode 프로젝트 설정](/Taskbar.xcodeproj/project.pbxproj), [앱 정보](/Resources/Info.plist).
 [^interactions]: [창 동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [카드 메뉴](/App/Scenes/ChipView.swift), [앱 실행 아이콘](/App/Scenes/LauncherChip.swift).
-[^file-actions]: [외부 드롭 처리](/App/Scenes/DockStripView+ExternalDrop.swift), [파일 이동](/App/Composition/FileMover.swift).
+[^file-actions]: [외부 드롭 처리](/App/Scenes/DockStripView+ExternalDrop.swift).
 [^settings]: [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 탭과 세션](/App/Scenes/SettingsTab.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift).
 [^recent-documents]: [앱별 문서 메뉴](/App/Scenes/AppMenuFragments.swift), [로컬 문서 사용 기록](/App/Composition/DocumentUsageStore.swift).
 [^permissions]: [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift).

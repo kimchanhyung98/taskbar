@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 도메인 용어와 상태
-description: 앱·프로세스·창 카드의 식별자, 보존과 배치, 화면 귀속, 실행·관찰·파일 상태의 공통 용어.
+description: 앱·프로세스·창 카드의 식별자, 보존과 배치, 화면 귀속, 실행·관찰 상태의 공통 용어.
 tags: [product, domain, state]
 sources:
   - id: window-model
@@ -19,9 +19,6 @@ sources:
   - id: running
     resource: taskbar 저장소의 App/Composition/RunningApplicationStore.swift 및 Core/Support/LaunchGateDecision.swift
     title: 실행 상태와 실행 대기
-  - id: files
-    resource: taskbar 저장소의 App/Composition/PinnedFolderStore.swift
-    title: 폴더 고정과 파일 참조
   - id: screens
     resource: taskbar 저장소의 Core/Support/StripDisplayFilter.swift 및 TaskbarScreenPlacement.swift
     title: 디스플레이 배치와 표시 범위
@@ -162,13 +159,6 @@ Finder도 보존·서랍 배치 가능.[^membership]
 실행 피드백의 성공도 해당 동작의 반환값·후속 관찰 규칙에 따른 내부 상태.[^runtime-state]
 실제 화면 결과와 전체 앱 종료를 항상 보장하는 상태로 해석하지 않음.
 
-## 파일 참조
-
-고정 폴더는 폴더 경로와 표시 설정의 등록.
-등록만으로 원본 파일을 복제하지 않음.[^files]
-고정 해제는 원본 파일 삭제와 별개.[^files]
-원본 파일을 이동·복사하는 동작은 [파일 이동과 드롭](/docs/files/file-transfer.md)에서 별도 구분.
-
 ## 설정·진단·연동 상태
 
 | 용어 | 의미 | 혼동하면 안 되는 결과 |
@@ -191,7 +181,6 @@ Finder도 보존·서랍 배치 가능.[^membership]
 [^tracking]: [실제 창 자리와 스냅샷 생성](/Platform/AppTracking/AppTracker.swift).
 [^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift).
 [^running]: [실행 앱 상태](/App/Composition/RunningApplicationStore.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
-[^files]: [폴더 저장](/App/Composition/PinnedFolderStore.swift).
 [^screens]: [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 배치 모델](/Core/Support/TaskbarScreenPlacement.swift).
 [^runtime-state]: [앱 실행과 예상 상태](/App/Composition/AppComposition.swift), [의도 실행 피드백](/App/Composition/IntentPipeline/IntentPipeline.swift).
 [^settings-state]: [진단 세션](/App/Scenes/SettingsTab.swift), [로그인 실행 상태](/App/Composition/LaunchAtLoginService.swift).

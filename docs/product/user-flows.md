@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 주요 사용 흐름
-description: 시작·창 전환·앱 배치·파일 관리·화면 전환·설정·권한 복구·종료의 사용자 흐름과 분기 조건.
+description: 시작·창 전환·앱 배치·문서 접근·화면 전환·설정·권한 복구·종료의 사용자 흐름과 분기 조건.
 tags: [product, flows]
 sources:
   - id: startup
@@ -20,11 +20,11 @@ sources:
     resource: taskbar 저장소의 App/Composition/AppMembershipController.swift 및 Core/Support/DragConversionPlan.swift
     title: 앱 정리의 상태 변경
   - id: files
-    resource: taskbar 저장소의 Core/Support/StripDropRouting.swift, App/Composition/FileMover.swift, App/Scenes/DockStripView+ExternalDrop.swift 및 App/Entry/PanelCoordinator+PanelSetup.swift
-    title: 파일 드롭과 실제 이동
+    resource: taskbar 저장소의 Core/Support/StripDropRouting.swift, App/Scenes/DockStripView+ExternalDrop.swift 및 App/Entry/PanelCoordinator+PanelSetup.swift
+    title: 외부 앱 드롭과 등록
   - id: file-access
-    resource: taskbar 저장소의 App/Scenes/DockStripView+Actions.swift, FolderGridPopupView.swift 및 AppMenuFragments.swift
-    title: 폴더·최근 문서 접근
+    resource: taskbar 저장소의 App/Scenes/AppMenuFragments.swift
+    title: 최근 문서 접근
   - id: displays
     resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, Core/Support/StripDisplayFilter.swift 및 App/Scenes/DockStripView+Projection.swift
     title: 화면 선택과 표시 범위
@@ -41,7 +41,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift 및 Resources/Info.plist
     title: 업데이트 실행 조건
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/WelcomeGuideDecisionTests.swift, LaunchGateDecisionTests.swift, DrawerAppDropTests.swift, FileMoverTests.swift, StripDisplayFilterTests.swift 및 SettingsCoordinatorTests.swift
+    resource: taskbar 저장소의 Tests/Unit/WelcomeGuideDecisionTests.swift, LaunchGateDecisionTests.swift, DrawerAppDropTests.swift, StripDisplayFilterTests.swift 및 SettingsCoordinatorTests.swift
     title: 사용자 흐름의 분기·상태·실패 계약 테스트
 ---
 
@@ -156,32 +156,11 @@ Finder는 숨기지 않으며 실제 창이 없으면 Finder 새 창 열기 경�
 | 열린 서랍 | 보존·서랍 활성화, 선택한 위치에 등록 |
 
 앱 등록 드롭은 앱 실행이나 앱 번들 이동을 수행하지 않음.[^files]
-앱과 일반 파일을 함께 놓으면 종류와 대상에 따라 분리 처리.[^files]
+앱과 일반 파일을 함께 놓으면 앱만 등록하고 일반 파일은 무시.[^files]
 잘못된 앱 번들처럼 bundle ID를 읽지 못한 항목은 등록하지 않음.[^files]
 정상 등록된 앱만 실제 목록에 반영하므로 드롭 수락만으로 전체 항목 등록 성공을 보장하지 않음.[^files]
 
-## 파일에 접근하거나 전달하기
-
-| 사용자 의도 | 놓는 위치 또는 동작 | 원본에 미치는 영향 |
-|---|---|---|
-| 폴더를 자주 열기 | 폴더 영역의 빈 위치에 폴더 놓기 | 고정 등록 |
-| 파일을 정해진 폴더로 정리 | 고정 폴더 위에 파일 놓기 | 조건에 따라 이동 또는 복사 |
-
-드롭 위치와 파일 종류에 따라 처리 대상이 달라짐.[^files]
-양쪽 볼륨 ID를 읽었고 값이 같으면 이동.[^files]
-볼륨이 다르거나 같음을 확인하지 못하면 원본을 남기는 복사.[^files]
-대상에 같은 이름이 있으면 덮어쓰지 않고 해당 항목을 충돌로 처리.[^files]
-묶음 작업의 성공 항목은 유지하므로 일부 항목 실패가 전체 취소를 뜻하지 않음.[^files]
-현재 고정 폴더 드롭의 충돌·실패 알림은 경고음만 사용.[^files]
-이름 충돌·권한 오류·부분 실패는 [파일 이동과 드롭](/docs/files/file-transfer.md) 참조.
-
-### 폴더·최근 문서 열기
-
-고정 폴더의 기본 클릭은 내용 미리보기 열기·닫기.[^file-access]
-미리보기의 폴더는 내부 탐색으로, 파일은 기본 앱 열기로 연결.[^file-access]
-Finder에서 폴더를 열려면 폴더 메뉴의 해당 명령 사용.[^file-access]
-실제 Finder 창 카드의 내용 미리보기는 창을 폴더 경로로 유일하게 연결할 수 있어야 표시.[^file-access]
-권한 거부·유일한 경로 연결 실패·시간 초과 시 빈 미리보기 대신 경고음과 로그 처리.[^file-access]
+## 최근 문서 열기
 
 앱 메뉴의 자주 쓰는 파일은 시스템 최근 목록과 로컬 사용 기록으로 구성.[^file-access]
 선택한 문서는 해당 앱으로 열기를 요청하고 앱 경로 조회·열기 실패 시 기본 앱으로 재시도.[^file-access]
@@ -279,7 +258,6 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 | `WelcomeGuideDecisionTests` | 표시·영구 생략·이번만 생략, 선택한 Dock 변경만 전달 |
 | `LaunchGateDecisionTests` | 실행 대기 해제 우선순위, 중복 시작과 오래된 콜백 거부 |
 | `DrawerAppDropTests` | 외부 앱의 서랍 착지·순서와 미리보기 순서 |
-| `FileMoverTests` | 이동·복사 분기, 충돌·실패·부분 성공 |
 | `StripDisplayFilterTests` | 화면 귀속, 연결 해제, 기본 화면 부재 |
 | `SettingsCoordinatorTests` | 로그인·단축키 실패 시 저장 방지, Dock 설정 결과 회독 |
 
@@ -292,11 +270,11 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 [^welcome]: [안내 표시 판단](/Core/Support/WelcomeGuideDecision.swift), [권장 설정 선택](/Core/Support/WelcomeGuideSelection.swift).
 [^launch]: [앱 실행과 동작 조정](/App/Composition/AppComposition.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
 [^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift), [드래그 전환 규칙](/Core/Support/DragConversionPlan.swift).
-[^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [파일 이동](/App/Composition/FileMover.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [파일 이동·서랍 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
-[^file-access]: [폴더 클릭과 Finder 미리보기](/App/Scenes/DockStripView+Actions.swift), [폴더 탐색](/App/Scenes/FolderGridPopupView.swift), [최근 문서 메뉴](/App/Scenes/AppMenuFragments.swift).
+[^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [서랍 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
+[^file-access]: [최근 문서 메뉴](/App/Scenes/AppMenuFragments.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).
 [^visibility]: [작업표시줄 표시·숨김](/App/Entry/PanelCoordinator+Visibility.swift), [전체 화면 처리](/App/Entry/PanelCoordinator+Fullscreen.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [업데이트 초기 설정](/Resources/Info.plist).
-[^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [서랍 앱 드롭 테스트](/Tests/Unit/DrawerAppDropTests.swift), [파일 이동 테스트](/Tests/Unit/FileMoverTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [서랍 앱 드롭 테스트](/Tests/Unit/DrawerAppDropTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).

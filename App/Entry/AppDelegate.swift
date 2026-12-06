@@ -35,16 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     let drawerOrderStore = DrawerOrderStore()
     let settingsStore = AppSettingsStore()
-    let pinnedFolderStore = PinnedFolderStore()
     let runningApplicationStore = RunningApplicationStore()
     private(set) lazy var appMembershipController = AppMembershipController(
         keptAppStore: keptAppStore,
         drawerStore: drawerStore
-    )
-    /// lazy：sortOrderProvider 要引用 pinnedFolderStore（封面跟随该文件夹当前排序的第一个文件）。
-    private(set) lazy var folderCoverStore = PinnedFolderCoverStore(
-        sortOrderProvider: { [pinnedFolderStore] path in pinnedFolderStore.sortOrder(for: path) },
-        isUnopenedSeed: { [pinnedFolderStore] path in pinnedFolderStore.isUnopenedSeed(path) }
     )
     private var panelCoordinator: TaskbarScreenOrchestrator?
     private var windowLiftAvoidanceController: WindowLiftAvoidanceController?
@@ -72,7 +66,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 store: self.settingsStore,
                 kept: self.keptAppStore,
                 drawer: self.drawerStore,
-                folders: self.pinnedFolderStore,
                 appVersion: self.settingsCoordinator.versionTitle,
                 includeTitles: includesTitles,
                 completion: completion
@@ -137,7 +130,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = IssueLog.shared
 
         startMainLoopStallProbeIfTracing()
-        StackPopupSnapshotProbe.runIfRequested()
 
         let isFreshInstall = installLineage == .pristine
         // 全新安装把最大化避让播种为开；老用户维持关（它会改写别人应用的窗口尺寸，
@@ -145,7 +137,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isFreshInstall {
             settingsStore.seedWindowLiftEnabledForFreshInstall(lineage: installLineage)
             settingsStore.armTaskbarPerDisplaySeedForFreshInstall(lineage: installLineage)
-            pinnedFolderStore.seedDownloadsForFreshInstall(lineage: installLineage)
             keptAppStore.seedSystemAppLauncherForFreshInstall(lineage: installLineage) {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
             }
@@ -531,8 +522,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             stripOrderStore: stripOrderStore,
             drawerOrderStore: drawerOrderStore,
             settingsStore: settingsStore,
-            pinnedFolderStore: pinnedFolderStore,
-            folderCoverStore: folderCoverStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
             appMembershipController: appMembershipController,
@@ -551,7 +540,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsCoordinator.layoutSessionAcceptsHandler = { [weak coordinator] token, kind in
             coordinator?.layoutSession.accepts(token, kind: kind) == true
         }
-        coordinator.onAddFolder = { [weak self] in self?.presentAddPinnedFolderPanel() }
         // 右键任务条 / 胶囊弹Taskbar菜单。走到这里说明已授权且不是临时副本，
         // 状态栏菜单必然已经建好（`applicationDidFinishLaunching` 的非临时分支），
         // 不存在"凭空造出一个状态栏图标"的问题。
@@ -582,21 +570,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 探针结论（2026-07-06,阶段0探针3）：访达窗口 AX 属性表虽列有 AXDocument 但恒无值
         // （kAXErrorNoValue），AXProxy/AXTitleUIElement 也只有文件夹名无路径——「拖任务条访达
         // 窗口图标固定文件夹」不可行,已按预案砍掉,拖入固定区只走真实文件 URL（系统拖放）。
-    }
-
-    /// 文件夹 chip 右键的「添加固定文件夹…」入口。
-    /// accessory app 必须先 activate，否则 NSOpenPanel 不上前台。
-    func presentAddPinnedFolderPanel() {
-        NSApp.activate(ignoringOtherApps: true)
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.prompt = String(localized: "Pin")
-        panel.message = String(localized: "Choose a folder to pin to the taskbar")
-        if panel.runModal() == .OK {
-            for url in panel.urls { pinnedFolderStore.add(url.path) }
-        }
     }
 
     /// 设置窗口的存在前提是「任务条正常在跑」。

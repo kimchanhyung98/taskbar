@@ -20,7 +20,7 @@ sources:
     resource: taskbar 저장소의 Taskbar.xcodeproj/project.pbxproj
     title: 앱·실험 도구·테스트 빌드 설정
   - id: contract-tests
-    resource: taskbar 저장소의 Tests/Unit/AppTrackerPeriodicBatchTests.swift, AppMembershipInvariantTests.swift, FileMoverTests.swift, WindowDisplayMoveTests.swift 및 PermissionOnboardingTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppTrackerPeriodicBatchTests.swift, AppMembershipInvariantTests.swift, WindowDisplayMoveTests.swift 및 PermissionOnboardingTests.swift
     title: 도메인별 회귀 테스트
 ---
 
@@ -121,7 +121,6 @@ CI에 서명·공증·배포 단계 없음.[^ci]
 |---|---|---|---|
 | 창 목록 수집 | `AppTrackerPeriodicBatchTests` | PID별 수집, 오래된 결과 제외, 읽기 실패 시 기존 상태 유지 | 대상 앱의 실제 AX 응답과 창 수명 |
 | 앱 보존·배치 | `AppMembershipInvariantTests` | 공개 명령 조합 뒤 소속·저장 불변 조건 | 실제 드래그 위치와 메뉴 선택 |
-| 파일 이동 | `FileMoverTests` | 같은 볼륨 이동, 복사 확정, 충돌·부분 실패 처리 | 사용자 볼륨·권한·Finder 연동 |
 | 화면 이동 | `WindowDisplayMoveTests` | 화면 기준 좌표·크기 계산과 목표 화면 판정 | OS가 실제 창 위치 쓰기를 허용하는지 |
 | 권한 복구 | `PermissionOnboardingTests` | 설치 위치·권한 변화·오래된 결과·재실행 상태 전이 | 시스템 권한 UI와 서명·TCC 상태 |
 
@@ -159,4 +158,4 @@ CI에 서명·공증·배포 단계 없음.[^ci]
 [^ci]: [CI 정의](/.github/workflows/ci.yml).
 [^runner]: [실행 스크립트](/Scripts/build_and_run.sh).
 [^xcode]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj).
-[^contract-tests]: [창 목록 테스트](/Tests/Unit/AppTrackerPeriodicBatchTests.swift), [소속 불변 조건](/Tests/Unit/AppMembershipInvariantTests.swift), [파일 이동 테스트](/Tests/Unit/FileMoverTests.swift), [화면 이동 테스트](/Tests/Unit/WindowDisplayMoveTests.swift), [권한 전이 테스트](/Tests/Unit/PermissionOnboardingTests.swift).
+[^contract-tests]: [창 목록 테스트](/Tests/Unit/AppTrackerPeriodicBatchTests.swift), [소속 불변 조건](/Tests/Unit/AppMembershipInvariantTests.swift), [화면 이동 테스트](/Tests/Unit/WindowDisplayMoveTests.swift), [권한 전이 테스트](/Tests/Unit/PermissionOnboardingTests.swift).

@@ -32,8 +32,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let stripOrderStore: StripOrderStore
     private let drawerOrderStore: DrawerOrderStore
     private let settingsStore: AppSettingsStore
-    private let pinnedFolderStore: PinnedFolderStore
-    private let folderCoverStore: PinnedFolderCoverStore
     private let keptAppStore: KeptAppStore
     private let runningApplicationStore: RunningApplicationStore
     private let appMembershipController: AppMembershipController
@@ -42,9 +40,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let seedRetryScheduler: TaskbarPerDisplaySeedController.ScheduleAfter
     private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "taskbar-screens")
 
-    var onAddFolder: () -> Void = {} {
-        didSet { for unit in units { unit.coordinator.onAddFolder = onAddFolder } }
-    }
     var onRequestTaskbarMenu: ((NSEvent, NSView) -> Void)? {
         didSet { for unit in units { unit.coordinator.onRequestTaskbarMenu = onRequestTaskbarMenu } }
     }
@@ -84,8 +79,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         stripOrderStore: StripOrderStore,
         drawerOrderStore: DrawerOrderStore,
         settingsStore: AppSettingsStore,
-        pinnedFolderStore: PinnedFolderStore,
-        folderCoverStore: PinnedFolderCoverStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
         appMembershipController: AppMembershipController,
@@ -105,8 +98,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         self.stripOrderStore = stripOrderStore
         self.drawerOrderStore = drawerOrderStore
         self.settingsStore = settingsStore
-        self.pinnedFolderStore = pinnedFolderStore
-        self.folderCoverStore = folderCoverStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
         self.appMembershipController = appMembershipController
@@ -292,14 +283,11 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             stripOrderStore: stripOrderStore,
             drawerOrderStore: drawerOrderStore,
             settingsStore: settingsStore,
-            pinnedFolderStore: pinnedFolderStore,
-            folderCoverStore: folderCoverStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
             appMembershipController: appMembershipController,
             displayTopologyStore: displayTopologyStore
         )
-        coordinator.onAddFolder = onAddFolder
         coordinator.onRequestTaskbarMenu = onRequestTaskbarMenu
         coordinator.onHoverMonitorsNeedReconcile = { [weak self] in self?.reconcileHoverMouseMonitors() }
         coordinator.onPanelScreenChanged = { [weak self] in self?.pushPanelScreensToIntentMonitor() }
@@ -414,9 +402,8 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private func closeAccessories(exceptFor unit: PanelCoordinator, opening kind: PanelCoordinator.AccessoryKind) {
         for other in units where other.coordinator !== unit {
             switch kind {
-            case .drawer, .popup:
+            case .drawer:
                 other.coordinator.closeDrawer()
-                other.coordinator.closeFolderPopup()
                 other.coordinator.dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
             case .tooltip:
                 other.coordinator.dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
@@ -439,19 +426,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     // MARK: - 拖动控制器接线（store 级副作用）
 
     private func wireDragController() {
-        // 文件夹 chip 拖动落定：几何由 DockStripView 写入 DragController，最终 mouseUp/轮询兜底在
-        // endDrag 里回调到这里执行副作用。保持 .folder 与 strip/drawer 收纳语义隔离。
-        dragController.onFolderDragEnded = { [pinnedFolderStore] path, zone in
-            switch zone {
-            case .folderZone:
-                break
-            case .outsideStrip:
-                pinnedFolderStore.remove(path)
-            case .liveZone:
-                pinnedFolderStore.remove(path)
-                NSWorkspace.shared.open(URL(fileURLWithPath: path))
-            }
-        }
         // 抽屉拖回任务条·精确落点：成功松手落定时清顺序层的外部块暂存追踪（boundIDs 已是正常成员、留任务条）。
         dragController.onDrawerToStripCommitted = { [stripOrderStore] _ in
             stripOrderStore.commitExternalBlock()

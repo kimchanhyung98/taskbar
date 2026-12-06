@@ -19,9 +19,6 @@ sources:
   - id: inventory-log
     resource: taskbar 저장소의 Platform/AppTracking/WindowInventoryAnomalyLog.swift
     title: 상세 창 추적 로그
-  - id: finder-log
-    resource: taskbar 저장소의 Platform/Finder/FinderWindowContentsReader.swift
-    title: Finder 사용자 데이터 로그
   - id: diagnostic-tests
     resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift
     title: 진단 수명·크기 제한·문제 로그 테스트
@@ -51,7 +48,7 @@ Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
 | 영역 | 포함 항목 |
 |---|---|
 | Basic | 앱·macOS 버전, 하드웨어, 언어, 화면 모양과 표시 상태 진단 |
-| Permissions | 손쉬운 사용과 Finder 자동화 조회 결과 |
+| Permissions | 손쉬운 사용 권한 조회 결과 |
 | Settings | 화면 배치·숨김·크기·주요 토글과 고정 목록 개수 |
 | Taskbar state | 디스플레이·패널 상태와 최근 표시 변화 |
 | Strip entries | 화면에 투영한 작업·앱 항목과 식별 정보 |
@@ -61,7 +58,7 @@ Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
 
 원문 보고서의 항목 이름과 데이터 라벨은 영어 유지.[^diagnostic-report]
 앱 목록은 현재 추적 목록에 더해 아직 추적되지 않은 일반 실행 앱도 포함.
-Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-collector]
+권한 영역은 손쉬운 사용 신뢰 상태를 수집.[^diagnostic-collector]
 
 ### 필드 사전
 
@@ -70,10 +67,10 @@ Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-colle
 | Basic | `app`, `macOS`, hardware model, `language`, `appearance` |
 | 접근성 표시 진단 | `reduceTransparency`, `increaseContrast`의 0/1 |
 | 렌더링 상태 진단 | `glass path`, `composite`, `refresh`, `tint`, `variants`, `panels`, `panels at first activation` |
-| Permissions | `accessibility` Bool, `finderAutomation` OSStatus와 read-only 표시 |
+| Permissions | `accessibility` Bool |
 | Settings | `placement`, `autoHide`, `wakeDelay`, `height`, `hover` |
 | 추가 Settings | `windowLift`, `fullscreenIntent`, `frontWindow`, `language`, `selection` |
-| 소속 개수 | `kept`, `drawer`, `pinnedFolders` |
+| 소속 개수 | `kept`, `drawer` |
 | display | 전체 UUID, 화면 폭×높이, `scale`, `builtIn`, `main`, `visibleInsetBottom` |
 | unit | 작업표시줄 surface ID, 화면 UUID·크기, `visible`, 숨김 `reasons`, `fullscreen`, 판정 `source` |
 | 표시 이력 | epoch 초 `at`, `unit`, `screen`, `visible`, `reasons`, `source` |
@@ -91,9 +88,9 @@ Finder 자동화 상태 조회는 권한 요청 없이 실행.[^diagnostic-colle
 일반 Bool은 Swift 문자열 true/false, `DiagnosticText.flag`를 거친 값은 1/0/? 사용.
 `?`는 확인되지 않은 상태이며 false와 구분.[^diagnostic-collector][^diagnostic-report]
 
-Strip entry 종류는 window, keptApp, pinnedFolder.
+Strip entry 종류는 window, keptApp.
 divider와 externalDropGhost는 기록 제외.
-앱과 연결할 수 없는 항목·폴더는 추가 항목으로 기록.
+앱과 연결할 수 없는 항목는 추가 항목으로 기록.
 같은 surface 안에서 같은 PID·CG ID가 반복되면 중복 후보.
 다른 화면에 같은 창이 표시된 것만으로 중복으로 분류하지 않음.[^diagnostic-collector]
 
@@ -259,10 +256,6 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 새 줄을 더하면 기준을 넘는 비어 있지 않은 파일은 기록 전에 회전.
 디렉토리 0700, 로그·잠금 파일 0600, 오류 후 한 번 보고하고 해당 인스턴스 기록 중단.[^inventory-log]
 
-FinderContents는 폴더 경로·원문 URL·대체 경로의 창 제목을 `privacy: .public`으로 기록.
-이는 진단 보고서의 Include Window Titles 옵션과 별개인 시스템 로그 경로.
-따라서 현재 구현의 모든 창 제목·파일 경로 로그가 비공개라는 보장은 없음.[^finder-log]
-
 ## 구성 요소와 테스트 계약
 
 | 구성 요소·테스트 | 확인 항목 |
@@ -280,5 +273,4 @@ FinderContents는 폴더 경로·원문 URL·대체 경로의 창 제목을 `pri
 [^diagnostic-report]: [DiagnosticReport](/App/Composition/DiagnosticReport.swift).
 [^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).
 [^inventory-log]: [WindowInventoryAnomalyLog](/Platform/AppTracking/WindowInventoryAnomalyLog.swift).
-[^finder-log]: [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift).
 [^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift).

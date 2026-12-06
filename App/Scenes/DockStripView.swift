@@ -9,8 +9,6 @@ struct DockStripView: View {
     @EnvironmentObject var drawerStore: DrawerStore
     @EnvironmentObject var badgeStore: BadgeStore
     @EnvironmentObject var stripOrderStore: StripOrderStore
-    @EnvironmentObject var pinnedFolderStore: PinnedFolderStore
-    @EnvironmentObject var folderCoverStore: PinnedFolderCoverStore
     @EnvironmentObject var settingsStore: AppSettingsStore
     @EnvironmentObject var displayTopologyStore: DisplayTopologyStore
 
@@ -25,10 +23,6 @@ struct DockStripView: View {
     /// 这块屏的窗口卡。**显式传入、无默认值**：漏传就是每块屏都画全部窗口、④ 静默退化成 ③。
     /// ③↔④ 切换不重建单元（key 列表相同），所以是否过滤看 `settingsStore.taskbarScreenPlacement`。
     let displayUUID: String?
-    /// This unit's open-popup look for folder chips. A long-lived root view does not see
-    /// environment changes, so it is observed here; no default.
-    @ObservedObject var folderPopupPresence: FolderPopupPresence
-
     /// 本条是不是当前拖动的活动表面。没人认领（抽屉起拖尚未转正）时人人可动——谁的条框含着指针谁转正并认领。
     var ownsActiveDrag: Bool {
         guard let active = dragController.activeStripSurfaceID else { return true }
@@ -54,15 +48,6 @@ struct DockStripView: View {
     @Environment(\.colorScheme) private var colorScheme
     private var theme: DockThemeTokens { .resolved(for: colorScheme) }
 
-    /// 文件夹 chip 点击 → 弹窗 toggle（path + chip 可视矩形·屏幕坐标）。PanelCoordinator 注入。
-    var onFolderPopupToggle: (String, CGRect, FolderPopupOrigin) -> Void = { _, _, _ in }
-    /// A folder chip whose popup is open starts to drag: the popup closes at once, so the chip
-    /// and its carrier go back to the cover before the carrier is drawn.
-    var onFolderDragWillBegin: () -> Void = {}
-    /// 「添加文件夹…」统一入口（NSOpenPanel 归 AppDelegate 管）。
-    var onAddFolder: () -> Void = {}
-    /// 外部文件命中固定文件夹 chip 后，上抛给 composition 层在后台执行搬运。
-    var onMoveExternalFiles: ([URL], String) -> Void = { _, _ in }
     /// 悬停名气泡的**唯一**出口（整条只有这一个发送方，见 `bubbleRequest`）。
     /// PanelCoordinator 负责那块独立面板的呈现与收尾。
     var onWindowTitleTooltipEvent: (WindowTitleTooltipEvent) -> Void = { _ in }
@@ -89,7 +74,7 @@ struct DockStripView: View {
     /// 读 isOverDropZone 在进投放区时停掉条内重排。载体面板/监视器/收尾都在它里面，本视图不碰。
     @EnvironmentObject var dragController: DragController
 
-    /// All reported geometry — chip / hover / folder frames, the content
+    /// All reported geometry — chip / hover frames, the content
     /// area's screen rect — in one **reference box**. Writing it never re-evaluates the body; the
     /// accessors below keep every read site unchanged. Rationale on `StripFrameBox`.
     @State var frames = StripFrameBox()
@@ -97,12 +82,6 @@ struct DockStripView: View {
     /// preference — feeds the grab offset at drag start and the full-frame landing hit-test.
     /// `.background` GeometryReader (not overlay) so it never steals chip clicks.
     var chipFrames: [String: CGRect] { frames.chipFrames }
-    /// 手势预览触发的按 chip 脉冲计数（重击/中键活访达窗口时 +1，给 ~200ms 反查一个即时"点到了"）。
-    @State var chipPulseNonces: [String: Int] = [:]
-
-    /// 文件夹 chip 帧（弹窗锚点 + 外部拖入的 pin 落点路由）。**独立字典,绝不混入 chipFrames**——
-    /// 那是 live 窗口区拖拽重排与抽屉拖回落点的输入,混入会让窗口拖动命中文件夹区、落点 no-op（评审 P1）。
-    var folderChipFrames: [String: CGRect] { frames.folderChipFrames }
 
     // 上一轮 body 见到的 `stripSlotCollapsed` 住在 `frames.renderedCollapsed`（`.onChange` 里晚一轮更新）。
     // body 里两者不等 = 这次 `layoutKeys` 变化就是空位合拢 / 重开，条内动画要和面板窗口动画**同一条曲线
@@ -140,7 +119,7 @@ struct DockStripView: View {
     @State var frozenStripWidth: CGFloat?
 
     /// 外部拖入高亮的「拖放结束看门狗」+「点亮门控」。SwiftUI 文件 drop 有两种收尾异常:
-    /// ①拖放在最后一次 dropUpdated 后不给任何 performDrop/dropExited 收尾回调 → 高亮遗留在 .pin;
+    /// ①拖放在最后一次 dropUpdated 后不给任何 performDrop/dropExited 收尾回调 → 高亮遗留在 .keepApp;
     /// ②成功 drop 后 ~330ms 会补发一次孤立的 dropUpdated 把高亮重新点亮。
     /// 门控:高亮只能由 dropEntered 点亮（hoverActive），落定/离开后孤立的 dropUpdated 一律忽略（治②回闪）。
     /// 看门狗:可取消的 .common Timer,拖放悬停停更超时即清遗留高亮（治①永久白边）;generation 防旧 timer 误清。
@@ -307,7 +286,7 @@ struct DockStripView: View {
                 )
             )
         }
-        // The rim never changes during a drag: every drag-in (drawer icon, app, folder) is answered
+        // The rim never changes during a drag: every drag-in (drawer icon, app) is answered
         // by the icons making way, and a rim that follows hover state is the surface that flickers.
         .dockPanelRim(
             cornerRadius: taskbarCornerRadius,
@@ -324,35 +303,21 @@ struct DockStripView: View {
         // 任务条窗口只有 92pt 高，自绘 overlay 会被裁掉，飘不出去）。这里只保留"让出空位"的原位隐藏。
         .coordinateSpace(name: "strip")
         // 外部文件拖入（系统拖放目的地）：**必须挂在定义 "strip" coordinateSpace 的同一层**——
-        // DropDelegate 的 location 要与 folderChipFrames 同源,挂到 .padding(shadowPadding)
-        // 之后坐标就错位（评审拍板）。路由是纯函数 StripDropRouting.route,落点见 handleExternalDrop。
+        // DropDelegate 的 location 要与 chipFrames 同源,挂到 .padding(shadowPadding)
+        // 之后坐标就错位（评审拍板）。路由是纯函数 StripDropRouting.route,落点见 handleExternalApplicationDrop。
         .onDrop(
             of: [UTType.fileURL],
             delegate: StripFileDropDelegate(
-                folderFrames: { [frames] in frames.folderChipFrames },
-                orderedPaths: pinnedFolderStore.folderPaths,
-                // chip 间距随档位缩放，「插到最前面」那段 slack 也得跟着缩，否则小档时它相对更宽、
-                // 会吃掉首个文件夹左半边的移入区。
-                headSlack: StripDropRouting.defaultHeadSlack * dockScale,
-                openFolderGap: externalDropGhost.flatMap { ghost in
-                    guard ghost.zone == .folder else { return nil }
-                    return StripDropRouting.OpenFolderGap(
-                        insertIndex: ghost.insertIndex,
-                        width: (ChipPillMetrics.cardWidth + Style.chipSpacing) * dockScale
-                    )
-                },
                 onHoverBegan: { externalDropHoverBegan($0) },
                 onHoverMoved: { externalDropHoverMoved($0) },
                 onHoverEnded: { isLanding in externalDropHoverEnded(isLanding: isLanding) },
-                onCommit: { target, urls in handleExternalDrop(target, urls: urls) },
                 onCommitApplications: { urls, location in
                     handleExternalApplicationDrop(urls, atX: location.x)
                 },
-                onGhostMoved: { target, bundleID, pinsFolder, location in
+                onGhostMoved: { target, bundleID, location in
                     updateExternalDropGhost(
                         target: target,
                         bundleID: bundleID,
-                        pinsFolder: pinsFolder,
                         atX: location.x
                     )
                 },
@@ -361,7 +326,7 @@ struct DockStripView: View {
                 currentStripRect: { stripRootScreenRect }
             )
         )
-        // No cursor badge over a folder's pin slot or an app drag. **Must be an `.overlay` directly after `.onDrop`**: AppKit
+        // No cursor badge over an app drag. **Must be an `.overlay` directly after `.onDrop`**: AppKit
         // gives the drag to the topmost registered view, and `.background` here lands below SwiftUI's.
         .overlay(StripDropBadgeOverlay())
         // 与 "strip" 命名空间同一视图 → 屏幕 frame 即 "strip" 空间原点，供抽屉拖回任务条做坐标映射 + 进出判定。
@@ -403,7 +368,6 @@ struct DockStripView: View {
             }
         )
         // 重击(触控板)/中键(鼠标) → 内容预览：本地事件监视器 → 命中反查（handleGesturePreview）。
-        .background(GestureMonitorInstaller(onGesture: { handleGesturePreview(atScreen: $0) }))
         // 落地阴影住在窗口的 20pt 透明边里，玻璃态同样走这条 —— 曾经试过改画到背景窗口的
         // 图层上，但那个窗口的 frame 正好等于底板，阴影画在窗口外会被整个裁掉。
         .dockShadow(
@@ -424,9 +388,7 @@ struct DockStripView: View {
             updateDrawerToStripConvert(projection: projection)
             updateStripBlockReorder(projection: projection)
             updateLiveReorder(projection: projection)
-            updateFolderReorder()
             syncConvertedCarrier(projection: projection)
-            updateFolderDragZone()
             updateLandingAnchor()
         }
         // 归位飞行途中点了一下图标 = 点了这张卡（owner 2026-08-19：「落地前点它没反应」）。
@@ -493,83 +455,8 @@ struct DockStripView: View {
             self.frames.stripHoverFrames = frames
             refreshHoveredEntry(frames: frames, origin: stripRootScreenRect)
         }
-        // 这两处的帧同样是落点锚点的输入源（`.folder` 载荷），
-        // 变了就得回报——理由同上面的 `ChipFramePreferenceKey`。
-        .onPreferenceChange(FolderChipFramePreferenceKey.self) { frames in
-            HoverTrace.stripInput(
-                "folderFrames",
-                surface: stripSurfaceID,
-                changed: frames != self.frames.folderChipFrames
-            )
-            self.frames.folderChipFrames = frames
-            updateLandingAnchor()
-        }
-        .onChange(of: pinnedFolderStore.folderPaths) { currentPaths in
-            let validIDs = Set(currentPaths.map { "folder-\($0)" })
-            animatedEntryIDs.formIntersection(validIDs)
-        }
         // No .frame(maxWidth: .infinity) here — lets NSHostingView.fittingSize reflect
         // the natural content width so AppDelegate can read it for panel sizing.
-    }
-
-    /// 正在拖动的文件夹 chip path（nil = 没有）。拖动中原位隐藏成空位,副本由载体面板画。
-    private var draggingFolderPath: String? {
-        guard ownsActiveDrag else { return nil }
-        if let p = dragController.hiddenSlotPayload, p.source == .folder { return p.id }
-        return nil
-    }
-
-    /// 文件夹区内重排：命中其他文件夹 chip 的全帧,按落点左/右半落位（镜像 live 区 reorderTarget,
-    /// hit-test 只查 folderChipFrames——绝不查 chipFrames）。
-    private func folderReorderTarget(at point: CGPoint, dragging path: String) {
-        let draggedID = "folder-" + path
-        guard
-            let hit = folderChipFrames.first(where: { kv in
-                kv.key != draggedID && kv.value.contains(point)
-            })
-        else { return }
-        let targetPath = String(hit.key.dropFirst("folder-".count))
-        pinnedFolderStore.reorder(
-            draggedPath: path,
-            relativeTo: targetPath,
-            after: point.x > hit.value.midX
-        )
-    }
-
-    /// 固定文件夹区左边界（"strip" 局部坐标）：最靠左那个文件夹 chip 的左缘。
-    /// 拖动中的 chip 本身位置不受隐藏影响（opacity 不改变布局），帧照常报,不需要排除自身；
-    /// 拖出条外占位收拢后它的帧才消失，那时的边界见 `FolderChipDropZone.zoneMinX`。
-    ///
-    /// nil = 边界算不出来（首帧未测量）。**不能把 nil 当成 0 或当成"没有固定区"**：拖文件夹时
-    /// 固定区必然存在，边界缺失只说明还没量到，此时若判成窗口区，原位松手会误删固定并打开 Finder。
-    /// 调用方遇到 nil 直接不装 geometry。
-    private var folderZoneMinX: CGFloat? {
-        FolderChipDropZone.zoneMinX(
-            folderMinX: folderChipFrames.values.map(\.minX).min(),
-            draggedSlotCollapsed: ownsActiveDrag && dragController.stripSlotCollapsed,
-            stripWidth: stripRootScreenRect.width
-        )
-    }
-
-    /// 文件夹 chip 拖动中的实时落点分类,写进 DragController 供载体视图（跨 SwiftUI 树）读取做淡出。
-    /// 最终落定也复用同一份屏幕坐标几何,由 DragController.endDrag 的 mouseUp/轮询兜底路径提交。
-    private func updateFolderDragZone() {
-        guard let p = dragController.draggingPayload, p.source == .folder,
-            stripRootScreenRect != .zero,
-            // 边界没量到就别装 geometry：DragController 对 nil geometry 回退 .folderZone（原位无动作），
-            // 那是这里唯一安全的默认。
-            let folderZoneMinX
-        else {
-            dragController.setFolderDragZone(nil)
-            dragController.setFolderDropGeometry(nil)
-            return
-        }
-        let geometry = FolderChipDropGeometry(
-            stripScreenRect: stripRootScreenRect,
-            folderZoneMinX: folderZoneMinX
-        )
-        dragController.setFolderDropGeometry(geometry)
-        dragController.setFolderDragZone(geometry.classify(screenPoint: dragController.globalLocation))
     }
 
     /// Converge the remembered live order with the current snapshot (drop closed, append new).
@@ -636,15 +523,6 @@ struct DockStripView: View {
         reorderTarget(at: pt, dragging: p.id, current: projection.liveOrderIDs)
     }
 
-    /// 文件夹区内重排的唯一驱动，同上。
-    private func updateFolderReorder() {
-        let dc = dragController
-        guard let p = dc.draggingPayload, p.source == .folder,
-            let pt = stripPoint(from: dc.globalLocation)
-        else { return }
-        folderReorderTarget(at: pt, dragging: p.id)
-    }
-
     // MARK: - 抽屉图标拖回任务条·精确落点（运行中应用，全局鼠标驱动，镜像 DrawerView）
 
     /// 抽屉拖出模式（判定是纯函数 `DragConversionPlan.drawerDragOutMode`，单测覆盖；这里只喂当前事实）。
@@ -698,7 +576,7 @@ struct DockStripView: View {
             runtime.toggle(windowID: item.actionWindowID)
         case let .keptApp(bid):
             launcherTap(bid)  // 保留占位只在没有真窗口时存在
-        case .pinnedFolder, .divider, .externalDropGhost:
+        case .divider, .externalDropGhost:
             return  // 空档不可拖，也就不会有飞行中的载荷指向它
         }
     }
@@ -717,7 +595,7 @@ struct DockStripView: View {
     static func stripEntryID(for payload: DragPayload) -> String? {
         switch payload.source {
         case .strip: return payload.id  // 窗口卡 = chip token；保留占位 = "app-<bid>"
-        case .drawer, .folder: return nil
+        case .drawer: return nil
         }
     }
 
@@ -755,7 +633,6 @@ struct DockStripView: View {
             }
             switch p.source {
             case .strip: return chipFrames[p.id].map(stripFrameToScreen)
-            case .folder: return folderChipFrames[p.id].map(stripFrameToScreen)
             case .drawer: return nil  // 还没转正 → 落点在抽屉里，抽屉侧自己写
             }
         }()
@@ -778,9 +655,7 @@ struct DockStripView: View {
                 .environmentObject(runningApplicationStore)
                 .environmentObject(appMembershipController)
                 .environmentObject(settingsStore)
-                .environmentObject(badgeStore)
-                .environmentObject(pinnedFolderStore)
-                .environmentObject(folderCoverStore),
+                .environmentObject(badgeStore),
             screenPoint: CGPoint(x: stripRootScreenRect.midX, y: stripRootScreenRect.midY)
         )
     }
@@ -802,18 +677,6 @@ struct DockStripView: View {
             return DragCarrierGeometry.pickUpPose(
                 chipHeight: height,
                 pressedScale: ChipPressSwitches.pressDownEnabled ? ChipPressDecision.pressedScale : nil,
-                hoverScale: hoverScale
-            )
-        case .pinnedFolder:
-            // Folder chips hover like icon cards (quiet tier only) but have no press feedback.
-            let width = slot?.width ?? ChipPillMetrics.cardWidth * dockScale
-            let hoverScale: CGFloat? =
-                hoverStyle.showsQuietHoverFeedback(isHovering: hovered)
-                ? ChipPillMetrics.quietHoverScale(forCardWidth: width, scale: dockScale)
-                : nil
-            return DragCarrierGeometry.pickUpPose(
-                chipHeight: height,
-                pressedScale: nil,
                 hoverScale: hoverScale
             )
         case .divider, .externalDropGhost:
@@ -1095,76 +958,6 @@ struct DockStripView: View {
                         }
                         .onEnded { _ in dragController.endDrag() }
                 )
-        case let .pinnedFolder(path):
-            // 文件夹 chip：区内拖拽重排 + 拖出移除 + 拖回窗口区打开（owner 2026-07-06 反馈落地）。
-            // 帧上报进**独立**的 FolderChipFramePreferenceKey（弹窗锚点 + 外部 pin 路由 + 本区重排
-            // hit-test）,绝不混入 live 重排的 chipFrames（评审 P1）。手势镜像 .window 卡:起拖交
-            // DragController（.folder 来源,与 strip/drawer 收纳语义隔离）；区内重排与
-            // FolderChipDropGeometry 由指针驱动；最终移除/打开由 DragController.endDrag 的兜底收尾触发。
-            stripEntryView(entry, projection: projection)
-                .opacity(draggingFolderPath == path ? 0 : 1)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: FolderChipFramePreferenceKey.self,
-                            value: [entry.id: geo.frame(in: .named("strip"))]
-                        )
-                    }
-                )
-                // **按下即预备**（`DragController.prepareCandidate`）：mouse-down 那一刻就把这张卡的位图
-                // 挂上载体图层预热纹理，起拖当轮才能「点亮 + 藏卡」同帧。松手没起拖就撤掉。
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .named("strip"))
-                        .onChanged { _ in
-                            prepareDragCandidate(
-                                entry,
-                                id: path,
-                                slot: folderChipFrames[entry.id],
-                                projection: projection
-                            )
-                        }
-                        .onEnded { _ in dragController.clearCandidate(payloadID: path) }
-                )
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 8, coordinateSpace: .named("strip"))
-                        .onChanged { value in
-                            if dragController.draggingPayload == nil {
-                                let slot = folderChipFrames[entry.id]
-                                if folderPopupPresence.isOpen(path) {
-                                    onFolderDragWillBegin()
-                                    // The bitmap prepared on mouse-down shows the open look.
-                                    prepareDragCandidate(entry, id: path, slot: slot, projection: projection)
-                                }
-                                let grab: CGSize =
-                                    slot.map {
-                                        CGSize(
-                                            width: $0.midX - value.startLocation.x,
-                                            height: $0.midY - value.startLocation.y
-                                        )
-                                    } ?? .zero
-                                let payload = DragPayload(
-                                    source: .folder,
-                                    id: path,
-                                    bundleID: "",
-                                    item: nil,
-                                    visualKind: .folderChip,
-                                    canExternalDrop: false
-                                )
-                                dragController.beginDrag(
-                                    payload: payload,
-                                    stripSurfaceID: stripSurfaceID,
-                                    startScreenLocation: NSEvent.mouseLocation,
-                                    grabOffset: grab,
-                                    sourceScreenRect: slot.map(stripFrameToScreen) ?? .zero,
-                                    pose: pickUpPose(for: entry, slot: slot),
-                                    snapshot: carrierSnapshot(for: entry, projection: projection)
-                                )
-                            }
-                            // 区内重排 + 落点分类都由指针驱动（`updateFolderReorder` / `updateFolderDragZone`
-                            // 在 `.onReceive(pointerMoves)` 里）——重抓出来的拖动没有这个手势。
-                        }
-                        .onEnded { _ in dragController.endDrag() }
-                )
         case .divider:
             stripEntryView(entry, projection: projection)
         case .externalDropGhost:
@@ -1247,7 +1040,6 @@ struct DockStripView: View {
                 showsWindowListInMenu: item.isAppLevelFallback,
                 isFrontWindow: projection.frontWindowChipIDs.contains(item.id),
                 showRunningDot: true,
-                pulseNonce: chipPulseNonces[item.id] ?? 0,
                 badgeText: windowBadge,
                 slotHidden: projection.draggingID == item.id
             )
@@ -1257,35 +1049,6 @@ struct DockStripView: View {
                 // 宽度是发丝线，恒 1pt 不缩；只有高度跟着档位走。
                 .frame(width: 1, height: Style.dividerHeight * dockScale)
                 .padding(.horizontal, Style.dividerSidePadding * dockScale)
-        case let .pinnedFolder(path):
-            let index = 1 + (pinnedFolderStore.folderPaths.firstIndex(of: path) ?? 0)
-            let delay = Double(min(index, 6)) * 0.018
-            PinnedFolderChip(
-                path: path,
-                cover: folderCoverStore.covers[path],
-                folderIcon: folderCoverStore.folderIcon(forPath: path, dark: colorScheme == .dark),
-                sortOrder: pinnedFolderStore.sortOrder(for: path),
-                displayMode: pinnedFolderStore.displayMode(for: path),
-                viewMode: pinnedFolderStore.viewMode(for: path),
-                onTap: { folderPrimaryTap(path) },
-                onPreview: { folderShowPreview(path) },
-                onOpenInFinder: { openFolderInFinder(path) },
-                onAddFolder: onAddFolder,
-                onRemove: { pinnedFolderStore.remove(path) },
-                onSetSortOrder: { pinnedFolderStore.setSortOrder($0, for: path) },
-                onSetDisplayMode: { pinnedFolderStore.setDisplayMode($0, for: path) },
-                onSetViewMode: { pinnedFolderStore.setViewMode($0, for: path) },
-                isDropTarget: externalDropTarget == .moveInto(path: path),
-                openStyle: folderPopupPresence.style(for: path),
-                scale: dockScale,
-                hoverStyle: hoverStyle,
-                isHovered: hovered
-            )
-            .stripEntrance(
-                id: entrance ? entry.id : nil,
-                delay: delay,
-                animatedEntryIDs: $animatedEntryIDs
-            )
         case let .keptApp(bid):
             let isRunning = runningApplicationStore.isRunning(bid)
             let hasRealWindow = projection.hasRealWindow(bundleID: bid)

@@ -68,10 +68,9 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 9. [순서·드래그](/docs/taskbar/ordering.md)와 [서랍](/docs/apps/drawer.md) 연결.
 10. [메신저 분류와 배지 감시](/docs/apps/messaging.md) 연결.
 11. [화면 배치](/docs/windows/displays.md), [패널](/docs/taskbar/panels.md), [전체 화면](/docs/windows/fullscreen.md) 연결.
-12. [폴더](/docs/files/folders.md)에 [파일 이동](/docs/files/file-transfer.md) 연결.
-13. [입력](/docs/system/input.md)·[진단](/docs/system/diagnostics.md)·[외부 연동](/docs/system/integrations.md) 연결.
-14. [WindowLab](/docs/development/window-lab.md)의 별도 관찰·시나리오 경로 구성.
-15. 아래 입력별 기대 결과와 [검증 절차](/docs/development/verification.md) 확인.
+12. [입력](/docs/system/input.md)·[진단](/docs/system/diagnostics.md)·[외부 연동](/docs/system/integrations.md) 연결.
+13. [WindowLab](/docs/development/window-lab.md)의 별도 관찰·시나리오 경로 구성.
+14. 아래 입력별 기대 결과와 [검증 절차](/docs/development/verification.md) 확인.
 
 전체 연결과 생성·종료 순서는 [아키텍처](/docs/development/architecture.md) 기준.[^composition]
 순수 판단·파일 작업·OS 경계의 테스트를 분리해 실패 지점을 구분하는 구성.[^tests]
@@ -93,8 +92,6 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | 화면 구성 | `DisplayTopologyStore`, `TaskbarScreenOrchestrator`, 화면 귀속·이동·창 피하기 | [화면 배치](/docs/windows/displays.md) |
 | 패널 수명 | `PanelCoordinator`, 숨김 이유·입력 감시·서랍·팝업·커서·툴팁 | [패널과 자동 숨김](/docs/taskbar/panels.md) |
 | 전체 화면 | 입력 의도·CG/AX 분류·Space 전환·별도 overlay Space | [전체 화면](/docs/windows/fullscreen.md) |
-| 폴더 | 경로·정렬·표시 방식 저장, 내용 읽기·감시·탐색·메뉴 | [고정 폴더](/docs/files/folders.md) |
-| 파일 작업 | 제공자 읽기·정규화·동일 볼륨 이동·다른 볼륨 복사·충돌 | [파일 이동](/docs/files/file-transfer.md) |
 | 설정 화면 | 4개 탭·메뉴·세션 상태·부작용 조정·로그인 항목·원래 Dock | [설정](/docs/system/settings.md) |
 | 입력·첫 실행 | Carbon 단축키·환경 정리·설치 이력·안내 | [입력과 첫 실행](/docs/system/input.md) |
 | 권한 복구 | 설치 위치·AX 권한·watchdog·복구 세대·재실행 | [권한과 복구](/docs/system/permissions.md) |
@@ -138,8 +135,6 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | AX 창 목록 읽기 실패 | 성공한 빈 목록과 구분, 해당 실패 경로의 기존 상태 보존 | 추적 |
 | 창 추적·권한 복구에서 오래된 PID·세대의 비동기 결과 도착 | 현재 상태 적용 제외 | 추적·권한 |
 | 앱 재실행 | 영구 저장값 복원, 창 스냅샷·예상 상태는 새 관찰로 구성 | 저장·수명 |
-| 같은 볼륨의 일반 파일 드롭 | 충돌 조건을 통과하면 이동 | 파일 |
-| 다른 볼륨으로 파일 드롭 | 임시 복사 후 확정, 원본 유지 | 파일 |
 | 대상에 같은 이름 존재 | 덮어쓰지 않고 실패 결과 반환 | 파일 |
 | 권한 상실 확인 | 패널·관련 감시 중단, 복구 안내와 재실행 상태 전이 | 권한 |
 | 임시 DMG 복사본 시작 | 설치 안내, 기존 인스턴스 종료·단축키·업데이트 생략 | 시작 수명 |
@@ -149,7 +144,7 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 표의 `OS`·전체 화면·권한 항목은 실제 앱·다중 화면·시스템 상태 확인 필요.
 순수 모델 테스트의 성공을 실제 AX 쓰기 성공으로 해석하지 않는 기준.
 AX·CG의 읽기 실패 처리도 동일하다고 일반화하지 않는 기준.
-파일 콜백의 세대·취소 검사는 경로별로 다르며, Finder 미리보기·드롭 제공자의 늦은 결과 적용 조건은 [폴더](/docs/files/folders.md)와 [파일 이동](/docs/files/file-transfer.md) 기준.
+외부 앱 드롭 제공자의 늦은 결과 적용 조건은 [순서·드래그](/docs/taskbar/ordering.md) 기준.
 
 ## 완료 판정
 

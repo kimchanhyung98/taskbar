@@ -79,8 +79,6 @@ extension DockStripView {
             return appBubbleName(bundleID: item.bundleIdentifier, fallback: item.appID)
         case let .keptApp(bid):
             return appBubbleName(bundleID: bid, fallback: bid)
-        case let .pinnedFolder(path):
-            return FileManager.default.displayName(atPath: path)
         case .divider, .externalDropGhost:
             // 空档本来就不上报悬停帧，走不到这儿；写死 nil 是第二道闸。
             return nil
@@ -148,8 +146,7 @@ extension DockStripView {
     }
 
     private func allStripChipFrames() -> [CGRect] {
-        var frames = Array(chipFrames.values)
-        frames.append(contentsOf: folderChipFrames.values)
+        let frames = Array(chipFrames.values)
         return frames
     }
 }

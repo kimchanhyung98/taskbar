@@ -30,7 +30,7 @@ final class AppMembershipControllerTests: XCTestCase {
     // MARK: - applyDragLanding（收纳落定补勾 kept；每次拖入都重新打开）
 
     func testApplyDragLandingEnablesKeptOnlyWhenEndedInDrawerFromStrip() {
-        for source in [DragSource.strip, .drawer, .folder] {
+        for source in [DragSource.strip, .drawer] {
             for endedInDrawer in [true, false] {
                 let defaults = makeDefaults()
                 let kept = KeptAppStore(defaults: defaults)

@@ -47,13 +47,6 @@ final class AnimationStartSignal: NSObject, CAAnimationDelegate {
     }
 }
 
-/// Where a folder popup was asked for. Only a pinned folder's own chip reads its view mode and
-/// shows the open look on the chip; a Finder window's preview is always the grid.
-enum FolderPopupOrigin {
-    case pinnedFolder
-    case finderWindowPreview
-}
-
 @MainActor
 final class PanelCoordinator: NSObject {
     /// Panel geometry follows the user's bar height, so these are **instance** properties that
@@ -111,15 +104,9 @@ final class PanelCoordinator: NSObject {
     let stripOrderStore: StripOrderStore
     let drawerOrderStore: DrawerOrderStore
     let settingsStore: AppSettingsStore
-    let pinnedFolderStore: PinnedFolderStore
-    let folderCoverStore: PinnedFolderCoverStore
     let keptAppStore: KeptAppStore
     let runningApplicationStore: RunningApplicationStore
     let appMembershipController: AppMembershipController
-    /// 外部文件移入固定文件夹的唯一执行队列：资格判断与磁盘操作都按投放批次串行。
-    let fileDropQueue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).folder-drop", qos: .userInitiated)
-    /// 文件夹 chip 右键「添加文件夹…」入口（AppDelegate 注入，NSOpenPanel 归它管）。
-    var onAddFolder: () -> Void = {}
     /// 右键任务条 / 胶囊时弹出Taskbar菜单。菜单归 `StatusMenuController` 持有，这里只转发事件——
     /// 正常运行时应用是 `.accessory`（没有菜单栏，也就没有 ⌘,），状态栏图标一旦被挤掉或被刘海挡住，
     /// 这就是打开设置的唯一后路。
@@ -163,89 +150,10 @@ final class PanelCoordinator: NSObject {
     var drawerGlobalMonitor: Any?
     /// A plain left press on the bar while the drawer is open; closes it on release if still a tap.
     var drawerBarPress = DrawerClickAway.Press()
-    // MARK: 文件夹弹窗状态（一次只有一个活的会话，外加最多一个正在收起的）
-    /// 공유 팝업에 표시할 폴더.
-    enum PopupContent: Equatable {
-        case folder(path: String)
-    }
-    /// One showing of the popup, from open to the end of its close animation. Every asynchronous
-    /// write-back (content resize, deferred re-measure, frame tween, animation completion, menu
-    /// return) carries the session's id and is dropped when that session is no longer the one it
-    /// belongs to: an exiting session's content is still alive and may still report.
-    final class FolderPopupSession {
-        enum Presentation: Equatable { case grid, fan, list }
-        let id: Int
-        let content: PopupContent
-        let origin: FolderPopupOrigin
-        let presentation: Presentation
-        let anchor: CGRect
-        /// nil for the list, which is a menu.
-        var panel: NSPanel?
-        var contentHost: NSView?
-        var arrow: StackPopupArrowModel?
-        var listMenu: StackPopupListMenu?
-        var fanView: StackPopupFanView?
-        /// The fan's window while items fly: down over the chip they fly out of.
-        var fanFlightFrame: CGRect = .zero
-        /// The fan's window once landed: its bottom on the chip's top, so the chip and its
-        /// neighbours take their own clicks.
-        var fanRestFrame: CGRect = .zero
-        /// The transparent panel above the bar that catches clicks while the fan flies open.
-        var clickCatcher: NSPanel?
-        var openedAt = Date()
-
-        init(id: Int, content: PopupContent, origin: FolderPopupOrigin, presentation: Presentation, anchor: CGRect) {
-            self.id = id
-            self.content = content
-            self.origin = origin
-            self.presentation = presentation
-            self.anchor = anchor
-        }
-    }
-    /// The live session: it takes clicks, counts in hit tests and holds off auto-hide.
-    var activePopupSession: FolderPopupSession?
-    /// The session playing its close animation, at most one; it ignores the mouse.
-    var exitingPopupSession: FolderPopupSession?
-    /// The windows on screen: the live session's and the exiting one's, so the old popup shrinks
-    /// back while the new one grows, as on the native Dock. Each session gets its own window.
-    var folderPopupPanels: [NSPanel] = []
-    var sparePopupPanel: NSPanel?
-    var popupSessionCounter = 0
-    var popupReopenCooldown = StackReopenCooldown()
-    /// The open folder's chip look (pile arrow / dimmed), read by this unit's strip.
-    let folderPopupPresence = FolderPopupPresence()
-    var popupLocalMonitor: Any?
-    var popupGlobalMonitor: Any?
-    var lastPopupTargetFrame: NSRect = .zero
-    /// The live session's anchor chip (screen coordinates); `.zero` when none is open.
-    var popupAnchorVisibleRect: CGRect { activePopupSession?.anchor ?? .zero }
-    /// 当前弹窗内容（nil = 没开）。
-    var openPopupContent: PopupContent? { activePopupSession?.content }
-    /// 便捷视图：仅当弹窗装的是文件夹时给 path（排序订阅/移除关窗等文件夹专属逻辑用）。
-    var openPopupPath: String? {
-        if case let .folder(path) = openPopupContent { return path }
-        return nil
-    }
-    /// 弹窗**逻辑**开关态（收起动画期间面板还可见但逻辑上已关,同 drawerWantsOpen）。
-    var folderPopupWantsOpen: Bool { activePopupSession != nil }
-    var lastPopupSize = CGSize(width: 424, height: 240)
-    /// 弹窗切换/重定位的手搓逐帧插值 timer（按 centerX/bottomY/width/height 插值,取代
-    /// NSWindow.animator().setFrame 的原始 x/y/宽/高线性插值——后者没有锚点概念,两个文件夹
-    /// frame 相对位置一变,生长方向就随机偏向某个角落,而不是稳定的"贴底、水平居中"）。
-    var folderPopupFrameTimer: Timer?
-    /// 每次开一个新 tween 就 +1。tick 回调里核对这个 token 再改 frame——
-    /// Timer.invalidate() 挡不住"已经 fire、Task 还排在主 actor 队列里没跑到"的那一次回调,
-    /// 光 invalidate 不够,得靠 token 让过期的排队任务自己变成 no-op。
-    var folderPopupTweenToken: Int = 0
-    /// 当前在飞 tween 的目标帧（nil = 没在飞）。双重 defer 的兜底校正常带着**同一个**目标再进来,
-    /// 若无脑重启就会打断刚起步的动画、重置时钟(速度突变+总时长变长);目标相同直接放行让它走完。
-    var folderPopupTweenTarget: NSRect?
-    // MARK: 窗口标题 Tooltip（专属面板，不复用 folderPopupPanel）
+    // MARK: 창 제목 툴팁
     var windowTitleTooltipPanel: NSPanel?
     var windowTitleTooltipRequest: WindowTitleTooltipRequest?
     var windowTitleTooltipSuppressedChipID: String?
-    /// The request a suppression took off screen: a closing folder popup brings it back.
-    var windowTitleTooltipSuppressedRequest: WindowTitleTooltipRequest?
     var windowTitleTooltipLingerTimer: Timer?
     /// 只在气泡在屏上时跑的看门狗，见 `startWindowTitleTooltipWatchdog`。
     var windowTitleTooltipWatchdog: Timer?
@@ -254,9 +162,6 @@ final class PanelCoordinator: NSObject {
     /// 复用同一棵托管视图：每次悬停新建 `NSHostingView` 会在换 chip 时闪一下，也白付一次构建成本。
     var windowTitleTooltipHosting: NSHostingView<WindowTitleTooltipView>?
     var windowTitleTooltipHost: ManualPanelHost?
-    var pinnedFolderStoreSubscription: AnyCancellable?
-    var pinnedFolderSortSubscription: AnyCancellable?
-    var pinnedFolderViewModeSubscription: AnyCancellable?
     var snapshotWidthSubscription: AnyCancellable?
     var drawerStoreWidthSubscription: AnyCancellable?
     var keptAppStoreSubscription: AnyCancellable?
@@ -410,7 +315,7 @@ final class PanelCoordinator: NSObject {
     /// 本单元即将打开一个附属面板。编排层据此关掉其他单元的同类面板（同时只开一个抽屉 / 弹窗 / 气泡）。
     var onAccessoryWillOpen: ((PanelCoordinator, AccessoryKind) -> Void)?
 
-    enum AccessoryKind { case drawer, popup, tooltip }
+    enum AccessoryKind { case drawer, tooltip }
 
     /// 这个单元被安放在哪（见 `TaskbarUnitPlacement`）。③④ 下每屏一个 `.fixed` 单元。
     let unitPlacement: TaskbarUnitPlacement
@@ -436,8 +341,6 @@ final class PanelCoordinator: NSObject {
         stripOrderStore: StripOrderStore,
         drawerOrderStore: DrawerOrderStore,
         settingsStore: AppSettingsStore,
-        pinnedFolderStore: PinnedFolderStore,
-        folderCoverStore: PinnedFolderCoverStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
         appMembershipController: AppMembershipController,
@@ -452,8 +355,6 @@ final class PanelCoordinator: NSObject {
         self.stripOrderStore = stripOrderStore
         self.drawerOrderStore = drawerOrderStore
         self.settingsStore = settingsStore
-        self.pinnedFolderStore = pinnedFolderStore
-        self.folderCoverStore = folderCoverStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
         self.appMembershipController = appMembershipController
@@ -467,7 +368,6 @@ final class PanelCoordinator: NSObject {
         presentInitialPanels()
         pinResidentPanelsIfNeeded()
         prewarmDrawerHost()
-        prepareSparePopupPanel()
         subscribeSnapshotWidth()
         subscribeDrawerStoreWidth()
         subscribeKeptAppStore()
@@ -476,7 +376,6 @@ final class PanelCoordinator: NSObject {
         subscribeDragInhibitor()
         subscribeStripSlotCollapse()
         subscribeSettings()
-        subscribePinnedFolderStore()
         setupFullscreenMonitor()
         if Self.hoverVerboseLogging { logScreenMap() }
         // 屏幕参数变化、鼠标监视器、全屏意图 tap 都由编排层统一持有并转发（③④ 多单元共用一份）。
@@ -498,7 +397,6 @@ final class PanelCoordinator: NSObject {
         edgeWakeTimer?.invalidate()
         springOpenTimer?.invalidate()
         springCloseTimer?.invalidate()
-        folderPopupFrameTimer?.invalidate()
         for token in workspaceObserverTokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
@@ -545,7 +443,6 @@ final class PanelCoordinator: NSObject {
         clearFullscreenSpaceArrowIntent()
 
         closeDrawer()
-        closeFolderPopup(immediately: true)
         dismissWindowTitleTooltip()
         cancelHoverSwitch()
         cancelEdgeWake()
@@ -562,7 +459,7 @@ final class PanelCoordinator: NSObject {
         windowTitleTooltipHosting = nil
         windowTitleTooltipHost = nil
         tearDownTaskbarGlassBackground()
-        for panel in [dockPanel, capsulePanel, drawerPanel, windowTitleTooltipPanel] + folderPopupPanels {
+        for panel in [dockPanel, capsulePanel, drawerPanel, windowTitleTooltipPanel] {
             guard let panel else { continue }
             panel.contentView = NSView()
             panel.orderOut(nil)
@@ -571,9 +468,6 @@ final class PanelCoordinator: NSObject {
         dockPanel = nil
         capsulePanel = nil
         drawerPanel = nil
-        folderPopupPanels = []
-        sparePopupPanel?.close()
-        sparePopupPanel = nil
         windowTitleTooltipPanel = nil
         // 面板全拆了，「上次提交过的目标」随之作废——留着会让重建后的第一次布局被误判成
         // 「目标没变」而跳过，条就停在旧几何上。

@@ -25,9 +25,6 @@ sources:
   - id: drawer
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Drawer.swift
     title: 서랍 표시·닫기·내부 드래그 수명
-  - id: popups
-    resource: taskbar 저장소의 App/Entry/PanelCoordinator+Popups.swift 및 Core/Support/StackFanGeometry.swift
-    title: 폴더 팝업 세션
   - id: external-spring
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+ExternalDragSpring.swift 및 Core/Support/ExternalDragSpringLoad.swift
     title: 외부 앱 드래그의 서랍 자동 열기
@@ -60,7 +57,7 @@ sources:
 ## 소유와 패널 종류
 
 `TaskbarScreenOrchestrator`가 화면별 `PanelCoordinator`를 소유.[^orchestrator]
-각 단위는 자체 패널, 숨김 이유, 서랍·팝업 세션과 지연 타이머를 소유.[^coordinator]
+각 단위는 자체 패널, 숨김 이유, 서랍 상태과 지연 타이머를 소유.[^coordinator]
 드래그 컨트롤러, 드래그 운반 패널, 포인터 감시, 메뉴 추적, 전체 화면 입력 감시와 overlay Space는 프로세스 단위로 공유.[^orchestrator]
 
 | 종류 | 소유와 수명 | 입력 계약 |
@@ -69,12 +66,9 @@ sources:
 | 선택적 배경 패널 | 본체와 같은 표시 수명 | 마우스 입력 무시 |
 | 서랍 버튼 패널 | 본체와 함께 생성·표시 | 서랍 토글과 앱 드롭 수신 |
 | 서랍 패널 | 처음 준비한 호스트를 열기마다 재사용 | 앱 조작과 드롭 수신 |
-| 폴더 팝업 | 활성 세션별 생성·종료 | 표시 내용별 클릭·탐색 수신 |
 | 툴팁 패널 | 최초 표시 때 생성, 닫은 뒤 재사용 | 마우스 입력 무시 |
-| 임시 팝업 보조 창 | 예비 팝업 또는 부채꼴 열기 동안 사용 | 세션 단계에 맞춰 회수 |
 
-종류별 생성·재사용·입력 계약은 패널 설정과 각 표시 경로에서 적용.[^setup][^drawer][^popups][^tooltip]
-폴더의 목록 보기는 독립 팝업 창 대신 `NSMenu` 추적 사용.[^popups]
+종류별 생성·재사용·입력 계약은 패널 설정과 각 표시 경로에서 적용.[^setup][^drawer][^tooltip]
 크기 조절 커서는 해당 단위가 소유하고 단위 해제 시 함께 제거.[^coordinator]
 
 ## 활성화·레벨·Space
@@ -108,13 +102,13 @@ sources:
 단위 시작 시 본체와 서랍 버튼의 숨겨진 상태에서 콘텐츠를 배치하고 목표 프레임을 계산한 뒤 표시.[^setup]
 그다음 상주 패널 연결, 서랍 호스트 예열, 예비 팝업 준비와 저장소·설정 구독 수행.[^coordinator]
 서랍 호스트는 시작 1초 뒤 아직 없을 때만 예열하며, 예열 자체로 서랍을 열지 않음.[^drawer]
-예비 팝업은 빈 콘텐츠의 작은 창으로 미리 준비하고, 사용한 뒤 다음 예비 창 준비.[^popups]
+예비 팝업은 빈 콘텐츠의 작은 창으로 미리 준비하고, 사용한 뒤 다음 예비 창 준비.
 
 서랍을 열면 같은 단위의 파일 팝업 닫기.[^drawer]
-파일 팝업을 열면 같은 단위의 서랍과 기존 활성 팝업 닫기.[^popups]
+파일 팝업을 열면 같은 단위의 서랍과 기존 활성 팝업 닫기.
 서랍 또는 팝업을 여는 단위는 다른 단위의 서랍·팝업·툴팁을 닫도록 요청.[^orchestrator]
 툴팁을 여는 경우에는 다른 단위의 툴팁만 닫도록 요청.[^orchestrator]
-닫기 애니메이션 중인 이전 팝업은 새 활성 팝업과 잠시 공존 가능.[^popups]
+닫기 애니메이션 중인 이전 팝업은 새 활성 팝업과 잠시 공존 가능.
 
 ## 표시 상태의 결정
 
@@ -141,12 +135,11 @@ sources:
 |---|---|---|
 | `dragging` | 공용 내부 드래그 payload 존재 | payload 제거 |
 | `drawerOpen` | 해당 단위의 서랍이 논리적으로 열림 | 서랍 닫기 시작 |
-| `folderPopupOpen` | 해당 단위의 활성 팝업 세션 존재 | 활성 세션 닫기 시작 |
 | `taskbarMenuOpen` | 작업표시줄 메뉴 또는 앱의 메뉴 추적 중 | 메뉴 추적 깊이가 0으로 복귀 |
 | `interactiveResize` | 높이 조절 세션의 대상 단위 | 마지막 배치 반영 뒤 세션 종료 |
 | `interactiveLabelWidth` | 제목 폭 조절 세션의 대상 단위 | 마지막 배치 반영 뒤 세션 종료 |
 
-억제 조건의 생산자는 서랍·팝업·드래그·메뉴·레이아웃 수명 담당자.[^drawer][^popups][^orchestrator]
+억제 조건의 생산자는 서랍·드래그·메뉴·레이아웃 수명 담당자.[^drawer][^orchestrator]
 억제가 하나라도 있으면 `edgeAutoHide`를 제거하고 숨김·깨우기 타이머 억제.[^visibility-state][^visibility]
 이미 자동으로 숨긴 상태에서 상태 메뉴를 열어도 억제가 작업표시줄을 다시 표시.[^visibility-state][^tests]
 전체 화면 숨김과 전환 대기는 억제 여부와 무관하게 유지.[^visibility-state]
@@ -175,7 +168,7 @@ sources:
 숨김·깨우기 타이머는 `.common` 모드로 등록하여 메뉴·드래그 추적 중에도 실행 가능.[^visibility]
 
 상호작용 영역은 본체·서랍 버튼의 전체 창 프레임, 열린 서랍의 표시 영역, 활성 파일 팝업의 실제 입력 영역.[^visibility]
-서랍·격자 팝업의 투명 바깥 여백은 표시 영역에 포함하지 않음.[^geometry][^popups]
+서랍·격자 팝업의 투명 바깥 여백은 표시 영역에 포함하지 않음.[^geometry]
 유한 깨우기 설정에서는 현재 단위 화면의 하단 영역도 숨김 억제 영역으로 취급.[^visibility-state][^visibility]
 따라서 깨운 뒤 포인터가 하단에 남아 있으면 0.2초 숨김과 반복 충돌하지 않음.[^tests]
 `999`에서는 하단 영역만으로 숨김을 막지 않음.[^visibility-state]
@@ -222,7 +215,7 @@ sources:
 두 드래그 경로는 같은 열기·닫기 타이머 슬롯을 사용.[^drawer][^external-spring]
 
 내부 자동 열기는 작업 영역에서 시작한 드래그에 적용.[^drawer]
-서랍에서 시작한 드래그와 폴더 드래그는 해당 자동 열기의 시작 조건에 포함하지 않음.[^drawer]
+서랍에서 시작한 드래그는 해당 자동 열기의 시작 조건에 포함하지 않음.[^drawer]
 내부 드래그도 버튼 체류 0.4초, 두 영역 이탈 0.35초를 사용하며 완료 시 현재 포인터를 재검사.[^drawer]
 내부 드래그 종료 시 자동으로 열었던 서랍에 해당 앱이 들어 있지 않으면 서랍 닫기.[^drawer]
 해당 앱이 서랍에 들어 있으면 열린 상태 유지.[^drawer]
@@ -246,32 +239,10 @@ sources:
 정상 닫기 완료 후 다음 열기는 격자의 위쪽부터 시작.[^drawer]
 즉시 닫기는 같은 상태 정리 뒤 효과 대기 없이 창 제거.[^drawer]
 
-## 파일 팝업의 세션과 닫기
-
-활성 팝업은 세션 ID, 콘텐츠, 출발 영역, 표시 방식과 기준 카드 좌표를 보유.[^popups]
-같은 콘텐츠를 다시 누르면 닫고, 다른 콘텐츠를 누르면 새 세션 시작.[^popups]
-최근 닫은 동일 콘텐츠는 0.1초 동안 다시 열지 않으며, 다른 콘텐츠는 이 제한을 공유하지 않음.[^popups]
-세션 ID가 맞지 않는 닫기·크기 갱신 콜백은 현재 세션에 적용하지 않음.[^popups]
-폴더 표시 방식과 내용 로딩은 [폴더](/docs/files/folders.md) 문서에서 정의.
-
-격자·부채꼴 팝업은 준비한 창에 콘텐츠를 붙이고, 고정 폴더는 실제 렌더 시작 뒤 표시.[^popups]
-렌더 시작 신호가 오지 않으면 0.15초 후 같은 활성 세션인지 확인하고 표시.[^popups]
-부채꼴은 펼치는 동안 보조 클릭 수신 창을 사용하고, 도착 후 보조 창을 제거하며 항목 입력 활성화.[^popups]
-격자 바깥 클릭 판정은 표시 영역, 부채꼴은 실제 항목 영역 기준.[^popups]
-일반 클릭은 기준 카드 주변을 팝업 바깥 닫기에서 제외하여 카드의 토글 처리에 위임.[^popups]
-오른쪽·Control 클릭은 기준 카드 예외 없이 팝업 밖에서 닫기.[^popups]
-
-닫기 시작 시 활성 세션·억제·마우스 감시를 해제하고 진행 중 프레임 갱신 중단.[^popups]
-목록 방식은 `NSMenu.cancelTracking()`으로 종료.[^popups]
-즉시 닫기, 표시 전 종료 또는 동작 줄이기 설정에서는 팝업 창을 바로 회수.[^popups]
-일반 종료 중인 창은 입력을 무시하며, 이전 종료 세션은 새 종료 세션을 두기 전에 회수.[^popups]
-종료 효과가 끝나지 않아도 1초 후 같은 종료 세션을 강제 회수.[^popups]
-회수 시 창 숨김·콘텐츠 분리·창 닫기와 호스트 참조 해제 수행.[^popups]
-
 ## 툴팁의 표시와 종료
 
 작업표시줄 hover가 표현형 설정이고 레이아웃 조절 중이 아닐 때 이름 툴팁 요청 생성.[^tooltip]
-실제 표시값은 앱 이름 또는 폴더 이름.[^tooltip]
+실제 표시값은 앱 이름.[^tooltip]
 구분선과 외부 드롭 자리 표시에는 이름 툴팁 없음.[^tooltip]
 내부 드래그 hover 억제, 외부 드롭 hover 또는 앱 드롭 자리 표시 중에는 hover 대상을 만들지 않음.[^tooltip]
 기존 툴팁이 있으면 내부 드래그 시작 때 닫고 같은 항목의 즉시 재표시 억제.[^drawer]
@@ -286,15 +257,13 @@ sources:
 표시 중에만 0.1초 간격 감시를 가동하여 놓친 이탈을 정리.[^tooltip]
 
 로컬·전역 마우스 누름은 툴팁을 닫고 같은 항목을 떠날 때까지 재표시 억제.[^tooltip]
-고정 폴더의 기준 카드 안 왼쪽 누름은 예외이며, 실제 팝업 표시 시 이름 툴팁 닫기.[^tooltip]
-폴더 팝업을 정상 닫을 때 포인터가 같은 기준 카드에 남아 있으면 저장한 이름 요청 복원 가능.[^tooltip]
 툴팁 종료 시 이탈 유예·감시 타이머·마우스 감시를 제거하고 창만 숨겨 재사용.[^tooltip]
 
 ## 좌표·크기와 레이아웃 수명
 
 본체와 버튼의 하단 기준은 화면 전체 `frame`이며 macOS Dock으로 줄어든 `visibleFrame`을 사용하지 않음.[^geometry]
 따라서 macOS Dock 위치·표시 변화만으로 본체 하단 기준이 이동하지 않음.[^geometry][^tests]
-서랍·격자 팝업은 기준 카드 위로 확장하고, 위쪽 수용량은 메뉴 막대와 safe area 중 더 낮은 경계 기준.[^geometry]
+서랍은 기준 카드 위로 확장하고, 위쪽 수용량은 메뉴 막대와 safe area 중 더 낮은 경계 기준.[^geometry]
 팝업은 실제 표시 영역을 화면에 맞추며 투명 여백은 화면 경계를 넘을 수 있음.[^geometry]
 툴팁도 기준 카드 위에 배치하되 화면 좌우와 위쪽 사용 가능 영역에 맞춰 조정.[^geometry]
 
@@ -348,7 +317,6 @@ sources:
 [^visibility-state]: [PanelVisibilityState.swift](/App/Composition/PanelVisibilityState.swift), [AppSettingsStore.swift](/App/Composition/AppSettingsStore.swift).
 [^visibility]: [PanelCoordinator+Visibility.swift](/App/Entry/PanelCoordinator+Visibility.swift).
 [^drawer]: [PanelCoordinator+Drawer.swift](/App/Entry/PanelCoordinator+Drawer.swift).
-[^popups]: [PanelCoordinator+Popups.swift](/App/Entry/PanelCoordinator+Popups.swift), [StackFanGeometry.swift](/Core/Support/StackFanGeometry.swift).
 [^external-spring]: [PanelCoordinator+ExternalDragSpring.swift](/App/Entry/PanelCoordinator+ExternalDragSpring.swift), [ExternalDragSpringLoad.swift](/Core/Support/ExternalDragSpringLoad.swift).
 [^tooltip]: [PanelCoordinator+Tooltip.swift](/App/Entry/PanelCoordinator+Tooltip.swift), [DockStripView+Hover.swift](/App/Scenes/DockStripView+Hover.swift).
 [^layout]: [PanelCoordinator+Layout.swift](/App/Entry/PanelCoordinator+Layout.swift).

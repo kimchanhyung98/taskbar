@@ -3,33 +3,21 @@ import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 外部文件拖入任务条的系统拖放收口。路由几何 = 纯函数 `StripDropRouting.route`;
-/// 本 delegate 只负责:悬停期间把目标发布给视图做高亮、松手后异步取齐 URL 再回主线程提交。
-/// 挂载点必须与 "strip" coordinateSpace 同层（坐标同源,评审拍板）。
-///
-/// **应用 bundle 与普通文件在这里就分开**：`.app` 只走 `onCommitApplications`，`onCommit`（`handleExternalDrop`）从此不可能拿到应用——那是本文件存在的第二个理由，
-/// 也是「拖应用到文件夹格子上会把它从『应用程序』搬走」这个 bug 的两道闸之一。
+/// 외부 앱 드롭의 호버 상태와 비동기 URL 수집을 연결.
+/// 앱으로 판정한 URL만 등록하며 일반 파일은 무시.
+/// 좌표는 작업표시줄의 "strip" 공간 기준.
 struct StripFileDropDelegate: DropDelegate {
-    /// 프레임은 생성 시 복사하지 않고 드롭 콜백에서 조회. 참조 상자의 좌표가 바뀌어도
-    /// 뷰는 다시 계산되지 않으므로 현재 위치를 읽어야 함.
-    let folderFrames: () -> [String: CGRect]
-    let orderedPaths: [String]
-    var headSlack: CGFloat = StripDropRouting.defaultHeadSlack
-    /// The make-way gap open among the pinned folders right now (nil = none). No default: an
-    /// omission compiles into a gap that closes under a pointer resting in it at the zone's ends.
-    let openFolderGap: StripDropRouting.OpenFolderGap?
     /// dropEntered = 悬停会话开始;dropUpdated = 会话进行中移动;performDrop/dropExited = 会话结束。
     /// 视图侧据此做「高亮只能由 dropEntered 点亮 + 拖放结束看门狗」（见 externalDropHover*）。
     let onHoverBegan: (StripDropRouting.Target) -> Void
     let onHoverMoved: (StripDropRouting.Target) -> Void
     /// 参数 = 「这一支是落定吗」。只有 `performDrop` 传 `true`（空档留给落定交接）。
     let onHoverEnded: (Bool) -> Void
-    let onCommit: (StripDropRouting.Target, [URL]) -> Void
     /// 拖进来的应用 bundle + 落点 x（"strip" 空间）。见 `handleExternalApplicationDrop`。
     let onCommitApplications: ([URL], CGPoint) -> Void
-    /// 悬停期的让位空档：(悬停目标, 拖的应用的 bundleID 或 nil, 这次拖放是不是只有文件夹, 落点)。
+    /// 悬停期的让位空档：(悬停目标, 拖的应用的 bundleID 或 nil, 落点)。
     /// 视图侧负责把它折成锚点并做变化门控——**这里每 ~50ms 就会调一次**。
-    let onGhostMoved: (StripDropRouting.Target, String?, Bool, CGPoint) -> Void
+    let onGhostMoved: (StripDropRouting.Target, String?, CGPoint) -> Void
     /// 临时诊断用：此刻空档插在第几位（nil = 没有空档）、冻住的条宽、条的实际屏幕矩形。
     /// 后两个是用来验证「冻宽到底有没有生效」的——查清「加号闪烁」后删。
     let currentGhostIndex: () -> Int?
@@ -41,27 +29,10 @@ struct StripFileDropDelegate: DropDelegate {
     /// set: harmless, since only a `.copy` answer is rewritten and the next `dropEntered` overwrites it.
     static var hoveredTarget: StripDropRouting.Target?
 
-    /// 悬停期的目标（决定高亮与光标）。应用一律 `.keepApp`。
     private func route(_ info: DropInfo) -> StripDropRouting.Target {
-        route(info, isApplicationDrag: DragPasteboardInspector.containsApplication())
-    }
-
-    /// 非应用那一半的目标：混合拖拽时应用走保留、其余照旧走文件语义，所以要单独再算一份。
-    private func fileRoute(_ info: DropInfo) -> StripDropRouting.Target {
-        route(info, isApplicationDrag: false)
-    }
-
-    private func route(_ info: DropInfo, isApplicationDrag: Bool) -> StripDropRouting.Target {
         StripDropRouting.route(
-            location: info.location,
-            isApplicationDrag: isApplicationDrag,
-            isTrashItemDrag: DragPasteboardInspector.containsOnlyTrashItems(),
-            folderFrames: folderFrames(),
-            orderedPaths: orderedPaths,
-            headSlack: headSlack,
-            pinEdgeFraction: DragPasteboardInspector.pinsFolders()
-                ? StripDropRouting.folderPinEdgeFraction : 0,
-            openGap: openFolderGap
+            isApplicationDrag: DragPasteboardInspector.containsApplication(),
+            isTrashItemDrag: DragPasteboardInspector.containsOnlyTrashItems()
         )
     }
 
@@ -69,7 +40,6 @@ struct StripFileDropDelegate: DropDelegate {
         onGhostMoved(
             target,
             DragPasteboardInspector.applicationBundleID(),
-            DragPasteboardInspector.pinsFolders(),
             info.location
         )
     }
@@ -109,7 +79,7 @@ struct StripFileDropDelegate: DropDelegate {
             x: info.location.x,
             isApp: DragPasteboardInspector.containsApplication(),
             target: "\(target)",
-            fileTarget: "\(fileRoute(info))",
+            fileTarget: "none",
             operation: target == .none ? "forbidden" : "copy",
             ghostIndex: currentGhostIndex(),
             frozenWidth: currentFrozenWidth(),
@@ -119,13 +89,11 @@ struct StripFileDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         let target = route(info)
-        let fileTarget = fileRoute(info)
         let location = info.location
         Self.hoveredTarget = nil
         trace("perform", info, target: target)
         // 落定即灭高亮,同步清（系统在这之后仍可能补发孤立 dropUpdated,已被门控忽略）。
-        // 传 true：空档要留到真图标进投影，由 `keepDroppedApplications` / `handleExternalDrop` 的
-        // `.pin` 收（外加兜底 Timer）。A folder dropped *into* a chip fills no gap: close it now.
+        // 앱을 놓았으면 실제 카드가 삽입 공간을 인계할 때까지 유지.
         let fillsGap: Bool
         switch target {
         case .keepApp:
@@ -133,7 +101,6 @@ struct StripFileDropDelegate: DropDelegate {
             // The gap follows the release point, while the session is still live, so the landing
             // takes over exactly the slot the app was let go in.
             reportGhost(target, info)
-        case .pin: fillsGap = DragPasteboardInspector.pinsFolders()
         default: fillsGap = false
         }
         onHoverEnded(fillsGap)
@@ -163,19 +130,9 @@ struct StripFileDropDelegate: DropDelegate {
                 homeDirectory: FileManager.default.homeDirectoryForCurrentUser
             )
             guard !urls.isEmpty else { return }
-            // 落定这一刻按**真实 URL** 再判一次应用身份（悬停期读的是拖放剪贴板，只用来
-            // 决定高亮和光标）。分流是硬的：`onCommit` 收到的绝不含应用。
-            let split = StripDropRouting.commitSplit(
-                fileTarget: fileTarget,
-                urls: urls,
-                isApplication: DragPasteboardInspector.isApplication
-            )
-            let applications = split.keepApplications.compactMap(DragPasteboardInspector.applicationURL)
+            let applications = urls.compactMap(DragPasteboardInspector.applicationURL)
             if !applications.isEmpty {
                 onCommitApplications(applications, location)
-            }
-            if let files = split.files {
-                onCommit(files.target, files.urls)
             }
         }
         return true
@@ -203,8 +160,6 @@ struct StripFileDropDelegate: DropDelegate {
             let applicationBundleIDs: [String]
             /// File URLs only, Trash items included (the caller filters them).
             let draggedURLs: [URL]
-            /// `StripDropRouting.dragPinsFolders` over the non-app items. Read from disk once per session.
-            let pinsFolders: Bool
         }
         private static var session: Session?
 
@@ -227,12 +182,6 @@ struct StripFileDropDelegate: DropDelegate {
 
         static func containsOnlyTrashItems() -> Bool {
             currentSession().containsOnlyTrashItems
-        }
-
-        /// Whether the drag is folders only, so the folder zone pins it: that is what opens the
-        /// make-way gap, splits a chip into pin edges and a move-into centre, and drops the badge.
-        static func pinsFolders() -> Bool {
-            currentSession().pinsFolders
         }
 
         /// The dragged file URLs, read synchronously. Readable only while the session is alive.
@@ -261,12 +210,7 @@ struct StripFileDropDelegate: DropDelegate {
                 containsApplication: !apps.isEmpty,
                 applicationBundleID: appIDs.first.flatMap { $0 },
                 applicationBundleIDs: appIDs.compactMap { $0 }.filter { seen.insert($0).inserted },
-                draggedURLs: dragged.filter(\.isFileURL),
-                pinsFolders: StripDropRouting.dragPinsFolders(
-                    nonApplicationItemsAreDirectories: urls.filter { !isApplication($0) }.map { url in
-                        url.isFileURL && ((try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false)
-                    }
-                )
+                draggedURLs: dragged.filter(\.isFileURL)
             )
             session = next
             return next
@@ -296,7 +240,7 @@ struct StripFileDropDelegate: DropDelegate {
     }
 }
 
-/// Removes the cursor badge over a folder's pin slot and an app drag, and the
+/// Removes the cursor badge over an app drag, and the
 /// system drop animation of an app drag; everything else about the drop stays SwiftUI's.
 ///
 /// SwiftUI's `.onDrop` only offers `.copy` (badge) / `.move` / `.forbidden`, and its real AppKit
@@ -370,7 +314,6 @@ struct StripDropBadgeOverlay: NSViewRepresentable {
         private func answer(_ proposed: NSDragOperation, _ sender: NSDraggingInfo) -> NSDragOperation {
             let generic = StripDropRouting.usesGenericOperation(
                 hoveredTarget: StripFileDropDelegate.hoveredTarget,
-                pinsFolder: StripFileDropDelegate.DragPasteboardInspector.pinsFolders(),
                 proposedIsCopy: proposed == .copy,
                 sourceAllowsGeneric: sender.draggingSourceOperationMask.contains(.generic)
             )

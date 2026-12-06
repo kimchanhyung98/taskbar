@@ -28,7 +28,7 @@ private final class CarrierContainerView: NSView {
 }
 
 /// 载体（飘浮副本）画成什么样。
-enum DragVisualKind { case stripChip, drawerIcon, folderChip, keptAppIcon }
+enum DragVisualKind { case stripChip, drawerIcon, keptAppIcon }
 
 /// 通用拖动载荷。任务条卡片有 `StripItem`；抽屉很多图标（无窗口运行项 / 未运行收纳项 / 纯固定项）
 /// 只有 bundleID、没有 `StripItem`，故 `item` 可空，主键统一用 `bundleID`。`id` 给来源面板自己
@@ -231,19 +231,6 @@ final class DragController: ObservableObject {
         }
         return isOverDropZone && !isConvertedToStrip
             ? DragLandingPlan.dropZoneScale : DragLandingPlan.carriedScale
-    }
-
-    /// 载体这一刻该有的缩放。文件夹 chip 拖出任务条可见范围时再叠一档放大
-    /// （`.folder` 永远 `canExternalDrop == false`，`carriedScale` 那支恒为常态值，两者不冲突）。
-    private var carrierVisualScale: CGFloat {
-        guard draggingPayload?.source == .folder, folderDragZone == .outsideStrip else { return carriedScale }
-        return carriedScale * DragLandingPlan.folderRemovalScale
-    }
-
-    /// 载体这一刻该有的透明度。只有「文件夹 chip 拖出任务条可见范围」会淡下去。
-    private var carrierVisualOpacity: Float {
-        draggingPayload?.source == .folder && folderDragZone == .outsideStrip
-            ? DragLandingPlan.folderRemovalOpacity : 1
     }
 
     /// 落点锚点（屏幕坐标）。**两个视图各写各的、每次光标更新都写**，带 owner 标签：
@@ -833,22 +820,6 @@ final class DragController: ObservableObject {
     /// Called right before a capsule release adds the app to `drawerStore`: the order is written
     /// first, or `reconciled(members:)` shows the new member last for a frame.
     var onCapsuleStashWillAdd: ((String) -> Void)?
-    /// 文件夹 chip 拖动的实时落点分类——**DockStripView 算好写入**（它才有 folderChipFrames/
-    /// shelfFrame/stripRootScreenRect），载体视图（DragCarrierView）只读它决定要不要淡出。
-    /// 最终 mouseUp 仍由 `endDrag()` 触发，并用 `folderDropGeometry` 重新分类一次。
-    @Published private(set) var folderDragZone: FolderChipDropZone?
-    func setFolderDragZone(_ zone: FolderChipDropZone?) {
-        guard folderDragZone != zone else { return }
-        folderDragZone = zone
-        applyCarrierVisualState(animated: true)  // 拖出条外 → 淡下去 + 略放大
-    }
-    private var folderDropGeometry: FolderChipDropGeometry?
-    func setFolderDropGeometry(_ geometry: FolderChipDropGeometry?) {
-        if folderDropGeometry != geometry { folderDropGeometry = geometry }
-    }
-    /// 固定文件夹拖拽松手落定。PanelCoordinator 执行 store / Finder 副作用；controller 只负责可靠收尾。
-    var onFolderDragEnded: ((String, FolderChipDropZone) -> Void)?
-
     /// 本次拖动的**原始来源**。转换会翻 `draggingPayload.source`（进抽屉体后变 `.drawer`），
     /// 所以判「这次拖动是不是把它从抽屉外带进来的」只能看这个。唯一权威是 `conversion` 里的
     /// 回滚快照——**不另设并行字段**（见 `CrossPanelConversion` 的注释：不再叠布尔标志）。
@@ -1270,8 +1241,7 @@ final class DragController: ObservableObject {
         if let origin = regrabOrigin,
             hypot(globalLocation.x - origin.x, globalLocation.y - origin.y) < DragLandingPlan.regrabClickSlop
         {
-            let folderZone = folderDropGeometry?.classify(screenPoint: globalLocation) ?? .folderZone
-            teardown(landing: plannedLanding(for: p, folderZone: folderZone, allowStash: false))
+            teardown(landing: plannedLanding(for: p, allowStash: false))
             HoverTrace.dragHandoff("click", msSinceBegin: 0)
             carrierClickSubject.send(p)
             return
@@ -1280,8 +1250,6 @@ final class DragController: ObservableObject {
         let converted = isConvertedToStrip
         let convertedBid = convertedDrawerBundleID
         let origin = originSource ?? p.source  // 必须赶在 teardown() 清 conversion 之前取
-        let finalLocation = globalLocation
-        let folderZone = folderDropGeometry?.classify(screenPoint: finalLocation) ?? .folderZone
         let action = DragConversionPlan.endAction(
             source: p.source,
             isConvertedToStrip: converted,
@@ -1295,15 +1263,12 @@ final class DragController: ObservableObject {
         }
         // 卡还在条外（空位已合拢）而又不收纳 → 先把槽重开（同一同步块里，条随即变长），飞行先朝
         // 最后一次已知槽位去（`plannedLanding`），槽位帧一报上来就由纠偏接到真实位置。
-        // 文件夹 chip 条外松手 = 取消固定，不重开。
-        if stripSlotCollapsed, p.source != .folder, !willStash(p) { setStripSlotCollapsed(false) }
-        teardown(landing: plannedLanding(for: p, folderZone: folderZone))
+        if stripSlotCollapsed, !willStash(p) { setStripSlotCollapsed(false) }
+        teardown(landing: plannedLanding(for: p))
         if let crossStripDisplayUUID {
             onCrossStripDrop?(p, crossStripDisplayUUID)
         }
         switch p.source {
-        case .folder:
-            onFolderDragEnded?(p.id, folderZone)
         case .strip:
             // 进过抽屉体的卡已被 convertStripToDrawer 转成 .drawer（落在里面 = 已是成员、不走这里）。
             // 走到这支 = 没进抽屉体的卡：在投放区(胶囊)松手 → 改 drawer placement。
@@ -1366,13 +1331,9 @@ final class DragController: ObservableObject {
     /// 这次松手该不该飞、飞到哪。拿不到落点锚点（或被 `DOCK_DRAG_LANDING=0` 关掉）→ nil → 瞬时收尾。
     private func plannedLanding(
         for payload: DragPayload,
-        folderZone: FolderChipDropZone,
         allowStash: Bool = true
     ) -> Landing? {
         guard DragLandingSwitches.enabled else { return nil }
-        // 文件夹 chip 拖出任务条（松手 = 取消固定 / 打开）→ 那一格马上就没了，
-        // 飞回一个正在消失的位置只会更怪。载体保持淡出的样子直接收掉。
-        guard payload.source != .folder || folderZone == .folderZone else { return nil }
         // 松在胶囊上收纳 → 吸进胶囊（`DragLandingPlan.stashFlight`）。判据和 `endDrag` 里真的会
         // `drawerStore.add` 的那两支一致。**不能飞回卡槽**：收纳一提交那格就没了（owner 2026-08-19 截图：
         // 图标往任务条那头飘一段再凭空消失）。拿不到胶囊帧就瞬时收尾。
@@ -1459,7 +1420,7 @@ final class DragController: ObservableObject {
         switch payload.source {
         case .strip:
             return isOverDropZone
-        case .drawer, .folder:
+        case .drawer:
             return false
         }
     }
@@ -1479,8 +1440,6 @@ final class DragController: ObservableObject {
             setStripSlotCollapsed(false)
             lastKnownSlotAnchor = nil
         }
-        folderDragZone = nil
-        folderDropGeometry = nil
         draggingPayload = nil
         carrierArmed = false
         carrierLifted = false
@@ -1858,8 +1817,8 @@ final class DragController: ObservableObject {
         // 同 `moveCarrier`：抬起之前载体保持「卡槽原样」（0.93），
         // 否则起拖当轮一次投放区判定就能把它提前拉到常态尺寸，抬起动画就成了半截。
         guard carrierLifted, let layer = carrierLayer, draggingPayload != nil else { return }
-        let scale = regrabPressed ? ChipPressDecision.pressedScale : carrierVisualScale
-        let opacity = carrierVisualOpacity
+        let scale = regrabPressed ? ChipPressDecision.pressedScale : carriedScale
+        let opacity: Float = 1
         CATransaction.begin()
         if animated {
             CATransaction.setAnimationDuration(DragLandingPlan.stateChangeDuration)
@@ -2180,4 +2139,4 @@ final class DragController: ObservableObject {
 }
 
 // 载体视图（DragCarrierView / DrawerDragIconView）在 App/Composition/DragCarrierView.swift——
-// 它牵 ChipView/PinnedFolderChip 等 UI 依赖,拆出去让本控制器可被测试 target 本地编译。
+// 它牵 ChipView 等 UI 依赖,拆出去让本控制器可被测试 target 本地编译。

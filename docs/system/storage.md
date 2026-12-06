@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 로컬 저장과 복원
-description: 설정, 앱 소속, 표시 순서, 파일 참조와 문서 사용 기록의 저장 범위 및 복원 조건.
+description: 설정, 앱 소속, 표시 순서와 문서 사용 기록의 저장 범위 및 복원 조건.
 tags: [storage, settings, persistence]
 sources:
   - id: app-settings
@@ -13,21 +13,18 @@ sources:
   - id: ordering
     resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerOrderStore.swift
     title: 작업표시줄과 서랍 순서 복원
-  - id: file-references
-    resource: taskbar 저장소의 App/Composition/PinnedFolderStore.swift 및 Core/Support/FolderContentsLoader.swift
-    title: 폴더 설정과 경로 참조
   - id: document-usage
     resource: taskbar 저장소의 App/Composition/DocumentUsageStore.swift 및 Core/Support/DocumentUsageRanking.swift
     title: 자주 사용한 문서 기록
   - id: storage-tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift, PinnedFolderStoreTests.swift, DocumentUsageRankingTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift, DocumentUsageRankingTests.swift
     title: 저장·복원 경계 테스트
 ---
 
 # 로컬 저장과 복원
 
-사용자 설정·앱 소속·파일 참조는 앱의 `UserDefaults`에 저장.
-문서 사용 횟수는 별도 JSON 파일에 저장.[^app-settings][^memberships][^file-references][^document-usage]
+사용자 설정·앱 소속은 앱의 `UserDefaults`에 저장.
+문서 사용 횟수는 별도 JSON 파일에 저장.[^app-settings][^memberships][^document-usage]
 로그 저장과 진단 보고서 수명은 [진단과 로그](/docs/system/diagnostics.md), 네트워크 전송은 [외부 연동](/docs/system/integrations.md) 참조.
 
 ## 저장 경계
@@ -39,7 +36,6 @@ sources:
 | 실시간 작업 순서 | 카드 ID와 부팅 시각 | 같은 부팅 안에서만 정확한 순서 복원 |
 | 고정 앱 순위 | 번들 ID 배열 | 컴퓨터 재부팅 후에도 순위 사용 |
 | 서랍 순서 | 번들 ID 배열 | 현재 보이지 않는 소속 앱도 순서 유지 |
-| 고정 폴더 | 정규화 경로와 폴더별 설정 | 경로와 보기 설정 복원 |
 | 자주 사용한 문서 | 앱별 경로·횟수·시각 | JSON에서 복원해 최근 목록과 함께 정렬 |
 
 소속, 표시 상태, 순서는 별도 데이터.
@@ -55,7 +51,6 @@ sources:
 번들 ID가 없으면 기존 사용으로 판정.[^app-settings]
 
 새 설치 판정은 개별 키가 없는 상태와 다름.
-예를 들어 폴더를 고정한 적이 없는 기존 사용자에게 Downloads를 자동 추가하지 않음.[^file-references]
 설정 변경 후 남은 빈 배열도 명시적 상태로 보존.
 빈 배열을 미설정 상태로 취급하면 사용자가 해제한 소속이 다시 추가될 수 있음.[^memberships]
 
@@ -191,29 +186,6 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 실행 중이 아닌 앱도 소속에 남아 있으면 상대 순서 유지.
 소속에서 제거한 앱은 순서 동기화 때 제거.[^ordering]
 
-## 폴더
-
-고정 폴더 경로는 `pinnedFolderPaths`에 표시 순서대로 저장.
-폴더별 정렬·아이콘 표시·내용 보기 선택은 경로를 키로 하는 별도 사전 사용.[^file-references]
-
-| 키 | 타입·기본값 |
-|---|---|
-| `pinnedFolderPaths` | `[String]`, 빈 배열 |
-| `pinnedFolderSortOrders` | `[String: String]`, 빈 사전, 읽을 수 없는 값은 `dateAdded` |
-| `pinnedFolderDisplayModes` | `[String: String]`, 빈 사전, 읽을 수 없는 값은 `stack` |
-| `pinnedFolderViewModes` | `[String: String]`, 빈 사전, 읽을 수 없는 값은 `automatic` |
-| `pinnedFolderUnopenedSeeds` | `[String]`를 Set으로 해석, 빈 집합, 저장 시 정렬 |
-
-폴더별 조회와 변경 시 경로의 `~` 확장·표준화·후행 슬래시 제거 적용.[^file-references]
-고정 해제 시 해당 폴더의 세 가지 보기 설정도 제거.
-폴더 자체나 안의 파일을 지우는 동작은 아님.[^file-references]
-
-새 설치에서 추가한 Downloads는 처음 열기 전 상태를 `pinnedFolderUnopenedSeeds`에 기록.
-사용자가 열기 전에는 표지 조회·디렉토리 감시를 시작하지 않도록 구분.
-처음 열거나 고정을 해제하면 해당 표식 제거.[^file-references]
-
-실제 파일 이동·열기와 폴더 보기는 [파일과 폴더](/docs/files/folders.md) 참조.
-
 ## 자주 사용한 문서
 
 저장 위치는 `~/Library/Application Support/<bundle ID>/document-usage.json`.
@@ -267,7 +239,6 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 | `InstallLineageTests` | 빈 도메인과 기존 키 구분, 번들 ID 부재의 보수적 판정 |
 | `KeptAppStoreTests`·`DrawerOrderStoreTests` | 소속 저장·이전 값 해석·숨은 소속 순서 유지 |
 | `KeptAppPositionTests` | 같은 부팅의 정확한 순서, 새 부팅의 앱 단위 순위, 늦게 나타난 창 배치 |
-| `PinnedFolderStoreTests` | 폴더별 보기 저장, 새 설치 표식, 경로 중복·고정 순서 |
 | `DocumentUsageRankingTests` | 최초 표본 제외, 횟수 정렬과 파일·앱 상한 |
 
 위 계약은 코드와 해당 단위 테스트에서 확인 가능한 저장 의미.[^storage-tests]
@@ -276,6 +247,5 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [MessagingAppStore](/App/Composition/MessagingAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
-[^file-references]: [PinnedFolderStore](/App/Composition/PinnedFolderStore.swift), [FolderContentsLoader](/Core/Support/FolderContentsLoader.swift).
 [^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).
-[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [PinnedFolderStoreTests](/Tests/Unit/PinnedFolderStoreTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).
+[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).

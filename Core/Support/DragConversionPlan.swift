@@ -1,7 +1,7 @@
 import Foundation
 
-/// 내부 드래그 출발 영역. 파일 폴더는 앱 서랍의 배치 변경에 참여하지 않음.
-enum DragSource { case strip, drawer, folder }
+/// 내부 앱 드래그 출발 영역.
+enum DragSource { case strip, drawer }
 
 enum DrawerDragOutMode: Equatable {
     case reject
@@ -33,7 +33,7 @@ enum DragConversionPlan {
         isOverDropZone: Bool
     ) -> EndAction {
         switch source {
-        case .strip, .folder:
+        case .strip:
             return .none
         case .drawer:
             if isConvertedToStrip { return .commitDrawerToStrip }

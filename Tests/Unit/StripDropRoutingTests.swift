@@ -1,239 +1,13 @@
 import XCTest
 
-/// 外部文件拖入任务条的几何路由纯函数（StripDropRouting.route）。
-/// 布局假定："strip" 空间,文件夹 chip 52pt 宽、8pt 间距从 x=152 起排。
+/// 앱 드롭과 위치 간격 처리.
 final class StripDropRoutingTests: XCTestCase {
-
-    private func frames(_ paths: [String], startX: CGFloat = 152) -> [String: CGRect] {
-        var result: [String: CGRect] = [:]
-        var x = startX
-        for path in paths {
-            result["folder-" + path] = CGRect(x: x, y: 0, width: 52, height: 52)
-            x += 60
-        }
-        return result
+    func testApplicationDropIsKept() {
+        XCTAssertEqual(StripDropRouting.route(isApplicationDrag: true, isTrashItemDrag: false), .keepApp)
     }
 
-    func testDropOnLeftHalfOfFirstFolderMovesIntoIt() {
-        let paths = ["/a", "/b"]
-        // 第一个 chip 在 152..204；左右半都属于移入目标。
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 160, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .moveInto(path: "/a"))
-    }
-
-    func testDropOnRightHalfOfFirstFolderMovesIntoIt() {
-        let paths = ["/a", "/b"]
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 190, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .moveInto(path: "/a"))
-    }
-
-    func testDropUsesHorizontalChipBand() {
-        let paths = ["/a"]
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 180, y: 200),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .moveInto(path: "/a"))
-    }
-
-    func testGapBetweenFoldersStillPins() {
-        let paths = ["/a", "/b"]
-        // 第一张右缘 204、第二张左缘 212；x=208 是真实 8pt 间隙。
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 208, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .pin(insertIndex: 1))
-    }
-
-    func testMissingFrameDoesNotBecomeMoveTarget() {
-        let paths = ["/a", "/b"]
-        let partial = ["folder-/b": CGRect(x: 212, y: 0, width: 52, height: 52)]
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 206, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: partial,
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .pin(insertIndex: 0))
-    }
-
-    func testTailSlackAfterLastFolderPinsAtEnd() {
-        let paths = ["/a", "/b"]
-        // 第二 chip 右缘 264,+24 余量内 → 追加末位(2)。
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 276, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .pin(insertIndex: 2))
-    }
-
-    func testFarRightIsNone() {
-        let paths = ["/a", "/b"]
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 400, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .none)
-    }
-
-    func testMovesIntoFolders() {
-        let paths = ["/a", "/b"]
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 160, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .moveInto(path: "/a"))
-    }
-
-    func testKeepsHeadSlackForInsertAtZero() {
-        let paths = ["/a", "/b"]
-        // 首个 chip 左缘 152，headSlack 8 → 144..152 是「插到最前面」的唯一落点。
-        // 没有这段的话首个 chip 整段先被判成 moveInto，插 0 位就永远做不到了。
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 147, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .pin(insertIndex: 0))
-    }
-
-    func testRejectsLeftOfHeadSlack() {
-        let paths = ["/a"]
-        let target = StripDropRouting.route(
-            location: CGPoint(x: 120, y: 26),
-            isApplicationDrag: false,
-            isTrashItemDrag: false,
-            folderFrames: frames(paths),
-            orderedPaths: paths
-        )
-        XCTAssertEqual(target, .none, "폴더 영역의 앞쪽 허용 여백을 벗어난 파일 드롭은 거부")
-    }
-
-    func testPinsInGapAndTailSlack() {
-        let paths = ["/a", "/b"]
-        XCTAssertEqual(
-            StripDropRouting.route(
-                location: CGPoint(x: 208, y: 26),
-                isApplicationDrag: false,
-                isTrashItemDrag: false,
-                folderFrames: frames(paths),
-                orderedPaths: paths
-            ),
-            .pin(insertIndex: 1)
-        )
-        XCTAssertEqual(
-            StripDropRouting.route(
-                location: CGPoint(x: 276, y: 26),
-                isApplicationDrag: false,
-                isTrashItemDrag: false,
-                folderFrames: frames(paths),
-                orderedPaths: paths
-            ),
-            .pin(insertIndex: 2)
-        )
-    }
-
-    func testNoFoldersRejectsFileDrops() {
-        // 고정 폴더가 없으면 일반 파일의 드롭 대상도 없음.
-        for x in [CGFloat(50), 120, 160, 400] {
-            XCTAssertEqual(
-                StripDropRouting.route(
-                    location: CGPoint(x: x, y: 26),
-                    isApplicationDrag: false,
-                    isTrashItemDrag: false,
-                    folderFrames: [:],
-                    orderedPaths: []
-                ),
-                .none
-            )
-        }
-    }
-
-    // MARK: - 拖的是应用（安全边界）
-
-    /// **本文件最要紧的一条**：应用永远只会得到 `.keepApp`。
-    /// `.moveInto` 是真实的文件移动（同卷移动、跨卷复制）——漏一个应用进去就等于把它从
-    /// 「应用程序」里搬走；`.pin` 会把它固定成一个展开 `.app` 内部结构的文件夹格子
-    /// （2026-09-07 之前的真实 bug，`.app` 本身就是目录，`isDirectoryKey` 判不出来）。
-    func testApplicationDragNeverReachesAnyFileTarget() {
-        let paths = ["/a", "/b"]
-        let folders = frames(paths)
-        // 首个文件夹格子上、格子之间的缝、尾部余量、条外、条最左端 —— 全覆盖。
-        for x in [CGFloat(0), 50, 120, 147, 160, 190, 208, 276, 400, 2000] {
-            let target = StripDropRouting.route(
-                location: CGPoint(x: x, y: 26),
-                isApplicationDrag: true,
-                isTrashItemDrag: false,
-                folderFrames: folders,
-                orderedPaths: paths
-            )
-            XCTAssertEqual(target, .keepApp, "x=\(x)")
-        }
-    }
-
-    /// 고정 폴더가 없어 일반 파일 드롭이 불가능해도
-    /// 但应用照样能落——这正是本次要补上的入口。
-    func testApplicationDragLandsEvenWithNoFileDropTargetAtAll() {
-        for x in [CGFloat(50), 120, 160, 400] {
-            XCTAssertEqual(
-                StripDropRouting.route(
-                    location: CGPoint(x: x, y: 26),
-                    isApplicationDrag: true,
-                    isTrashItemDrag: false,
-                    folderFrames: [:],
-                    orderedPaths: []
-                ),
-                .keepApp
-            )
-        }
-    }
-
-    /// 反向锁：不是应用的时候，`.keepApp` 绝不会冒出来（否则普通文件也会去勾保留）。
-    func testNonApplicationDragNeverKeepsAnApp() {
-        let paths = ["/a", "/b"]
-        for x in [CGFloat(0), 50, 120, 147, 160, 208, 276, 400] {
-            XCTAssertNotEqual(
-                StripDropRouting.route(
-                    location: CGPoint(x: x, y: 26),
-                    isApplicationDrag: false,
-                    isTrashItemDrag: false,
-                    folderFrames: frames(paths),
-                    orderedPaths: paths
-                ),
-                .keepApp
-            )
-        }
+    func testNonApplicationDropIsRejected() {
+        XCTAssertEqual(StripDropRouting.route(isApplicationDrag: false, isTrashItemDrag: false), .none)
     }
 
     // MARK: - 让位空档
@@ -275,168 +49,33 @@ final class StripDropRoutingTests: XCTestCase {
         XCTAssertEqual(a, StripDropGhost(zone: .live(bundleID: "com.foo"), insertIndex: 2))
         XCTAssertNotEqual(a, StripDropGhost(zone: .live(bundleID: "com.foo"), insertIndex: 3))
         XCTAssertNotEqual(a, StripDropGhost(zone: .live(bundleID: "com.other"), insertIndex: 2))
-        XCTAssertNotEqual(a, StripDropGhost(zone: .folder, insertIndex: 2))
     }
 
-    // MARK: - Folder dragged in: pin edges and the make-way gap
-
-    private let edge = StripDropRouting.folderPinEdgeFraction
-
-    /// 52pt chips → 13pt pin edges. /a is 152..204, /b is 212..264.
-    func testFolderDragPinsFromTheChipEdgesAndMovesIntoTheCentre() {
-        let paths = ["/a", "/b"]
-        let expected: [(CGFloat, StripDropRouting.Target)] = [
-            (160, .pin(insertIndex: 0)), (178, .moveInto(path: "/a")), (198, .pin(insertIndex: 1)),
-            (208, .pin(insertIndex: 1)), (216, .pin(insertIndex: 1)), (238, .moveInto(path: "/b")),
-            (258, .pin(insertIndex: 2)), (276, .pin(insertIndex: 2)),
-        ]
-        for (x, target) in expected {
-            XCTAssertEqual(
-                StripDropRouting.route(
-                    location: CGPoint(x: x, y: 26),
-                    isApplicationDrag: false,
-                    isTrashItemDrag: false,
-                    folderFrames: frames(paths),
-                    orderedPaths: paths,
-                    pinEdgeFraction: edge
-                ),
-                target,
-                "x=\(x)"
+    func testOnlyAnAppDropRemovesTheCursorBadge() {
+        XCTAssertTrue(
+            StripDropRouting.usesGenericOperation(
+                hoveredTarget: .keepApp,
+                proposedIsCopy: true,
+                sourceAllowsGeneric: true
             )
-        }
-    }
-
-    /// Lays the folders out with the gap already open at `gapIndex`, as the strip renders them
-    /// (the gap reports no frame), and returns the gap's own extent.
-    private func layout(
-        _ paths: [String],
-        gapIndex: Int,
-        startX: CGFloat = 152
-    )
-        -> (frames: [String: CGRect], gap: ClosedRange<CGFloat>)
-    {
-        var result: [String: CGRect] = [:]
-        var x = startX
-        var gap: ClosedRange<CGFloat> = startX...startX
-        for index in 0...paths.count {
-            if index == gapIndex {
-                gap = x...(x + 52)
-                x += 60
-            }
-            guard index < paths.count else { break }
-            result["folder-" + paths[index]] = CGRect(x: x, y: 0, width: 52, height: 52)
-            x += 60
-        }
-        return (result, gap)
-    }
-
-    /// **The stability lock**: once the gap is open, a pointer anywhere inside it (and across the
-    /// spacing and pin edges on both sides) must keep resolving to that same slot — any other
-    /// answer closes the gap, which moves the chips, which reopens it.
-    func testPointerInsideTheOpenGapKeepsResolvingToTheSameSlot() {
-        let paths = ["/a", "/b"]
-        for gapIndex in 0...paths.count {
-            let (folders, gap) = layout(paths, gapIndex: gapIndex)
-            let openGap = StripDropRouting.OpenFolderGap(insertIndex: gapIndex, width: 60)
-            // 6pt each side: the 8pt spacing short of the neighbour's own edge (144pt).
-            for x in stride(from: gap.lowerBound - 6, through: gap.upperBound + 6, by: 2) {
-                let target = StripDropRouting.route(
-                    location: CGPoint(x: x, y: 26),
-                    isApplicationDrag: false,
-                    isTrashItemDrag: false,
-                    folderFrames: folders,
-                    orderedPaths: paths,
-                    pinEdgeFraction: edge,
-                    openGap: openGap
-                )
-                XCTAssertEqual(
-                    target,
-                    .pin(insertIndex: gapIndex),
-                    "gap=\(gapIndex) x=\(x)"
-                )
-            }
-        }
-    }
-
-    /// A plain file among the folders keeps the old routing for the whole drag: on a chip's edge
-    /// the folders would pin and the file would be left behind.
-    func testOnlyAFoldersOnlyDragPinsFolders() {
-        XCTAssertTrue(StripDropRouting.dragPinsFolders(nonApplicationItemsAreDirectories: [true]))
-        XCTAssertTrue(StripDropRouting.dragPinsFolders(nonApplicationItemsAreDirectories: [true, true]))
-        XCTAssertFalse(StripDropRouting.dragPinsFolders(nonApplicationItemsAreDirectories: [true, false]))
-        XCTAssertFalse(StripDropRouting.dragPinsFolders(nonApplicationItemsAreDirectories: [false]))
-        XCTAssertFalse(StripDropRouting.dragPinsFolders(nonApplicationItemsAreDirectories: []))
-    }
-
-    func testFolderGhostFollowsPinSticksOverAChipAndClosesElsewhere() {
-        XCTAssertEqual(
-            StripDropRouting.folderGhostIndex(current: nil, target: .pin(insertIndex: 1), pinsFolder: true),
-            1
         )
-        XCTAssertEqual(StripDropRouting.folderGhostIndex(current: 1, target: .pin(insertIndex: 2), pinsFolder: true), 2)
-        // Over a chip's centre the gap stays put, and none opens if there was none.
-        XCTAssertEqual(
-            StripDropRouting.folderGhostIndex(current: 1, target: .moveInto(path: "/a"), pinsFolder: true),
-            1
-        )
-        XCTAssertNil(StripDropRouting.folderGhostIndex(current: nil, target: .moveInto(path: "/a"), pinsFolder: true))
-        for target: StripDropRouting.Target in [.none, .keepApp] {
-            XCTAssertNil(StripDropRouting.folderGhostIndex(current: 1, target: target, pinsFolder: true), "\(target)")
-        }
-        // A plain file never opens a gap: it cannot be pinned.
-        XCTAssertNil(StripDropRouting.folderGhostIndex(current: nil, target: .pin(insertIndex: 1), pinsFolder: false))
-    }
-
-    func testOnlyAFolderPinSlotAndAnAppDropTheCursorBadge() {
-        for pinsFolder in [true, false] {
-            // An app dragged in: the native Dock shows no badge either.
-            XCTAssertTrue(
+        for target: StripDropRouting.Target? in [nil, .some(.none)] {
+            XCTAssertFalse(
                 StripDropRouting.usesGenericOperation(
-                    hoveredTarget: .keepApp,
-                    pinsFolder: pinsFolder,
+                    hoveredTarget: target,
                     proposedIsCopy: true,
                     sourceAllowsGeneric: true
                 )
             )
-            let others: [StripDropRouting.Target?] = [nil, .none, .moveInto(path: "/tmp/a")]
-            for target in others {
-                XCTAssertFalse(
-                    StripDropRouting.usesGenericOperation(
-                        hoveredTarget: target,
-                        pinsFolder: pinsFolder,
-                        proposedIsCopy: true,
-                        sourceAllowsGeneric: true
-                    ),
-                    "\(String(describing: target))"
-                )
-            }
         }
-        XCTAssertTrue(
-            StripDropRouting.usesGenericOperation(
-                hoveredTarget: .pin(insertIndex: 0),
-                pinsFolder: true,
-                proposedIsCopy: true,
-                sourceAllowsGeneric: true
-            )
-        )
-        // A plain file over a chip gap pins nothing; its badge is left alone.
-        XCTAssertFalse(
-            StripDropRouting.usesGenericOperation(
-                hoveredTarget: .pin(insertIndex: 0),
-                pinsFolder: false,
-                proposedIsCopy: true,
-                sourceAllowsGeneric: true
-            )
-        )
     }
 
     func testBadgeAnswerIsKeptWhenGenericIsNotOffered() {
-        for target: StripDropRouting.Target in [.pin(insertIndex: 0), .keepApp] {
+        for target: StripDropRouting.Target in [.none, .keepApp] {
             // ⌥ held: the source offers copy only.
             XCTAssertFalse(
                 StripDropRouting.usesGenericOperation(
                     hoveredTarget: target,
-                    pinsFolder: true,
                     proposedIsCopy: true,
                     sourceAllowsGeneric: false
                 )
@@ -445,7 +84,6 @@ final class StripDropRoutingTests: XCTestCase {
             XCTAssertFalse(
                 StripDropRouting.usesGenericOperation(
                     hoveredTarget: target,
-                    pinsFolder: true,
                     proposedIsCopy: false,
                     sourceAllowsGeneric: true
                 )
@@ -503,8 +141,7 @@ final class StripDropRoutingTests: XCTestCase {
     func testOnlyAnAppDropSuppressesTheSystemDropAnimation() {
         XCTAssertTrue(StripDropRouting.suppressesSystemDropAnimation(hoveredTarget: .keepApp))
         let others: [StripDropRouting.Target?] = [
-            nil, .none, .pin(insertIndex: 0),
-            .moveInto(path: "/tmp/a"),
+            nil, .some(.none),
         ]
         for target in others {
             XCTAssertFalse(
@@ -579,40 +216,4 @@ final class StripDropRoutingTests: XCTestCase {
         )
     }
 
-    /// 폴더 영역에 들어오면 앱 삽입 공간을 닫아 폴더를 가리지 않음.
-    func testAppGhostClosesOverTheFolders() {
-        XCTAssertTrue(StripDropRouting.appGhostCloses(pointerX: 900, rightZoneMinX: 880))
-        XCTAssertTrue(StripDropRouting.appGhostCloses(pointerX: 880, rightZoneMinX: 880))
-        XCTAssertFalse(StripDropRouting.appGhostCloses(pointerX: 879, rightZoneMinX: 880))
-        XCTAssertFalse(StripDropRouting.appGhostCloses(pointerX: 2000, rightZoneMinX: nil))
-    }
-
-    func testCommitSplitSendsEachItemToItsEntryPoint() {
-        let app = URL(fileURLWithPath: "/Applications/A.app")
-        let file = URL(fileURLWithPath: "/tmp/f.txt")
-        let isApp: (URL) -> Bool = { $0 == app }
-        // Elsewhere: the app keeps, the file follows its own route.
-        XCTAssertEqual(
-            StripDropRouting.commitSplit(
-                fileTarget: .moveInto(path: "/dest"),
-                urls: [app, file],
-                isApplication: isApp
-            ),
-            .init(keepApplications: [app], files: (.moveInto(path: "/dest"), [file]))
-        )
-        XCTAssertEqual(
-            StripDropRouting.commitSplit(fileTarget: .none, urls: [app, file], isApplication: isApp),
-            .init(keepApplications: [app])
-        )
-    }
-
-    /// A hover that inherits the previous drop's gap keeps that drop's gap-free boundary.
-    func testRightZoneBoundaryIgnoresFramesPushedByAnInheritedGap() {
-        XCTAssertEqual(StripDropRouting.dropRightZoneBoundary(previous: 900, inheritsOpenGap: true, measured: 954), 900)
-        XCTAssertEqual(
-            StripDropRouting.dropRightZoneBoundary(previous: 900, inheritsOpenGap: false, measured: 954),
-            954
-        )
-        XCTAssertEqual(StripDropRouting.dropRightZoneBoundary(previous: nil, inheritsOpenGap: true, measured: 954), 954)
-    }
 }

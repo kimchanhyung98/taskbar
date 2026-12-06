@@ -17,7 +17,7 @@ sources:
     resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift 및 PermissionRecoveryCoordinator.swift
     title: 실행 중 권한 복구
   - id: finder-permission
-    resource: taskbar 저장소의 Platform/Finder/FinderAutomationPermission.swift 및 FinderWindowContentsReader.swift
+    resource: taskbar 저장소의 Platform/Finder/FinderNewWindowOpener.swift
     title: Finder 자동화 요청
   - id: event-monitors
     resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift
@@ -43,7 +43,7 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 | 권한·시스템 기능 | 사용 범위 | 진입 조건 |
 |---|---|---|
 | 손쉬운 사용 | 창 목록·상태 조회와 창 전환·최소화·위치 조정 | 작업표시줄 런타임 시작 전 확인 |
-| Finder 자동화 | Apple Events로 Finder 창 폴더 조회 | Apple Events 경로에서 자동화 허용 여부 확인 |
+| Finder 자동화 | Apple Events로 Finder 새 창 열기 | 시스템 자동화 정책에 따라 실행·실패 |
 | 전역 입력 이벤트 관찰 | 전체 화면 전환 의도 파악 | 전체 화면 전환 예측 활성화 |
 
 손쉬운 사용과 Finder 자동화는 서로 다른 확인 경로.[^permission-model][^finder-permission]
@@ -112,19 +112,11 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 
 ## Finder 자동화
 
-Finder 폴더 조회는 AX 권한·실제 Finder PID·CG 창 ID를 먼저 확인.
-AX inventory 조회 timeout은 0.35초.
-일치하는 창의 AXDocument, AXURL 순으로 유효한 폴더 URL을 얻으면 자동화 확인 없이 반환.
-둘 다 없을 때 Finder 자동화 허용을 확인한 후 Apple Events 대체 경로 사용.
-해당 경로에서 상태가 noErr가 아니면 automationPermissionRequired 오류 반환.[^finder-permission]
-권한 상태 조회는 `askUserIfNeeded: false`, 명시적 요청은 `true`로 구분.
-Finder 자동화 거부는 손쉬운 사용 재승인만으로 해결되지 않음.[^finder-permission]
-
-자동화 대상은 번들 ID `com.apple.finder`, event class·event ID는 wildcard.
-AE descriptor 생성 실패면 해당 OSStatus를 그대로 반환.
-진단 수집에서는 ask=false로 원시 OSStatus만 기록.[^finder-permission]
-
-파일 작업의 실패 처리는 [파일과 폴더](/docs/files/folders.md) 참조.[^finder-permission]
+Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
+기존 창 ID를 기록한 뒤 새 창 생성을 확인하고, 재열기 실패 시 Finder 기본 대상 폴더를 여는 경로 사용.[^finder-permission]
+자동화 권한 설명과 Apple Events entitlement는 이 기능에 맞게 유지.
+폴더 내용 미리보기용 권한 확인·요청과 진단 상태 수집은 제공하지 않음.[^finder-permission]
+상세 실패·대체 동작은 [창 제어](/docs/windows/accessibility.md) 참조.
 
 ## 입력 관찰과 한계
 
@@ -224,7 +216,7 @@ AE descriptor 생성 실패면 해당 OSStatus를 그대로 반환.
 [^permission-decision]: [AccessibilityPermissionDecision](/Platform/Permissions/AccessibilityPermissionDecision.swift).
 [^permission-model]: [AccessibilityPermissionModel](/Platform/Permissions/AccessibilityPermissionModel.swift), [PermissionService](/Platform/Permissions/PermissionService.swift).
 [^permission-recovery]: [PermissionRecoveryMachine](/Platform/Permissions/PermissionRecoveryMachine.swift), [PermissionRecoveryCoordinator](/Platform/Permissions/PermissionRecoveryCoordinator.swift).
-[^finder-permission]: [FinderAutomationPermission](/Platform/Finder/FinderAutomationPermission.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift).
+[^finder-permission]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [권한 설명](/Resources/InfoPlist.xcstrings).
 [^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).

@@ -4,23 +4,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// One slot in the strip: a concrete window chip, an app-level leading entry,
-/// a pinned folder entry, or a zone divider.
+/// or a zone divider.
 enum StripEntry: Identifiable, Hashable {
     case window(StripItem)
     /// 「在程序坞中保留」的应用：运行时照常窗口卡片；退出后收敛成一个 app 图标留在原位。
     /// id 恒为 "app-\(bid)"——与 AppTracker rebuildSnapshot() 的无窗口 fallback token 同串，
     /// 是退出↔占位切换时 live 序连续的命门。
     case keptApp(bundleID: String)
-    /// 작업 영역 오른쪽에 표시하는 고정 폴더. 경로를 식별자로 사용.
-    case pinnedFolder(path: String)
-    /// 창·폴더 영역을 나누는 구분선. ID는 고유해야 함.
+    /// 영역 구분선. ID는 고유해야 함.
     case divider(id: String)
-    /// 从访达拖应用或文件夹进条时、悬停期让位让出来的那个**空档**（一张卡的宽度，不画任何东西）。
-    /// `key` only makes the id: the app's bundle id in the live zone, `"folder"` among the pinned folders.
+    /// 从访达拖应用进条时、悬停期让位让出来的那个**空档**（一张卡的宽度，不画任何东西）。
+    /// `key` only makes the id: the app's bundle id in the live zone.
     ///
     /// 纯渲染物：不进 `liveOrderIDs` / `appKeyByChipID`（顺序层记住幽灵 id 会为它留缺席锚点），
     /// 不上报 `ChipFramePreferenceKey`（`chipFrames` 是落点判定 `StripBlockLanding` 自己的输入，
-    /// 空档进去就会自我锚定、指针一动就抖）和 `FolderChipFramePreferenceKey`，也不上报悬停帧、
+    /// 空档进去就会自我锚定、指针一动就抖），也不上报悬停帧、
     /// 不挂菜单和手势。注入点在 `makeProjection` 的顺序层与多屏过滤**之后**（同多屏过滤的规矩）。
     ///
     /// 不画半透明图标副本：系统拖放期间 macOS 自己已经在光标下画着那个应用的图标，
@@ -31,7 +29,6 @@ enum StripEntry: Identifiable, Hashable {
         switch self {
         case let .window(item): return item.id
         case let .keptApp(bid): return "app-\(bid)"
-        case let .pinnedFolder(path): return "folder-\(path)"
         case let .divider(id): return id
         case let .externalDropGhost(key): return "extghost-\(key)"
         }
@@ -122,8 +119,6 @@ struct StripLayoutKey: Equatable {
             }
         case .keptApp:
             form = .launcher  // fixed-size kept-app icon chip
-        case .pinnedFolder:
-            form = .launcher  // fixed-size folder chip
         case .divider:
             form = .launcher  // fixed-size separator, no animation form change
         case .externalDropGhost:

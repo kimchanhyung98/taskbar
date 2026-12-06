@@ -13,15 +13,6 @@ struct StripHoverFramePreferenceKey: PreferenceKey {
     }
 }
 
-/// 文件夹 chip 帧（弹窗锚点 + 外部拖入 pin 路由）。独立于 ChipFramePreferenceKey——后者是
-/// live 窗口区拖拽重排/落点命中的输入,文件夹 id 混进去会被当成落点目标（评审 P1）。
-struct FolderChipFramePreferenceKey: PreferenceKey {
-    static var defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}
-
 // MARK: - Where the reported geometry lives
 
 /// Every frame the strip reports about itself — the four per-zone chip-frame tables and
@@ -43,9 +34,6 @@ final class StripFrameBox {
     var chipFrames: [String: CGRect] = [:]
     /// Hover hit frames for every zone's cards (`StripEntry.id` → frame): "who is under the pointer".
     var stripHoverFrames: [String: CGRect] = [:]
-    /// Pinned-folder chip frames — popup anchors, external pin routing, in-zone reorder. Never merged
-    /// into `chipFrames` (a folder id there becomes a landing target).
-    var folderChipFrames: [String: CGRect] = [:]
     /// The content area's frame in screen coordinates (bottom-left); `.zero` until first reported.
     var stripRootScreenRect: CGRect = .zero
     /// The `stripSlotCollapsed` value the last committed body rendered. Written from
@@ -55,11 +43,8 @@ final class StripFrameBox {
     var renderedCollapsed = false
     /// The app make-way gap (`.live` zone only) the last committed body rendered, written in
     /// `.onChange(of: externalDropGhost)` after it is compared — the old value that picks the
-    /// panel-matched curve and tells the panel to re-measure. Folder gaps are never stored here.
+    /// panel-matched curve and tells the panel to re-measure.
     var renderedAppGhost: StripDropGhost?
-    /// Screen x where the pinned folders start, taken when an external drop begins
-    /// hovering — before any make-way gap moves them. `StripDropRouting.appGhostCloses` reads it.
-    var dropRightZoneScreenMinX: CGFloat?
 }
 
 // MARK: - Drag-reorder preference (任务条拖动重排 路线 A 自绘拖动)
