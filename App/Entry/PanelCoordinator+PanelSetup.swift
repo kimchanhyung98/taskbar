@@ -33,15 +33,6 @@ extension PanelCoordinator {
                 usesLiquidGlass: usesLiquidGlass,
                 stripSurfaceID: stripSurfaceID,
                 displayUUID: fixedUnitDisplayUUID,
-                folderPopupPresence: folderPopupPresence,
-                onFolderPopupToggle: { [weak self] path, anchorRect, origin in
-                    self?.toggleFolderPopup(path: path, anchorVisibleRect: anchorRect, origin: origin)
-                },
-                onFolderDragWillBegin: { [weak self] in self?.closeFolderPopup(immediately: true) },
-                onAddFolder: { [weak self] in self?.onAddFolder() },
-                onMoveExternalFiles: { [weak self] urls, path in
-                    self?.moveExternalFiles(urls, into: path)
-                },
                 onWindowTitleTooltipEvent: { [weak self] event in
                     self?.handleWindowTitleTooltipEvent(event)
                 },
@@ -67,8 +58,8 @@ extension PanelCoordinator {
                     DispatchQueue.main.async { self?.relayout(animated: true) }
                 }
             ).environmentObject(runtime).environmentObject(drawerStore)
-                .environmentObject(badgeStore).environmentObject(stripOrderStore).environmentObject(pinnedFolderStore)
-                .environmentObject(folderCoverStore).environmentObject(dragController)
+                .environmentObject(badgeStore).environmentObject(stripOrderStore)
+                .environmentObject(dragController)
                 .environmentObject(keptAppStore).environmentObject(runningApplicationStore).environmentObject(
                     appMembershipController
                 ).environmentObject(settingsStore).environmentObject(displayTopologyStore)
@@ -172,17 +163,6 @@ extension PanelCoordinator {
             case .content:
                 dockPanel?.orderOut(nil)
             }
-        }
-    }
-
-    private func moveExternalFiles(_ urls: [URL], into path: String) {
-        let destination = URL(fileURLWithPath: path, isDirectory: true)
-        fileDropQueue.async {
-            let eligible = FolderDropPlan.eligibleSources(urls, destination: destination)
-            guard !eligible.isEmpty else { return }
-            let result = FileMover().move(eligible, into: destination)
-            guard result.hasIssues else { return }
-            DispatchQueue.main.async { NSSound.beep() }
         }
     }
 

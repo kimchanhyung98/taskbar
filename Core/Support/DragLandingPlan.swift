@@ -233,11 +233,6 @@ enum DragLandingPlan {
     /// 拖动途中状态切换（进/出投放区、文件夹拖出条外）的时长。
     static let stateChangeDuration: TimeInterval = 0.12
 
-    /// 文件夹 chip 拖离任务条可见范围时的样子：淡下去 + 略放大，给「松手即移除固定」
-    /// 一个实时反馈（owner 2026-07-06）。原来写死在载体视图里，载体改位图后搬到这儿。
-    static let folderRemovalScale: CGFloat = 1.1
-    static let folderRemovalOpacity: Float = 0.35
-
     /// 拎在手里时的放大倍数（`DragCarrierView` 的常驻状态）。
     /// **1.0，不放大**（2026-08-19，原来是 1.05）：原生 Dock 和 BestDock 拎起来都不放大
     ///（BestDock 的预览窗口就叫 `dragPreviewLockedSize`）；不缩放 = 位图全程不重采样，

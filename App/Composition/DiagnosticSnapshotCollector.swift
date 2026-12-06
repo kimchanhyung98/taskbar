@@ -10,7 +10,6 @@ enum DiagnosticSnapshotCollector {
         store: AppSettingsStore,
         kept: KeptAppStore,
         drawer: DrawerStore,
-        folders: PinnedFolderStore,
         appVersion: String?,
         includeTitles: Bool,
         completion: @escaping (String) -> Void
@@ -54,7 +53,7 @@ enum DiagnosticSnapshotCollector {
             "height=\(store.dockPanelHeight) hover=\(store.hoverStyle)",
             "windowLift=\(store.windowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled) frontWindow=\(store.frontWindowBar)",
             "language=\(DiagnosticText.clean(Bundle.main.preferredLocalizations.first ?? "en")) selection=\(DiagnosticText.clean((CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesCurrentApplication) as? [String])?.joined(separator: ",") ?? "system"))",
-            "kept=\(kept.bundleIDs.count) drawer=\(drawer.bundleIDs.count) pinnedFolders=\(folders.folderPaths.count)",
+            "kept=\(kept.bundleIDs.count) drawer=\(drawer.bundleIDs.count)",
         ]
         var panelLines = NSScreen.screens.enumerated().map { index, screen in
             let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
@@ -81,8 +80,7 @@ enum DiagnosticSnapshotCollector {
         AppRuntime.actionQueue.async {
             let recentIssues = IssueLog.shared.reportLines()
             let permissionLines = [
-                "accessibility=\(AXIsProcessTrusted())",
-                "finderAutomation=\(FinderAutomationPermission.status(askUserIfNeeded: false)) (read-only)",
+                "accessibility=\(AXIsProcessTrusted())"
             ]
             let reader = AXWindowReader()
             let rereads = capturedApps.map { app in
@@ -112,9 +110,6 @@ enum DiagnosticSnapshotCollector {
                             item = nil
                             kind = "keptApp"
                             bid = bundleID
-                        case .pinnedFolder:
-                            extras.append(prefix + " kind=pinnedFolder")
-                            continue
                         case .divider, .externalDropGhost: continue
                         }
                         let pid = item?.pid ?? capturedApps.first(where: { $0.bundleIdentifier == bid })?.pid

@@ -175,7 +175,6 @@ extension PanelCoordinator {
         cancelLabelWidthFollow()
         dragController.cancelDrag()
         dismissWindowTitleTooltip()
-        closeFolderPopup(immediately: true)
         if drawerWantsOpen { closeDrawer() }
     }
 
@@ -328,7 +327,6 @@ extension PanelCoordinator {
         let capsuleT = capsuleTargetFrame(forDock: dockT, on: screen)
         // 任务条目标帧一变（宽度/切屏）就关弹窗——不追动画中的锚点（与原生 Dock 行为一致,保 target-frame 纯度）。
         if dockT != lastDockTargetFrame {
-            if folderPopupWantsOpen { closeFolderPopup() }
             dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         }
         lastDockTargetFrame = dockT
@@ -526,7 +524,6 @@ extension PanelCoordinator {
     /// 跨面板拖动的取消与监视器重估也由编排层做一次，这里不重复。
     func screenParametersChanged() {
         cancelHoverSwitch()
-        closeFolderPopup()  // 屏幕参数变了,旧锚点坐标作废
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         guard dockPanel != nil else { return }
         // 固定到某屏：屏幕集合变了先归位（拔固定屏 → 回落主屏；接回 → 搬回去）。

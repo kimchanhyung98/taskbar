@@ -12,7 +12,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let onExportDebugSnapshot: () -> Void
     private let onShowSettings: () -> Void
     /// 菜单开 / 关。任务条的边缘自动隐藏要在菜单开着时停摆，否则空闲计时照跑，
-    /// 任务条会从弹出的菜单底下缩掉（同 `folderPopupOpen`）。走闭包是因为
+    /// 任务条会从弹出的菜单底下缩掉。走闭包是因为
     /// `PanelCoordinator` 在权限引导完成前根本不存在。
     private let onMenuVisibilityChanged: (Bool) -> Void
     private let onQuit: () -> Void

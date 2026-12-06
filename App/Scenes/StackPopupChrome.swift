@@ -44,8 +44,6 @@ struct StackPopupChrome<Grid: View>: View {
     /// The popup window's new size whenever the plate's changes. No default: without it the
     /// window stops following its content.
     let onPanelSizeChange: (CGSize) -> Void
-    /// Non-nil shows the back button (drilled into a subfolder).
-    var onBack: (() -> Void)?
     /// Animates cells arriving and leaving; nil while the first population lands.
     var gridAnimation: Animation?
     var gridAnimationKey: [String] = []
@@ -53,7 +51,7 @@ struct StackPopupChrome<Grid: View>: View {
     @ViewBuilder let grid: () -> Grid
 
     @Environment(\.colorScheme) private var environmentScheme
-    /// The chrome's own title, note, separator and back button read this, not the environment:
+    /// The chrome's own title, note and separator read this, not the environment:
     /// the `.dark` it puts on its content does not reach back up to itself.
     private var colorScheme: ColorScheme { appearance == .alwaysDark ? .dark : environmentScheme }
     private var theme: DockThemeTokens { .resolved(for: colorScheme) }
@@ -111,7 +109,6 @@ struct StackPopupChrome<Grid: View>: View {
             .padding(.horizontal, 44)
             .frame(width: plateSize.width, height: plate.headerHeight)
             .offset(y: plate.titleCenterY - plate.headerHeight / 2)
-            .overlay(alignment: .topLeading) { backButton }
     }
 
     private var separator: some View {
@@ -119,36 +116,6 @@ struct StackPopupChrome<Grid: View>: View {
             .frame(height: 1)
             .padding(.horizontal, plate.sidePadding)
             .frame(width: plateSize.width)
-    }
-
-    @ViewBuilder
-    private var backButton: some View {
-        if let onBack {
-            Group {
-                if let art = NativeStackArtwork.backButton(dark: colorScheme == .dark) {
-                    // Dark art is a grey plate added onto the glass, light art a white one
-                    // darkened onto it: either way only the chevron shows.
-                    Image(nsImage: art).blendMode(colorScheme == .dark ? .plusLighter : .plusDarker)
-                } else {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.stackPopupText.color)
-                        .frame(width: Metrics.backButtonSize.width, height: Metrics.backButtonSize.height)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(theme.stackPopupBackFill.color)
-                        )
-                }
-            }
-            .frame(width: Metrics.backButtonSize.width, height: Metrics.backButtonSize.height)
-            // A 21pt target is the native size; the hit area reaches the plate's corner.
-            .padding(.leading, Metrics.backButtonOrigin.x)
-            .padding(.top, Metrics.backButtonOrigin.y)
-            .padding([.trailing, .bottom], 6)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onBack)
-            .help(Text("Back"))
-        }
     }
 
     private func noteLine(_ text: String) -> some View {

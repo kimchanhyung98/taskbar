@@ -147,15 +147,6 @@ extension DockStripView {
             next.insert(.externalDropGhost(key: bundleID), at: index)
             return next
         }()
-        // The folder-zone gap (a folder dragged in from Finder) goes in after the store order for
-        // the same reason: it is a render artifact, never a pinned path. Clamped like the live one.
-        var pinnedEntries = pinnedFolderStore.folderPaths.map { StripEntry.pinnedFolder(path: $0) }
-        if let ghost = externalDropGhost, ghost.zone == .folder {
-            pinnedEntries.insert(
-                .externalDropGhost(key: "folder"),
-                at: min(max(ghost.insertIndex, 0), pinnedEntries.count)
-            )
-        }
         // 拖出即合拢（owner 2026-09-03）：条上起拖的那张卡离开了条 → 从渲染里去掉（不是透明），
         // HStack 弹簧合拢、面板缩短（`PanelCoordinator` 订阅 `stripSlotCollapsed`）。**只在渲染数组里剔**：
         // `liveOrderIDs` 喂顺序层与区内判定的仍是全集——顺序层子集不同会把它打成缺席
@@ -164,23 +155,9 @@ extension DockStripView {
             guard ownsActiveDrag, dragController.stripSlotCollapsed,
                 let p = dragController.hiddenSlotPayload
             else { return nil }
-            if p.source == .folder { return StripEntry.pinnedFolder(path: p.id).id }
             return Self.stripEntryID(for: p)
         }()
-        // 일반 작업과 고정 폴더 영역 사이에 구분선 표시.
-        let tailEntries = pinnedEntries
-        var zones = [liveWithGhost, tailEntries]
-            .map { zone in zone.filter { $0.id != collapsedEntryID } }
-            .filter { !$0.isEmpty }
-        var entries: [StripEntry] = []
-        if !zones.isEmpty {
-            entries = zones.removeFirst()
-            for (index, zone) in zones.enumerated() {
-                let dividerID = "zone-divider-\(index)"
-                entries.append(.divider(id: dividerID))
-                entries += zone
-            }
-        }
+        let entries = liveWithGhost.filter { $0.id != collapsedEntryID }
         // 앱마다 가장 왼쪽 카드 한 곳에만 배지 표시.
         var badgeEntryIDByBundle: [String: String] = [:]
         for entry in entries {

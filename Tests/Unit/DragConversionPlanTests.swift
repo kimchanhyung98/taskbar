@@ -88,18 +88,10 @@ final class DragConversionPlanTests: XCTestCase {
 
     // MARK: - endAction
 
-    func testStripAndFolderNeverRouteHere() {
+    func testStripNeverRoutesHere() {
         XCTAssertEqual(
             DragConversionPlan.endAction(
                 source: .strip,
-                isConvertedToStrip: false,
-                isOverDropZone: true
-            ),
-            .none
-        )
-        XCTAssertEqual(
-            DragConversionPlan.endAction(
-                source: .folder,
                 isConvertedToStrip: false,
                 isOverDropZone: true
             ),
@@ -160,14 +152,9 @@ final class DragConversionPlanTests: XCTestCase {
         XCTAssertFalse(DragConversionPlan.enablesKeptOnDrop(originSource: .drawer, endedInDrawer: true))
     }
 
-    /// 文件夹 chip 与收纳语义完全隔离，永不进这条路。
-    func testFolderDragNeverEnablesKept() {
-        XCTAssertFalse(DragConversionPlan.enablesKeptOnDrop(originSource: .folder, endedInDrawer: true))
-    }
-
     /// 落定后不在抽屉里 → 一律不打开，不管从哪儿来（撤销、降级移出、转正进任务条都走这支）。
     func testNotEndingInDrawerNeverEnablesKept() {
-        for source in [DragSource.strip, .drawer, .folder] {
+        for source in [DragSource.strip, .drawer] {
             XCTAssertFalse(DragConversionPlan.enablesKeptOnDrop(originSource: source, endedInDrawer: false))
         }
     }

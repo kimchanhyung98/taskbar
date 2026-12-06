@@ -292,8 +292,7 @@ extension View {
     /// 安静档的悬停反馈：整块**轻微放大**。判据见 `HoverStyle.showsQuietHoverFeedback`。
     ///
     /// `scaleEffect` 是纯渲染变换：**不改布局尺寸**（这一档的底线就是"鼠标划过任务条不重排"），
-    /// 也不影响 `.background` 里 GeometryReader 上报的投放命中矩形——`PinnedFolderChip`
-    /// 的整块放大早就是这么做的，同一条既有结论。
+    /// `.background`의 GeometryReader가 보고하는 드롭 영역도 바꾸지 않음.
     ///
     /// anchor 取 `.bottom`：条只有 54pt 高、卡片撑满条高，从中心放大会往下越出条外；
     /// 从底边顶起既留在条内，也更像原生 Dock 的放大方向。

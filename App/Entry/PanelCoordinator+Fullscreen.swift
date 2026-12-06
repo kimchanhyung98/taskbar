@@ -291,7 +291,6 @@ extension PanelCoordinator {
                     "space-confirmed source=\(source, privacy: .public) generation=\(spaceGeneration, privacy: .public)"
                 )
                 closeDrawer()
-                closeFolderPopup()
                 dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
                 diagnosticFullscreenSource = source
                 diagnosticFullscreenVerdict = true
@@ -344,7 +343,6 @@ extension PanelCoordinator {
                 visibilityState.setFullscreen(true)
             }
             closeDrawer()
-            closeFolderPopup()
             dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         } else {
             if fullscreenIntentTransaction != nil { return }
@@ -447,7 +445,6 @@ extension PanelCoordinator {
 
         dragController.cancelDrag()
         closeDrawerImmediately()
-        closeFolderPopup(immediately: true)
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
 
         noteVisibilityChange(visible: false, source: diagnosticFullscreenSource)
@@ -458,7 +455,6 @@ extension PanelCoordinator {
         orderDockSurfaceOut()
         capsulePanel?.orderOut(nil)
         drawerPanel?.orderOut(nil)
-        for panel in folderPopupPanels { panel.orderOut(nil) }
         windowTitleTooltipPanel?.orderOut(nil)
     }
 

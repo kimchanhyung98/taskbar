@@ -11,7 +11,6 @@ extension PanelCoordinator {
     func openDrawer() {
         guard let mainPanel = dockPanel, capsulePanel != nil else { return }
         onAccessoryWillOpen?(self, .drawer)
-        closeFolderPopup()  // the other units close through `onAccessoryWillOpen`; this one is ours
         drawerActionCloseToken += 1  // 旧点击排队的 delayed close 捕获旧 token，不匹配则丢弃
         drawerWantsOpen = true
         setAutoHideInhibitor(.drawerOpen, active: true)
@@ -394,10 +393,6 @@ extension PanelCoordinator {
         case .drawer:
             guard let d = target(lastDockTargetFrame, dockPanel?.frame) else { return [] }
             return [d.insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding)]
-        case .folder:
-            // 文件夹 chip 无投放区（canExternalDrop=false 本就不会查;区内重排/拖出移除/拖回打开
-            // 全在 DockStripView 用 FolderChipDropZone 判定）。与 strip/drawer 收纳语义隔离（评审拍板）。
-            return []
         }
     }
 

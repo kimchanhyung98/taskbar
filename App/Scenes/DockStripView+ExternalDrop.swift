@@ -16,16 +16,6 @@ extension DockStripView {
         if !appDropMayWidenOnHover(), frozenStripWidth == nil, stripRootScreenRect != .zero {
             frozenStripWidth = stripRootScreenRect.width
         }
-        let measured =
-            stripRootScreenRect == .zero
-            ? nil
-            : frames.folderChipFrames.values.map(\.minX).min()
-                .map { stripRootScreenRect.minX + $0 }
-        frames.dropRightZoneScreenMinX = StripDropRouting.dropRightZoneBoundary(
-            previous: frames.dropRightZoneScreenMinX,
-            inheritsOpenGap: appDropGhost != nil,
-            measured: measured
-        )
         // A gap still waiting for the previous drop's landing now belongs to this session.
         externalDropGhostTimeout?.invalidate()
         externalDropGhostTimeout = nil
@@ -64,15 +54,13 @@ extension DockStripView {
         }
     }
 
-    /// 悬停期更新让位空档。应用拖放（`bundleID` 非空）→ live 区空档；带文件夹的拖放 →
-    /// 固定文件夹区空档（`StripDropRouting.folderGhostIndex`）；两者都不是 → 收空档。
+    /// 앱 드롭 호버의 삽입 공간을 갱신. 앱이 아니면 공간 닫기.
     ///
     /// **变化门控是这个函数存在的理由**：`dropUpdated` 每 ~50ms 调一次，而写一次 `@State`
     /// 就是整条任务条重算一遍（实测过「1.2 秒拖动 46 次整条重算」）。锚点没变就一个字都不写。
     func updateExternalDropGhost(
         target: StripDropRouting.Target,
         bundleID: String?,
-        pinsFolder: Bool,
         atX x: CGFloat
     ) {
         // **门控与整条高亮同源，理由也同一条**：成功 drop 之后 ~330ms 系统会补发一次孤立的
@@ -81,22 +69,7 @@ extension DockStripView {
         // 右边多一个空位，把「查找」移除也还在）。会话结束后既不能重开空档，也不能把正在
         // 交接的空档抹掉，所以这里是直接返回，不是清空。
         guard externalDropHoverActive else { return }
-        guard let bundleID else {
-            let current = externalDropGhost.flatMap { $0.zone == .folder ? $0.insertIndex : nil }
-            let index = StripDropRouting.folderGhostIndex(
-                current: current,
-                target: target,
-                pinsFolder: pinsFolder
-            )
-            setExternalDropGhost(index.map { StripDropGhost(zone: .folder, insertIndex: $0) })
-            return
-        }
-        if StripDropRouting.appGhostCloses(
-            pointerX: stripRootScreenRect.minX + x,
-            rightZoneMinX: frames.dropRightZoneScreenMinX
-        ) {
-            return setExternalDropGhost(nil)
-        }
+        guard target == .keepApp, let bundleID else { return setExternalDropGhost(nil) }
         // 落点判定与抽屉转正共用一份（`StripBlockLanding`）。空档不上报卡帧，所以 `chipFrames`
         // 里只有真卡——但它们的**位置**已经被空档推开了，所以判定结果必须折成插入序号才稳定
         //（理由见 `StripDropGhost`）。显示序按帧的左缘排，与渲染序同源。
@@ -110,7 +83,7 @@ extension DockStripView {
         setExternalDropGhost(StripDropGhost(zone: .live(bundleID: bundleID), insertIndex: index))
     }
 
-    /// The open make-way gap if it is an app's (`.live` zone); a folder's gap is `nil` here.
+    /// The open make-way gap for an app in the live zone.
     var appDropGhost: StripDropGhost? {
         guard let ghost = externalDropGhost, case .live = ghost.zone else { return nil }
         return ghost
@@ -207,34 +180,6 @@ extension DockStripView {
         externalDropWatchdog = timer
     }
 
-    /// 外部拖放落定（DropDelegate 异步取齐 URL 后回到主线程调）。
-    /// 폴더 중앙은 파일 이동, 간격·끝 영역은 폴더 고정으로 처리.
-    ///
-    /// **`urls` 里绝不会有应用 bundle**——`StripFileDropDelegate` 已经把它们分流到
-    /// `handleExternalApplicationDrop`，`.keepApp` 也不会走到这里来。
-    func handleExternalDrop(_ target: StripDropRouting.Target, urls: [URL]) {
-        switch target {
-        case .moveInto(let path):
-            // 第二道闸也守这一支：这里是真实的文件移动（同卷移动、跨卷复制），漏进一个
-            // 应用就等于把它从「应用程序」里搬走。分流那道闸在 `StripFileDropDelegate`。
-            let files = urls.filter { !StripFileDropDelegate.DragPasteboardInspector.isApplication($0) }
-            guard !files.isEmpty else { break }
-            onMoveExternalFiles(files, path)
-        case .pin(let insertIndex):
-            var index = insertIndex
-            for url in urls where isPinnableDirectory(url) {
-                pinnedFolderStore.insert(url.path, at: index)
-                index += 1
-            }
-            // The gap leaves in the same update that brings the chips in, so the neighbours do not
-            // move. An app's gap (mixed drag) is not ours to close — `keepDroppedApplications` does —
-            // and neither is the gap of a drag that began hovering before this commit arrived.
-            if externalDropGhost?.zone == .folder, !externalDropHoverActive { clearExternalDropGhost() }
-        case .keepApp, .none:
-            break
-        }
-    }
-
     /// 从访达把应用拖进任务条：勾「在程序坞中保留」+ 落到光标那个位置（owner 2026-09-07）。
     /// 语义与「拖进抽屉会顺手勾上保留」并列（`Docs/27`）：只管进、不管出，每次拖入都重新勾上，
     /// 所以已经保留的应用再拖一次 = 换个位置，不是错误。
@@ -302,12 +247,4 @@ extension DockStripView {
         }
     }
 
-    /// 能不能固定成文件夹格子。**应用 bundle 在文件系统里就是目录**，所以光判 `isDirectoryKey`
-    /// 会把应用固定成一个展开 `.app` 内部结构的格子——这是 2026-09-07 之前的真实 bug。
-    /// 分流那一道闸在 `StripFileDropDelegate`，这里是第二道：`.moveInto` 是真实的文件移动
-    /// （同卷移动、跨卷复制），一旦漏进来就会把用户的应用从「应用程序」里搬走。
-    private func isPinnableDirectory(_ url: URL) -> Bool {
-        guard !StripFileDropDelegate.DragPasteboardInspector.isApplication(url) else { return false }
-        return (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? url.hasDirectoryPath
-    }
 }

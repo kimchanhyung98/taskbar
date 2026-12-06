@@ -22,30 +22,9 @@ final class FinderTrashTests: XCTestCase {
     }
 
     func testTrashItemDragsAreRefusedEverywhereOnTheBar() {
-        let folders = ["folder-/a": CGRect(x: 152, y: 0, width: 52, height: 52)]
-        for x: CGFloat in [10, 120, 170, 300, 420] {
-            for isApp in [false, true] {
-                XCTAssertEqual(
-                    StripDropRouting.route(
-                        location: CGPoint(x: x, y: 20),
-                        isApplicationDrag: isApp,
-                        isTrashItemDrag: true,
-                        folderFrames: folders,
-                        orderedPaths: ["/a"]
-                    ),
-                    .none
-                )
-            }
+        for isApp in [false, true] {
+            XCTAssertEqual(StripDropRouting.route(isApplicationDrag: isApp, isTrashItemDrag: true), .none)
         }
     }
 
-    func testUnreadableIsNeverMissing() {
-        XCTAssertEqual(FileReachability.classify(result: 0, errorNumber: 0), .exists)
-        XCTAssertEqual(FileReachability.classify(result: -1, errorNumber: ENOENT), .missing)
-        XCTAssertEqual(FileReachability.classify(result: -1, errorNumber: ENOTDIR), .missing)
-        for code in [EPERM, EACCES, EIO] {
-            XCTAssertEqual(FileReachability.classify(result: -1, errorNumber: code), .inaccessible)
-        }
-        XCTAssertEqual(FileReachability.of(path: "/tmp/tungsten-definitely-missing-\(UUID().uuidString)"), .missing)
-    }
 }

@@ -126,7 +126,6 @@ extension PanelCoordinator {
                 on: Self.screenGeometry(targetScreen),
                 metrics: layoutMetrics
             ).width - Self.shadowPadding * 2
-        closeFolderPopup()  // 切屏后旧锚点在旧屏,弹窗收起
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         layoutPanels(contentWidth: lastDesiredWidth, on: targetScreen, animated: false)
         hoverLogger.info(
@@ -355,7 +354,6 @@ extension PanelCoordinator {
         } else {
             lastHideWasForFullscreen = visibilityState.hideReasons.contains(.fullscreen)
             if lastHideWasForFullscreen { closeDrawer() }
-            closeFolderPopup()
             dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
             orderDockSurfaceOut()
             capsulePanel?.orderOut(nil)
@@ -418,7 +416,6 @@ extension PanelCoordinator {
         {
             return false
         }
-        if folderPopupContains(mouse) { return false }
         // 唤醒热区贯穿整条屏幕底边，比居中的任务条/胶囊窄矩形宽得多；停在热区内但任务条范围外
         // 若判"已离开"会立刻武装 idle-hide，与刚触发的唤醒反复打架（唤醒→隐藏→唤醒…闪烁）。
         // 只在有限唤醒延迟下才压住——999/-1 两种模式没有这种打架，不该额外改变行为（见规则注释）。
