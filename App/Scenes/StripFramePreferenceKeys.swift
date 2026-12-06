@@ -31,18 +31,10 @@ struct ShelfFramePreferenceKey: PreferenceKey {
     }
 }
 
-struct TrashFramePreferenceKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
-    }
-}
-
 // MARK: - Where the reported geometry lives
 
 /// Every frame the strip reports about itself — the four per-zone chip-frame tables, the shelf and
-/// trash frames and the content area's screen rect — lives here, in one reference box held by
+/// the content area's screen rect — lives here, in one reference box held by
 /// `DockStripView` as `@State var frames`, **never as `@State` values of its own**.
 ///
 /// The reason is the write frequency: during a make-way spring, a slot collapse / reopen or the
@@ -64,7 +56,6 @@ final class StripFrameBox {
     /// into `chipFrames` (a folder id there becomes a landing target).
     var folderChipFrames: [String: CGRect] = [:]
     var shelfFrame: CGRect = .zero
-    var trashFrame: CGRect = .zero
     /// The content area's frame in screen coordinates (bottom-left); `.zero` until first reported.
     var stripRootScreenRect: CGRect = .zero
     /// The `stripSlotCollapsed` value the last committed body rendered. Written from
@@ -76,7 +67,7 @@ final class StripFrameBox {
     /// `.onChange(of: externalDropGhost)` after it is compared — the old value that picks the
     /// panel-matched curve and tells the panel to re-measure. Folder gaps are never stored here.
     var renderedAppGhost: StripDropGhost?
-    /// Screen x where the pinned folders (else the Trash) start, taken when an external drop begins
+    /// Screen x where the pinned folders start, taken when an external drop begins
     /// hovering — before any make-way gap moves them. `StripDropRouting.appGhostCloses` reads it.
     var dropRightZoneScreenMinX: CGFloat?
 }

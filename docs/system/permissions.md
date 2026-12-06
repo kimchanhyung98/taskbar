@@ -17,7 +17,7 @@ sources:
     resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift 및 PermissionRecoveryCoordinator.swift
     title: 실행 중 권한 복구
   - id: finder-permission
-    resource: taskbar 저장소의 Platform/Finder/FinderAutomationPermission.swift, FinderWindowContentsReader.swift, FinderTrashClient.swift 및 Core/Support/FinderTrash.swift
+    resource: taskbar 저장소의 Platform/Finder/FinderAutomationPermission.swift 및 FinderWindowContentsReader.swift
     title: Finder 자동화 요청
   - id: event-monitors
     resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift
@@ -43,7 +43,7 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 | 권한·시스템 기능 | 사용 범위 | 진입 조건 |
 |---|---|---|
 | 손쉬운 사용 | 창 목록·상태 조회와 창 전환·최소화·위치 조정 | 작업표시줄 런타임 시작 전 확인 |
-| Finder 자동화 | Apple Events로 Finder 창 폴더 조회, 휴지통 상태·작업 | Apple Events 경로에서 자동화 허용 여부 확인 |
+| Finder 자동화 | Apple Events로 Finder 창 폴더 조회 | Apple Events 경로에서 자동화 허용 여부 확인 |
 | 전역 입력 이벤트 관찰 | 전체 화면 전환 의도 파악 | 전체 화면 전환 예측 활성화 |
 
 손쉬운 사용과 Finder 자동화는 서로 다른 확인 경로.[^permission-model][^finder-permission]
@@ -124,17 +124,7 @@ Finder 자동화 거부는 손쉬운 사용 재승인만으로 해결되지 않�
 AE descriptor 생성 실패면 해당 OSStatus를 그대로 반환.
 진단 수집에서는 ask=false로 원시 OSStatus만 기록.[^finder-permission]
 
-| 휴지통 자동화 OSStatus | 상태 |
-|---|---|
-| 0 | granted |
-| -1743 | denied |
-| -1744 | notDetermined |
-| 그 외 | unavailable |
-
-휴지통은 notDetermined일 때 ownDrop·emptyCommand·panelOpened만 요청 허용.
-launch·shown·appActivated·inAppTrash 상태 갱신 자체는 자동화 요청을 띄우지 않음.
-거부·미정·사용 불가를 같은 권한 오류로 합치지 않음.
-파일 작업과 휴지통 명령 실패는 [파일과 폴더](/docs/files/folders.md) 참조.[^finder-permission]
+파일 작업의 실패 처리는 [파일과 폴더](/docs/files/folders.md) 참조.[^finder-permission]
 
 ## 입력 관찰과 한계
 
@@ -203,7 +193,7 @@ launch·shown·appActivated·inAppTrash 상태 갱신 자체는 자동화 요청
 ### 런타임 중단과 복구 대상
 
 상실 확정 시 설정 창과 초기 안내 창 닫기.
-휴지통·배지 문맥의 구독 해제.
+배지 문맥의 구독 해제.
 문서 사용 감시·패널·배지·런타임·실행 앱 스토어 중단.
 창 조정 컨트롤러는 복원용 상태를 남기고 권한 회복까지 대기.[^app-entry]
 
@@ -234,7 +224,7 @@ launch·shown·appActivated·inAppTrash 상태 갱신 자체는 자동화 요청
 [^permission-decision]: [AccessibilityPermissionDecision](/Platform/Permissions/AccessibilityPermissionDecision.swift).
 [^permission-model]: [AccessibilityPermissionModel](/Platform/Permissions/AccessibilityPermissionModel.swift), [PermissionService](/Platform/Permissions/PermissionService.swift).
 [^permission-recovery]: [PermissionRecoveryMachine](/Platform/Permissions/PermissionRecoveryMachine.swift), [PermissionRecoveryCoordinator](/Platform/Permissions/PermissionRecoveryCoordinator.swift).
-[^finder-permission]: [FinderAutomationPermission](/Platform/Finder/FinderAutomationPermission.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift), [FinderTrashClient](/Platform/Finder/FinderTrashClient.swift), [FinderTrash](/Core/Support/FinderTrash.swift).
+[^finder-permission]: [FinderAutomationPermission](/Platform/Finder/FinderAutomationPermission.swift), [FinderWindowContentsReader](/Platform/Finder/FinderWindowContentsReader.swift).
 [^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).

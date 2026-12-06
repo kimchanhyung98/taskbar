@@ -27,7 +27,7 @@ sources:
     title: 서랍 표시·닫기·내부 드래그 수명
   - id: popups
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Popups.swift 및 Core/Support/StackFanGeometry.swift
-    title: 폴더·Shelf·휴지통 팝업 세션
+    title: 폴더·Shelf 팝업 세션
   - id: external-spring
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+ExternalDragSpring.swift 및 Core/Support/ExternalDragSpringLoad.swift
     title: 외부 앱 드래그의 서랍 자동 열기
@@ -69,7 +69,7 @@ sources:
 | 선택적 배경 패널 | 본체와 같은 표시 수명 | 마우스 입력 무시 |
 | 서랍 버튼 패널 | 본체와 함께 생성·표시 | 서랍 토글과 앱 드롭 수신 |
 | 서랍 패널 | 처음 준비한 호스트를 열기마다 재사용 | 앱 조작과 드롭 수신 |
-| 폴더·Shelf·휴지통 팝업 | 활성 세션별 생성·종료 | 표시 내용별 클릭·탐색 수신 |
+| 폴더·Shelf 팝업 | 활성 세션별 생성·종료 | 표시 내용별 클릭·탐색 수신 |
 | 툴팁 패널 | 최초 표시 때 생성, 닫은 뒤 재사용 | 마우스 입력 무시 |
 | 임시 팝업 보조 창 | 예비 팝업 또는 부채꼴 열기 동안 사용 | 세션 단계에 맞춰 회수 |
 
@@ -252,7 +252,7 @@ sources:
 같은 콘텐츠를 다시 누르면 닫고, 다른 콘텐츠를 누르면 새 세션 시작.[^popups]
 최근 닫은 동일 콘텐츠는 0.1초 동안 다시 열지 않으며, 다른 콘텐츠는 이 제한을 공유하지 않음.[^popups]
 세션 ID가 맞지 않는 닫기·크기 갱신 콜백은 현재 세션에 적용하지 않음.[^popups]
-폴더 표시 방식과 내용 로딩은 [폴더](/docs/files/folders.md), Shelf와 휴지통 동작은 각 파일 문서에서 정의.
+폴더 표시 방식과 내용 로딩은 [폴더](/docs/files/folders.md), Shelf 동작은 [Shelf](/docs/files/shelf.md) 문서에서 정의.
 
 격자·부채꼴 팝업은 준비한 창에 콘텐츠를 붙이고, 고정 폴더는 실제 렌더 시작 뒤 표시.[^popups]
 렌더 시작 신호가 오지 않으면 0.15초 후 같은 활성 세션인지 확인하고 표시.[^popups]
@@ -262,7 +262,6 @@ sources:
 오른쪽·Control 클릭은 기준 카드 예외 없이 팝업 밖에서 닫기.[^popups]
 
 닫기 시작 시 활성 세션·억제·마우스 감시를 해제하고 진행 중 프레임 갱신 중단.[^popups]
-휴지통 세션은 닫기 시작 시 열린 목록도 비움.[^popups]
 목록 방식은 `NSMenu.cancelTracking()`으로 종료.[^popups]
 즉시 닫기, 표시 전 종료 또는 동작 줄이기 설정에서는 팝업 창을 바로 회수.[^popups]
 일반 종료 중인 창은 입력을 무시하며, 이전 종료 세션은 새 종료 세션을 두기 전에 회수.[^popups]
@@ -272,7 +271,7 @@ sources:
 ## 툴팁의 표시와 종료
 
 작업표시줄 hover가 표현형 설정이고 레이아웃 조절 중이 아닐 때 이름 툴팁 요청 생성.[^tooltip]
-실제 표시값은 앱 이름, 폴더 이름, 휴지통 이름 또는 Shelf 이름·보관 개수.[^tooltip]
+실제 표시값은 앱 이름, 폴더 이름 또는 Shelf 이름·보관 개수.[^tooltip]
 구분선과 외부 드롭 자리 표시에는 이름 툴팁 없음.[^tooltip]
 내부 드래그 hover 억제, 외부 드롭 hover 또는 앱 드롭 자리 표시 중에는 hover 대상을 만들지 않음.[^tooltip]
 기존 툴팁이 있으면 내부 드래그 시작 때 닫고 같은 항목의 즉시 재표시 억제.[^drawer]

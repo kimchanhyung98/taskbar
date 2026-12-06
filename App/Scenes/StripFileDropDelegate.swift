@@ -7,16 +7,14 @@ import UniformTypeIdentifiers
 /// 本 delegate 只负责:悬停期间把目标发布给视图做高亮、松手后异步取齐 URL 再回主线程提交。
 /// 挂载点必须与 "strip" coordinateSpace 同层（坐标同源,评审拍板）。
 ///
-/// **应用 bundle 与普通文件在这里就分开**：`.app` 只走 `onCommitApplications`（或松在废纸篓上时的
-/// `onCommitTrash`），`onCommit`（`handleExternalDrop`）从此不可能拿到应用——那是本文件存在的第二个理由，
+/// **应用 bundle 与普通文件在这里就分开**：`.app` 只走 `onCommitApplications`，`onCommit`（`handleExternalDrop`）从此不可能拿到应用——那是本文件存在的第二个理由，
 /// 也是「拖应用到文件夹格子上会把它从『应用程序』搬走」这个 bug 的两道闸之一。
 struct StripFileDropDelegate: DropDelegate {
     /// Geometry is **read when a drop callback runs, never copied at construction**: the strip's
     /// frames live in `StripFrameBox` and the body no longer rebuilds this delegate when they move,
-    /// so a value captured here would route a later drop by stale geometry (wrong folder, false
-    /// trash). nil = 中转格被用户关掉（不是「帧还没量到」，后者仍传 `.zero`）。
+    /// so a captured value would route a later drop to the wrong folder.
+    /// nil = 中转格被用户关掉（不是「帧还没量到」，后者仍传 `.zero`）。
     let shelfFrame: () -> CGRect?
-    let trashFrame: () -> CGRect?
     let folderFrames: () -> [String: CGRect]
     let orderedPaths: [String]
     var headSlack: CGFloat = StripDropRouting.defaultHeadSlack
@@ -30,8 +28,6 @@ struct StripFileDropDelegate: DropDelegate {
     /// 参数 = 「这一支是落定吗」。只有 `performDrop` 传 `true`（空档留给落定交接）。
     let onHoverEnded: (Bool) -> Void
     let onCommit: (StripDropRouting.Target, [URL]) -> Void
-    /// Everything released over the Trash chip, apps and volumes included (`TrashDropPlan` sorts them).
-    let onCommitTrash: ([URL]) -> Void
     /// 拖进来的应用 bundle + 落点 x（"strip" 空间）。见 `handleExternalApplicationDrop`。
     let onCommitApplications: ([URL], CGPoint) -> Void
     /// 悬停期的让位空档：(悬停目标, 拖的应用的 bundleID 或 nil, 这次拖放是不是只有文件夹, 落点)。
@@ -64,7 +60,6 @@ struct StripFileDropDelegate: DropDelegate {
             isApplicationDrag: isApplicationDrag,
             isTrashItemDrag: DragPasteboardInspector.containsOnlyTrashItems(),
             shelfFrame: shelfFrame(),
-            trashFrame: trashFrame(),
             folderFrames: folderFrames(),
             orderedPaths: orderedPaths,
             headSlack: headSlack,
@@ -95,7 +90,6 @@ struct StripFileDropDelegate: DropDelegate {
         reportGhost(target, info)
     }
 
-    /// Stays `.copy` over the Trash too: the badge-free answer is `StripDropBadgeOverlay`'s.
     func dropUpdated(info: DropInfo) -> DropProposal? {
         let target = route(info)
         Self.hoveredTarget = target
@@ -176,14 +170,10 @@ struct StripFileDropDelegate: DropDelegate {
             // 落定这一刻按**真实 URL** 再判一次应用身份（悬停期读的是拖放剪贴板，只用来
             // 决定高亮和光标）。分流是硬的：`onCommit` 收到的绝不含应用。
             let split = StripDropRouting.commitSplit(
-                target: target,
                 fileTarget: fileTarget,
                 urls: urls,
                 isApplication: DragPasteboardInspector.isApplication
             )
-            if !split.trash.isEmpty {
-                onCommitTrash(split.trash)
-            }
             let applications = split.keepApplications.compactMap(DragPasteboardInspector.applicationURL)
             if !applications.isEmpty {
                 onCommitApplications(applications, location)
@@ -219,8 +209,6 @@ struct StripFileDropDelegate: DropDelegate {
             let draggedURLs: [URL]
             /// `StripDropRouting.dragPinsFolders` over the non-app items. Read from disk once per session.
             let pinsFolders: Bool
-            /// Every item is a volume root, so the Trash chip shows the eject icon, as on the native Dock.
-            let ejectsVolumes: Bool
         }
         private static var session: Session?
 
@@ -249,11 +237,6 @@ struct StripFileDropDelegate: DropDelegate {
         /// make-way gap, splits a chip into pin edges and a move-into centre, and drops the badge.
         static func pinsFolders() -> Bool {
             currentSession().pinsFolders
-        }
-
-        /// Whether the drag is volume roots only (`TrashDropPlan.isVolumeRoot`).
-        static func ejectsVolumes() -> Bool {
-            currentSession().ejectsVolumes
         }
 
         /// The dragged file URLs, read synchronously. Readable only while the session is alive.
@@ -287,8 +270,7 @@ struct StripFileDropDelegate: DropDelegate {
                     nonApplicationItemsAreDirectories: urls.filter { !isApplication($0) }.map { url in
                         url.isFileURL && ((try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false)
                     }
-                ),
-                ejectsVolumes: !urls.isEmpty && urls.allSatisfy(TrashDropPlan.isVolumeRoot)
+                )
             )
             session = next
             return next
@@ -318,7 +300,7 @@ struct StripFileDropDelegate: DropDelegate {
     }
 }
 
-/// Removes the cursor badge over the Trash chip, a folder's pin slot and an app drag, and the
+/// Removes the cursor badge over a folder's pin slot and an app drag, and the
 /// system drop animation of an app drag; everything else about the drop stays SwiftUI's.
 ///
 /// SwiftUI's `.onDrop` only offers `.copy` (badge) / `.move` / `.forbidden`, and its real AppKit
@@ -328,7 +310,7 @@ struct StripFileDropDelegate: DropDelegate {
 /// with the same frame (`.overlay` right after `.onDrop`), forwards every dragging message to it
 /// unchanged, and rewrites only the returned operation. SwiftUI therefore sees exactly the session it
 /// saw before — one enter, updates, one exit or perform — so highlight, ghost, frozen width and the
-/// watchdog are untouched. A view covering only the Trash chip would split that into exit/enter pairs.
+/// watchdog are untouched. Covering only part of the strip would split that into exit/enter pairs.
 struct StripDropBadgeOverlay: NSViewRepresentable {
     func makeNSView(context: Context) -> ForwardingView { ForwardingView() }
     func updateNSView(_ nsView: ForwardingView, context: Context) {}

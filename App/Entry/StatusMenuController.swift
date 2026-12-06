@@ -121,11 +121,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             fullTitle: String(localized: "Show Shelf")
         ) { [weak self] in self?.toggleShowShelf() },
         MenuToggleTileSpec(
-            glyph: .trash,
-            shortTitle: String(localized: "Trash"),
-            fullTitle: String(localized: "Show Trash")
-        ) { [weak self] in self?.toggleShowTrash() },
-        MenuToggleTileSpec(
             glyph: .hoverName,
             shortTitle: String(localized: "Name on Hover"),
             fullTitle: String(localized: "Show app name on hover")
@@ -590,12 +585,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         refreshTaskbarPreferenceStates()
     }
 
-    /// The four taskbar tiles. Only flips tile state — no rows added, removed or hidden — so it is
+    /// The three taskbar tiles. Only flips tile state — no rows added, removed or hidden — so it is
     /// safe while the menu is tracking (not bound by `allowsLayoutChange`).
     private func refreshTaskbarPreferenceStates() {
         taskbarToggleTiles.setStates([
             store.showShelf,
-            store.showTrash,
             store.hoverStyle.isExpressive,
             store.windowLiftEnabled,
         ])
@@ -807,11 +801,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     // `refreshCheckmarks()` may show or hide rows, which must not happen while the menu tracks.
     private func toggleShowShelf() {
         store.setShowShelf(!store.showShelf)
-        refreshTaskbarPreferenceStates()
-    }
-
-    private func toggleShowTrash() {
-        store.setShowTrash(!store.showTrash)
         refreshTaskbarPreferenceStates()
     }
 

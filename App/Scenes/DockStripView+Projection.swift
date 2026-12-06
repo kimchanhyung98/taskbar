@@ -10,19 +10,7 @@ extension DockStripView {
     func makeProjection() -> StripProjection {
         // This is the only snapshot-to-strip conversion in one body evaluation. Everything below,
         // including drag callbacks captured by that body, consumes the same immutable projection.
-        // The Trash chip stands in for Finder's Trash window, so that window gets no card of its own.
-        let trashAbsorbed =
-            settingsStore.showTrash
-            ? TrashWindowAbsorption.absorbedWindowIDs(in: runtime.snapshot, trashTitles: TrashWindowLookup.liveTitles)
-            : []
-        let stripSnapshot =
-            settingsStore.showTrash
-            ? TrashWindowAbsorption.removing(
-                trashAbsorbed,
-                from: runtime.snapshot
-            )
-            : runtime.snapshot
-        let snapshotItems = StripItem.items(from: stripSnapshot)
+        let snapshotItems = StripItem.items(from: runtime.snapshot)
         let snapshotBundleIDs = Set(snapshotItems.compactMap(\.bundleIdentifier))
         let hiddenBundleIDs = Set(
             snapshotItems.compactMap { item in
@@ -180,10 +168,8 @@ extension DockStripView {
             return Self.stripEntryID(for: p)
         }()
         // 중간 보관함, 일반 작업, 파일 관리 영역 사이에 구분선 표시.
-        // Folders sit at the bar's tail in one zone with the Trash, as on the native Dock: no
-        // divider between them.
         let headEntries = settingsStore.showShelf ? [StripEntry.shelf] : []
-        let tailEntries = pinnedEntries + (settingsStore.showTrash ? [StripEntry.trash] : [])
+        let tailEntries = pinnedEntries
         var zones = [headEntries, liveWithGhost, tailEntries]
             .map { zone in zone.filter { $0.id != collapsedEntryID } }
             .filter { !$0.isEmpty }
@@ -191,7 +177,7 @@ extension DockStripView {
         if !zones.isEmpty {
             entries = zones.removeFirst()
             for (index, zone) in zones.enumerated() {
-                let dividerID = zone.first?.id == "trash" ? "zone-divider-trash" : "zone-divider-\(index)"
+                let dividerID = "zone-divider-\(index)"
                 entries.append(.divider(id: dividerID))
                 entries += zone
             }
@@ -254,7 +240,6 @@ extension DockStripView {
             : []
         return StripProjection(
             drawerBundleIDs: drawerStore.bundleIDs,
-            trashAbsorbedIDs: trashAbsorbed,
             otherDisplayIDs: otherDisplayIDs,
             snapshotItems: snapshotItems,
             snapshotBundleIDs: snapshotBundleIDs,

@@ -1,7 +1,7 @@
 import XCTest
 
 /// 固定文件夹 chip 拖动松手落点分类（FolderChipDropZone.classify）。
-/// 布局假定："strip" 局部坐标,可见区域 0..400 x 0..92；固定区（含废纸篓）占右端 200..400，
+/// 布局假定："strip" 局部坐标,可见区域 0..400 x 0..92；固定区占右端 200..400，
 /// 它左边是窗口区和消息区。
 final class FolderChipDropZoneTests: XCTestCase {
     private let stripVisibleRect = CGRect(x: 0, y: 0, width: 400, height: 92)
@@ -17,7 +17,6 @@ final class FolderChipDropZoneTests: XCTestCase {
     }
 
     func testEverythingFromTheZoneEdgeToTheBarEndIsFolderZone() {
-        // The Trash is the zone's last cell, so a release over it is a no-op too.
         XCTAssertEqual(classify(200), .folderZone)
         XCTAssertEqual(classify(300), .folderZone)
         XCTAssertEqual(classify(399.9), .folderZone)
@@ -46,67 +45,21 @@ final class FolderChipDropZoneTests: XCTestCase {
     }
 
     func testZoneEdgeSurvivesTheOnlyFolderCollapsingOffTheBar() {
-        // Frames present: they win, collapsed or not.
-        XCTAssertEqual(
-            FolderChipDropZone.zoneMinX(
-                folderMinX: 200,
-                draggedSlotCollapsed: false,
-                trashMinX: 340,
-                stripWidth: 400
-            ),
-            200
-        )
-        XCTAssertEqual(
-            FolderChipDropZone.zoneMinX(
-                folderMinX: 200,
-                draggedSlotCollapsed: true,
-                trashMinX: 340,
-                stripWidth: 400
-            ),
-            200
-        )
-        // No frames and no collapse = not measured yet: no geometry, the drop is a no-op.
-        XCTAssertNil(
-            FolderChipDropZone.zoneMinX(
-                folderMinX: nil,
-                draggedSlotCollapsed: false,
-                trashMinX: 340,
-                stripWidth: 400
+        for collapsed in [true, false] {
+            XCTAssertEqual(
+                FolderChipDropZone.zoneMinX(folderMinX: 200, draggedSlotCollapsed: collapsed, stripWidth: 400),
+                200
             )
-        )
-        // The only folder left the bar: the zone is the Trash alone, or the bar's right edge.
-        XCTAssertEqual(
-            FolderChipDropZone.zoneMinX(
-                folderMinX: nil,
-                draggedSlotCollapsed: true,
-                trashMinX: 340,
-                stripWidth: 400
-            ),
-            340
-        )
-        XCTAssertEqual(
-            FolderChipDropZone.zoneMinX(
-                folderMinX: nil,
-                draggedSlotCollapsed: true,
-                trashMinX: nil,
-                stripWidth: 400
-            ),
-            400
-        )
+        }
+        XCTAssertNil(FolderChipDropZone.zoneMinX(folderMinX: nil, draggedSlotCollapsed: false, stripWidth: 400))
+        XCTAssertEqual(FolderChipDropZone.zoneMinX(folderMinX: nil, draggedSlotCollapsed: true, stripWidth: 400), 400)
     }
 
     func testOnlyFolderDraggedOffTheBarStillUnpins() {
-        for trashMinX: CGFloat? in [340, nil] {
-            let minX = FolderChipDropZone.zoneMinX(
-                folderMinX: nil,
-                draggedSlotCollapsed: true,
-                trashMinX: trashMinX,
-                stripWidth: 400
-            )!
-            let geometry = FolderChipDropGeometry(stripScreenRect: screenRect, folderZoneMinX: minX)
-            XCTAssertEqual(geometry.classify(screenPoint: CGPoint(x: 300, y: 700)), .outsideStrip)
-            XCTAssertEqual(geometry.classify(screenPoint: CGPoint(x: 250, y: 552)), .liveZone)
-        }
+        let minX = FolderChipDropZone.zoneMinX(folderMinX: nil, draggedSlotCollapsed: true, stripWidth: 400)!
+        let geometry = FolderChipDropGeometry(stripScreenRect: screenRect, folderZoneMinX: minX)
+        XCTAssertEqual(geometry.classify(screenPoint: CGPoint(x: 300, y: 700)), .outsideStrip)
+        XCTAssertEqual(geometry.classify(screenPoint: CGPoint(x: 250, y: 552)), .liveZone)
     }
 
     func testUnmeasuredStripIsOutside() {
