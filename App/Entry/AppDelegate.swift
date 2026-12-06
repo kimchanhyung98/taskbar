@@ -279,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         terminationTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            if self.cachedAccessibilityTrusted, await self.permissionService.queryTrust() {
+            if await self.permissionService.queryTrust() {
                 await controller.stopAndRestore()
             }
             self.terminationTask = nil

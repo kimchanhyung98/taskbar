@@ -196,7 +196,7 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 
 정리 경계의 기준은 `AppDelegate` 콜백.[^composition]
 창 피하기 컨트롤러가 없으면 즉시 종료 응답.
-컨트롤러가 있으면 `.terminateLater`를 반환하고, 캐시가 허용 상태일 때 비동기로 권한 재확인.
+컨트롤러가 있으면 `.terminateLater`를 반환하고, 캐시와 관계없이 비동기로 현재 권한 재확인.
 권한이 확인되면 창을 복원한 뒤 종료 허가 응답. 권한이 없으면 복원을 생략하고 응답.[^composition]
 권한 복구용 새 인스턴스 요청은 `createsNewApplicationInstance=true` 사용.
 오래된 복구 요청·종료 중 재실행 차단은 권한 상태기계의 세대 조건 적용.[^composition]
