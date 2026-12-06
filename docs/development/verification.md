@@ -47,10 +47,10 @@ sources:
 |---|---|
 | `make lint` | 현지화 키·번역 카탈로그, 디버그 스위치 등록 검사 |
 | `make test` | 서명 없는 단위 테스트와 macOS 가용성 경고 검사 |
-| `make check` | lint·test 순서로 실행 |
+| `make check` | lint·format-check·test 순서로 실행 |
 | `make build` | 서명 없는 앱 컴파일 확인 |
 | `make format FILES="경로.swift"` | 지정한 Swift 파일에 `.swift-format` 적용 |
-| `make format-check FILES="경로.swift"` | 지정한 Swift 파일의 포맷 검사 |
+| `make format-check` | 전체 Swift 소스 포맷 검사. `FILES="경로.swift"`로 대상 지정 가능 |
 
 기본 Derived Data 경로는 `build/DerivedData`.
 단위 테스트 로그는 `build/xcodebuild-test.log`.[^makefile]
@@ -104,13 +104,14 @@ CI는 `main` push와 `main` 대상 PR에서 아래 개별 검사 단계 실행.[
 
 | CI 단계 | 실행 명령 |
 |---|---|
+| Swift format check | `make format-check` |
 | Localization catalog check | `python3 Scripts/check_localization.py` |
 | Debug-switch registry check | `python3 Scripts/check_debug_switches.py` |
 | Unit tests | `xcodebuild test` |
 | Cross-version conformance check | `python3 Scripts/check_availability_warnings.py build/xcodebuild-test.log` |
 
-CI의 단위 테스트 단계는 로그에 무실패 테스트 요약이 있으면 통과.
-파이프라인의 `|| true`로 인해 하위 테스트 성공 요약이 전체 실패를 가릴 수 있는 판정 제약.[^ci]
+CI의 단위 테스트 단계는 파이프라인 실패를 전달하고 전체 `TEST SUCCEEDED` 표식 확인.[^ci]
+`TEST_RUNNER_CI`로 CI 환경값을 테스트 프로세스에 전달해 기존 화면 갱신 의존 테스트의 제외 조건 적용.[^ci]
 CI에 서명·공증·배포 단계 없음.[^ci]
 태그 생성·릴리스는 버전 제안 뒤 오너의 명시적 승인 필요.[^policy]
 
