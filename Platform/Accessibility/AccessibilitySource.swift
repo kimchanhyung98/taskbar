@@ -955,6 +955,28 @@ enum MinimizedRestorePreActivation {
 }
 
 struct PlatformActionExecutor {
+    static func isWindowFrontmost(_ record: WindowRecord) -> Bool {
+        guard let targetID = record.cgWindowID, targetID != kCGNullWindowID else { return false }
+        let app = AXUIElementCreateApplication(record.pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        let reader = AXWindowReader()
+        guard let focused = reader.elementAttribute(kAXFocusedWindowAttribute as CFString, from: app, maxAttempts: 1)
+        else { return false }
+        AXUIElementSetMessagingTimeout(focused, 0.1)
+        guard let focusedID = reader.cgWindowID(for: focused, maxAttempts: 1), focusedID == targetID,
+            let windows = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else { return false }
+        return LifecycleActionPlanner.isFocusedAndUncovered(
+            record,
+            focusedWindowID: focusedID,
+            windows: windows,
+            excludingPID: ProcessInfo.processInfo.processIdentifier
+        )
+    }
+
     private let windowExecutor: AccessibilityWindowActionExecutor
     private let switches: ActionExecutionSwitches
     private static let chipProbeLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "ChipProbe")

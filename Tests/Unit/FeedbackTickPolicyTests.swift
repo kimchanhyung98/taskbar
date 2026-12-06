@@ -157,13 +157,13 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
     func testFailureIsUpgradedToSuccessWhenSnapshotLaterConfirms() {
         var state = IntentFeedbackState()
         let start = Date()
-        state.begin(windowID: windowID, action: .minimize, at: start)
+        let requestID = state.begin(windowID: windowID, action: .minimize, at: start)
 
-        // 执行器即时回读失败 → failure
-        state.markFailed(windowID: windowID, action: .minimize, at: start.addingTimeInterval(0.05))
+        // 실행 직후 AX 상태를 확인하지 못해 실패로 기록.
+        state.finish(requestID, success: false, at: start.addingTimeInterval(0.05))
         XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .failure)
 
-        // 稍后真实快照显示窗口已最小化 → 纠正为 success
+        // 뒤늦은 실제 스냅샷으로 최소화를 확인하면 성공으로 정정.
         state.reconcile(snapshot: snapshot(status: .minimized), now: start.addingTimeInterval(0.4))
         XCTAssertEqual(
             state.entriesByWindowID[windowID]?.phase,
@@ -174,6 +174,67 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
 
     /// 同相位不刷新时间戳：窗口保持在目标状态时，每轮对账都会再次判定成功，但不能把
     /// `updatedAt` 一轮轮盖成 now，否则条目永不过期、按需计时器永远停不下来。
+    func testLateActivationCannotCompleteNewerMinimize() {
+        var state = IntentFeedbackState()
+        let now = Date()
+        let first = state.begin(windowID: windowID, action: .activate, at: now)
+        state.begin(windowID: windowID, action: .minimize, at: now)
+
+        state.finish(first, success: true, at: now)
+        XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .pending)
+        XCTAssertFalse(state.accept(windowID: windowID, action: .close))
+        state.reconcile(snapshot: snapshot(status: .minimized), now: now)
+        XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .success)
+    }
+
+    func testLateFailureFromSameActionCannotReplaceCurrentResult() {
+        var state = IntentFeedbackState()
+        let now = Date()
+        let first = state.begin(windowID: windowID, action: .activate, at: now)
+        let second = state.begin(windowID: windowID, action: .activate, at: now)
+        XCTAssertNotEqual(first, second)
+
+        state.finish(first, success: false, at: now)
+        XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .pending)
+        state.finish(second, success: true, at: now)
+        state.finish(first, success: false, at: now)
+        XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .success)
+    }
+
+    func testActivateSupersedesPendingMinimizeWhileDuplicateCloseWaits() {
+        var state = IntentFeedbackState()
+        let now = Date()
+        let minimize = state.begin(windowID: windowID, action: .minimize, at: now)
+        XCTAssertTrue(state.accept(windowID: windowID, action: .activate))
+        XCTAssertFalse(state.isExecuting(minimize))
+        let activate = state.begin(windowID: windowID, action: .activate, at: now)
+        state.finish(minimize, success: false, at: now)
+        XCTAssertTrue(state.isExecuting(activate))
+        XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .pending)
+
+        state.finish(activate, success: true, at: now)
+        XCTAssertTrue(state.accept(windowID: windowID, action: .close))
+        let close = state.begin(windowID: windowID, action: .close, at: now)
+        XCTAssertFalse(state.accept(windowID: windowID, action: .close))
+        XCTAssertTrue(state.isExecuting(close))
+    }
+
+    func testSlowActivationRemainsValidAfterVisibleFeedbackExpires() {
+        var state = IntentFeedbackState()
+        let now = Date()
+        let request = state.begin(windowID: windowID, action: .activate, at: now)
+        let active = snapshot(status: .active)
+        state.reconcile(snapshot: active, now: now.addingTimeInterval(0.1))
+        XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .success)
+        state.reconcile(snapshot: active, now: now.addingTimeInterval(1.7))
+        XCTAssertTrue(state.entriesByWindowID.isEmpty)
+        XCTAssertTrue(state.isExecuting(request))
+
+        state.finish(request, success: true, at: now.addingTimeInterval(2))
+        XCTAssertFalse(state.isExecuting(request))
+        XCTAssertTrue(state.entriesByWindowID.isEmpty)
+    }
+
     func testSuccessIsNotRestampedWhileWindowStaysInTargetState() {
         var state = IntentFeedbackState()
         let start = Date()
