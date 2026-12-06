@@ -118,6 +118,13 @@ extension PanelCoordinator {
                 //（owner 2026-09-02 首轮验收：切档后条长不变，要再点一下窗口才适应）。等这一轮布局跑完再量。
                 DispatchQueue.main.async { [weak self] in self?.relayout(animated: true) }
             }
+        displayButtonScopeSubscription = settingsStore.$displayButtonScope
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in self?.relayout(animated: true) }
+            }
         // 屏表变了（拔插 / 换主屏）：④ 下渲染集合会变（别的屏的卡落回主屏），同样要重新量宽。
         displayTopologySubscription = displayTopologyStore.$table
             .removeDuplicates()
