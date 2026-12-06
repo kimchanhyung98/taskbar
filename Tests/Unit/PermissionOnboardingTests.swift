@@ -11,6 +11,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertNil(gate.beginProbe())
 
         gate.stop()
+        XCTAssertNil(gate.beginProbe(), "감시 중단 뒤 도착한 타이머는 새 조회를 시작할 수 없음")
         gate.start()
         guard let currentGeneration = gate.beginProbe() else {
             return XCTFail("new generation probe should start")
@@ -85,6 +86,40 @@ final class PermissionOnboardingTests: XCTestCase {
 
     // MARK: - 轮询模型
 
+    func testSlowPermissionCheckKeepsMainThreadFreeAndIgnoresGrantAfterQuit() async {
+        let started = expectation(description: "권한 조회 시작")
+        started.assertForOverFulfill = true
+        let resume = DispatchSemaphore(value: 0)
+        let finished = expectation(description: "중단한 조회 반환")
+        let service = PermissionService(trustCheck: {
+            XCTAssertFalse(Thread.isMainThread)
+            started.fulfill()
+            guard !Thread.isMainThread else {
+                finished.fulfill()
+                return true
+            }
+            _ = resume.wait(timeout: .now() + 3)
+            finished.fulfill()
+            return true
+        })
+        let model = AccessibilityPermissionModel(
+            permissionService: service,
+            installLocation: .applications,
+            initialTrusted: false
+        )
+        model.onGranted = { XCTFail("종료 뒤 도착한 권한으로 작업표시줄을 시작함") }
+        model.startPolling()
+        await fulfillment(of: [started], timeout: 1)
+        model.applicationDidBecomeActive()
+        let pending = model.checkNow()
+        model.stop()
+        XCTAssertNil(model.checkNow())
+        resume.signal()
+        await pending?.value
+        await fulfillment(of: [finished], timeout: 1)
+        XCTAssertEqual(model.state, .waiting)
+    }
+
     func testTransientCopyNeverChecksOrRequestsPermission() {
         let spy = PermissionSpy(trusted: false)
         let model = AccessibilityPermissionModel(
@@ -115,7 +150,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(spy.promptCount, 1)
     }
 
-    func testPollingTransitionsToStalledAfterEightSeconds() {
+    func testPollingTransitionsToStalledAfterEightSeconds() async {
         let spy = PermissionSpy(trusted: false)
         var clock: TimeInterval = 0
         let model = AccessibilityPermissionModel(
@@ -129,16 +164,16 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(model.state, .waiting)
 
         clock = 7.999
-        model.checkNow()
+        await model.checkNow()?.value
         XCTAssertEqual(model.state, .waiting)
 
         clock = 8
-        model.checkNow()
+        await model.checkNow()?.value
         XCTAssertEqual(model.state, .stalled)
         model.stop()
     }
 
-    func testActivationRechecksAndGrantCallbackIsOneShot() {
+    func testActivationRechecksAndGrantCallbackIsOneShot() async {
         let spy = PermissionSpy(trusted: false)
         let model = AccessibilityPermissionModel(
             permissionService: spy.service,
@@ -149,12 +184,13 @@ final class PermissionOnboardingTests: XCTestCase {
         var grants = 0
         model.onGranted = { grants += 1 }
         model.startPolling()
+        await model.checkNow()?.value
         XCTAssertEqual(grants, 0)
 
         spy.trusted = true
         model.applicationDidBecomeActive()
         model.applicationDidBecomeActive()
-        model.checkNow()
+        await model.checkNow()?.value
 
         XCTAssertEqual(grants, 1)
         XCTAssertEqual(model.state, .granted)
@@ -236,7 +272,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(machine.phase, .running)
     }
 
-    func testLostTrustSuspendsAndReRegistersWithTheSystem() {
+    func testLostTrustSuspendsAndOnlyRequestsPermissionOnUserAction() {
         var machine = runningMachine()
         _ = machine.handle(.trustVerdict(.uncertain))
         let effects = machine.handle(.trustVerdict(.lost))
@@ -251,9 +287,10 @@ final class PermissionOnboardingTests: XCTestCase {
                 .setActivationPolicy(.regular),
                 .showGuide,
                 .startPermissionEpisode(purpose: .runtimeRecovery, episode: episode),
-                .requestSystemPrompt,
             ]
         )
+        XCTAssertEqual(machine.handle(.recheckRequested), [.recheckNow])
+        XCTAssertEqual(machine.handle(.openSettingsRequested), [.requestSystemPrompt, .openSettings])
     }
 
     func testRecoveryRestoresWindowsBeforeReleasingHotKeyAndRelaunching() {
@@ -355,10 +392,8 @@ final class PermissionOnboardingTests: XCTestCase {
 
     // MARK: - 协调器：episode 隔离
 
-    /// `didRequestPrompt` / `didNotifyGranted` 是模型的**终身**一次性门控。
-    /// 复用同一个模型的话，第二次（运行期恢复）既不会再弹系统请求框、也不会再回调——
-    /// 而 `tccutil reset` 之后本实例可能已经不在辅助功能列表里，不重新注册用户根本没东西可勾。
-    func testRecoveryEpisodeUsesAFreshModelSoTheSystemPromptCanFireAgain() {
+    /// 최초 안내와 런타임 복구는 각각 새 모델에서 사용자 요청을 한 번만 전달.
+    func testRecoveryOnlyPromptsOnceWhenUserOpensSettings() async {
         var clock: TimeInterval = 0
         let spy = PermissionSpy(trusted: false)
         let handler = EffectSpy()
@@ -384,15 +419,17 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(made.count, 1)
         XCTAssertEqual(spy.promptCount, 1)
         XCTAssertEqual(coordinator.presentation, .waiting)
+        let staleGrant = made[0].onGranted
+        await made[0].checkNow()?.value
 
-        // 用户打开开关：当前进程直接继续启动，不重启、不还原窗口。
+        // 최초 권한 허용은 현재 프로세스에서 계속 시작, 새 실행이나 창 복원 없이 진행.
         spy.trusted = true
-        made[0].checkNow()
+        await made[0].checkNow()?.value
         XCTAssertTrue(handler.calls.contains("startApp"))
         XCTAssertFalse(handler.calls.contains("launchNewInstance"))
         XCTAssertNil(coordinator.presentation)
 
-        // 运行中撤权：第一次 false 只冻结快照，第二次且持续够久才真的停运。
+        // 실행 중 첫 실패는 스냅샷만 동결, 충분한 간격의 두 번째 실패에서 운영 중단.
         spy.trusted = false
         clock = 10
         coordinator.sampleTrust(false)
@@ -404,13 +441,137 @@ final class PermissionOnboardingTests: XCTestCase {
 
         XCTAssertEqual(made.count, 2)
         XCTAssertFalse(made[0] === made[1])
-        XCTAssertEqual(spy.promptCount, 2)
+        XCTAssertEqual(spy.promptCount, 1)
         XCTAssertEqual(coordinator.presentation, .recoveryWaiting)
         XCTAssertTrue(handler.calls.contains("suspendPanelsAndStores"))
         XCTAssertTrue(handler.calls.contains("stopWatchdog"))
 
-        // 收掉还在跑的轮询定时器，别让它漏进后面的测试。
+        // 반복 표본과 이전 안내 모델의 승인 콜백은 새 복구 단계에 영향을 주지 않음.
+        coordinator.sampleTrust(false)
+        coordinator.recheck()
+        XCTAssertEqual(spy.promptCount, 1)
+        coordinator.openSettings()
+        coordinator.openSettings()
+        XCTAssertEqual(spy.promptCount, 2)
+        staleGrant?()
+        XCTAssertEqual(coordinator.phase, .suspended(episode: 2))
+
+        let currentGrant = made[1].onGranted
+        await made[1].checkNow()?.value
+        spy.trusted = true
+        await made[1].checkNow()?.value
+        let phaseBeforeDuplicateGrant = coordinator.phase
+        let callsBeforeDuplicateGrant = handler.calls
+        currentGrant?()
+        XCTAssertEqual(coordinator.phase, phaseBeforeDuplicateGrant)
+        XCTAssertEqual(handler.calls, callsBeforeDuplicateGrant)
+
+        // 남은 폴링 타이머를 종료해 다음 테스트로 유출 방지.
         coordinator.quit()
+    }
+
+    func testTerminationBeforeQueuedRestoreStartsSkipsRestoration() async {
+        var clock: TimeInterval = 0
+        let spy = PermissionSpy(trusted: false)
+        let handler = EffectSpy()
+        var model: AccessibilityPermissionModel?
+        let coordinator = PermissionRecoveryCoordinator(
+            handler: handler,
+            permissionService: spy.service,
+            installLocation: .applications,
+            now: { clock },
+            makeModel: { _, _ in
+                let created = AccessibilityPermissionModel(
+                    permissionService: spy.service,
+                    installLocation: .applications
+                )
+                model = created
+                return created
+            }
+        )
+        coordinator.launched(trusted: true)
+        coordinator.sampleTrust(false)
+        clock = 5
+        coordinator.sampleTrust(false)
+
+        let restore = expectation(description: "Cancelled restoration must not start")
+        restore.isInverted = true
+        handler.onRestore = { restore.fulfill() }
+        model?.onGranted?()
+        XCTAssertEqual(coordinator.phase, .restoringWindows(episode: 1))
+        // MainActor를 양보하기 전에 종료해 예약된 복원 작업의 진입 자체를 취소.
+        coordinator.terminationRequested()
+        await fulfillment(of: [restore], timeout: 0.1)
+
+        XCTAssertEqual(coordinator.phase, .terminating)
+        XCTAssertFalse(handler.calls.contains("restoreLiftedWindows"))
+        XCTAssertFalse(handler.calls.contains("launchNewInstance"))
+    }
+
+    func testTerminationBeforeQueuedLaunchStartsSkipsNewInstance() async {
+        var clock: TimeInterval = 0
+        let spy = PermissionSpy(trusted: false)
+        let handler = EffectSpy()
+        let coordinator = PermissionRecoveryCoordinator(
+            handler: handler,
+            permissionService: spy.service,
+            installLocation: .applications,
+            now: { clock }
+        )
+        coordinator.launched(trusted: true)
+        coordinator.sampleTrust(false)
+        clock = 5
+        coordinator.sampleTrust(false)
+
+        let termination = expectation(description: "Termination requested before queued launch")
+        let launch = expectation(description: "Cancelled launch must not start")
+        launch.isInverted = true
+        handler.onLaunch = { launch.fulfill() }
+        handler.onReleaseHotKey = {
+            // 재실행 효과 처리 중 종료 이벤트를 넣어 같은 MainActor 턴에서 예약 작업 취소.
+            coordinator.terminationRequested()
+            termination.fulfill()
+        }
+        defer { handler.onReleaseHotKey = nil }
+        spy.trusted = true
+        coordinator.recheck()
+        await fulfillment(of: [termination, launch], timeout: 0.1)
+
+        XCTAssertEqual(coordinator.phase, .terminating)
+        XCTAssertEqual(handler.calls.filter { $0 == "restoreLiftedWindows" }.count, 1)
+        XCTAssertFalse(handler.calls.contains("launchNewInstance"))
+    }
+
+    func testStalledGuideResizesOnceWhenTroubleshootingAppears() async {
+        let spy = PermissionSpy(trusted: false)
+        let handler = EffectSpy()
+        var clock: TimeInterval = 0
+        var model: AccessibilityPermissionModel?
+        let coordinator = PermissionRecoveryCoordinator(
+            handler: handler,
+            permissionService: spy.service,
+            installLocation: .applications,
+            makeModel: { _, _ in
+                let created = AccessibilityPermissionModel(
+                    permissionService: spy.service,
+                    installLocation: .applications,
+                    now: { clock }
+                )
+                model = created
+                return created
+            }
+        )
+        defer { coordinator.terminationRequested() }
+        coordinator.launched(trusted: false)
+        await model?.checkNow()?.value
+        XCTAssertEqual(coordinator.presentation, .waiting)
+        XCTAssertFalse(handler.calls.contains("updateGuide"))
+        clock = 8
+        await model?.checkNow()?.value
+        XCTAssertEqual(coordinator.presentation, .stalled)
+        XCTAssertEqual(handler.calls.filter { $0 == "updateGuide" }.count, 1)
+        await model?.checkNow()?.value
+        XCTAssertEqual(handler.calls.filter { $0 == "updateGuide" }.count, 1)
     }
 
     func testTransientCopyCoordinatorNeitherTerminatesNorPrompts() {
@@ -466,6 +627,10 @@ final class PermissionOnboardingTests: XCTestCase {
 private final class EffectSpy: PermissionEffectHandler {
     var calls: [String] = []
     var launchResult: Result<Void, Error> = .success(())
+    var onRestore: (() -> Void)?
+    var onLaunch: (() -> Void)?
+    var onReleaseHotKey: (() -> Void)?
+    var onRegisterHotKey: (() -> Void)?
 
     func startApp() { calls.append("startApp") }
     func setActivationPolicy(_ policy: PermissionActivationPolicy) { calls.append("policy:\(policy)") }
@@ -478,28 +643,42 @@ private final class EffectSpy: PermissionEffectHandler {
     func stopWatchdog() { calls.append("stopWatchdog") }
     func freezeLiftSnapshots() { calls.append("freezeLift") }
     func unfreezeLiftSnapshots() { calls.append("unfreezeLift") }
-    func restoreLiftedWindows(episode: UInt64) async { calls.append("restoreLiftedWindows") }
+    func restoreLiftedWindows(episode: UInt64) async {
+        calls.append("restoreLiftedWindows")
+        onRestore?()
+    }
     func suspendPanelsAndStores() { calls.append("suspendPanelsAndStores") }
-    func releaseHotKey() { calls.append("releaseHotKey") }
-    func registerHotKey() { calls.append("registerHotKey") }
+    func releaseHotKey() {
+        calls.append("releaseHotKey")
+        onReleaseHotKey?()
+    }
+    func registerHotKey() {
+        calls.append("registerHotKey")
+        onRegisterHotKey?()
+    }
     func launchNewInstance(episode: UInt64) async -> Result<Void, Error> {
         calls.append("launchNewInstance")
+        onLaunch?()
         return launchResult
     }
     func terminateSelf() { calls.append("terminateSelf") }
 }
 
-/// 记录 prompt 次数、可切换受信状态的替身。
+/// 권한 안내 횟수를 기록하고 신뢰 상태를 바꾸는 대역.
 private final class PermissionSpy {
-    var trusted: Bool
+    private let lock = NSLock()
+    private var currentTrust: Bool
+    var trusted: Bool {
+        get { lock.withLock { currentTrust } }
+        set { lock.withLock { currentTrust = newValue } }
+    }
     private(set) var promptCount = 0
 
     init(trusted: Bool) {
-        self.trusted = trusted
+        self.currentTrust = trusted
     }
 
-    /// 强捕获，不用 `unowned`：模型的 1 秒轮询定时器活在主 runloop 上，
-    /// 测试结束后还可能再响一次——那时替身若已释放，`unowned` 会直接崩。
+    /// 1초 주기 폴링이 테스트 종료 뒤에도 실행될 수 있어 대역을 강하게 참조.
     var service: PermissionService {
         PermissionService(
             trustCheck: { self.trusted },

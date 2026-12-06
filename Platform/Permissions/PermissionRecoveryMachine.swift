@@ -42,6 +42,7 @@ enum PermissionEvent: Equatable {
     case relaunchSucceeded(episode: UInt64)
     case relaunchFailed(episode: UInt64, message: String)
     case retryRequested
+    case openSettingsRequested
     case recheckRequested
     case quitRequested
     case terminationRequested
@@ -56,6 +57,7 @@ enum PermissionEffect: Equatable {
     case startPermissionEpisode(purpose: PermissionEpisodePurpose, episode: UInt64)
     case stopPermissionEpisode
     case requestSystemPrompt
+    case openSettings
     case recheckNow
     case startWatchdog
     case stopWatchdog
@@ -138,6 +140,14 @@ struct PermissionRecoveryMachine: Equatable {
             // 失败分支已经把它重新注册回来了。
             return [.updateGuide, .releaseHotKey, .launchNewInstance(episode: current)]
 
+        case .openSettingsRequested:
+            switch phase {
+            case .onboarding: return [.openSettings]
+            // 사용자가 설정을 열 때만 삭제한 항목의 재등록 요청.
+            case .suspended: return [.requestSystemPrompt, .openSettings]
+            default: return []
+            }
+
         case .recheckRequested:
             switch phase {
             case .onboarding, .suspended:
@@ -203,9 +213,6 @@ struct PermissionRecoveryMachine: Equatable {
                     .setActivationPolicy(.regular),
                     .showGuide,
                     .startPermissionEpisode(purpose: .runtimeRecovery, episode: episode),
-                    // `tccutil reset` 之后本实例可能已经不在辅助功能列表里了，
-                    // 光轮询用户根本没有东西可勾——必须重新注册一次。
-                    .requestSystemPrompt,
                 ]
             default:
                 return []

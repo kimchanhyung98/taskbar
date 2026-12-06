@@ -1112,106 +1112,6 @@
         }
       }
     },
-    "\n\nIf simply turning the switch back on works, Taskbar restarts itself and there is nothing else to do; going through the cleanup above means reopening it manually afterwards.\nAlso, windows the taskbar had moved out of its way may sit one taskbar height short — maximizing them once puts them back.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\n如果直接把开关打开就生效了，Taskbar会自己重启，不用管；走上面的清理步骤则需要退出后手动重开。\n另外，之前被 Dock 栏让开过的窗口可能会矮一条边——重新最大化一次就复原了。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nIf simply turning the switch back on works, Taskbar restarts itself and there is nothing else to do; going through the cleanup above means reopening it manually afterwards.\nAlso, windows the taskbar had moved out of its way may sit one taskbar height short — maximizing them once puts them back."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\n如果只是把開關重新打開就生效了，Taskbar會自己重新啟動，不必再做什麼；若走過上面的清除步驟，之後要自行重新打開它。\n另外，先前被工作列挪開過的視窗可能會少一條工作列的高度——重新最大化一次就會復原。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nスイッチをもう一度オンにするだけで許可が有効になる場合は、Taskbarが自動的に再起動するので、ほかの操作は不要です。上の手順で記録を削除した場合は、あとから手動で開き直してください。\nまた、タスクバーとの重なりを避けるために移動したウインドウは、高さがタスクバー1本分だけ縮んだままになることがあります。一度最大化し直すと元に戻ります。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nWenn es schon genügt, den Schalter wieder zu aktivieren, startet sich Taskbar von selbst neu und du musst nichts weiter tun; nach der Bereinigung oben musst du es dagegen von Hand wieder öffnen.\nAußerdem können Fenster, die die Taskleiste aus dem Weg geschoben hat, um eine Taskleistenhöhe zu kurz sein – einmal maximieren stellt sie wieder her."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nSi le simple fait de réactiver l’interrupteur suffit, Taskbar redémarre automatiquement et aucune autre action n’est nécessaire. Après avoir suivi les étapes de réinitialisation ci-dessus, vous devez toutefois le rouvrir manuellement.\nPar ailleurs, les fenêtres déplacées pour laisser de la place à la barre des tâches peuvent conserver une hauteur réduite de la hauteur d’une barre des tâches. Il suffit de les agrandir une fois pour rétablir leur taille."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nSi basta con volver a activar el interruptor, Taskbar se reinicia automáticamente y no tienes que hacer nada más; si sigues los pasos de restablecimiento anteriores, tendrás que volver a abrirlo manualmente después.\nAdemás, las ventanas que la barra de tareas había desplazado para hacerse sitio pueden quedar con la altura de una barra de tareas de menos; basta con maximizarlas una vez para que recuperen su tamaño."
-          }
-        },
-        "es-419": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nSi basta con volver a activar el interruptor, Taskbar se reinicia automáticamente y no necesitas hacer nada más; si sigues los pasos de restablecimiento anteriores, tendrás que volver a abrirlo manualmente después.\nAdemás, las ventanas que la barra de tareas había desplazado para hacerse lugar pueden quedar con la altura de una barra de tareas de menos; basta con maximizarlas una vez para que recuperen su tamaño."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nSe bastar ativar o interruptor novamente, o Taskbar se reinicia sozinho e não há mais nada a fazer; seguindo a limpeza acima, é preciso reabri-lo manualmente depois.\nAlém disso, janelas que a barra de tarefas havia deslocado para abrir espaço podem ficar com a altura de uma barra de tarefas a menos — basta maximizá-las uma vez para voltarem ao normal."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nSe bastar voltar a ativar o interruptor, o Taskbar reinicia-se sozinho e não é preciso fazer mais nada; se seguir a limpeza acima, terá de o voltar a abrir manualmente depois.\nAlém disso, as janelas que a barra de tarefas tinha deslocado para abrir espaço podem ficar com a altura de uma barra de tarefas a menos – basta maximizá-las uma vez para voltarem ao normal."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nSe basta riattivare l’interruttore, Taskbar si riavvia automaticamente e non devi fare altro; se invece segui i passaggi di pulizia qui sopra, dovrai poi riaprirlo manualmente.\nInoltre, le finestre spostate per lasciare spazio alla barra delle applicazioni potrebbero risultare più basse di un’altezza della barra: basta ingrandirle una volta per riportarle alla dimensione corretta."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\n스위치를 다시 켜는 것만으로 해결되면 Taskbar가 자동으로 재실행되므로 따로 할 일은 없습니다. 위의 정리 단계를 거쳤다면 이후에 직접 다시 열어야 합니다.\n또한 작업 표시줄이 비켜 두었던 윈도우는 작업 표시줄 높이만큼 짧아져 있을 수 있습니다. 한 번 최대화하면 원래대로 돌아옵니다."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nЕсли достаточно снова включить переключатель, приложение Taskbar перезапустится само, и больше ничего делать не нужно; если Вы выполняли описанный выше сброс записи, потом приложение придется открыть вручную.\nКроме того, окна, которые панель задач сдвинула с пути, могут оказаться короче на высоту панели задач — достаточно один раз развернуть их, и они вернутся на место."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nAnahtarı yeniden açmak yeterli olursa Taskbar kendini yeniden çalıştırır ve yapmanız gereken başka bir şey olmaz; yukarıdaki temizleme adımlarını izlediyseniz sonrasında uygulamayı elle yeniden açmanız gerekir.\nAyrıca görev çubuğunun kendisine yer açmak için taşıdığı pencereler bir görev çubuğu yüksekliği kadar kısa kalabilir — bu pencereleri bir kez büyütmek yerlerine oturtur."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nअगर स्विच को दोबारा चालू करने से ही काम बन जाता है, तो Taskbar अपने आप रीस्टार्ट हो जाएगा और कुछ और करने की ज़रूरत नहीं है; ऊपर बताए गए रीसेट के चरण अपनाने पर इसे बाद में ख़ुद दोबारा खोलना होगा।\nसाथ ही, टास्कबार ने रास्ते से जो विंडो हटाई थीं, उनकी ऊँचाई पहले के मुक़ाबले टास्कबार की ऊँचाई जितनी कम रह सकती है — उन्हें एक बार मैक्सिमाइज़ करने से वे पहले जैसी हो जाती हैं।"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nNếu chỉ cần bật lại công tắc là xong, Taskbar sẽ tự khởi chạy lại và bạn không cần làm gì thêm; nếu bạn đã làm theo các bước dọn dẹp ở trên, hãy tự mở lại ứng dụng sau đó.\nNgoài ra, các cửa sổ mà thanh tác vụ đã dời đi có thể bị thấp hơn một chiều cao thanh tác vụ — chỉ cần phóng to tối đa chúng một lần là sẽ trở lại bình thường."
-          }
-        }
-      }
-    },
     "%@ (disconnected)": {
       "comment": "%@ 是屏幕名；单/多屏模式子菜单里已断开的固定屏，结果再套进「Pinned to %@」",
       "localizations": {
@@ -6336,206 +6236,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ẩn Dock (tự động ẩn và không đánh thức Dock ở cạnh dưới màn hình)"
-          }
-        }
-      }
-    },
-    "If the switch is already on and nothing happens, a permission record left by an older version may no longer match this copy of Taskbar. You can reset it:\n\n1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the entry cannot be removed.\n2. In Privacy & Security > Accessibility, select Taskbar in the list and remove it with the minus button. There may be more than one entry; remove them all.\n3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如果你已经打开了开关却还是没生效，可能是旧版本留下的授权记录不再匹配当前这份Taskbar。可以这样重置一次：\n\n1. 先退出Taskbar——应用还在运行时，列表里的减号是灰的，删不掉。\n2. 在“隐私与安全性 → 辅助功能”里把列表中的 Taskbar 用减号删掉，可能不止一条，都删掉。\n3. 从“应用程序”重新打开Taskbar，按提示重新添加并打开开关。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If the switch is already on and nothing happens, a permission record left by an older version may no longer match this copy of Taskbar. You can reset it:\n\n1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the entry cannot be removed.\n2. In Privacy & Security > Accessibility, select Taskbar in the list and remove it with the minus button. There may be more than one entry; remove them all.\n3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如果你已經打開開關卻還是沒有反應，可能是舊版本留下的權限記錄已經不符合目前這份Taskbar。你可以重設一次：\n\n1. 先結束Taskbar——App還在執行時，列表裡的減號是灰的，項目刪不掉。\n2. 在「隱私權與安全性」>「輔助使用」裡選取列表中的Taskbar，用減號移除；可能不只一項，全部移除。\n3. 從「應用程式」檔案夾重新打開Taskbar，再依照提示重新加入並打開開關。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スイッチがすでにオンなのに何も起きない場合は、古いバージョンが残した許可の記録が現在のTaskbarと一致していない可能性があります。次の手順でリセットできます。\n\n1. 先にTaskbarを終了してください。実行中はリストの削除（-）ボタンが淡色表示になり、項目を削除できません。\n2. 「プライバシーとセキュリティ」>「アクセシビリティ」でリストからTaskbarを選び、削除（-）ボタンで削除します。項目が複数ある場合は、すべて削除してください。\n3. 「アプリケーション」フォルダからTaskbarを開き直し、表示される案内に従って追加し、スイッチをオンにします。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn der Schalter bereits aktiviert ist und trotzdem nichts passiert, passt womöglich ein Berechtigungseintrag aus einer älteren Version nicht mehr zu dieser Kopie von Taskbar. So setzt du ihn zurück:\n\n1. Beende zuerst Taskbar – solange es läuft, ist die Minustaste in der Liste grau und der Eintrag lässt sich nicht entfernen.\n2. Wähle unter „Datenschutz & Sicherheit“ > „Bedienungshilfen“ Taskbar in der Liste aus und entferne es mit der Minustaste. Es können mehrere Einträge vorhanden sein; entferne sie alle.\n3. Öffne Taskbar erneut aus dem Ordner „Programme“, füge es dann hinzu und aktiviere den Schalter, wenn du dazu aufgefordert wirst."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si l’interrupteur est déjà activé et que rien ne se passe, il se peut qu’une autorisation laissée par une version antérieure ne corresponde plus à cette copie de Taskbar. Vous pouvez la réinitialiser :\n\n1. Quittez d’abord Taskbar — tant qu’il est en cours d’exécution, le bouton moins de la liste est grisé et l’entrée ne peut pas être supprimée.\n2. Dans Confidentialité et sécurité > Accessibilité, sélectionnez Taskbar dans la liste et supprimez-le à l’aide du bouton moins. Il peut y avoir plusieurs entrées ; supprimez-les toutes.\n3. Rouvrez Taskbar depuis votre dossier Applications, puis ajoutez-le et activez l’interrupteur lorsque vous y êtes invité."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si el interruptor ya está activado y no pasa nada, puede que un registro de permiso que dejó una versión anterior ya no coincida con esta copia de Taskbar. Puedes restablecerlo:\n\n1. Sal primero de Taskbar: mientras se está ejecutando, el botón menos de la lista aparece atenuado y no se puede eliminar la entrada.\n2. En Privacidad y seguridad > Accesibilidad, selecciona Taskbar en la lista y elimínalo con el botón menos. Puede haber más de una entrada; elimínalas todas.\n3. Vuelve a abrir Taskbar desde la carpeta Aplicaciones, añádelo y activa el interruptor cuando se te pida."
-          }
-        },
-        "es-419": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si el interruptor ya está activado y no pasa nada, puede que un registro de permiso que dejó una versión anterior ya no coincida con esta copia de Taskbar. Puedes restablecerlo:\n\n1. Primero sal de Taskbar: mientras se está ejecutando, el botón menos de la lista aparece atenuado y no se puede eliminar la entrada.\n2. En Privacidad y seguridad > Accesibilidad, selecciona Taskbar en la lista y elimínalo con el botón menos. Puede haber más de una entrada; elimínalas todas.\n3. Vuelve a abrir Taskbar desde la carpeta Aplicaciones, agrégalo y activa el interruptor cuando se te solicite."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se o interruptor já estiver ativado e nada acontecer, um registro de permissão de uma versão anterior pode não corresponder a esta cópia do Taskbar. Você pode redefini-lo:\n\n1. Encerre o Taskbar. Enquanto ele estiver em execução, o botão de menos na lista ficará desativado e não será possível remover a entrada.\n2. Em Privacidade e Segurança > Acessibilidade, selecione Taskbar na lista e remova-o pelo botão de menos. Pode haver mais de uma entrada; remova todas.\n3. Abra o Taskbar pela pasta Aplicativos. Adicione-o novamente e ative o interruptor quando solicitado."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se o interruptor já estiver ativado e nada acontecer, é possível que um registo de permissão deixado por uma versão anterior já não corresponda a esta cópia do Taskbar. Pode repô-lo:\n\n1. Comece por sair do Taskbar – enquanto estiver em execução, o botão de menos na lista fica acinzentado e não é possível remover a entrada.\n2. Em Privacidade e segurança > Acessibilidade, selecione Taskbar na lista e remova-o com o botão de menos. Pode existir mais de uma entrada; remova todas.\n3. Volte a abrir o Taskbar a partir da pasta Aplicações, adicione-o e ative o interruptor quando lhe for pedido."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se l’interruttore è già attivo e non succede nulla, è possibile che un’autorizzazione rimasta da una versione precedente non corrisponda più a questa copia di Taskbar. Puoi reimpostarla:\n\n1. Esci prima da Taskbar: finché è in esecuzione, il pulsante con il segno meno (–) nell’elenco è disattivato (in grigio) e non è possibile rimuovere la voce.\n2. In Privacy e sicurezza > Accessibilità, seleziona Taskbar nell’elenco e rimuovilo con il pulsante con il segno meno (–). Potrebbero esserci più voci: rimuovile tutte.\n3. Riapri Taskbar dalla cartella Applicazioni, poi aggiungilo e attiva l’interruttore quando richiesto."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스위치가 이미 켜져 있는데도 아무 반응이 없다면, 이전 버전이 남긴 권한 기록이 이 Taskbar 사본과 더 이상 일치하지 않을 수 있습니다. 다음과 같이 재설정할 수 있습니다.\n\n1. 먼저 Taskbar를 종료하십시오. 실행 중에는 목록의 빼기(−) 버튼이 비활성화되어 항목을 제거할 수 없습니다.\n2. 개인정보 보호 및 보안 > 손쉬운 사용에서 목록의 Taskbar를 선택하고 빼기(−) 버튼으로 제거하십시오. 항목이 여러 개일 수 있으니 모두 제거하십시오.\n3. 응용 프로그램 폴더에서 Taskbar를 다시 열고, 안내가 나타나면 추가한 다음 스위치를 켜십시오."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Если переключатель уже включен, но ничего не происходит, возможно, запись о разрешении, оставшаяся от старой версии, больше не соответствует этой копии Taskbar. Ее можно сбросить:\n\n1. Сначала завершите Taskbar: пока приложение запущено, кнопка «минус» в списке неактивна, и запись удалить нельзя.\n2. В разделе «Конфиденциальность и безопасность» > «Универсальный доступ» выберите Taskbar в списке и удалите запись кнопкой «минус». Записей может быть несколько — удалите все.\n3. Снова откройте Taskbar из папки «Приложения», затем, когда появится запрос, добавьте приложение и включите переключатель."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anahtar zaten açıksa ve hiçbir şey olmuyorsa, eski bir sürümden kalan izin kaydı Taskbar’in bu kopyasıyla artık eşleşmiyor olabilir. Kaydı sıfırlayabilirsiniz:\n\n1. Önce Taskbar’den çıkın — uygulama çalışırken listedeki eksi düğmesi soluk görünür ve kayıt çıkarılamaz.\n2. Gizlilik ve Güvenlik > Erişilebilirlik bölümünde listeden Taskbar’i seçin ve eksi düğmesiyle çıkarın. Birden fazla kayıt olabilir; hepsini çıkarın.\n3. Taskbar’i Uygulamalar klasöründen yeniden açın, ardından istendiğinde onu ekleyin ve anahtarı açın."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "अगर स्विच पहले से चालू है और कुछ नहीं हो रहा, तो हो सकता है कि किसी पुराने संस्करण से बचा अनुमति रिकॉर्ड Taskbar की इस कॉपी से अब मेल न खा रहा हो। आप इसे रीसेट कर सकते हैं:\n\n1. पहले Taskbar बंद करें — जब तक यह चल रहा है, सूची में माइनस बटन ग्रे रहता है और एंट्री हटाई नहीं जा सकती।\n2. गोपनीयता और सुरक्षा > ऐक्सेसिबिलिटी में सूची से Taskbar चुनें और माइनस बटन से उसे हटाएँ। एक से ज़्यादा एंट्री हो सकती हैं; सभी हटा दें।\n3. Taskbar को ऐप्लिकेशन फ़ोल्डर से दोबारा खोलें, फिर संकेत मिलने पर इसे जोड़ें और स्विच चालू करें।"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nếu công tắc đã bật mà không có gì xảy ra, bản ghi quyền do phiên bản cũ để lại có thể không còn khớp với bản Taskbar này. Bạn có thể đặt lại như sau:\n\n1. Trước tiên hãy thoát Taskbar — khi ứng dụng đang chạy, nút dấu trừ trong danh sách bị mờ và không thể xóa mục.\n2. Trong Quyền riêng tư & Bảo mật > Trợ năng, chọn Taskbar trong danh sách rồi xóa bằng nút dấu trừ. Có thể có nhiều hơn một mục; hãy xóa tất cả.\n3. Mở lại Taskbar từ thư mục Ứng dụng, sau đó thêm ứng dụng và bật công tắc khi được nhắc."
-          }
-        }
-      }
-    },
-    "If the switch is already on and nothing happens, a permission record left by an older version may no longer match this copy of Taskbar. You can reset it:\n\n1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the entry cannot be removed.\n2. In Privacy & Security > Device Control and Data Access, select Taskbar in the list and remove it with the minus button. There may be more than one entry; remove them all.\n3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如果你已经打开了开关却还是没生效，可能是旧版本留下的授权记录不再匹配当前这份Taskbar。可以这样重置一次：\n\n1. 先退出Taskbar——应用还在运行时，列表里的减号是灰的，删不掉。\n2. 在“隐私与安全性 → 设备控制和数据访问”里把列表中的 Taskbar 用减号删掉，可能不止一条，都删掉。\n3. 从“应用程序”重新打开Taskbar，按提示重新添加并打开开关。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If the switch is already on and nothing happens, a permission record left by an older version may no longer match this copy of Taskbar. You can reset it:\n\n1. Quit Taskbar first — while it is running, the minus button in the list is greyed out and the entry cannot be removed.\n2. In Privacy & Security > Device Control and Data Access, select Taskbar in the list and remove it with the minus button. There may be more than one entry; remove them all.\n3. Open Taskbar again from your Applications folder, then add it and turn the switch on when prompted."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如果你已經打開開關卻還是沒有反應，可能是舊版本留下的權限記錄已經不符合目前這份Taskbar。你可以重設一次：\n\n1. 先結束Taskbar——App還在執行時，列表裡的減號是灰的，項目刪不掉。\n2. 在「隱私權與安全性」>「裝置控制和資料取用」裡選取列表中的Taskbar，用減號移除；可能不只一項，全部移除。\n3. 從「應用程式」檔案夾重新打開Taskbar，再依照提示重新加入並打開開關。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スイッチがすでにオンなのに何も起きない場合は、古いバージョンが残した許可の記録が現在のTaskbarと一致していない可能性があります。次の手順でリセットできます。\n\n1. 先にTaskbarを終了してください。実行中はリストの削除（-）ボタンが淡色表示になり、項目を削除できません。\n2. 「プライバシーとセキュリティ」>「デバイスの制御とデータへのアクセス」でリストからTaskbarを選び、削除（-）ボタンで削除します。項目が複数ある場合は、すべて削除してください。\n3. 「アプリケーション」フォルダからTaskbarを開き直し、表示される案内に従って追加し、スイッチをオンにします。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn der Schalter bereits aktiviert ist und trotzdem nichts passiert, passt womöglich ein Berechtigungseintrag aus einer älteren Version nicht mehr zu dieser Kopie von Taskbar. So setzt du ihn zurück:\n\n1. Beende zuerst Taskbar – solange es läuft, ist die Minustaste in der Liste grau und der Eintrag lässt sich nicht entfernen.\n2. Wähle unter „Datenschutz & Sicherheit“ > „Gerätesteuerung und Datenzugriff“ Taskbar in der Liste aus und entferne es mit der Minustaste. Es können mehrere Einträge vorhanden sein; entferne sie alle.\n3. Öffne Taskbar erneut aus dem Ordner „Programme“, füge es dann hinzu und aktiviere den Schalter, wenn du dazu aufgefordert wirst."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si l’interrupteur est déjà activé et que rien ne se passe, il se peut qu’une autorisation laissée par une version antérieure ne corresponde plus à cette copie de Taskbar. Vous pouvez la réinitialiser :\n\n1. Quittez d’abord Taskbar — tant qu’il est en cours d’exécution, le bouton moins de la liste est grisé et l’entrée ne peut pas être supprimée.\n2. Dans Confidentialité et sécurité > Contrôle de l’appareil et accès aux données, sélectionnez Taskbar dans la liste et supprimez-le à l’aide du bouton moins. Il peut y avoir plusieurs entrées ; supprimez-les toutes.\n3. Rouvrez Taskbar depuis votre dossier Applications, puis ajoutez-le et activez l’interrupteur lorsque vous y êtes invité."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si el interruptor ya está activado y no pasa nada, puede que un registro de permiso que dejó una versión anterior ya no coincida con esta copia de Taskbar. Puedes restablecerlo:\n\n1. Sal primero de Taskbar: mientras se está ejecutando, el botón menos de la lista aparece atenuado y no se puede eliminar la entrada.\n2. En Privacidad y seguridad > Control de dispositivos y acceso a datos, selecciona Taskbar en la lista y elimínalo con el botón menos. Puede haber más de una entrada; elimínalas todas.\n3. Vuelve a abrir Taskbar desde la carpeta Aplicaciones, añádelo y activa el interruptor cuando se te pida."
-          }
-        },
-        "es-419": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si el interruptor ya está activado y no pasa nada, puede que un registro de permiso que dejó una versión anterior ya no coincida con esta copia de Taskbar. Puedes restablecerlo:\n\n1. Primero sal de Taskbar: mientras se está ejecutando, el botón menos de la lista aparece atenuado y no se puede eliminar la entrada.\n2. En Privacidad y seguridad > Control de dispositivos y acceso a los datos, selecciona Taskbar en la lista y elimínalo con el botón menos. Puede haber más de una entrada; elimínalas todas.\n3. Vuelve a abrir Taskbar desde la carpeta Aplicaciones, agrégalo y activa el interruptor cuando se te solicite."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se o interruptor já estiver ativado e nada acontecer, um registro de permissão deixado por uma versão anterior pode não corresponder mais a esta cópia do Taskbar. Você pode redefini-lo:\n\n1. Primeiro, encerre o Taskbar — enquanto ele estiver em execução, o botão de menos na lista fica acinzentado e a entrada não pode ser removida.\n2. Em Privacidade e Segurança > Controle do Dispositivo e Acesso a Dados, selecione Taskbar na lista e remova-o com o botão de menos. Pode haver mais de uma entrada; remova todas.\n3. Abra o Taskbar novamente a partir da pasta Aplicativos, depois adicione-o e ative o interruptor quando solicitado."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se o interruptor já estiver ativado e nada acontecer, é possível que um registo de permissão deixado por uma versão anterior já não corresponda a esta cópia do Taskbar. Pode repô-lo:\n\n1. Comece por sair do Taskbar – enquanto estiver em execução, o botão de menos na lista fica acinzentado e não é possível remover a entrada.\n2. Em Privacidade e segurança > Controlo do dispositivo e acesso a dados, selecione Taskbar na lista e remova-o com o botão de menos. Pode existir mais de uma entrada; remova todas.\n3. Volte a abrir o Taskbar a partir da pasta Aplicações, adicione-o e ative o interruptor quando lhe for pedido."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se l’interruttore è già attivo e non succede nulla, è possibile che un’autorizzazione rimasta da una versione precedente non corrisponda più a questa copia di Taskbar. Puoi reimpostarla:\n\n1. Esci prima da Taskbar: finché è in esecuzione, il pulsante con il segno meno (–) nell’elenco è disattivato (in grigio) e non è possibile rimuovere la voce.\n2. In Privacy e sicurezza > Controllo del dispositivo e accesso ai dati, seleziona Taskbar nell’elenco e rimuovilo con il pulsante con il segno meno (–). Potrebbero esserci più voci: rimuovile tutte.\n3. Riapri Taskbar dalla cartella Applicazioni, poi aggiungilo e attiva l’interruttore quando richiesto."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스위치가 이미 켜져 있는데도 아무 반응이 없다면, 이전 버전이 남긴 권한 기록이 이 Taskbar 사본과 더 이상 일치하지 않을 수 있습니다. 다음과 같이 재설정할 수 있습니다.\n\n1. 먼저 Taskbar를 종료하십시오. 실행 중에는 목록의 빼기(−) 버튼이 비활성화되어 항목을 제거할 수 없습니다.\n2. 개인정보 보호 및 보안 > 기기 제어 및 데이터 접근에서 목록의 Taskbar를 선택하고 빼기(−) 버튼으로 제거하십시오. 항목이 여러 개일 수 있으니 모두 제거하십시오.\n3. 응용 프로그램 폴더에서 Taskbar를 다시 열고, 안내가 나타나면 추가한 다음 스위치를 켜십시오."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Если переключатель уже включен, но ничего не происходит, возможно, запись о разрешении, оставшаяся от старой версии, больше не соответствует этой копии Taskbar. Ее можно сбросить:\n\n1. Сначала завершите Taskbar: пока приложение запущено, кнопка «минус» в списке неактивна, и запись удалить нельзя.\n2. В разделе «Конфиденциальность и безопасность» > «Управление устройством и доступ к данным» выберите Taskbar в списке и удалите запись кнопкой «минус». Записей может быть несколько — удалите все.\n3. Снова откройте Taskbar из папки «Приложения», затем, когда появится запрос, добавьте приложение и включите переключатель."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anahtar zaten açıksa ve hiçbir şey olmuyorsa, eski bir sürümden kalan izin kaydı Taskbar’in bu kopyasıyla artık eşleşmiyor olabilir. Kaydı sıfırlayabilirsiniz:\n\n1. Önce Taskbar’den çıkın — uygulama çalışırken listedeki eksi düğmesi soluk görünür ve kayıt çıkarılamaz.\n2. Gizlilik ve Güvenlik > Aygıt Denetimi ve Veri Erişimi bölümünde listeden Taskbar’i seçin ve eksi düğmesiyle çıkarın. Birden fazla kayıt olabilir; hepsini çıkarın.\n3. Taskbar’i Uygulamalar klasöründen yeniden açın, ardından istendiğinde onu ekleyin ve anahtarı açın."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "अगर स्विच पहले से चालू है और कुछ नहीं हो रहा, तो हो सकता है कि किसी पुराने संस्करण से बचा अनुमति रिकॉर्ड Taskbar की इस कॉपी से अब मेल न खा रहा हो। आप इसे रीसेट कर सकते हैं:\n\n1. पहले Taskbar बंद करें — जब तक यह चल रहा है, सूची में माइनस बटन ग्रे रहता है और एंट्री हटाई नहीं जा सकती।\n2. गोपनीयता और सुरक्षा > डिवाइस नियंत्रण और डेटा ऐक्सेस में सूची से Taskbar चुनें और माइनस बटन से उसे हटाएँ। एक से ज़्यादा एंट्री हो सकती हैं; सभी हटा दें।\n3. Taskbar को ऐप्लिकेशन फ़ोल्डर से दोबारा खोलें, फिर संकेत मिलने पर इसे जोड़ें और स्विच चालू करें।"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nếu công tắc đã bật mà không có gì xảy ra, bản ghi quyền do phiên bản cũ để lại có thể không còn khớp với bản Taskbar này. Bạn có thể đặt lại như sau:\n\n1. Trước tiên hãy thoát Taskbar — khi ứng dụng đang chạy, nút dấu trừ trong danh sách bị mờ và không thể xóa mục.\n2. Trong Quyền riêng tư & Bảo mật > Điều khiển thiết bị và truy cập dữ liệu, chọn Taskbar trong danh sách rồi xóa bằng nút dấu trừ. Có thể có nhiều hơn một mục; hãy xóa tất cả.\n3. Mở lại Taskbar từ thư mục Ứng dụng, sau đó thêm ứng dụng và bật công tắc khi được nhắc."
           }
         }
       }
@@ -17598,6 +17298,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tự động tải xuống và cài đặt bản cập nhật"
+          }
+        }
+      }
+    },
+    "In System Settings, use the plus button to select the Taskbar app at the path below, then turn it on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In System Settings, use the plus button to select the Taskbar app at the path below, then turn it on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系统设置中，点击加号按钮，选择下方路径中的 Taskbar 应用，然后打开开关。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系統設定中，按一下加號按鈕，選取下方路徑中的 Taskbar App，然後開啟開關。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定でプラスボタンを押し、下のパスにある Taskbar を選んでスイッチをオンにしてください。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicke in den Systemeinstellungen auf die Plustaste, wähle die Taskbar-App unter dem folgenden Pfad aus und aktiviere sie."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans Réglages Système, cliquez sur le bouton plus pour sélectionner l’app Taskbar au chemin ci-dessous, puis activez-la."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Ajustes del Sistema, pulsa el botón más para seleccionar la app Taskbar en la ruta de abajo y activa el interruptor."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Configuración del Sistema, haz clic en el botón más para seleccionar la app Taskbar en la ruta de abajo y activa el interruptor."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nos Ajustes do Sistema, clique no botão de adição para selecionar o app Taskbar no caminho abaixo e ative a opção."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nas Definições do Sistema, clique no botão de adição para selecionar a aplicação Taskbar no caminho abaixo e ative a opção."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Impostazioni di Sistema, fai clic sul pulsante più per selezionare l’app Taskbar nel percorso qui sotto, quindi attivala."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 더하기(+) 버튼을 눌러 아래 경로의 Taskbar 앱을 선택한 뒤 스위치를 켜세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Системных настройках нажмите кнопку «+», выберите приложение Taskbar по указанному ниже пути и включите переключатель."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem Ayarları’nda artı düğmesine basarak aşağıdaki yoldaki Taskbar uygulamasını seçin, ardından anahtarı açın."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सिस्टम सेटिंग्स में प्लस बटन दबाकर नीचे दिए गए पथ पर Taskbar ऐप चुनें, फिर उसका स्विच चालू करें।"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trong Cài đặt hệ thống, nhấn nút dấu cộng để chọn ứng dụng Taskbar tại đường dẫn bên dưới, rồi bật công tắc."
           }
         }
       }

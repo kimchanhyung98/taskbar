@@ -6,6 +6,7 @@ import Foundation
 /// 注意：本文件同时编进 window-lab target，那里没有 `AccessibilityPermissionDecision.swift`，
 /// 所以这里只提供「卷是不是只读」这个原始事实，安装位置的分类留给调用方去组合。
 struct PermissionService {
+    private static let trustQueue = DispatchQueue(label: "taskbar.accessibility-trust", qos: .userInitiated)
     private let trustCheck: () -> Bool
     private let promptRequest: () -> Bool
     private let readOnlyVolumeCheck: (URL) -> Bool?
@@ -24,6 +25,13 @@ struct PermissionService {
 
     func hasRequiredPermissions() -> Bool {
         trustCheck()
+    }
+
+    /// 시스템 권한 응답이 늦어져도 앱의 이벤트 처리가 계속되도록 별도 큐에서 조회.
+    func queryTrust() async -> Bool {
+        await withCheckedContinuation { continuation in
+            Self.trustQueue.async { continuation.resume(returning: trustCheck()) }
+        }
     }
 
     /// 弹系统原生请求框，同时把本应用注册进辅助功能列表。
