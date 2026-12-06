@@ -258,26 +258,47 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
-    func activateAppWithWindowRecovery(pid: Int32, runningApp: NSRunningApplication?) -> Bool {
-        // 限时 0.3s（2026-08-11）。这里原来走的是**无超时**的 `windows(forPID:)`，用的是系统默认
-        // AX 超时，打盹的 App 上是秒级——而这是 `app-*` 卡片点击的唯一路径，人正在等。读不出来
-        // 就当没有可见窗口，直接走下面的 openApplication 唤出（行为与 `.unread → 空` 一致）。
-        let liveWindows: [AXWindowSnapshot]
-        switch reader.inventoryWindows(forPID: pid, messagingTimeout: 0.3) {
-        case .success(let windows): liveWindows = windows
-        case .unread: liveWindows = []
+    func activateAppWithWindowRecovery(_ app: NSRunningApplication) -> Bool {
+        guard !app.isTerminated else { return false }
+        if app.isHidden { _ = app.unhide() }
+        let finder = FinderWindowRules.isFinder(bundleIdentifier: app.bundleIdentifier)
+        let windows = reader.inventoryWindows(forPID: app.processIdentifier, messagingTimeout: 0.3).windowsOrEmpty
+            .filter {
+                !finder
+                    || FinderWindowRules.isTrackable(
+                        title: $0.title,
+                        role: $0.role,
+                        subrole: $0.subrole,
+                        bounds: $0.bounds,
+                        isMinimized: $0.isMinimized
+                    )
+            }
+        if let window = windows.first(where: { $0.isFocusedWindow && !$0.isMinimized })
+            ?? windows.first(where: { !$0.isMinimized }) ?? windows.first
+        {
+            let handle = WindowHandle(
+                pid: window.pid,
+                title: window.title,
+                bounds: window.bounds,
+                element: window.element
+            )
+            return activate(
+                handle,
+                requiresFocusedConfirmation: finder,
+                knownCGWindowID: window.cgWindowID,
+                knownMinimized: window.isMinimized
+            )
         }
-        let visibleWindows = liveWindows.filter { !$0.isMinimized }
-
-        if !visibleWindows.isEmpty {
-            _ = AXUIElementPerformAction(visibleWindows[0].element, kAXRaiseAction as CFString)
-            return runningApp?.activate(options: [.activateIgnoringOtherApps]) ?? false
+        if finder {
+            FinderNewWindowOpener.openNewWindow()
+            return true
         }
-
-        guard let app = runningApp, let url = app.bundleURL else { return false }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: config, completionHandler: nil)
+        guard let url = app.bundleURL else { return false }
+        NSWorkspace.shared.openApplication(
+            at: url,
+            configuration: AppLaunchOpenConfiguration.make(),
+            completionHandler: nil
+        )
         return true
     }
 
@@ -431,7 +452,7 @@ struct AccessibilityWindowActionExecutor {
             if preActivateForRestore, let wid = knownCGWindowID {
                 postSkyLightFrontSwitchOnly(pid: handle.pid, windowID: wid)
             }
-            _ = setMinimized(false, for: handle)
+            guard setMinimized(false, for: handle) else { return false }
             // 回屏等待(2026-08-25 midMin/midMinWait 探针,仅连点先验路径):unminimize 落在
             // genie 尾段时窗口有约 40-100ms 离屏空窗,聚焦(含前台切换)若在空窗内被处理,
             // AppKit 会把可见兄弟**持久**提拔(访达 gap300 实测 1/3 踩中:+381ms B2 压 A1,
@@ -988,6 +1009,11 @@ struct PlatformActionExecutor {
     }
 
     @discardableResult
+    func showRunningApplication(_ app: NSRunningApplication) -> Bool {
+        windowExecutor.activateAppWithWindowRecovery(app)
+    }
+
+    @discardableResult
     func execute(
         _ request: PlatformActionRequest,
         snapshot: DockSnapshot,
@@ -1040,22 +1066,14 @@ struct PlatformActionExecutor {
             ClickLatencyTrace.mark(windowID: request.windowID?.rawValue, "earlyFocus")
         }
 
-        // If Finder is hidden, unhide it first so its AX windows become accessible.
-        // Then fall through to the normal window-level capture path — avoids regressing
-        // to app-level activate, which can raise the wrong window (guardrail in AGENTS.md).
         var justUnhid = false
-        if isFinderWindow {
-            let finderApp = NSRunningApplication(processIdentifier: record.pid)
-            if finderApp?.isHidden == true {
-                finderApp?.unhide()
-                // Poll until the app transitions out of hidden (max ~200ms) so the AX
-                // element is accessible before the handle-capture below runs.
-                let deadline = Date().addingTimeInterval(0.2)
-                while finderApp?.isHidden == true, Date() < deadline {
-                    usleep(20_000)
-                }
-                justUnhid = true
-            }
+        if isFinderWindow || request.kind == .activateWindow,
+            let app = NSRunningApplication(processIdentifier: record.pid), app.isHidden
+        {
+            _ = app.unhide()
+            let deadline = Date().addingTimeInterval(0.2)
+            while app.isHidden, Date() < deadline { usleep(20_000) }
+            justUnhid = true
         }
 
         let target = AccessibilityWindowActionExecutor.WindowTarget(
@@ -1095,8 +1113,8 @@ struct PlatformActionExecutor {
             fallback: {
                 let h = windowExecutor.captureHandle(
                     for: target,
-                    attempts: isFinderWindow ? 3 : 1,
-                    retryIntervalMicroseconds: isFinderWindow ? 150_000 : 0
+                    attempts: isFinderWindow || justUnhid ? 3 : 1,
+                    retryIntervalMicroseconds: isFinderWindow || justUnhid ? 150_000 : 0
                 )
                 if h != nil { captureTier = "fallback" }
                 return h
@@ -1297,15 +1315,8 @@ struct PlatformActionExecutor {
 
         switch request.kind {
         case .activateWindow:
-            // Finder persistent chip (no open windows): open a new Finder window where Finder's own
-            // "New Finder windows show" setting points, as the system Dock does.
-            if record.id.rawValue.hasPrefix("app-"),
-                FinderWindowRules.isFinder(bundleIdentifier: record.bundleIdentifier)
-            {
-                FinderNewWindowOpener.openNewWindow()
-                return true
-            }
-            return windowExecutor.activateAppWithWindowRecovery(pid: record.pid, runningApp: runningApp)
+            guard let runningApp else { return false }
+            return showRunningApplication(runningApp)
         case .minimizeWindow, .hideApp:
             return runningApp?.hide() ?? false
         case .closeWindow:

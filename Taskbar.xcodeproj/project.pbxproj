@@ -478,6 +478,7 @@
 		26C17FC5A671AD38DD100BD9 /* TaskbarIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3900505FC4B8FAD1F0921FA7 /* TaskbarIdentity.swift */; };
 		11673339FE8AD5FFD8A1C5C1 /* TaskbarIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3900505FC4B8FAD1F0921FA7 /* TaskbarIdentity.swift */; };
 		AE84A84D15244747B6245DBD /* LifecycleActionPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000E /* LifecycleActionPlanner.swift */; };
+		4D609C052EBC401DB9CDF8D1 /* AppLaunchTargetDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000FF20 /* AppLaunchTargetDecision.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1751,6 +1752,7 @@
 				E90000000000000000004003 /* AXElementCache.swift in Sources */,
 				E90000000000000000004002 /* ClickLatencyTrace.swift in Sources */,
 				E90000000000000000004001 /* MinimizeHandoffTarget.swift in Sources */,
+				4D609C052EBC401DB9CDF8D1 /* AppLaunchTargetDecision.swift in Sources */,
 				AE84A84D15244747B6245DBD /* LifecycleActionPlanner.swift in Sources */,
 				E90000000000000000003006 /* DockSnapshot.swift in Sources */,
 				A00000000000000000001006 /* Identifiers.swift in Sources */,
