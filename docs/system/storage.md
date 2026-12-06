@@ -11,7 +11,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/AppLanguageOption.swift 및 App/Entry/TaskbarApp.swift
     title: 저장 언어의 시작 전 이전
   - id: memberships
-    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift, MessagingAppStore.swift 및 DrawerStore.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
     title: 앱 소속 저장
   - id: ordering
     resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerOrderStore.swift
@@ -74,6 +74,8 @@ sources:
 |---|---|---|---|
 | `launchAtLogin` | Bool | `false` | 등록 기본값, 시스템 상태의 최초 화면용 캐시 |
 | `frontWindowBar` | Bool | `false` | 등록 기본값 |
+| `showsBadges` | Bool | `true` | 등록 기본값 |
+| `badgeAttentionEnabled` | Bool | `false` | 미저장 값을 새로 기록하지 않음, 배지 표시와 독립 |
 | `dockPanelHeight` | Double | 54pt, 정수 32–120pt | 유효 숫자→이전 `dockSize`→54 순, 보정값 저장 |
 | `windowLabelWidth.points` | Double | 140pt, 정수 40–240pt | 보정해 사용하되 초기화에서 재저장하지 않음 |
 | `windowLabelWidth.fixed` | Bool | `false` | `bool(forKey:)` 조회 |
@@ -270,7 +272,7 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
-[^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [MessagingAppStore](/App/Composition/MessagingAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
+[^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
 [^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).
 [^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).
