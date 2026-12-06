@@ -1486,21 +1486,8 @@
 			knownRegions = (
 				en,
 				Base,
-				"zh-Hans",
-				"zh-Hant",
-				ja,
-				de,
-				fr,
-				es,
-				"es-419",
-				"pt-BR",
-				"pt-PT",
-				it,
 				ko,
-				ru,
-				tr,
-				hi,
-				vi,
+				ja,
 			);
 			mainGroup = A0000000000000000000001C;
 			productRefGroup = A00000000000000000000023 /* Products */;

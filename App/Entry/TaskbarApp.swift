@@ -1,6 +1,15 @@
 import SwiftUI
 
 @main
+@MainActor
+enum TaskbarEntry {
+    static func main() {
+        ProcessEnvironmentScrub.apply()
+        AppLanguageOption.migrateUnsupportedSelection()
+        TaskbarApp.main()
+    }
+}
+
 struct TaskbarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
