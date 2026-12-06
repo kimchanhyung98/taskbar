@@ -177,7 +177,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         let seedController = makePerDisplaySeedController()
         perDisplaySeedController = seedController
         let snapshot = seedController.prepareForTopologyChange()
-        rebuildUnits(reason: "start", connectedKeys: snapshot.identifiedDisplayUUIDs)
+        rebuildUnits(reason: "start", snapshot: snapshot)
         // 载体面板提前建好，别让用户的第一次拖动付那 20ms + 一次 39ms 主线程卡顿
         // （理由与实测见 `DragController.prewarmCarrier`）。**排到下一轮 run loop**：
         // 启动是一整笔首帧事务，不能往里塞额外的 SwiftUI 布局。
@@ -195,7 +195,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
                 guard let self else { return }
                 self.rebuildUnits(
                     reason: "placement",
-                    connectedKeys: self.displayTopologyStore.latestSnapshot.identifiedDisplayUUIDs
+                    snapshot: self.displayTopologyStore.latestSnapshot
                 )
                 self.reconcileHoverMouseMonitors()
             }
@@ -246,12 +246,13 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     // MARK: - 单元集合
 
     /// 按当前设置与屏集合建 / 拆单元。目标 key 列表没变就什么都不做（幂等，可在任何通知里调）。
-    private func rebuildUnits(reason: String, connectedKeys: [String]) {
+    private func rebuildUnits(reason: String, snapshot: ScreenTopologySnapshot) {
         guard started, !isSuspended else { return }
         endLayoutSession()
         let desired = TaskbarDisplaySet.desiredUnitKeys(
             placement: settingsStore.taskbarScreenPlacement,
-            connectedKeys: connectedKeys
+            connectedKeys: snapshot.identifiedDisplayUUIDs,
+            physicalDisplayCount: snapshot.physicalDisplayCount
         )
         let current = units.map(\.key)
         guard desired != current else { return }
@@ -347,14 +348,8 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     }
 
     @objc private func screenParametersChanged() {
-        dragController.cancelDrag()  // 切屏/分辨率变 → 取消进行中的跨面板拖动，免得载体留在旧屏坐标
-        endLayoutSession()
-        // One ordered snapshot feeds the shared display table, the seed decision and the unit set in
-        // turn — never re-read NSScreen in between.
-        // With no seed controller the screen handling still runs to completion: the controller owns
-        // only the one-shot first-run seed, while rebuilding units, re-homing each unit, pushing panel
-        // screen frames and reconciling hover monitors are core multi-display work that must not hang
-        // off its lifetime.
+        // 같은 스냅샷에서 화면 표·초기 배치·패널 집합을 차례로 갱신.
+        // 초기 모드 선택이 끝나도 화면 재배치와 입력 감시는 계속 처리.
         let snapshot: ScreenTopologySnapshot
         if let seedController = perDisplaySeedController {
             snapshot = seedController.prepareForTopologyChange()
@@ -362,10 +357,16 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             snapshot = topologySnapshotProvider()
             displayTopologyStore.apply(snapshot)
         }
-        rebuildUnits(reason: "screens", connectedKeys: snapshot.identifiedDisplayUUIDs)
+        applyScreenChange(snapshot, reason: "screens")
+    }
+
+    private func applyScreenChange(_ snapshot: ScreenTopologySnapshot, reason: String) {
+        dragController.cancelDrag()
+        endLayoutSession()
+        rebuildUnits(reason: reason, snapshot: snapshot)
         for unit in units { unit.coordinator.screenParametersChanged() }
         pushPanelScreensToIntentMonitor()
-        reconcileHoverMouseMonitors()  // 屏幕数量变了：单屏↔多屏切换监视器是否还有存在的必要
+        reconcileHoverMouseMonitors()
     }
 
     private func makePerDisplaySeedController() -> TaskbarPerDisplaySeedController {
@@ -387,11 +388,8 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             consumeWithoutSeeding: { [weak settingsStore] in
                 settingsStore?.consumeTaskbarPerDisplaySeedIfPresent()
             },
-            onRetrySeeded: { [weak self] snapshot in
-                self?.rebuildUnits(
-                    reason: "seed-retry",
-                    connectedKeys: snapshot.identifiedDisplayUUIDs
-                )
+            onRetrySnapshotChange: { [weak self] snapshot in
+                self?.applyScreenChange(snapshot, reason: "screen-id-retry")
             },
             scheduleAfter: seedRetryScheduler
         )

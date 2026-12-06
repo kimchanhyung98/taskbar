@@ -22,9 +22,13 @@ enum TaskbarDisplaySet {
         )
     }
 
-    /// 期望存在的单元 key：①② 恰好一个「跟随设置」的单元（nil），③④ 每块在场屏一个。
-    /// `connectedKeys` 为空时（所有屏都拔了、或 UUID 全读不到）退化为单单元，任务条不会凭空消失。
-    static func desiredUnitKeys(placement: TaskbarScreenPlacement, connectedKeys: [String]) -> [String?] {
+    /// 화면이 없으면 패널을 해제하고, 화면은 있으나 UUID가 없으면 단일 패널 사용.
+    static func desiredUnitKeys(
+        placement: TaskbarScreenPlacement,
+        connectedKeys: [String],
+        physicalDisplayCount: Int
+    ) -> [String?] {
+        guard physicalDisplayCount > 0 else { return [] }
         guard placement.showsOnEveryDisplay, !connectedKeys.isEmpty else { return [nil] }
         return connectedKeys
     }

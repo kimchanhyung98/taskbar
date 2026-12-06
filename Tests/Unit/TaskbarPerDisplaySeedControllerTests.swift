@@ -22,7 +22,7 @@ final class TaskbarPerDisplaySeedControllerTests: XCTestCase {
         XCTAssertEqual(result.identifiedDisplayUUIDs, ["A", "B"])
         XCTAssertEqual(harness.seedCount, 1)
         XCTAssertFalse(harness.pending)
-        XCTAssertTrue(harness.retrySeededSnapshots.isEmpty)
+        XCTAssertTrue(harness.retrySnapshotChanges.isEmpty)
     }
 
     func testIncompleteSnapshotSchedulesExactlyTwoRetries() {
@@ -42,7 +42,7 @@ final class TaskbarPerDisplaySeedControllerTests: XCTestCase {
         harness.scheduler.fire(0)
 
         XCTAssertEqual(harness.seedCount, 1)
-        XCTAssertEqual(harness.retrySeededSnapshots, [complete])
+        XCTAssertEqual(harness.retrySnapshotChanges, [complete])
         XCTAssertTrue(harness.scheduler.entries[1].item.isCancelled)
         XCTAssertEqual(harness.scheduler.entries.count, 2, "retry callbacks must never schedule another generation")
     }
@@ -58,7 +58,7 @@ final class TaskbarPerDisplaySeedControllerTests: XCTestCase {
         harness.scheduler.fire(1)
 
         XCTAssertEqual(harness.seedCount, 1)
-        XCTAssertEqual(harness.retrySeededSnapshots, [complete])
+        XCTAssertEqual(harness.retrySnapshotChanges, [complete])
     }
 
     func testRetryExhaustionLeavesMarkerArmed() {
@@ -71,7 +71,7 @@ final class TaskbarPerDisplaySeedControllerTests: XCTestCase {
 
         XCTAssertTrue(harness.pending)
         XCTAssertEqual(harness.seedCount, 0)
-        XCTAssertTrue(harness.retrySeededSnapshots.isEmpty)
+        XCTAssertTrue(harness.retrySnapshotChanges.isEmpty)
     }
 
     func testOldGenerationCannotLandAfterNewTopologyEvent() {
@@ -87,16 +87,37 @@ final class TaskbarPerDisplaySeedControllerTests: XCTestCase {
         XCTAssertEqual(harness.appliedSnapshots.count, 2)
     }
 
-    func testStoredPlacementChoiceConsumesWithoutSeedingOrRetry() {
-        let harness = Harness(snapshots: [Self.snapshot(physical: 2, uuids: ["A"])])
+    func testStoredPlacementChoiceSurvivesRecoveryOfMissingDisplayUUIDs() {
+        let incomplete = Self.snapshot(physical: 2, uuids: ["A"])
+        let complete = Self.snapshot(physical: 2, uuids: ["A", "B"])
+        let harness = Harness(snapshots: [incomplete, complete])
         harness.hasStoredChoice = true
 
         _ = harness.controller.prepareForTopologyChange()
+        harness.scheduler.fire(0)
 
         XCTAssertFalse(harness.pending)
         XCTAssertEqual(harness.consumeCount, 1)
         XCTAssertEqual(harness.seedCount, 0)
-        XCTAssertTrue(harness.scheduler.entries.isEmpty)
+        XCTAssertEqual(harness.retrySnapshotChanges, [complete])
+        XCTAssertTrue(harness.scheduler.entries[1].item.isCancelled)
+    }
+
+    func testChoosingPlacementBetweenRetriesStillUpdatesEachRecoveredDisplay() {
+        let first = Self.snapshot(physical: 3, uuids: ["A"])
+        let second = Self.snapshot(physical: 3, uuids: ["A", "B"])
+        let complete = Self.snapshot(physical: 3, uuids: ["A", "B", "C"])
+        let harness = Harness(snapshots: [first, second, complete])
+        _ = harness.controller.prepareForTopologyChange()
+        harness.hasStoredChoice = true
+        harness.pending = false
+
+        harness.scheduler.fire(0)
+        harness.scheduler.fire(1)
+
+        XCTAssertEqual(harness.retrySnapshotChanges, [second, complete])
+        XCTAssertEqual(harness.seedCount, 0)
+        XCTAssertEqual(harness.scheduler.entries.count, 2)
     }
 
     private static func snapshot(physical: Int, uuids: [String]) -> ScreenTopologySnapshot {
@@ -114,6 +135,7 @@ final class TaskbarPerDisplaySeedControllerTests: XCTestCase {
     }
 }
 
+/// 화면 식별 결과를 순서대로 제공하고 실제 타이머 없이 재시도 결과 수집.
 @MainActor
 private final class Harness {
     var pending = true
@@ -121,7 +143,7 @@ private final class Harness {
     var seedCount = 0
     var consumeCount = 0
     var appliedSnapshots: [ScreenTopologySnapshot] = []
-    var retrySeededSnapshots: [ScreenTopologySnapshot] = []
+    var retrySnapshotChanges: [ScreenTopologySnapshot] = []
     let scheduler = ManualSeedRetryScheduler()
 
     private var snapshots: [ScreenTopologySnapshot]
@@ -148,7 +170,7 @@ private final class Harness {
             consumeCount += 1
             pending = false
         },
-        onRetrySeeded: { [unowned self] in retrySeededSnapshots.append($0) },
+        onRetrySnapshotChange: { [unowned self] in retrySnapshotChanges.append($0) },
         scheduleAfter: { [unowned self] delay, action in scheduler.schedule(after: delay, action: action) }
     )
 }
@@ -171,6 +193,7 @@ private final class ManualSeedRetryScheduler {
 
     func fire(_ index: Int) {
         let entry = entries[index]
+        // 취소된 예약은 실제 스케줄러처럼 실행 생략.
         guard !entry.item.isCancelled else { return }
         entry.action()
     }
