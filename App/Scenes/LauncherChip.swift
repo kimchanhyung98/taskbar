@@ -273,6 +273,8 @@ struct LauncherChip: View {
 
     private func buildLauncherMenu() -> NSMenu {
         let menu = NSMenu()
+        AppMenuBuilder.appendBrowserItems(to: menu, bundleID: bundleID)
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
         // 只在右键这一刻求值一次；未运行的显示态连取都不取（列表判据跟着显示区走）。
         let windowEntries = isRunning ? windowEntriesProvider() : []
         // 菜单运行态跟随「图标所在区的显示态」(isRunning prop)，不再独立问 NSWorkspace——否则待启动区里

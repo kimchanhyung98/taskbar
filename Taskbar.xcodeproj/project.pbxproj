@@ -479,6 +479,9 @@
 		11673339FE8AD5FFD8A1C5C1 /* TaskbarIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3900505FC4B8FAD1F0921FA7 /* TaskbarIdentity.swift */; };
 		AE84A84D15244747B6245DBD /* LifecycleActionPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000E /* LifecycleActionPlanner.swift */; };
 		4D609C052EBC401DB9CDF8D1 /* AppLaunchTargetDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000FF20 /* AppLaunchTargetDecision.swift */; };
+		F81200000000000000000001 /* BrowserMenuCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = F81200000000000000000003 /* BrowserMenuCommand.swift */; };
+		F81200000000000000000002 /* BrowserMenuCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = F81200000000000000000003 /* BrowserMenuCommand.swift */; };
+		F81200000000000000000004 /* BrowserMenuCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F81200000000000000000005 /* BrowserMenuCommandTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -810,6 +813,8 @@
 		B75000000000000000000023 /* WelcomeGuideDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeGuideDecisionTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000059 /* TaskbarTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "TaskbarTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		3900505FC4B8FAD1F0921FA7 /* TaskbarIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskbarIdentity.swift; sourceTree = "<group>"; };
+		F81200000000000000000003 /* BrowserMenuCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserMenuCommand.swift; sourceTree = "<group>"; };
+		F81200000000000000000005 /* BrowserMenuCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserMenuCommandTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1168,6 +1173,7 @@
 		A00000000000000000000030 /* Accessibility */ = {
 			isa = PBXGroup;
 				children = (
+				F81200000000000000000003 /* BrowserMenuCommand.swift */,
 					A00000000000000000000054 /* AXWindowReader.swift */,
 				C90000000000000000000003 /* AXElementCache.swift */,
 					A00000000000000000000064 /* AXWindowMatchPolicy.swift */,
@@ -1288,6 +1294,7 @@
 		A00000000000000000000057 /* Unit */ = {
 			isa = PBXGroup;
 			children = (
+				F81200000000000000000005 /* BrowserMenuCommandTests.swift */,
 				A7A500000000000000000008 /* FinderTrashTests.swift */,
 				F1D0A0000000000000000003 /* FinderNewWindowTargetTests.swift */,
 				E90000000000000000000009 /* AppMembershipInvariantTests.swift */,
@@ -1523,6 +1530,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F81200000000000000000001 /* BrowserMenuCommand.swift in Sources */,
 				7CB472F068098E33D46F9D2D /* TaskbarIdentity.swift in Sources */,
 				A7A500000000000000000065 /* FinderTrash.swift in Sources */,
 				F1D0A0000000000000000011 /* FinderNewWindowTarget.swift in Sources */,
@@ -1774,6 +1782,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F81200000000000000000004 /* BrowserMenuCommandTests.swift in Sources */,
+				F81200000000000000000002 /* BrowserMenuCommand.swift in Sources */,
 				26C17FC5A671AD38DD100BD9 /* TaskbarIdentity.swift in Sources */,
 				A7A5000000000000000000C9 /* FinderTrash.swift in Sources */,
 				F1D0A0000000000000000012 /* FinderNewWindowTarget.swift in Sources */,
