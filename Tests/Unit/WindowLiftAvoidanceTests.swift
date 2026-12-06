@@ -198,6 +198,18 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         )
     }
 
+    func testGeneralWindowRequiresHorizontalOverlapWithVisibleTaskbar() {
+        var narrowBar = tileGeometry
+        narrowBar.taskbarHorizontalRange = 800...1100
+        let left = CGRect(x: 300, y: 20, width: 300, height: 300)
+        XCTAssertNil(narrowBar.liftTargetFrame(for: left, modes: onlyGeneral))
+        XCTAssertNil(narrowBar.liftTargetFrame(for: left.offsetBy(dx: 200, dy: 0), modes: onlyGeneral))
+        XCTAssertNotNil(narrowBar.liftTargetFrame(for: left.offsetBy(dx: 200.5, dy: 0), modes: onlyGeneral))
+        XCTAssertNil(narrowBar.liftTargetFrame(for: left.offsetBy(dx: 800, dy: 0), modes: onlyGeneral))
+        XCTAssertEqual(narrowBar.liftKind(for: tileGeometry.visibleFrame, modes: maximizedAndTiles), .maximized)
+        XCTAssertEqual(narrowBar.liftKind(for: leftHalf, modes: maximizedAndTiles), .tile)
+    }
+
     func testGeneralWindowSuppressionReleasesOnlyForANewUserOverlap() {
         let native = CGRect(x: 300, y: 20, width: 600, height: 700)
         func releases(_ frame: CGRect, userEra: Bool) -> Bool {
@@ -2038,7 +2050,7 @@ extension WindowLiftAvoidanceTests {
         XCTAssertEqual(passes, [[handled, dragged], [dragged]])
     }
 
-    func testRestorationDrainRetriesUnavailableWindowsOnceAndFinishes() async {
+    func testRestorationDrainRetriesUnavailableWindowsWithBoundedBackoff() async {
         let recovered = WindowLiftAvoidance.WindowKey(pid: 10, cgWindowID: 1)
         let unavailable = WindowLiftAvoidance.WindowKey(pid: 10, cgWindowID: 2)
         var attempts = 0
@@ -2047,10 +2059,10 @@ extension WindowLiftAvoidanceTests {
             return false
         } restore: { keys in
             attempts += 1
-            XCTAssertEqual(keys, [recovered, unavailable])
-            return attempts == 1 ? [recovered: .unreachable, unavailable: .unreachable] : [unavailable: .unreachable]
+            XCTAssertEqual(keys, attempts <= 3 ? [recovered, unavailable] : [unavailable])
+            return attempts < 3 ? [recovered: .unreachable, unavailable: .unreachable] : [unavailable: .unreachable]
         }
-        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(attempts, 4)
     }
 
     func testCancellingRestorationWhileMouseIsDownStopsWithoutAnotherWrite() async {

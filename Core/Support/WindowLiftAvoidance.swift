@@ -111,6 +111,7 @@ enum WindowLiftAvoidance {
         let screenFrame: CGRect
         let visibleFrame: CGRect
         let taskbarTop: CGFloat
+        var taskbarHorizontalRange: ClosedRange<CGFloat>? = nil
 
         func fillsVisibleFrame(
             _ frame: CGRect,
@@ -161,6 +162,11 @@ enum WindowLiftAvoidance {
                 frame.maxY > max(visibleFrame.minY, taskbarTop + WindowLiftAvoidance.clearance)
                     + WindowLiftAvoidance.verificationTolerance
             else { return nil }
+            if let range = taskbarHorizontalRange,
+                frame.maxX <= range.lowerBound || frame.minX >= range.upperBound
+            {
+                return nil
+            }
             return .general
         }
 
@@ -1341,24 +1347,31 @@ extension WindowLiftAvoidance {
         case waitingForMouseRelease
     }
 
-    /// 드래그가 끝날 때까지 종료 작업을 유지하고 응답 없는 창은 한 번 재시도한 뒤 이번 복원 종료.
+    /// 드래그가 끝날 때까지 기다리고, 응답 없는 창은 간격을 늘려 세 번 재시도한 뒤 이번 복원 종료.
     static func drainRestorations(
         for keys: Set<WindowKey>,
         mouseIsDown: () -> Bool,
         restore: (Set<WindowKey>) async -> [WindowKey: RestoreOutcome]
     ) async {
         var pending = keys
-        var retriedUnavailable: Set<WindowKey> = []
+        let retryDelays: [UInt64] = [100_000_000, 500_000_000, 2_000_000_000]
+        var unavailableRetries: [WindowKey: Int] = [:]
         while !pending.isEmpty, !Task.isCancelled {
             let remaining = await restore(pending)
             pending.removeAll()
             var waitsForMouse = false
+            var retryDelay: UInt64 = 100_000_000
             for (key, outcome) in remaining {
                 switch outcome {
                 case .restored, .handled:
                     break
                 case .unreachable:
-                    if retriedUnavailable.insert(key).inserted { pending.insert(key) }
+                    let retry = unavailableRetries[key, default: 0]
+                    if retry < retryDelays.count {
+                        pending.insert(key)
+                        unavailableRetries[key] = retry + 1
+                        retryDelay = max(retryDelay, retryDelays[retry])
+                    }
                 case .waitingForMouseRelease:
                     pending.insert(key)
                     waitsForMouse = true
@@ -1366,7 +1379,8 @@ extension WindowLiftAvoidance {
             }
             guard !pending.isEmpty else { return }
             do {
-                repeat { try await Task.sleep(nanoseconds: 100_000_000) } while waitsForMouse && mouseIsDown()
+                try await Task.sleep(nanoseconds: retryDelay)
+                while waitsForMouse && mouseIsDown() { try await Task.sleep(nanoseconds: 100_000_000) }
             } catch {
                 return
             }

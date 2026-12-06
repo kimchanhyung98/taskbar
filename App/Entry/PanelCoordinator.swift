@@ -494,6 +494,9 @@ final class PanelCoordinator: NSObject {
 
         let screen = panelCurrentScreen(panel: panel)
         let primaryScreenHeight = Self.quartzPrimaryScreenHeight
+        let dockFrame = (lastDockTargetFrame == .zero ? panel.frame : lastDockTargetFrame)
+            .insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding)
+        let visibleTaskbarFrame = capsuleVisibleFrame.map { dockFrame.union($0) } ?? dockFrame
         let geometry = WindowLiftAvoidance.Geometry(
             screenFrame: screen.frame,
             visibleFrame: screen.visibleFrame,
@@ -501,7 +504,8 @@ final class PanelCoordinator: NSObject {
             // only the height is frozen during a drag, see `liftContextPanelHeightOverride`.
             taskbarTop: screen.frame.minY
                 + layoutMetrics.bottomGap
-                + (liftContextPanelHeightOverride ?? layoutMetrics.panelHeight)
+                + (liftContextPanelHeightOverride ?? layoutMetrics.panelHeight),
+            taskbarHorizontalRange: visibleTaskbarFrame.minX...visibleTaskbarFrame.maxX
         )
         return WindowLiftAvoidanceContext(
             geometry: geometry,

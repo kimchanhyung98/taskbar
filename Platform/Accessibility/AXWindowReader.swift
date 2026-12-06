@@ -120,6 +120,7 @@ enum AXWindowFrameWriteFailure: Error, Equatable {
     case capabilityQueryFailed(attribute: AXWindowFrameAttribute, error: AXError)
     case attributeNotSettable(AXWindowFrameAttribute)
     case valueCreationFailed(AXWindowFrameAttribute)
+    case writeCancelled
     case writeFailed(attribute: AXWindowFrameAttribute, error: AXError)
     case verificationUnavailable
     case verificationMismatch(expected: CGRect, actual: CGRect)
@@ -133,7 +134,8 @@ enum AXWindowFrameWriteFailure: Error, Equatable {
             .initialFrameMismatch,
             .capabilityQueryFailed,
             .attributeNotSettable,
-            .valueCreationFailed:
+            .valueCreationFailed,
+            .writeCancelled:
             return false
         }
     }
@@ -489,7 +491,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         messagingTimeout: TimeInterval = 0.1,
         verificationTolerance: CGFloat = 1,
         onlyIfCurrentMatches expectedCurrentFrame: CGRect? = nil,
-        restoreOnFailureTo restoreFrame: CGRect? = nil
+        restoreOnFailureTo restoreFrame: CGRect? = nil,
+        preWriteCheck: () -> Bool = { true }
     ) -> AXWindowFrameWriteResult {
         applyMessagingTimeout(messagingTimeout, to: element)
         guard isValid(size: size), isValid(tolerance: verificationTolerance),
@@ -503,7 +506,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
             size,
             to: element,
             verificationTolerance: verificationTolerance,
-            onlyIfCurrentMatches: expectedCurrentFrame
+            onlyIfCurrentMatches: expectedCurrentFrame,
+            preWriteCheck: preWriteCheck
         ) {
         case let .success(actualFrame):
             return .success(actualFrame: actualFrame)
@@ -633,7 +637,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         _ size: CGSize,
         to element: AXUIElement,
         verificationTolerance: CGFloat,
-        onlyIfCurrentMatches expectedCurrentFrame: CGRect? = nil
+        onlyIfCurrentMatches expectedCurrentFrame: CGRect? = nil,
+        preWriteCheck: () -> Bool
     ) -> Result<CGRect, AXWindowFrameWriteFailure> {
         guard let initialFrame = frame(of: element, maxAttempts: 1) else {
             return .failure(.initialFrameUnavailable)
@@ -671,6 +676,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
             }
         }
 
+        guard preWriteCheck() else { return .failure(.writeCancelled) }
         let writeResult = AXUIElementSetAttributeValue(
             element,
             kAXSizeAttribute as CFString,

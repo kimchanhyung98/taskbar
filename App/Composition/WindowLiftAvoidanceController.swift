@@ -1750,7 +1750,12 @@ final class WindowLiftAvoidanceController {
                 fromQuartz: quartzFrame,
                 primaryScreenHeight: context.primaryScreenHeight
             )
-            guard !context.geometry.isLiftEligible(frame, modes: modes) else { continue }
+            guard
+                !context.geometry.isLiftEligible(
+                    frame,
+                    modes: .init(maximized: true, tiles: includesTiles, general: false)
+                )
+            else { continue }
             let before = userFrames[key]?.confirmed
             let candidateBefore = userFrames[key]?.candidate
             if userFrames[key] == nil {
@@ -1882,12 +1887,19 @@ final class WindowLiftAvoidanceController {
             guard !CGEventSource.buttonState(.combinedSessionState, button: .left),
                 CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown) == mouseDownCount
             else { return .waitingForMouseRelease }
+            guard !Task.isCancelled else { return .unreachable }
             let result = reader.setSize(
                 frames.nativeQuartz.size,
                 for: handle.element,
                 messagingTimeout: windowLiftAXMessagingTimeout,
                 verificationTolerance: 0.5,
-                onlyIfCurrentMatches: applied
+                onlyIfCurrentMatches: applied,
+                preWriteCheck: {
+                    !Task.isCancelled
+                        && !CGEventSource.buttonState(.combinedSessionState, button: .left)
+                        && CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+                            == mouseDownCount
+                }
             )
             switch result {
             case .success, .failure(reason: .initialFrameMismatch, rollback: _):

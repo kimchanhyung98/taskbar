@@ -34,6 +34,11 @@ struct PermissionWatchdogGate {
         return generation
     }
 
+    mutating func invalidateInFlightProbe() {
+        generation &+= 1
+        isProbeInFlight = false
+    }
+
     mutating func completeProbe(generation completedGeneration: UInt64) -> Bool {
         guard completedGeneration == generation, isProbeInFlight else { return false }
         isProbeInFlight = false

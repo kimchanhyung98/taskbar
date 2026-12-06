@@ -60,6 +60,8 @@ struct WindowLiftFrameWriter {
     }
 
     private func writeImmediately(generalWindow: Bool, initialReliftCount: Int) async -> Outcome {
+        let mouseDownCount = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+        guard !Task.isCancelled else { return .cancelled }
         if generalWindow && CGEventSource.buttonState(.combinedSessionState, button: .left) { return .cancelled }
         let result = reader.setSize(
             targetFrame.size,
@@ -67,7 +69,14 @@ struct WindowLiftFrameWriter {
             messagingTimeout: messagingTimeout,
             verificationTolerance: generalWindow ? 0.5 : WindowLiftAvoidance.verificationTolerance,
             onlyIfCurrentMatches: nativeFrame,
-            restoreOnFailureTo: nil
+            restoreOnFailureTo: nil,
+            preWriteCheck: {
+                !Task.isCancelled
+                    && (!generalWindow
+                        || (!CGEventSource.buttonState(.combinedSessionState, button: .left)
+                            && CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+                                == mouseDownCount))
+            }
         )
         if Task.isCancelled && !generalWindow {
             if case let .success(actualFrame) = result {
@@ -76,6 +85,8 @@ struct WindowLiftFrameWriter {
             return .cancelled
         }
         switch result {
+        case .failure(.writeCancelled, _):
+            return .cancelled
         case let .success(actualFrame):
             return completedOrRolledBack(
                 actualFrame: actualFrame,
@@ -91,12 +102,20 @@ struct WindowLiftFrameWriter {
                     return .externalFrame(actual, anomalies: [])
                 case let .verificationMismatch(_, actual):
                     if WindowLiftAvoidance.generalWindowCanRestore(current: actual, applied: nativeFrame) {
-                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        // 취소해도 이미 수락된 크기 변경의 반영 시간은 기다린 뒤 복원 큐에 결과 전달.
+                        await Task.detached { try? await Task.sleep(nanoseconds: 150_000_000) }.value
                         if let landed = reader.frame(of: element, messagingTimeout: messagingTimeout),
                             WindowLiftAvoidance.generalWindowCanRestore(current: landed, applied: targetFrame)
                         {
                             return .completed(landed, reliftCount: initialReliftCount, anomalies: [])
                         }
+                        return .failed(
+                            reason: .verificationUnavailable,
+                            rollback: rollback,
+                            progress: 1,
+                            reliftCount: initialReliftCount,
+                            anomalies: []
+                        )
                     }
                     return .externalFrame(actual, anomalies: [])
                 default:
@@ -303,13 +322,18 @@ struct WindowLiftFrameWriter {
         let maxFinalStallRetries = 3
 
         while true {
+            guard !Task.isCancelled else {
+                rollbackCancelledWrite(attemptedFrame: expectedFrame)
+                return .cancelled
+            }
             let result = reader.setSize(
                 targetFrame.size,
                 for: element,
                 messagingTimeout: messagingTimeout,
                 verificationTolerance: WindowLiftAvoidance.verificationTolerance,
                 onlyIfCurrentMatches: expectedFrame,
-                restoreOnFailureTo: nil
+                restoreOnFailureTo: nil,
+                preWriteCheck: { !Task.isCancelled }
             )
             if Task.isCancelled {
                 if case let .success(actualFrame) = result {

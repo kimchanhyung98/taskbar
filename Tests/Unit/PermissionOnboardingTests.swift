@@ -2,6 +2,20 @@ import XCTest
 
 @MainActor
 final class PermissionOnboardingTests: XCTestCase {
+    func testWatchdogInvalidationRejectsSampleFromBeforeLiftUncertainty() {
+        var gate = PermissionWatchdogGate()
+        gate.start()
+        let old = gate.beginProbe()!
+        gate.invalidateInFlightProbe()
+        let fresh = gate.beginProbe()!
+        XCTAssertFalse(gate.completeProbe(generation: old))
+        XCTAssertNil(gate.beginProbe(), "old callback must not clear the fresh probe")
+        XCTAssertTrue(gate.completeProbe(generation: fresh))
+        gate.stop()
+        gate.invalidateInFlightProbe()
+        XCTAssertNil(gate.beginProbe(), "invalidating a stopped gate must not restart it")
+    }
+
     func testPermissionWatchdogGateRejectsOverlapAndStoppedGeneration() {
         var gate = PermissionWatchdogGate()
         gate.start()

@@ -585,6 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         coordinator.start()
         let windowLiftAvoidanceController = WindowLiftAvoidanceController(host: coordinator) { [weak self] in
+            self?.permissionWatchdogGate.invalidateInFlightProbe()
             self?.permissionCoordinator?.liftDetectedUncertainTrust()
         }
         self.windowLiftAvoidanceController = windowLiftAvoidanceController
