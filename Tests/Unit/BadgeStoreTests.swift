@@ -52,6 +52,26 @@ final class BadgeStoreTests: XCTestCase {
         XCTAssertEqual(store.badgesByBundleID, [mail: "6"])
     }
 
+    func testActivationBetweenReadsRebaselinesOnlyTheVisitedApp() async {
+        let reader = StubBadgeReader()
+        reader.setDockBadges([mail: "1", chat: "1"], tileIDs: [mail, chat])
+        let store = BadgeStore(reader: reader, targetedEnabled: true, uptimeProvider: { 100 })
+        show([mail, chat], in: store)
+        store.setAttentionEnabled(true)
+        store.setReduceMotion(true)
+        await readOnce(store)
+
+        store.acknowledgeActivation(of: mail)
+        store.acknowledgeActivation(of: editor)
+        await sample([mail: "2", chat: "2"], with: reader, in: store)
+        XCTAssertNil(store.attentionByBundleID[mail])
+        XCTAssertEqual(store.attentionByBundleID[chat], .held)
+        XCTAssertEqual(store.badgesByBundleID[mail], "2")
+
+        await sample([mail: "3", chat: "2"], with: reader, in: store)
+        XCTAssertEqual(store.attentionByBundleID[mail], .held)
+    }
+
     func testReducedMotionOnlyHighlightsComparableIncreasesOrNewBadges() async {
         let reader = StubBadgeReader()
         reader.setDockBadges([mail: "•"], tileIDs: [mail])
@@ -369,6 +389,26 @@ final class BadgeStoreTests: XCTestCase {
         await readOnce(store)
         XCTAssertEqual(reader.fullWalkCount, 2)
         XCTAssertEqual(store.badgesByBundleID, [chat: "3", mail: "12"])
+    }
+
+    func testDiscardedRewalkRetriesForTheRemainingUncachedApp() async {
+        let reader = StubBadgeReader()
+        reader.setDockBadges([chat: "3"])
+        let store = BadgeStore(reader: reader, targetedEnabled: true, uptimeProvider: { 100 })
+        show([chat], in: store)
+        await readOnce(store)
+
+        reader.setDockBadges([chat: "3", mail: "12"])
+        show([chat, mail], in: store)
+        store.readOnceForTesting()
+        store.setDisplayedBundleIDs([mail], for: "main")
+        await waitUntil { !store.isReadingForTesting }
+        XCTAssertEqual(reader.fullWalkCount, 2)
+        XCTAssertNil(store.badgesByBundleID[mail])
+
+        await readOnce(store)
+        XCTAssertEqual(reader.fullWalkCount, 3)
+        XCTAssertEqual(store.badgesByBundleID, [mail: "12"])
     }
 
     func testSelfHealRewalksAfterInterval() async {

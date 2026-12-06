@@ -83,11 +83,13 @@ final class BadgeStore: ObservableObject {
 
     func acknowledgeActivation(of bundleID: String?) {
         if frontmostBundleID != bundleID {
-            // 전환 도중 읽은 값은 어느 앱이 전면일 때의 값인지 확정할 수 없다.
-            if let previous = frontmostBundleID, pendingAttentionIDs.remove(previous) != nil {
+            // 조회 사이에 확인한 알림과 전환 도중 읽은 값을 다음 조회에서 다시 강조하지 않는다.
+            if let previous = frontmostBundleID {
+                pendingAttentionIDs.remove(previous)
                 sampledAttentionIDs.remove(previous)
             }
-            if let bundleID, pendingAttentionIDs.remove(bundleID) != nil {
+            if let bundleID {
+                pendingAttentionIDs.remove(bundleID)
                 sampledAttentionIDs.remove(bundleID)
             }
             frontmostBundleID = bundleID
@@ -231,7 +233,10 @@ final class BadgeStore: ObservableObject {
                 self.isReading = false
                 defer { self.pendingAttentionIDs.removeAll() }
                 // 대상 변경·정지 이전의 결과는 현재 목록과 캐시를 덮어쓸 수 없음.
-                guard self.readGeneration == generation else { return }
+                guard self.readGeneration == generation else {
+                    self.rewalkRequested = true
+                    return
+                }
                 if self.itemCache?.dockPID != outcome.cache?.dockPID {
                     self.sampledAttentionIDs.removeAll()
                 }
