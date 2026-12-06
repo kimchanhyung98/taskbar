@@ -38,6 +38,9 @@ jobs:
         run: python3 Scripts/check_debug_switches.py
 
       - name: Unit tests
+        env:
+          # Xcode 테스트 프로세스에도 CI 상태를 전달해 기존 화면 의존 검사 조건 적용.
+          TEST_RUNNER_CI: "true"
         run: |
           set -o pipefail
           mkdir -p build
