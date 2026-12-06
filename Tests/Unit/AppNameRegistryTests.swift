@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 消息区吸收判据「窗口标题 == 应用名」的名字侧。
@@ -60,7 +61,7 @@ final class AppNameRegistryTests: XCTestCase {
     /// 这条挂了 = 飞书/微信重复成卡的 bug 回来了。
     func testObservedNameSurvivesLaterLookupFailure() {
         let env = Env()
-        env.bundleNames["com.electron.lark"] = ["feishu", "lark"]   // 实测：中文名不在包内
+        env.bundleNames["com.electron.lark"] = ["feishu", "lark"]  // 实测：中文名不在包内
         env.runningNames["com.electron.lark"] = "飞书"
         let registry = env.makeRegistry()
 
@@ -69,8 +70,10 @@ final class AppNameRegistryTests: XCTestCase {
         // LaunchServices 抽风：查询开始返回 nil。
         env.runningNames.removeValue(forKey: "com.electron.lark")
 
-        XCTAssertTrue(registry.matches(title: "飞书", bundleID: "com.electron.lark"),
-                      "已经记住的名字不能因为一次查询失败就丢掉")
+        XCTAssertTrue(
+            registry.matches(title: "飞书", bundleID: "com.electron.lark"),
+            "已经记住的名字不能因为一次查询失败就丢掉"
+        )
     }
 
     /// 观测成功后不再查询——既是修复的一部分，也是每帧零 LaunchServices I/O 的依据。
@@ -120,7 +123,7 @@ final class AppNameRegistryTests: XCTestCase {
 
     func testBundleDerivedNameMatchesWithoutAnySuccessfulLookup() {
         let env = Env()
-        env.bundleNames["com.tencent.qq"] = ["qq"]     // 运行名永远查不到
+        env.bundleNames["com.tencent.qq"] = ["qq"]  // 运行名永远查不到
         let registry = env.makeRegistry()
 
         XCTAssertTrue(registry.matches(title: "QQ", bundleID: "com.tencent.qq"))
@@ -135,8 +138,11 @@ final class AppNameRegistryTests: XCTestCase {
 
         registry.observe(name: "飞书", for: "com.electron.lark")
 
-        XCTAssertEqual(registry.knownNames(for: "com.electron.lark"), ["feishu", "lark", "飞书"],
-                       "投喂时必须把包内名一起带上，否则包内名再也补不回来")
+        XCTAssertEqual(
+            registry.knownNames(for: "com.electron.lark"),
+            ["feishu", "lark", "飞书"],
+            "投喂时必须把包内名一起带上，否则包内名再也补不回来"
+        )
         XCTAssertEqual(env.runningLoadCount, 0, "已经有权威名字了,不该再查")
     }
 

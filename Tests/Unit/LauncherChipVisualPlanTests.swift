@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class LauncherChipVisualPlanTests: XCTestCase {
@@ -16,8 +17,20 @@ final class AppDisplayNameCacheTests: XCTestCase {
         let cache = AppDisplayNameCache()
         var loads = 0
 
-        XCTAssertEqual(cache.value(for: "com.example.app") { loads += 1; return "Example" }, "Example")
-        XCTAssertEqual(cache.value(for: "com.example.app") { loads += 1; return "Changed" }, "Example")
+        XCTAssertEqual(
+            cache.value(for: "com.example.app") {
+                loads += 1
+                return "Example"
+            },
+            "Example"
+        )
+        XCTAssertEqual(
+            cache.value(for: "com.example.app") {
+                loads += 1
+                return "Changed"
+            },
+            "Example"
+        )
         XCTAssertEqual(loads, 1)
     }
 
@@ -25,8 +38,20 @@ final class AppDisplayNameCacheTests: XCTestCase {
         let cache = AppDisplayNameCache()
         var loads = 0
 
-        XCTAssertEqual(cache.value(for: "com.example.app") { loads += 1; return nil }, "com.example.app")
-        XCTAssertEqual(cache.value(for: "com.example.app") { loads += 1; return "Example" }, "Example")
+        XCTAssertEqual(
+            cache.value(for: "com.example.app") {
+                loads += 1
+                return nil
+            },
+            "com.example.app"
+        )
+        XCTAssertEqual(
+            cache.value(for: "com.example.app") {
+                loads += 1
+                return "Example"
+            },
+            "Example"
+        )
         XCTAssertEqual(loads, 2)
     }
 

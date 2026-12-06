@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class MessagingZoneAdmissionTests: XCTestCase {
@@ -28,8 +29,10 @@ final class MessagingZoneAdmissionTests: XCTestCase {
     func testAppWithBothMainAndOtherWindowsStillQualifies() {
         // 微信主窗 + 「笔记」窗口并存:靠主窗命中。
         let ids = MessagingZoneAdmission.mainWindowIdentifiableBundleIDs(
-            windows: [win("com.tencent.xinWeChat", "笔记"),
-                      win("com.tencent.xinWeChat", "微信")],
+            windows: [
+                win("com.tencent.xinWeChat", "笔记"),
+                win("com.tencent.xinWeChat", "微信"),
+            ],
             titleMatchesAppName: matcher(["com.tencent.xinWeChat": "微信"])
         )
         XCTAssertEqual(ids, ["com.tencent.xinWeChat"])
@@ -86,19 +89,26 @@ final class MessagingZoneAdmissionTests: XCTestCase {
 
     func testMultipleAppsResolveIndependently() {
         let ids = MessagingZoneAdmission.mainWindowIdentifiableBundleIDs(
-            windows: [win("com.tencent.qq", "QQ"),
-                      win("com.apple.MobileSMS", "10691420171100425"),
-                      win("com.tencent.xinWeChat", "微信")],
-            titleMatchesAppName: matcher(["com.tencent.qq": "QQ",
-                                          "com.apple.MobileSMS": "信息",
-                                          "com.tencent.xinWeChat": "微信"])
+            windows: [
+                win("com.tencent.qq", "QQ"),
+                win("com.apple.MobileSMS", "10691420171100425"),
+                win("com.tencent.xinWeChat", "微信"),
+            ],
+            titleMatchesAppName: matcher([
+                "com.tencent.qq": "QQ",
+                "com.apple.MobileSMS": "信息",
+                "com.tencent.xinWeChat": "微信",
+            ])
         )
         XCTAssertEqual(ids, ["com.tencent.qq", "com.tencent.xinWeChat"])
     }
 
     func testNoWindowsYieldsEmpty() {
-        XCTAssertTrue(MessagingZoneAdmission.mainWindowIdentifiableBundleIDs(
-            windows: [], titleMatchesAppName: { _, _ in true }
-        ).isEmpty)
+        XCTAssertTrue(
+            MessagingZoneAdmission.mainWindowIdentifiableBundleIDs(
+                windows: [],
+                titleMatchesAppName: { _, _ in true }
+            ).isEmpty
+        )
     }
 }

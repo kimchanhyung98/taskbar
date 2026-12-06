@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 首次运行欢迎引导的弹出判据。

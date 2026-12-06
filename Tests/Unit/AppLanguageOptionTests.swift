@@ -21,12 +21,23 @@ final class AppLanguageOptionTests: XCTestCase {
     }
 
     func testRecognizesChineseAndEnglishVariants() {
-        XCTAssertEqual(AppLanguageOption.current(appDomainValue: ["zh-Hans", "en"], effectiveLocalization: "en"), .zhHans)
+        XCTAssertEqual(
+            AppLanguageOption.current(appDomainValue: ["zh-Hans", "en"], effectiveLocalization: "en"),
+            .zhHans
+        )
         XCTAssertEqual(AppLanguageOption.current(appDomainValue: ["zh-CN"], effectiveLocalization: "en"), .zhHans)
-        XCTAssertEqual(AppLanguageOption.current(appDomainValue: ["zh"], effectiveLocalization: "en"), .zhHans, "裸 zh 归简中")
+        XCTAssertEqual(
+            AppLanguageOption.current(appDomainValue: ["zh"], effectiveLocalization: "en"),
+            .zhHans,
+            "裸 zh 归简中"
+        )
         XCTAssertEqual(AppLanguageOption.current(appDomainValue: ["en"], effectiveLocalization: "zh-Hans"), .english)
         XCTAssertEqual(AppLanguageOption.current(appDomainValue: ["en-US"], effectiveLocalization: "zh-Hans"), .english)
-        XCTAssertEqual(AppLanguageOption.current(appDomainValue: ["EN"], effectiveLocalization: "zh-Hans"), .english, "大小写不敏感")
+        XCTAssertEqual(
+            AppLanguageOption.current(appDomainValue: ["EN"], effectiveLocalization: "zh-Hans"),
+            .english,
+            "大小写不敏感"
+        )
     }
 
     /// 繁中的判定必须走在「zh 开头」之前，台港澳三种写法与下划线形式都要认。
@@ -50,7 +61,10 @@ final class AppLanguageOptionTests: XCTestCase {
         XCTAssertEqual(AppLanguageOption.option(matching: "ru-UA"), .russian)
         XCTAssertEqual(AppLanguageOption.option(matching: "tr-TR"), .turkish)
         XCTAssertEqual(AppLanguageOption.option(matching: "hi-IN"), .hindi)
-        XCTAssertNil(AppLanguageOption.option(matching: "hi-Latn-IN"), "the system loads English for Latin-script Hindi")
+        XCTAssertNil(
+            AppLanguageOption.option(matching: "hi-Latn-IN"),
+            "the system loads English for Latin-script Hindi"
+        )
         XCTAssertEqual(AppLanguageOption.option(matching: "vi-VN"), .vietnamese)
     }
 
@@ -69,8 +83,14 @@ final class AppLanguageOptionTests: XCTestCase {
         for code in ["pt-PT", "pt-AO", "pt-MZ", "pt_PT"] {
             XCTAssertEqual(AppLanguageOption.option(matching: code), .portuguesePortugal, code)
         }
-        XCTAssertEqual(AppLanguageOption.current(appDomainValue: nil, effectiveLocalization: "es-419"), .spanishLatinAmerica)
-        XCTAssertEqual(AppLanguageOption.current(appDomainValue: nil, effectiveLocalization: "pt-PT"), .portuguesePortugal)
+        XCTAssertEqual(
+            AppLanguageOption.current(appDomainValue: nil, effectiveLocalization: "es-419"),
+            .spanishLatinAmerica
+        )
+        XCTAssertEqual(
+            AppLanguageOption.current(appDomainValue: nil, effectiveLocalization: "pt-PT"),
+            .portuguesePortugal
+        )
     }
 
     /// 用户在系统设置里给本 app 选了我们没有的语言：域里是 `ar`，界面实际回落英文，
@@ -100,7 +120,10 @@ final class AppLanguageOptionTests: XCTestCase {
         XCTAssertEqual(Set(identifiers).count, identifiers.count)
         XCTAssertEqual(
             Set(identifiers),
-            ["zh-Hans", "zh-Hant", "en", "ja", "de", "fr", "es", "es-419", "pt-BR", "pt-PT", "it", "ko", "ru", "tr", "hi", "vi"]
+            [
+                "zh-Hans", "zh-Hant", "en", "ja", "de", "fr", "es", "es-419", "pt-BR", "pt-PT", "it", "ko", "ru", "tr",
+                "hi", "vi",
+            ]
         )
     }
 

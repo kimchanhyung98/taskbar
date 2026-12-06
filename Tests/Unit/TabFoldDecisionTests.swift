@@ -10,23 +10,35 @@ final class TabFoldDecisionTests: XCTestCase {
     // 与 AppTracker.frameKey 同构的测试用 key（pid 固定即可）
     private func fk(_ b: CGRect?) -> String? {
         guard let b else { return nil }
-        return "\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
+        return
+            "\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
     }
 
     private func seat(
-        cg: CGWindowID, bounds: CGRect?, min: Bool = true, former: Set<CGWindowID> = []
+        cg: CGWindowID,
+        bounds: CGRect?,
+        min: Bool = true,
+        former: Set<CGWindowID> = []
     ) -> TabFoldDecision.PlacedSeat {
         TabFoldDecision.PlacedSeat(activeCgID: cg, bounds: bounds, isMinimized: min, formerCgIDs: former)
     }
 
     private func verdict(
-        cg: CGWindowID, bounds: CGRect?, min: Bool = true, onScreen: Bool = false,
-        shadow: Bool = false, placed: [TabFoldDecision.PlacedSeat]
+        cg: CGWindowID,
+        bounds: CGRect?,
+        min: Bool = true,
+        onScreen: Bool = false,
+        shadow: Bool = false,
+        placed: [TabFoldDecision.PlacedSeat]
     ) -> TabFoldDecision.Verdict {
         TabFoldDecision.verdict(
-            candidateCgID: cg, candidateBounds: bounds,
-            candidateIsMinimized: min, candidateIsOnScreen: onScreen,
-            candidateIsKnownShadow: shadow, placedSeats: placed, frameKey: fk
+            candidateCgID: cg,
+            candidateBounds: bounds,
+            candidateIsMinimized: min,
+            candidateIsOnScreen: onScreen,
+            candidateIsKnownShadow: shadow,
+            placedSeats: placed,
+            frameKey: fk
         )
     }
 
@@ -49,16 +61,25 @@ final class TabFoldDecisionTests: XCTestCase {
 
     func testNonMinimizedOverlappingWindowGetsNewSeat() {
         // 非 min 的同 frame 窗口 = 两个独立窗口重叠的合法场景 → 照常新建座位
-        let v = verdict(cg: 240522, bounds: frame, min: false, onScreen: true,
-                        placed: [seat(cg: 249469, bounds: frame, min: false)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            min: false,
+            onScreen: true,
+            placed: [seat(cg: 249469, bounds: frame, min: false)]
+        )
         XCTAssertEqual(v, .newSeat)
     }
 
     func testOnScreenCandidateDoesNotSizeMatch() {
         // 在屏窗口不是后台标签：即使同尺寸也不走尺寸兜底（独立窗口该有自己的座位）
         let moved = frame.offsetBy(dx: 300, dy: 0)
-        let v = verdict(cg: 240522, bounds: frame, onScreen: true,
-                        placed: [seat(cg: 249469, bounds: moved)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            onScreen: true,
+            placed: [seat(cg: 249469, bounds: moved)]
+        )
         XCTAssertEqual(v, .newSeat)
     }
 
@@ -75,8 +96,11 @@ final class TabFoldDecisionTests: XCTestCase {
     func testResizedWindowFoldsByMembership() {
         // 同上，但候选曾是该座位的活跃标签 → 成员折叠，与几何无关（洞 1 根治）
         let resized = CGRect(x: 172, y: 87, width: 900, height: 600)
-        let v = verdict(cg: 240522, bounds: frame,
-                        placed: [seat(cg: 249469, bounds: resized, former: [240522])])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            placed: [seat(cg: 249469, bounds: resized, former: [240522])]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .membership))
     }
 
@@ -87,16 +111,22 @@ final class TabFoldDecisionTests: XCTestCase {
         // 且窗口移动过（精确匹配已失败）。尺寸兜底被 min 门槛挡住 → 旧逻辑分裂；
         // 成员折叠不看座位 min 标志 → 折叠（洞 2 根治）
         let moved = frame.offsetBy(dx: 300, dy: -60)
-        let v = verdict(cg: 240522, bounds: frame,
-                        placed: [seat(cg: 249469, bounds: moved, min: false, former: [240522])])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            placed: [seat(cg: 249469, bounds: moved, min: false, former: [240522])]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .membership))
     }
 
     func testMinLagRaceWithoutMembershipStillSplits() {
         // 同竞态、无成员关系、不在影子池：尺寸兜底仍要求座位已标 min（保守，防误并独立窗口）→ 新建
         let moved = frame.offsetBy(dx: 300, dy: -60)
-        let v = verdict(cg: 240522, bounds: frame,
-                        placed: [seat(cg: 249469, bounds: moved, min: false)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            placed: [seat(cg: 249469, bounds: moved, min: false)]
+        )
         XCTAssertEqual(v, .newSeat)
     }
 
@@ -107,16 +137,25 @@ final class TabFoldDecisionTests: XCTestCase {
         // （座位 min 还没翻真）。候选上一轮在 CG 却不在 AX（影子标签签名）→ 池折叠，
         // 唯一座位归属 + 学习。
         let resized = CGRect(x: 500, y: 300, width: 900, height: 600)
-        let v = verdict(cg: 240522, bounds: frame, shadow: true,
-                        placed: [seat(cg: 249469, bounds: resized, min: false)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            shadow: true,
+            placed: [seat(cg: 249469, bounds: resized, min: false)]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .shadowPool))
     }
 
     func testShadowPoolRequiresMinimizedCandidate() {
         // 拽出标签变可见：它上一轮还是影子（order-out），现在 min=false → 必须正常分卡，池不拦
-        let v = verdict(cg: 240522, bounds: frame.offsetBy(dx: 400, dy: 0), min: false,
-                        onScreen: true, shadow: true,
-                        placed: [seat(cg: 249469, bounds: frame, min: false)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame.offsetBy(dx: 400, dy: 0),
+            min: false,
+            onScreen: true,
+            shadow: true,
+            placed: [seat(cg: 249469, bounds: frame, min: false)]
+        )
         XCTAssertEqual(v, .newSeat)
     }
 
@@ -128,25 +167,40 @@ final class TabFoldDecisionTests: XCTestCase {
 
     func testShadowPoolMultiSeatFoldsWithoutLearning() {
         // 多座位归属歧义：仍折叠（不裂卡），但归属 nil = 不学习（宁可少学不误记）
-        let v = verdict(cg: 240522, bounds: CGRect(x: 1, y: 2, width: 300, height: 200), shadow: true,
-                        placed: [seat(cg: 249469, bounds: frame),
-                                 seat(cg: 253982, bounds: frame.offsetBy(dx: 40, dy: 40))])
+        let v = verdict(
+            cg: 240522,
+            bounds: CGRect(x: 1, y: 2, width: 300, height: 200),
+            shadow: true,
+            placed: [
+                seat(cg: 249469, bounds: frame),
+                seat(cg: 253982, bounds: frame.offsetBy(dx: 40, dy: 40)),
+            ]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: nil, reason: .shadowPool))
     }
 
     func testMembershipWinsOverShadowPool() {
         // 成员关系优先于影子池：多座位时池只能折不能归属，成员关系能精确归属 → 先查成员
-        let v = verdict(cg: 240522, bounds: frame, shadow: true,
-                        placed: [seat(cg: 249469, bounds: frame.offsetBy(dx: 500, dy: 0), former: [240522]),
-                                 seat(cg: 253982, bounds: frame)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            shadow: true,
+            placed: [
+                seat(cg: 249469, bounds: frame.offsetBy(dx: 500, dy: 0), former: [240522]),
+                seat(cg: 253982, bounds: frame),
+            ]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .membership))
     }
 
     func testRealMinimizedWindowNotInShadowPoolGetsSeat() {
         // seed 时真最小化的独立窗口：min=true 但从一开始就在 AX（不是影子）、几何与已有座位
         // 不匹配 → 照常新建座位（不能被折没）
-        let v = verdict(cg: 240522, bounds: CGRect(x: 50, y: 50, width: 400, height: 300),
-                        placed: [seat(cg: 249469, bounds: frame)])
+        let v = verdict(
+            cg: 240522,
+            bounds: CGRect(x: 50, y: 50, width: 400, height: 300),
+            placed: [seat(cg: 249469, bounds: frame)]
+        )
         XCTAssertEqual(v, .newSeat)
     }
 
@@ -155,31 +209,47 @@ final class TabFoldDecisionTests: XCTestCase {
     func testReusedCgIDAfterPurgeDoesNotFold() {
         // cgID 复用防护的决策层面：销毁后历史/影子池已被清除（purgeFromSeatHistories/CG 交集），
         // 复用的 cgID 不在任何座位历史里 → 只能靠几何，几何不匹配就新建，不误吸
-        let v = verdict(cg: 240522, bounds: CGRect(x: 50, y: 50, width: 400, height: 300),
-                        placed: [seat(cg: 249469, bounds: frame)])
+        let v = verdict(
+            cg: 240522,
+            bounds: CGRect(x: 50, y: 50, width: 400, height: 300),
+            placed: [seat(cg: 249469, bounds: frame)]
+        )
         XCTAssertEqual(v, .newSeat)
     }
 
     func testAmbiguousMembershipFoldsWithoutLearning() {
         // 两个座位历史都认领同一 cgID（异常残留）→ 仍折叠（不裂卡），但归属 nil = 不学习
-        let v = verdict(cg: 240522, bounds: frame,
-                        placed: [seat(cg: 249469, bounds: frame, former: [240522]),
-                                 seat(cg: 253982, bounds: frame.offsetBy(dx: 40, dy: 40), former: [240522])])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            placed: [
+                seat(cg: 249469, bounds: frame, former: [240522]),
+                seat(cg: 253982, bounds: frame.offsetBy(dx: 40, dy: 40), former: [240522]),
+            ]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: nil, reason: .membership))
     }
 
     func testAmbiguousFrameMatchFoldsWithoutLearning() {
         // 两个座位同 frame（窗口重叠）→ 折叠但不学习（宁可少学，不误记归属）
-        let v = verdict(cg: 240522, bounds: frame,
-                        placed: [seat(cg: 249469, bounds: frame), seat(cg: 253982, bounds: frame)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            placed: [seat(cg: 249469, bounds: frame), seat(cg: 253982, bounds: frame)]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: nil, reason: .exactFrame))
     }
 
     func testMembershipWinsOverGeometry() {
         // 成员关系优先于精确匹配：候选在座位 A 历史里，却与座位 B 同 frame → 归 A
-        let v = verdict(cg: 240522, bounds: frame,
-                        placed: [seat(cg: 249469, bounds: frame.offsetBy(dx: 500, dy: 0), former: [240522]),
-                                 seat(cg: 253982, bounds: frame)])
+        let v = verdict(
+            cg: 240522,
+            bounds: frame,
+            placed: [
+                seat(cg: 249469, bounds: frame.offsetBy(dx: 500, dy: 0), former: [240522]),
+                seat(cg: 253982, bounds: frame),
+            ]
+        )
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .membership))
     }
 }
@@ -197,8 +267,11 @@ final class PhantomSeatDecisionTests: XCTestCase {
         siblings: Int = 1
     ) -> Bool {
         PhantomSeatDecision.shouldRelease(
-            everSeenVisible: everSeenVisible, axAbsentFor: axAbsentFor, threshold: 10,
-            cgStillPresent: cgStillPresent, axReadSawWindows: axReadSawWindows,
+            everSeenVisible: everSeenVisible,
+            axAbsentFor: axAbsentFor,
+            threshold: 10,
+            cgStillPresent: cgStillPresent,
+            axReadSawWindows: axReadSawWindows,
             axPresentSiblingCount: siblings
         )
     }
@@ -243,37 +316,75 @@ final class PhantomSeatDecisionTests: XCTestCase {
         )
 
         XCTAssertFalse(evaluation.shouldRelease)
-        XCTAssertEqual(evaluation.holdReasons, [
-            .everSeenVisible,
-            .absenceGraceNotElapsed,
-            .cgMissing,
-            .noEligibleWindows,
-            .noAXPresentSibling,
-        ])
+        XCTAssertEqual(
+            evaluation.holdReasons,
+            [
+                .everSeenVisible,
+                .absenceGraceNotElapsed,
+                .cgMissing,
+                .noEligibleWindows,
+                .noAXPresentSibling,
+            ]
+        )
     }
 
     func testEvaluationExportsEachFailedGate() {
         let cases: [(PhantomSeatDecision.HoldReason, PhantomSeatDecision.Evaluation)] = [
-            (.everSeenVisible, PhantomSeatDecision.evaluate(
-                everSeenVisible: true, axAbsentFor: 10, threshold: 10,
-                cgStillPresent: true, axReadSawWindows: true, axPresentSiblingCount: 1
-            )),
-            (.absenceGraceNotElapsed, PhantomSeatDecision.evaluate(
-                everSeenVisible: false, axAbsentFor: 9.9, threshold: 10,
-                cgStillPresent: true, axReadSawWindows: true, axPresentSiblingCount: 1
-            )),
-            (.cgMissing, PhantomSeatDecision.evaluate(
-                everSeenVisible: false, axAbsentFor: 10, threshold: 10,
-                cgStillPresent: false, axReadSawWindows: true, axPresentSiblingCount: 1
-            )),
-            (.noEligibleWindows, PhantomSeatDecision.evaluate(
-                everSeenVisible: false, axAbsentFor: 10, threshold: 10,
-                cgStillPresent: true, axReadSawWindows: false, axPresentSiblingCount: 1
-            )),
-            (.noAXPresentSibling, PhantomSeatDecision.evaluate(
-                everSeenVisible: false, axAbsentFor: 10, threshold: 10,
-                cgStillPresent: true, axReadSawWindows: true, axPresentSiblingCount: 0
-            )),
+            (
+                .everSeenVisible,
+                PhantomSeatDecision.evaluate(
+                    everSeenVisible: true,
+                    axAbsentFor: 10,
+                    threshold: 10,
+                    cgStillPresent: true,
+                    axReadSawWindows: true,
+                    axPresentSiblingCount: 1
+                )
+            ),
+            (
+                .absenceGraceNotElapsed,
+                PhantomSeatDecision.evaluate(
+                    everSeenVisible: false,
+                    axAbsentFor: 9.9,
+                    threshold: 10,
+                    cgStillPresent: true,
+                    axReadSawWindows: true,
+                    axPresentSiblingCount: 1
+                )
+            ),
+            (
+                .cgMissing,
+                PhantomSeatDecision.evaluate(
+                    everSeenVisible: false,
+                    axAbsentFor: 10,
+                    threshold: 10,
+                    cgStillPresent: false,
+                    axReadSawWindows: true,
+                    axPresentSiblingCount: 1
+                )
+            ),
+            (
+                .noEligibleWindows,
+                PhantomSeatDecision.evaluate(
+                    everSeenVisible: false,
+                    axAbsentFor: 10,
+                    threshold: 10,
+                    cgStillPresent: true,
+                    axReadSawWindows: false,
+                    axPresentSiblingCount: 1
+                )
+            ),
+            (
+                .noAXPresentSibling,
+                PhantomSeatDecision.evaluate(
+                    everSeenVisible: false,
+                    axAbsentFor: 10,
+                    threshold: 10,
+                    cgStillPresent: true,
+                    axReadSawWindows: true,
+                    axPresentSiblingCount: 0
+                )
+            ),
         ]
 
         for (reason, evaluation) in cases {
@@ -305,7 +416,8 @@ final class TabMergeDecisionTests: XCTestCase {
 
     private func fk(_ b: CGRect?) -> String? {
         guard let b else { return nil }
-        return "\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
+        return
+            "\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
     }
 
     private func sibling(cg: CGWindowID, bounds: CGRect?, min: Bool = false) -> TabMergeDecision.AXPresentSeat {
@@ -318,8 +430,11 @@ final class TabMergeDecisionTests: XCTestCase {
     func testMergedTabReleasesAndLearnsOwner() {
         // 实测形态：座位存的 AX 帧还是旧窗位置，CG bounds 已跟着所属窗走；兄弟座位 AX 在场同 frame。
         let v = TabMergeDecision.verdict(
-            candidateIsOnScreen: false, candidateCGBounds: mergedFrame, candidateSeatBounds: oldFrame,
-            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)], frameKey: fk
+            candidateIsOnScreen: false,
+            candidateCGBounds: mergedFrame,
+            candidateSeatBounds: oldFrame,
+            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)],
+            frameKey: fk
         )
         XCTAssertEqual(v, .release(ownerActiveCgID: 21637))
     }
@@ -327,8 +442,11 @@ final class TabMergeDecisionTests: XCTestCase {
     func testOnScreenCandidateIsNeverReleased() {
         // 真可见窗口的一次 AX 漏读：CG 说它在屏上 → 保座位，哪怕有同 frame 的兄弟（两窗重叠是合法场景）。
         let v = TabMergeDecision.verdict(
-            candidateIsOnScreen: true, candidateCGBounds: mergedFrame, candidateSeatBounds: mergedFrame,
-            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)], frameKey: fk
+            candidateIsOnScreen: true,
+            candidateCGBounds: mergedFrame,
+            candidateSeatBounds: mergedFrame,
+            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)],
+            frameKey: fk
         )
         XCTAssertEqual(v, .retain)
     }
@@ -336,8 +454,11 @@ final class TabMergeDecisionTests: XCTestCase {
     func testNoCoFramedVisibleSiblingRetains() {
         // 离屏 + 没有同 frame 的可见兄弟：可能是关窗后赖在 CG（走 tombstone）或别的，不在这里判。
         let v = TabMergeDecision.verdict(
-            candidateIsOnScreen: false, candidateCGBounds: oldFrame, candidateSeatBounds: oldFrame,
-            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)], frameKey: fk
+            candidateIsOnScreen: false,
+            candidateCGBounds: oldFrame,
+            candidateSeatBounds: oldFrame,
+            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)],
+            frameKey: fk
         )
         XCTAssertEqual(v, .retain)
     }
@@ -345,32 +466,44 @@ final class TabMergeDecisionTests: XCTestCase {
     func testMinimizedSiblingDoesNotOwn() {
         // 同 frame 的兄弟自己是 min=true（最小化爆发中的标签）→ 不算可见归属，保守保座位。
         let v = TabMergeDecision.verdict(
-            candidateIsOnScreen: false, candidateCGBounds: mergedFrame, candidateSeatBounds: mergedFrame,
-            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame, min: true)], frameKey: fk
+            candidateIsOnScreen: false,
+            candidateCGBounds: mergedFrame,
+            candidateSeatBounds: mergedFrame,
+            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame, min: true)],
+            frameKey: fk
         )
         XCTAssertEqual(v, .retain)
     }
 
     func testAmbiguousOwnersReleaseWithoutLearning() {
         let v = TabMergeDecision.verdict(
-            candidateIsOnScreen: false, candidateCGBounds: mergedFrame, candidateSeatBounds: nil,
-            axPresentSeats: [sibling(cg: 1, bounds: mergedFrame), sibling(cg: 2, bounds: mergedFrame)], frameKey: fk
+            candidateIsOnScreen: false,
+            candidateCGBounds: mergedFrame,
+            candidateSeatBounds: nil,
+            axPresentSeats: [sibling(cg: 1, bounds: mergedFrame), sibling(cg: 2, bounds: mergedFrame)],
+            frameKey: fk
         )
         XCTAssertEqual(v, .release(ownerActiveCgID: nil))
     }
 
     func testFallsBackToSeatBoundsWhenCGHasNoRect() {
         let v = TabMergeDecision.verdict(
-            candidateIsOnScreen: false, candidateCGBounds: nil, candidateSeatBounds: mergedFrame,
-            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)], frameKey: fk
+            candidateIsOnScreen: false,
+            candidateCGBounds: nil,
+            candidateSeatBounds: mergedFrame,
+            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)],
+            frameKey: fk
         )
         XCTAssertEqual(v, .release(ownerActiveCgID: 21637))
     }
 
     func testNoBoundsAtAllRetains() {
         let v = TabMergeDecision.verdict(
-            candidateIsOnScreen: false, candidateCGBounds: nil, candidateSeatBounds: nil,
-            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)], frameKey: fk
+            candidateIsOnScreen: false,
+            candidateCGBounds: nil,
+            candidateSeatBounds: nil,
+            axPresentSeats: [sibling(cg: 21637, bounds: mergedFrame)],
+            frameKey: fk
         )
         XCTAssertEqual(v, .retain)
     }

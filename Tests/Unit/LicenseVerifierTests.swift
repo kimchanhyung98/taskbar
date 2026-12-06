@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 离线授权码的验证。
@@ -17,17 +18,20 @@ final class LicenseVerifierTests: XCTestCase {
     private static let testSeedBase64 = "00bBTqBWpVsPxVmYBwMAgLm2H/qEtb+kOBnnBIZWfU4="
 
     /// 文档里那条完整样例：kind=founding、plan=lifetime、email=founder@example.com。
-    private static let sampleLicense = "eyJ2IjoxLCJpZCI6IjZGM0IxQzJBLThENDUtNEU5QS1CMEM3LTE1RTJEM0E0N0Y4MCIsImVtYWlsIjoiZm91bmRlckBleGFtcGxlLmNvbSIsImtpbmQiOiJmb3VuZGluZyIsInBsYW4iOiJsaWZldGltZSIsImlzc3VlZF9hdCI6MTc1NjAwMDAwMH0.d3Ltz9GRO04VDKqg7bMOdLCYo1rT8ieeXSEyRFqXIpGujI0KGpTF8wRCHLxAqwMyM61poQoBBAXqCKK79eq_DQ"
+    private static let sampleLicense =
+        "eyJ2IjoxLCJpZCI6IjZGM0IxQzJBLThENDUtNEU5QS1CMEM3LTE1RTJEM0E0N0Y4MCIsImVtYWlsIjoiZm91bmRlckBleGFtcGxlLmNvbSIsImtpbmQiOiJmb3VuZGluZyIsInBsYW4iOiJsaWZldGltZSIsImlzc3VlZF9hdCI6MTc1NjAwMDAwMH0.d3Ltz9GRO04VDKqg7bMOdLCYo1rT8ieeXSEyRFqXIpGujI0KGpTF8wRCHLxAqwMyM61poQoBBAXqCKK79eq_DQ"
 
     private var testPublicKey: Data { Data(base64Encoded: Self.testPublicKeyBase64)! }
 
     // MARK: 合法
 
     func testDocumentedSampleVerifiesAndParses() {
-        guard case .success(let payload) = LicenseVerifier.verify(
-            code: Self.sampleLicense,
-            publicKey: testPublicKey
-        ) else {
+        guard
+            case .success(let payload) = LicenseVerifier.verify(
+                code: Self.sampleLicense,
+                publicKey: testPublicKey
+            )
+        else {
             return XCTFail("Docs/31 的样例授权码必须验得过")
         }
 
@@ -49,11 +53,14 @@ final class LicenseVerifierTests: XCTestCase {
     }
 
     func testFreshlySignedPaidLicenseVerifies() {
-        let json = #"{"v":1,"id":"A","email":"buyer@example.com","kind":"paid","plan":"lifetime","issued_at":1756000001}"#
-        guard case .success(let payload) = LicenseVerifier.verify(
-            code: signedCode(payloadJSON: json),
-            publicKey: testPublicKey
-        ) else {
+        let json =
+            #"{"v":1,"id":"A","email":"buyer@example.com","kind":"paid","plan":"lifetime","issued_at":1756000001}"#
+        guard
+            case .success(let payload) = LicenseVerifier.verify(
+                code: signedCode(payloadJSON: json),
+                publicKey: testPublicKey
+            )
+        else {
             return XCTFail("现签的 paid 授权码必须验得过")
         }
         XCTAssertEqual(payload.kind, .paid)
@@ -62,7 +69,8 @@ final class LicenseVerifierTests: XCTestCase {
     /// 前向兼容：多出来的字段被忽略，不影响验证。
     func testUnknownPayloadFieldsAreIgnored() {
         let json = #"{"v":1,"id":"A","email":"a@b.c","kind":"paid","plan":"lifetime","issued_at":1,"seats":5}"#
-        guard case .success = LicenseVerifier.verify(code: signedCode(payloadJSON: json), publicKey: testPublicKey) else {
+        guard case .success = LicenseVerifier.verify(code: signedCode(payloadJSON: json), publicKey: testPublicKey)
+        else {
             return XCTFail("未知字段不该让验证失败")
         }
     }

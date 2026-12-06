@@ -22,7 +22,11 @@ final class DockHeightDragSessionTests: XCTestCase {
         let session = DockHeightDragSession(startHeight: 54, startPointerY: 100)
         XCTAssertEqual(session.height(forPointerY: 100.4).points, 54)
         XCTAssertEqual(session.height(forPointerY: 100.5).points, 55)
-        XCTAssertEqual(session.height(forPointerY: 99.5).points, 54, "round-half-to-even is not used: .rounded() is schoolbook")
+        XCTAssertEqual(
+            session.height(forPointerY: 99.5).points,
+            54,
+            "round-half-to-even is not used: .rounded() is schoolbook"
+        )
     }
 
     func testPastTheClampThePointerMustComeBackBeforeTheBarShrinks() {
@@ -40,8 +44,16 @@ final class ResizeCursorTests: XCTestCase {
     func testOtherScreenCannotRevealCursorAndHandoffKeepsOneHide() {
         var hides = 0
         var shows = 0
-        let hider = SystemCursorHider(hideCursor: { hides += 1; return .success },
-                                     showCursor: { shows += 1; return .success })
+        let hider = SystemCursorHider(
+            hideCursor: {
+                hides += 1
+                return .success
+            },
+            showCursor: {
+                shows += 1
+                return .success
+            }
+        )
         XCTAssertTrue(hider.hide(owner: "screen-a"))
         hider.show(owner: "screen-b")
         XCTAssertTrue(hider.isHidden)
@@ -62,8 +74,13 @@ final class ResizeCursorTests: XCTestCase {
 
     func testFailedHideDoesNotClaimOwnershipOrShowReplacement() {
         var shows = 0
-        let hider = SystemCursorHider(hideCursor: { .failure },
-                                     showCursor: { shows += 1; return .success })
+        let hider = SystemCursorHider(
+            hideCursor: { .failure },
+            showCursor: {
+                shows += 1
+                return .success
+            }
+        )
         XCTAssertFalse(hider.hide(owner: "screen-a"))
         XCTAssertFalse(hider.isHidden)
         hider.show()
@@ -72,10 +89,13 @@ final class ResizeCursorTests: XCTestCase {
 
     func testTerminationCanReleaseCursorAndFailedShowCanRetry() {
         var shows = 0
-        let hider = SystemCursorHider(hideCursor: { .success }, showCursor: {
-            shows += 1
-            return shows == 1 ? .failure : .success
-        })
+        let hider = SystemCursorHider(
+            hideCursor: { .success },
+            showCursor: {
+                shows += 1
+                return shows == 1 ? .failure : .success
+            }
+        )
         XCTAssertTrue(hider.hide(owner: "screen-a"))
         hider.show(owner: "screen-a")
         XCTAssertTrue(hider.isHidden)
@@ -87,9 +107,17 @@ final class ResizeCursorTests: XCTestCase {
     func testNativeCursorReassertsAndOtherScreenCannotResetIt() {
         var sets = 0
         var arrows = 0
-        let cursor = SystemResizeCursor(setResize: { sets += 1; return true },
-                                        setArrow: { arrows += 1; return true },
-                                        readBackMatches: { true })
+        let cursor = SystemResizeCursor(
+            setResize: {
+                sets += 1
+                return true
+            },
+            setArrow: {
+                arrows += 1
+                return true
+            },
+            readBackMatches: { true }
+        )
         XCTAssertTrue(cursor.set(owner: "screen-a"))
         XCTAssertTrue(cursor.set(owner: "screen-a"))
         XCTAssertEqual(sets, 2, "every call re-asserts: menu tracking resets the cursor behind us")
@@ -107,9 +135,17 @@ final class ResizeCursorTests: XCTestCase {
         for (setSucceeds, readBack) in [(false, true), (true, false)] {
             var sets = 0
             var arrows = 0
-            let cursor = SystemResizeCursor(setResize: { sets += 1; return setSucceeds },
-                                            setArrow: { arrows += 1; return true },
-                                            readBackMatches: { readBack })
+            let cursor = SystemResizeCursor(
+                setResize: {
+                    sets += 1
+                    return setSucceeds
+                },
+                setArrow: {
+                    arrows += 1
+                    return true
+                },
+                readBackMatches: { readBack }
+            )
             XCTAssertTrue(cursor.isAvailable)
             XCTAssertFalse(cursor.set(owner: "screen-a"))
             XCTAssertFalse(cursor.isAvailable)
@@ -122,8 +158,14 @@ final class ResizeCursorTests: XCTestCase {
 
     func testNativeCursorReadsBackOnlyOnce() {
         var reads = 0
-        let cursor = SystemResizeCursor(setResize: { true }, setArrow: { true },
-                                        readBackMatches: { reads += 1; return true })
+        let cursor = SystemResizeCursor(
+            setResize: { true },
+            setArrow: { true },
+            readBackMatches: {
+                reads += 1
+                return true
+            }
+        )
         for _ in 0..<5 { XCTAssertTrue(cursor.set(owner: "screen-a")) }
         XCTAssertEqual(reads, 1)
     }
@@ -131,9 +173,17 @@ final class ResizeCursorTests: XCTestCase {
     func testIdleArrowSetsOnceWithoutOwnershipOrVerification() {
         var arrows = 0
         var reads = 0
-        let cursor = SystemResizeCursor(setResize: { true },
-                                        setArrow: { arrows += 1; return true },
-                                        readBackMatches: { reads += 1; return true })
+        let cursor = SystemResizeCursor(
+            setResize: { true },
+            setArrow: {
+                arrows += 1
+                return true
+            },
+            readBackMatches: {
+                reads += 1
+                return true
+            }
+        )
         cursor.assertArrowIfIdle()
         XCTAssertEqual(arrows, 1)
         XCTAssertEqual(reads, 0)
@@ -146,9 +196,14 @@ final class ResizeCursorTests: XCTestCase {
 
     func testIdleArrowDoesNotReplaceAnOwnedResizeCursor() {
         var arrows = 0
-        let cursor = SystemResizeCursor(setResize: { true },
-                                        setArrow: { arrows += 1; return true },
-                                        readBackMatches: { true })
+        let cursor = SystemResizeCursor(
+            setResize: { true },
+            setArrow: {
+                arrows += 1
+                return true
+            },
+            readBackMatches: { true }
+        )
         XCTAssertTrue(cursor.set(owner: "screen-a"))
         cursor.assertArrowIfIdle()
         XCTAssertEqual(arrows, 0)
@@ -162,9 +217,14 @@ final class ResizeCursorTests: XCTestCase {
     func testIdleArrowDoesNothingWhenNativeChannelIsDisabled() {
         for (setSucceeds, readBack) in [(false, true), (true, false)] {
             var arrows = 0
-            let cursor = SystemResizeCursor(setResize: { setSucceeds },
-                                            setArrow: { arrows += 1; return true },
-                                            readBackMatches: { readBack })
+            let cursor = SystemResizeCursor(
+                setResize: { setSucceeds },
+                setArrow: {
+                    arrows += 1
+                    return true
+                },
+                readBackMatches: { readBack }
+            )
             XCTAssertFalse(cursor.set(owner: "screen-a"))
             XCTAssertFalse(cursor.isAvailable)
             let arrowsBefore = arrows
@@ -178,9 +238,20 @@ final class ResizeCursorTests: XCTestCase {
         var arrows = 0
         var sets = 0
         var reads = 0
-        let cursor = SystemResizeCursor(setResize: { sets += 1; return true },
-                                        setArrow: { arrows += 1; return false },
-                                        readBackMatches: { reads += 1; return true })
+        let cursor = SystemResizeCursor(
+            setResize: {
+                sets += 1
+                return true
+            },
+            setArrow: {
+                arrows += 1
+                return false
+            },
+            readBackMatches: {
+                reads += 1
+                return true
+            }
+        )
         cursor.assertArrowIfIdle()
         XCTAssertEqual(arrows, 1)
         XCTAssertEqual(reads, 0)
@@ -198,8 +269,10 @@ final class ResizeCursorTests: XCTestCase {
         let native = NSCursor.frameResize(position: .top, directions: .all)
         XCTAssertEqual(ResizeCursorGlyph.size, native.image.size)
         XCTAssertEqual(ResizeCursorGlyph.hotSpot, native.hotSpot)
-        XCTAssertEqual(try XCTUnwrap(ResizeCursorGlyph.image.tiffRepresentation),
-                       try XCTUnwrap(native.image.tiffRepresentation))
+        XCTAssertEqual(
+            try XCTUnwrap(ResizeCursorGlyph.image.tiffRepresentation),
+            try XCTUnwrap(native.image.tiffRepresentation)
+        )
     }
 }
 

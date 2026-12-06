@@ -185,17 +185,31 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
 
     func testInitialAttemptStillSendsCriticalItemsAfterATimeout() {
         typealias Policy = WindowSubscriptionAttemptPolicy
-        XCTAssertEqual(Policy.step(item: .miniaturized, index: 1, sawTimeout: true, elapsed: 0.1, timeLimit: nil), .send)
-        XCTAssertEqual(Policy.step(item: .deminiaturized, index: 2, sawTimeout: true, elapsed: 0.2, timeLimit: nil), .skip)
-        XCTAssertEqual(Policy.step(item: .titleChanged, index: 3, sawTimeout: false, elapsed: 0.3, timeLimit: nil), .send)
+        XCTAssertEqual(
+            Policy.step(item: .miniaturized, index: 1, sawTimeout: true, elapsed: 0.1, timeLimit: nil),
+            .send
+        )
+        XCTAssertEqual(
+            Policy.step(item: .deminiaturized, index: 2, sawTimeout: true, elapsed: 0.2, timeLimit: nil),
+            .skip
+        )
+        XCTAssertEqual(
+            Policy.step(item: .titleChanged, index: 3, sawTimeout: false, elapsed: 0.3, timeLimit: nil),
+            .send
+        )
     }
 
     func testRetryStopsAtTimeoutAndAtTimeLimitButAlwaysSendsFirst() {
         typealias Policy = WindowSubscriptionAttemptPolicy
         XCTAssertEqual(Policy.step(item: .destroyed, index: 0, sawTimeout: false, elapsed: 0.2, timeLimit: 0.05), .send)
-        XCTAssertEqual(Policy.step(item: .miniaturized, index: 1, sawTimeout: false, elapsed: 0.06, timeLimit: 0.05),
-                       .stop(.retryTimeLimit))
-        XCTAssertEqual(Policy.step(item: .miniaturized, index: 1, sawTimeout: true, elapsed: 0.01, timeLimit: 0.05), .stop(nil))
+        XCTAssertEqual(
+            Policy.step(item: .miniaturized, index: 1, sawTimeout: false, elapsed: 0.06, timeLimit: 0.05),
+            .stop(.retryTimeLimit)
+        )
+        XCTAssertEqual(
+            Policy.step(item: .miniaturized, index: 1, sawTimeout: true, elapsed: 0.01, timeLimit: 0.05),
+            .stop(nil)
+        )
     }
 
     // MARK: - Retry scheduling
@@ -229,8 +243,14 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
                 served[picked.cgWindowID, default: 0] += 1
                 pending.removeAll { $0 == picked }
                 if keepsFailing.contains(picked.cgWindowID) {
-                    pending.append(Candidate(pid: picked.pid, cgWindowID: picked.cgWindowID,
-                                             element: picked.element, retryAt: now + 60))
+                    pending.append(
+                        Candidate(
+                            pid: picked.pid,
+                            cgWindowID: picked.cgWindowID,
+                            element: picked.element,
+                            retryAt: now + 60
+                        )
+                    )
                 }
             }
             now += 5
@@ -240,8 +260,14 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
 
     /// Review 4-3: twelve front seats keep failing; the thirteenth, due all along, still gets served.
     func testFrontSeatsThatKeepFailingCannotStarveALaterSeat() {
-        var start = (0..<12).map { Candidate(pid: 1, cgWindowID: CGWindowID(100 + $0), element: "a\($0)",
-                                             retryAt: TimeInterval($0) * 5 - 60) }
+        var start = (0..<12).map {
+            Candidate(
+                pid: 1,
+                cgWindowID: CGWindowID(100 + $0),
+                element: "a\($0)",
+                retryAt: TimeInterval($0) * 5 - 60
+            )
+        }
         start.append(Candidate(pid: 1, cgWindowID: 999, element: "late", retryAt: 0))
         let served = simulate(start, keepsFailing: Set((0..<12).map { CGWindowID(100 + $0) }))
         XCTAssertEqual(served[999], 1)
@@ -249,8 +275,14 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
 
     /// Review 5-3: pid A's twelve failing windows cannot starve pid B's due one.
     func testFailingAppCannotStarveAnotherApp() {
-        var start = (0..<12).map { Candidate(pid: 1, cgWindowID: CGWindowID(100 + $0), element: "a\($0)",
-                                             retryAt: TimeInterval($0) * 5 - 60) }
+        var start = (0..<12).map {
+            Candidate(
+                pid: 1,
+                cgWindowID: CGWindowID(100 + $0),
+                element: "a\($0)",
+                retryAt: TimeInterval($0) * 5 - 60
+            )
+        }
         start.append(Candidate(pid: 2, cgWindowID: 200, element: "b", retryAt: 0))
         let served = simulate(start, keepsFailing: Set((0..<12).map { CGWindowID(100 + $0) }))
         XCTAssertEqual(served[200], 1)

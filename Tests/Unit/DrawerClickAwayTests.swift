@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class DrawerClickAwayTests: XCTestCase {
@@ -10,8 +11,13 @@ final class DrawerClickAwayTests: XCTestCase {
     private let plate = CGRect(x: 800, y: 120, width: 400, height: 300)
 
     private func verdict(_ x: CGFloat, _ y: CGFloat, secondary: Bool = false) -> ClickAway.Verdict {
-        ClickAway.verdict(at: CGPoint(x: x, y: y), isSecondary: secondary,
-                          plate: plate, barVisible: bar, capsule: capsule)
+        ClickAway.verdict(
+            at: CGPoint(x: x, y: y),
+            isSecondary: secondary,
+            plate: plate,
+            barVisible: bar,
+            capsule: capsule
+        )
     }
 
     func testThePlateKeepsTheDrawerForEitherButton() {

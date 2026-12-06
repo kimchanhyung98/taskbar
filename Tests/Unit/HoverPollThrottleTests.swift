@@ -37,7 +37,7 @@ final class HoverPollThrottleTests: XCTestCase {
     func testResetClearsPendingTrailing() {
         var t = HoverPollThrottle(minInterval: 0.033)
         _ = t.eventArrived(now: 100)
-        _ = t.eventArrived(now: 100.010)   // trailing scheduled
+        _ = t.eventArrived(now: 100.010)  // trailing scheduled
         t.reset()
         XCTAssertEqual(t.eventArrived(now: 100.011), .run)
     }

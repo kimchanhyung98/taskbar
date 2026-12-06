@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 @MainActor
@@ -87,7 +88,7 @@ final class TaskbarPerDisplaySeedControllerTests: XCTestCase {
     }
 
     func testStoredPlacementChoiceConsumesWithoutSeedingOrRetry() {
-        let harness = Harness(snapshots: [Self.snapshot(physical: 2, uuids: ["A"] )])
+        let harness = Harness(snapshots: [Self.snapshot(physical: 2, uuids: ["A"])])
         harness.hasStoredChoice = true
 
         _ = harness.controller.prepareForTopologyChange()

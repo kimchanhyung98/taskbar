@@ -31,7 +31,9 @@ final class NonRegularEvictionDecisionTests: XCTestCase {
         let tracker = AppTracker(
             reader: EvictionNoopReader(),
             processProvider: provider,
-            cgSnapshotProvider: { .init(allWindowIDs: [], onScreenWindowIDs: [], windowIDsByPID: [:], alphaByWindowID: [:]) }
+            cgSnapshotProvider: {
+                .init(allWindowIDs: [], onScreenWindowIDs: [], windowIDsByPID: [:], alphaByWindowID: [:])
+            }
         )
         tracker.installFixtureForTesting(makeApp(pid: pid, cgWindowID: cgWindowID))
 
@@ -40,8 +42,19 @@ final class NonRegularEvictionDecisionTests: XCTestCase {
         XCTAssertEqual(tracker.evictIfNonRegularForTesting(pid: pid), .keepHasSeats)
 
         // The window truly closes (gone from AX and CG) → zero seats, still tracked.
-        let emptyCG = AppTrackerCGWindowSnapshot(allWindowIDs: [], onScreenWindowIDs: [], windowIDsByPID: [:], alphaByWindowID: [:])
-        tracker.reconcileFixtureForTesting(pid: pid, cgSnapshot: emptyCG, now: Date(), eligible: [], readOutcome: .success(count: 0))
+        let emptyCG = AppTrackerCGWindowSnapshot(
+            allWindowIDs: [],
+            onScreenWindowIDs: [],
+            windowIDsByPID: [:],
+            alphaByWindowID: [:]
+        )
+        tracker.reconcileFixtureForTesting(
+            pid: pid,
+            cgSnapshot: emptyCG,
+            now: Date(),
+            eligible: [],
+            readOutcome: .success(count: 0)
+        )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowOrder, [])
         XCTAssertEqual(tracker.evictIfNonRegularForTesting(pid: pid), .keepRegular)
         XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pid))
@@ -59,7 +72,9 @@ final class NonRegularEvictionDecisionTests: XCTestCase {
         let tracker = AppTracker(
             reader: EvictionNoopReader(),
             processProvider: provider,
-            cgSnapshotProvider: { .init(allWindowIDs: [], onScreenWindowIDs: [], windowIDsByPID: [:], alphaByWindowID: [:]) }
+            cgSnapshotProvider: {
+                .init(allWindowIDs: [], onScreenWindowIDs: [], windowIDsByPID: [:], alphaByWindowID: [:])
+            }
         )
         var seatless = makeApp(pid: pid, cgWindowID: cgWindowID)
         seatless.windowsByID = [:]

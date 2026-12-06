@@ -1,22 +1,27 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class FrontWindowIndicatorDecisionTests: XCTestCase {
     private func item(_ id: String, status: WindowStatus, groupID: String = "") -> StripItem {
-        StripItem(record: WindowRecord(
-            id: WindowID(rawValue: id),
-            appID: AppID(rawValue: "app:com.example"),
-            pid: 100,
-            bundleIdentifier: "com.example",
-            title: id,
-            bounds: nil,
-            status: status,
-            groupID: groupID
-        ))
+        StripItem(
+            record: WindowRecord(
+                id: WindowID(rawValue: id),
+                appID: AppID(rawValue: "app:com.example"),
+                pid: 100,
+                bundleIdentifier: "com.example",
+                title: id,
+                bounds: nil,
+                status: status,
+                groupID: groupID
+            )
+        )
     }
 
-    private func decide(_ items: [StripItem],
-                        optimistic: [String: OptimisticWindowState] = [:]) -> Set<String> {
+    private func decide(
+        _ items: [StripItem],
+        optimistic: [String: OptimisticWindowState] = [:]
+    ) -> Set<String> {
         FrontWindowIndicatorDecision.frontWindowChipIDs(items: items, optimisticStates: optimistic)
     }
 
@@ -55,9 +60,15 @@ final class FrontWindowIndicatorDecisionTests: XCTestCase {
         let folding = ["a": OptimisticWindowState(status: .minimized, createdAt: Date())]
         XCTAssertEqual(decide(items, optimistic: folding), [])
         // A system-predicted handoff successor takes the bar over.
-        let handoff = ["a": OptimisticWindowState(status: .minimized, createdAt: Date()),
-                       "b": OptimisticWindowState(status: .active, createdAt: Date(),
-                                                  focusHandoffGrace: true, systemPredicted: true)]
+        let handoff = [
+            "a": OptimisticWindowState(status: .minimized, createdAt: Date()),
+            "b": OptimisticWindowState(
+                status: .active,
+                createdAt: Date(),
+                focusHandoffGrace: true,
+                systemPredicted: true
+            ),
+        ]
         XCTAssertEqual(decide(items, optimistic: handoff), ["b"])
     }
 }

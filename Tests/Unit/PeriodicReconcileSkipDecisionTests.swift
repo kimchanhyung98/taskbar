@@ -47,7 +47,7 @@ final class PeriodicReconcileSkipDecisionTests: XCTestCase {
 
     func testRefreshDueAtBoundaryForcesFullRead() {
         var input = quietInput()
-        input.uptimeSinceLastFullRead = input.maxSkipInterval   // 边界取「到点即读」
+        input.uptimeSinceLastFullRead = input.maxSkipInterval  // 边界取「到点即读」
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(input), .fullRead(.refreshDue))
         input.uptimeSinceLastFullRead = input.maxSkipInterval - 0.001
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(input), .skip)

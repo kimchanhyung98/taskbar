@@ -48,7 +48,10 @@ final class AppSettingsStoreTests: XCTestCase {
         }
         let widthSubscription = store.$windowLabelWidth.dropFirst().sink { _ in XCTAssertTrue(prepared) }
         let fixedSubscription = store.$fixedWindowLabelWidth.dropFirst().sink { _ in XCTAssertTrue(prepared) }
-        defer { widthSubscription.cancel(); fixedSubscription.cancel() }
+        defer {
+            widthSubscription.cancel()
+            fixedSubscription.cancel()
+        }
         store.setWindowLabelWidth(.default)
         store.setFixedWindowLabelWidth(false)
         XCTAssertEqual(commits, 0)
@@ -359,8 +362,12 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testLegacyDockSizeRawValuesStayReadable() {
         // 四个 raw 字符串是四档时代 UserDefaults 的冻结契约：迁移表必须一直认得它们。
-        XCTAssertEqual(["small", "medium", "large", "extraLarge"].compactMap { DockPanelHeight.migratingLegacyTier(rawValue: $0)?.points },
-                       [46, 54, 62, 70])
+        XCTAssertEqual(
+            ["small", "medium", "large", "extraLarge"].compactMap {
+                DockPanelHeight.migratingLegacyTier(rawValue: $0)?.points
+            },
+            [46, 54, 62, 70]
+        )
     }
 
     @MainActor
@@ -386,11 +393,13 @@ final class AppSettingsStoreTests: XCTestCase {
     /// 用户会看到屏幕连闪三下。
     @MainActor
     func testWelcomeRecommendationCommandsRestartDockExactlyOnce() {
-        let all = NativeDockPreferencesService.commands(for: NativeDockRecommendations(
-            autoHideDelay: AppSettingsStore.neverWakeDelay,
-            minimizeEffectScale: true,
-            minimizeIntoAppIcon: true
-        ))
+        let all = NativeDockPreferencesService.commands(
+            for: NativeDockRecommendations(
+                autoHideDelay: AppSettingsStore.neverWakeDelay,
+                minimizeEffectScale: true,
+                minimizeIntoAppIcon: true
+            )
+        )
         XCTAssertEqual(all.count, 5)
         XCTAssertEqual(all[0].arguments, ["write", "com.apple.dock", "autohide", "-bool", "true"])
         XCTAssertEqual(all[1].arguments, ["write", "com.apple.dock", "autohide-delay", "-float", "999.0"])
@@ -403,11 +412,13 @@ final class AppSettingsStoreTests: XCTestCase {
     /// 没勾「隐藏系统 Dock」时一个 autohide 键都不许写——不碰和写默认值不是一回事。
     @MainActor
     func testMinimizeOnlyRecommendationCommandsSkipAutohideKeys() {
-        let minimizeOnly = NativeDockPreferencesService.commands(for: NativeDockRecommendations(
-            autoHideDelay: nil,
-            minimizeEffectScale: true,
-            minimizeIntoAppIcon: true
-        ))
+        let minimizeOnly = NativeDockPreferencesService.commands(
+            for: NativeDockRecommendations(
+                autoHideDelay: nil,
+                minimizeEffectScale: true,
+                minimizeIntoAppIcon: true
+            )
+        )
         XCTAssertEqual(minimizeOnly.count, 3)
         XCTAssertFalse(minimizeOnly.contains { $0.arguments.contains("autohide") })
         XCTAssertFalse(minimizeOnly.contains { $0.arguments.contains("autohide-delay") })
@@ -417,11 +428,15 @@ final class AppSettingsStoreTests: XCTestCase {
     /// 一条都没勾：不写、不重启、不闪。
     @MainActor
     func testEmptyRecommendationCommandsAreNoOp() {
-        XCTAssertTrue(NativeDockPreferencesService.commands(for: NativeDockRecommendations(
-            autoHideDelay: nil,
-            minimizeEffectScale: false,
-            minimizeIntoAppIcon: false
-        )).isEmpty)
+        XCTAssertTrue(
+            NativeDockPreferencesService.commands(
+                for: NativeDockRecommendations(
+                    autoHideDelay: nil,
+                    minimizeEffectScale: false,
+                    minimizeIntoAppIcon: false
+                )
+            ).isEmpty
+        )
     }
 
     @MainActor
@@ -489,35 +504,61 @@ final class AppSettingsStoreTests: XCTestCase {
         )
 
         XCTAssertNil(NativeDockPreferencesService.decodeAutohideState(autohideValue: "true", delayValue: 0.2))
-        XCTAssertNil(NativeDockPreferencesService.decodeAutohideState(autohideValue: NSNumber(value: 1), delayValue: 0.2))
+        XCTAssertNil(
+            NativeDockPreferencesService.decodeAutohideState(autohideValue: NSNumber(value: 1), delayValue: 0.2)
+        )
         XCTAssertNil(NativeDockPreferencesService.decodeAutohideState(autohideValue: true, delayValue: "0.2"))
         XCTAssertNil(NativeDockPreferencesService.decodeAutohideState(autohideValue: true, delayValue: false))
-        XCTAssertNil(NativeDockPreferencesService.decodeAutohideState(
-            autohideValue: true,
-            delayValue: NSNumber(value: Double.nan)
-        ))
-        XCTAssertNil(NativeDockPreferencesService.decodeAutohideState(
-            autohideValue: true,
-            delayValue: NSNumber(value: Double.infinity)
-        ))
+        XCTAssertNil(
+            NativeDockPreferencesService.decodeAutohideState(
+                autohideValue: true,
+                delayValue: NSNumber(value: Double.nan)
+            )
+        )
+        XCTAssertNil(
+            NativeDockPreferencesService.decodeAutohideState(
+                autohideValue: true,
+                delayValue: NSNumber(value: Double.infinity)
+            )
+        )
     }
 
     func testLaunchAtLoginMenuPresentationCoversFourStates() {
         XCTAssertEqual(
             LaunchAtLoginMenuPresentation(state: .unsupported),
-            LaunchAtLoginMenuPresentation(title: String(localized: "Open at Login (Unavailable)"), isEnabled: false, isChecked: false, showsSettingsItem: false)
+            LaunchAtLoginMenuPresentation(
+                title: String(localized: "Open at Login (Unavailable)"),
+                isEnabled: false,
+                isChecked: false,
+                showsSettingsItem: false
+            )
         )
         XCTAssertEqual(
             LaunchAtLoginMenuPresentation(state: .off),
-            LaunchAtLoginMenuPresentation(title: String(localized: "Open at Login"), isEnabled: true, isChecked: false, showsSettingsItem: false)
+            LaunchAtLoginMenuPresentation(
+                title: String(localized: "Open at Login"),
+                isEnabled: true,
+                isChecked: false,
+                showsSettingsItem: false
+            )
         )
         XCTAssertEqual(
             LaunchAtLoginMenuPresentation(state: .on),
-            LaunchAtLoginMenuPresentation(title: String(localized: "Open at Login"), isEnabled: true, isChecked: true, showsSettingsItem: false)
+            LaunchAtLoginMenuPresentation(
+                title: String(localized: "Open at Login"),
+                isEnabled: true,
+                isChecked: true,
+                showsSettingsItem: false
+            )
         )
         XCTAssertEqual(
             LaunchAtLoginMenuPresentation(state: .requiresApproval),
-            LaunchAtLoginMenuPresentation(title: String(localized: "Open at Login (Pending Approval)"), isEnabled: true, isChecked: false, showsSettingsItem: true)
+            LaunchAtLoginMenuPresentation(
+                title: String(localized: "Open at Login (Pending Approval)"),
+                isEnabled: true,
+                isChecked: false,
+                showsSettingsItem: true
+            )
         )
     }
 
@@ -620,7 +661,10 @@ final class AppSettingsStoreTests: XCTestCase {
 
         XCTAssertTrue(EdgeAutoHideRuntimeRules.canArmIdleHide(state: state, delay: 0.9))
         XCTAssertEqual(EdgeAutoHideRuntimeRules.idleHideInterval(for: 0.9), EdgeAutoHideRuntimeRules.fixedIdleHideDelay)
-        XCTAssertEqual(EdgeAutoHideRuntimeRules.idleHideInterval(for: AppSettingsStore.neverWakeDelay), EdgeAutoHideRuntimeRules.fixedIdleHideDelay)
+        XCTAssertEqual(
+            EdgeAutoHideRuntimeRules.idleHideInterval(for: AppSettingsStore.neverWakeDelay),
+            EdgeAutoHideRuntimeRules.fixedIdleHideDelay
+        )
         XCTAssertNil(EdgeAutoHideRuntimeRules.idleHideInterval(for: AppSettingsStore.neverHideDelay))
 
         state.setEdgeAutoHidden(true)
@@ -711,7 +755,11 @@ final class AppSettingsStoreTests: XCTestCase {
 
             let store = AppSettingsStore(defaults: defaults)
 
-            XCTAssertEqual(store.lastEnabledEdgeAutoHideDelay, AppSettingsStore.defaultEnabledEdgeAutoHideDelay, "corrupt=\(corrupt)")
+            XCTAssertEqual(
+                store.lastEnabledEdgeAutoHideDelay,
+                AppSettingsStore.defaultEnabledEdgeAutoHideDelay,
+                "corrupt=\(corrupt)"
+            )
         }
     }
 
@@ -783,13 +831,28 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     func testSanitizedLastEnabledDelayNeverReturnsResident() {
-        XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(nil), AppSettingsStore.defaultEnabledEdgeAutoHideDelay)
-        XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(.nan), AppSettingsStore.defaultEnabledEdgeAutoHideDelay)
-        XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(AppSettingsStore.neverHideDelay), AppSettingsStore.defaultEnabledEdgeAutoHideDelay)
-        XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(-50.0), AppSettingsStore.defaultEnabledEdgeAutoHideDelay)
+        XCTAssertEqual(
+            AppSettingsStore.sanitizedLastEnabledDelay(nil),
+            AppSettingsStore.defaultEnabledEdgeAutoHideDelay
+        )
+        XCTAssertEqual(
+            AppSettingsStore.sanitizedLastEnabledDelay(.nan),
+            AppSettingsStore.defaultEnabledEdgeAutoHideDelay
+        )
+        XCTAssertEqual(
+            AppSettingsStore.sanitizedLastEnabledDelay(AppSettingsStore.neverHideDelay),
+            AppSettingsStore.defaultEnabledEdgeAutoHideDelay
+        )
+        XCTAssertEqual(
+            AppSettingsStore.sanitizedLastEnabledDelay(-50.0),
+            AppSettingsStore.defaultEnabledEdgeAutoHideDelay
+        )
         XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(0.05), AppSettingsStore.finiteDelayMin)
         XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(2.0), 2.0)
-        XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(AppSettingsStore.neverWakeDelay), AppSettingsStore.neverWakeDelay)
+        XCTAssertEqual(
+            AppSettingsStore.sanitizedLastEnabledDelay(AppSettingsStore.neverWakeDelay),
+            AppSettingsStore.neverWakeDelay
+        )
     }
 
     // MARK: - 反转鼠标滚轮
@@ -798,8 +861,10 @@ final class AppSettingsStoreTests: XCTestCase {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(store.appearanceMode, .system)
-        XCTAssertNil(defaults.object(forKey: "com.tungsten.edge.appearance"),
-                     "reading must not write the default back")
+        XCTAssertNil(
+            defaults.object(forKey: "com.tungsten.edge.appearance"),
+            "reading must not write the default back"
+        )
 
         store.setAppearanceMode(.dark)
         XCTAssertEqual(AppSettingsStore(defaults: defaults).appearanceMode, .dark)
@@ -859,9 +924,15 @@ final class AppSettingsStoreTests: XCTestCase {
         // 坏数据（类型不对 / 字段缺失 / 超范围）一律回落 nil，不能让启动读入炸掉或存半个键。
         defaults.set(["keyCode": "not-a-number", "glyphs": "X"], forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode")
         XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut)
-        defaults.set(["keyCode": 99999, "modifiers": 256, "glyphs": "X"], forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode")
+        defaults.set(
+            ["keyCode": 99999, "modifiers": 256, "glyphs": "X"],
+            forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode"
+        )
         XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "keyCode 超出 16 位不认")
-        defaults.set(["keyCode": 40, "modifiers": 256, "glyphs": ""], forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode")
+        defaults.set(
+            ["keyCode": 40, "modifiers": 256, "glyphs": ""],
+            forKey: "com.tungsten.edge.hotKey.edgeAutoHideMode"
+        )
         XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "空字形不认")
     }
 
@@ -962,24 +1033,30 @@ final class AppSettingsStoreTests: XCTestCase {
             description: AutoHideToggleMenuModel.nativeApplyTitle(draft: AppSettingsStore.neverWakeDelay)
         )
         // 按钮标题恒为「应用」，档位只走 accessibility：VoiceOver 用户看不到滑块位置。
-        XCTAssertEqual(row.accessibilityLabel(),
-                       String(format: String(localized: "Apply “%@” (the Dock will restart)"), String(localized: "Never Wake")))
+        XCTAssertEqual(
+            row.accessibilityLabel(),
+            String(format: String(localized: "Apply “%@” (the Dock will restart)"), String(localized: "Never Wake"))
+        )
     }
 
     func testNativeApplyRowAppearsOnlyWhenDraftDiffersFromAppliedTier() {
         // 同一档位（含浮点表示误差）不该浮出确认行：没有要应用的东西。
         XCTAssertFalse(AutoHideToggleMenuModel.shouldShowNativeApply(draft: 1.0, applied: 1.0))
-        XCTAssertFalse(AutoHideToggleMenuModel.shouldShowNativeApply(
-            draft: AppSettingsStore.neverHideDelay,
-            applied: AppSettingsStore.neverHideDelay
-        ))
+        XCTAssertFalse(
+            AutoHideToggleMenuModel.shouldShowNativeApply(
+                draft: AppSettingsStore.neverHideDelay,
+                applied: AppSettingsStore.neverHideDelay
+            )
+        )
         // 比的是整数档位而非浮点：滑块只能停在档位上，档间的值归到同一档就是「没变」。
         XCTAssertFalse(AutoHideToggleMenuModel.shouldShowNativeApply(draft: 1.0 + 1e-12, applied: 1.0))
 
-        XCTAssertTrue(AutoHideToggleMenuModel.shouldShowNativeApply(
-            draft: AppSettingsStore.neverWakeDelay,
-            applied: AppSettingsStore.neverHideDelay
-        ))
+        XCTAssertTrue(
+            AutoHideToggleMenuModel.shouldShowNativeApply(
+                draft: AppSettingsStore.neverWakeDelay,
+                applied: AppSettingsStore.neverHideDelay
+            )
+        )
         XCTAssertTrue(AutoHideToggleMenuModel.shouldShowNativeApply(draft: 0.5, applied: 1.0))
     }
 
@@ -1107,25 +1184,45 @@ final class AppSettingsStoreTests: XCTestCase {
     func testReconciledStoreDelayAlignsStoreWithSystemTruth() {
         // 系统关着：存值不是常驻就改成常驻；已是常驻则无需改动。
         XCTAssertEqual(
-            AutoHideToggleMenuModel.reconciledStoreDelay(systemEnabled: false, systemDelay: nil, currentStoreDelay: 1.0),
+            AutoHideToggleMenuModel.reconciledStoreDelay(
+                systemEnabled: false,
+                systemDelay: nil,
+                currentStoreDelay: 1.0
+            ),
             AppSettingsStore.neverHideDelay
         )
         XCTAssertNil(
-            AutoHideToggleMenuModel.reconciledStoreDelay(systemEnabled: false, systemDelay: 0.5, currentStoreDelay: AppSettingsStore.neverHideDelay)
+            AutoHideToggleMenuModel.reconciledStoreDelay(
+                systemEnabled: false,
+                systemDelay: 0.5,
+                currentStoreDelay: AppSettingsStore.neverHideDelay
+            )
         )
 
         // 系统开着：对齐到系统延迟（吸附到合法档位）；键不存在用系统默认 0.5。
         XCTAssertEqual(
-            AutoHideToggleMenuModel.reconciledStoreDelay(systemEnabled: true, systemDelay: 0.2, currentStoreDelay: AppSettingsStore.neverHideDelay),
+            AutoHideToggleMenuModel.reconciledStoreDelay(
+                systemEnabled: true,
+                systemDelay: 0.2,
+                currentStoreDelay: AppSettingsStore.neverHideDelay
+            ),
             0.2
         )
         XCTAssertEqual(
-            AutoHideToggleMenuModel.reconciledStoreDelay(systemEnabled: true, systemDelay: nil, currentStoreDelay: AppSettingsStore.neverHideDelay),
+            AutoHideToggleMenuModel.reconciledStoreDelay(
+                systemEnabled: true,
+                systemDelay: nil,
+                currentStoreDelay: AppSettingsStore.neverHideDelay
+            ),
             AutoHideToggleMenuModel.systemDefaultAutohideDelay
         )
         // 999（不唤醒档）原样往返；0 吸附到最小档 0.1；已一致返回 nil。
         XCTAssertEqual(
-            AutoHideToggleMenuModel.reconciledStoreDelay(systemEnabled: true, systemDelay: 999.0, currentStoreDelay: 1.0),
+            AutoHideToggleMenuModel.reconciledStoreDelay(
+                systemEnabled: true,
+                systemDelay: 999.0,
+                currentStoreDelay: 1.0
+            ),
             AppSettingsStore.neverWakeDelay
         )
         XCTAssertEqual(
@@ -1133,12 +1230,20 @@ final class AppSettingsStoreTests: XCTestCase {
             AppSettingsStore.finiteDelayMin
         )
         XCTAssertEqual(
-            AutoHideToggleMenuModel.reconciledStoreDelay(systemEnabled: true, systemDelay: -1.0, currentStoreDelay: 1.0),
+            AutoHideToggleMenuModel.reconciledStoreDelay(
+                systemEnabled: true,
+                systemDelay: -1.0,
+                currentStoreDelay: 1.0
+            ),
             AppSettingsStore.finiteDelayMin,
             "系统开关明确开启时，负 delay 不能被解释成 App 的常驻哨兵"
         )
         XCTAssertEqual(
-            AutoHideToggleMenuModel.reconciledStoreDelay(systemEnabled: true, systemDelay: .nan, currentStoreDelay: 0.2),
+            AutoHideToggleMenuModel.reconciledStoreDelay(
+                systemEnabled: true,
+                systemDelay: .nan,
+                currentStoreDelay: 0.2
+            ),
             AppSettingsStore.defaultNativeDockAutoHideDelay
         )
         XCTAssertNil(
@@ -1270,7 +1375,10 @@ final class AppSettingsStoreTests: XCTestCase {
         corrupted.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.nativeDock.delay")
         corrupted.set(AppSettingsStore.neverHideDelay, forKey: "com.tungsten.edge.autoHide.nativeDock.lastEnabledDelay")
         // 回退值是 native 组自己的默认档位 1.0，不是 edge 的 0.1。
-        XCTAssertEqual(AppSettingsStore(defaults: corrupted).lastEnabledNativeDockAutoHideDelay, AppSettingsStore.defaultNativeDockAutoHideDelay)
+        XCTAssertEqual(
+            AppSettingsStore(defaults: corrupted).lastEnabledNativeDockAutoHideDelay,
+            AppSettingsStore.defaultNativeDockAutoHideDelay
+        )
     }
 
     func testNativeSetterSyncsRememberedBeforeActiveDedup() {
@@ -1289,7 +1397,10 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     func testSanitizedLastEnabledDelayHonorsPerGroupFallback() {
-        XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(nil, fallback: AppSettingsStore.defaultNativeDockAutoHideDelay), 1.0)
+        XCTAssertEqual(
+            AppSettingsStore.sanitizedLastEnabledDelay(nil, fallback: AppSettingsStore.defaultNativeDockAutoHideDelay),
+            1.0
+        )
         XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(.nan, fallback: 1.0), 1.0)
         XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(AppSettingsStore.neverHideDelay, fallback: 1.0), 1.0)
         XCTAssertEqual(AppSettingsStore.sanitizedLastEnabledDelay(2.0, fallback: 1.0), 2.0)
@@ -1358,32 +1469,40 @@ final class AppSettingsStoreTests: XCTestCase {
         // 过渡期 space-cg true：保持
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
-                isFullscreenVerdict: true, expectedGeneration: g,
-                activeGeneration: g, isFinalWindowedConfirmation: false
+                isFullscreenVerdict: true,
+                expectedGeneration: g,
+                activeGeneration: g,
+                isFinalWindowedConfirmation: false
             ),
             .hold
         )
         // 随后的 space-ax false（同代号，非终审）：仍保持
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
-                isFullscreenVerdict: false, expectedGeneration: g,
-                activeGeneration: g, isFinalWindowedConfirmation: false
+                isFullscreenVerdict: false,
+                expectedGeneration: g,
+                activeGeneration: g,
+                isFinalWindowedConfirmation: false
             ),
             .hold
         )
         // 120ms 终审 false：放行 → 揭示
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
-                isFullscreenVerdict: false, expectedGeneration: g,
-                activeGeneration: g, isFinalWindowedConfirmation: true
+                isFullscreenVerdict: false,
+                expectedGeneration: g,
+                activeGeneration: g,
+                isFinalWindowedConfirmation: true
             ),
             .apply
         )
         // 120ms 终审 true（全→全）：也放行 → 维持隐藏
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
-                isFullscreenVerdict: true, expectedGeneration: g,
-                activeGeneration: g, isFinalWindowedConfirmation: true
+                isFullscreenVerdict: true,
+                expectedGeneration: g,
+                activeGeneration: g,
+                isFinalWindowedConfirmation: true
             ),
             .apply
         )

@@ -231,11 +231,14 @@ final class TaskbarScreenPlacementTests: XCTestCase {
             case .option(let item): return item.selection.token
             }
         }
-        XCTAssertEqual(kinds, [
-            "header", "followMouse", "screen:A", "screen:B", "screen:Z",
-            "separator",
-            "header", "allScreens", "allScreensPerDisplay",
-        ])
+        XCTAssertEqual(
+            kinds,
+            [
+                "header", "followMouse", "screen:A", "screen:B", "screen:Z",
+                "separator",
+                "header", "allScreens", "allScreensPerDisplay",
+            ]
+        )
         let headers = presentation.rows.compactMap { row -> String? in
             if case let .header(title) = row { return title }
             return nil
@@ -247,7 +250,9 @@ final class TaskbarScreenPlacementTests: XCTestCase {
 
     func testSelectionTokenRoundTrips() {
         typealias Selection = TaskbarScreenMenuPresentation.Selection
-        let all: [Selection] = [.followMouse, .allScreens, .allScreensPerDisplay, .screen(uuid: "37D8832A-2D66-02CA-B9F7-8F30A301B230")]
+        let all: [Selection] = [
+            .followMouse, .allScreens, .allScreensPerDisplay, .screen(uuid: "37D8832A-2D66-02CA-B9F7-8F30A301B230"),
+        ]
         for selection in all {
             XCTAssertEqual(Selection(token: selection.token), selection)
         }

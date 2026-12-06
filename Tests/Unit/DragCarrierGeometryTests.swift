@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 载体图层的坐标换算。
@@ -16,16 +17,31 @@ final class DragCarrierGeometryTests: XCTestCase {
     /// 「显示器具有单独的空间」下一个窗口只属于一块屏，越界部分不绘制（2026-08-19 内置屏「消失」的成因）。
     func testPanelFollowsTheScreenContainingThePoint() {
         let external = CGRect(x: -504, y: 982, width: 2560, height: 1440)
-        XCTAssertEqual(DragCarrierGeometry.screenFrame(containing: CGPoint(x: 100, y: 100),
-                                                       in: [main, external]), main)
-        XCTAssertEqual(DragCarrierGeometry.screenFrame(containing: CGPoint(x: 100, y: 1500),
-                                                       in: [main, external]), external)
+        XCTAssertEqual(
+            DragCarrierGeometry.screenFrame(
+                containing: CGPoint(x: 100, y: 100),
+                in: [main, external]
+            ),
+            main
+        )
+        XCTAssertEqual(
+            DragCarrierGeometry.screenFrame(
+                containing: CGPoint(x: 100, y: 1500),
+                in: [main, external]
+            ),
+            external
+        )
     }
 
     /// 点不在任何屏上（切屏瞬间的边缘）→ 退回第一块，不给 `.zero`。
     func testPointOutsideEveryScreenFallsBackToTheFirst() {
-        XCTAssertEqual(DragCarrierGeometry.screenFrame(containing: CGPoint(x: -9999, y: -9999),
-                                                       in: [main]), main)
+        XCTAssertEqual(
+            DragCarrierGeometry.screenFrame(
+                containing: CGPoint(x: -9999, y: -9999),
+                in: [main]
+            ),
+            main
+        )
     }
 
     /// 没有屏幕（面板还没建起来）→ `.zero`，调用方一律按「不摆位、不飞」处理。
@@ -37,21 +53,31 @@ final class DragCarrierGeometryTests: XCTestCase {
 
     /// 2x 屏：52pt 宽的图层，中心 100.3 → 左边 74.3pt = 148.6px → 取整 149px = 74.5pt → 中心 100.5。
     func testPixelAlignedSnapsTheOriginToDevicePixels() {
-        let center = DragCarrierGeometry.pixelAligned(center: CGPoint(x: 100.3, y: 40.2),
-                                                      size: CGSize(width: 52, height: 66),
-                                                      scale: 2)
+        let center = DragCarrierGeometry.pixelAligned(
+            center: CGPoint(x: 100.3, y: 40.2),
+            size: CGSize(width: 52, height: 66),
+            scale: 2
+        )
         XCTAssertEqual(center.x, 100.5, accuracy: 0.0001)
-        XCTAssertEqual(center.y, 40, accuracy: 0.0001)     // 7.2pt = 14.4px → 14px = 7pt → 中心 40
+        XCTAssertEqual(center.y, 40, accuracy: 0.0001)  // 7.2pt = 14.4px → 14px = 7pt → 中心 40
     }
 
     /// 已经对齐的点原样返回；scale ≤ 0 不动。
     func testPixelAlignedIsIdempotent() {
-        let aligned = DragCarrierGeometry.pixelAligned(center: CGPoint(x: 100.5, y: 40),
-                                                       size: CGSize(width: 52, height: 66), scale: 2)
+        let aligned = DragCarrierGeometry.pixelAligned(
+            center: CGPoint(x: 100.5, y: 40),
+            size: CGSize(width: 52, height: 66),
+            scale: 2
+        )
         XCTAssertEqual(aligned, CGPoint(x: 100.5, y: 40))
-        XCTAssertEqual(DragCarrierGeometry.pixelAligned(center: CGPoint(x: 1.234, y: 5.678),
-                                                        size: CGSize(width: 10, height: 10), scale: 0),
-                       CGPoint(x: 1.234, y: 5.678))
+        XCTAssertEqual(
+            DragCarrierGeometry.pixelAligned(
+                center: CGPoint(x: 1.234, y: 5.678),
+                size: CGSize(width: 10, height: 10),
+                scale: 0
+            ),
+            CGPoint(x: 1.234, y: 5.678)
+        )
     }
 
     // MARK: - 屏幕 → 面板内（两者都是左下原点，只差一个平移）
@@ -77,16 +103,22 @@ final class DragCarrierGeometryTests: XCTestCase {
     func testGrabOffsetVerticalIsInverted() {
         // 从卡中心偏上 10pt 处按下 → y 向下的空间里 grab.height = +10。
         let grab = CGSize(width: 6, height: 10)
-        let centre = DragCarrierGeometry.carriedCenter(pointer: CGPoint(x: 400, y: 300),
-                                                       grabOffset: grab, panelFrame: main)
+        let centre = DragCarrierGeometry.carriedCenter(
+            pointer: CGPoint(x: 400, y: 300),
+            grabOffset: grab,
+            panelFrame: main
+        )
         XCTAssertEqual(centre.x, 406)
-        XCTAssertEqual(centre.y, 290)   // 不是 310
+        XCTAssertEqual(centre.y, 290)  // 不是 310
     }
 
     func testCarriedCentreAlsoSubtractsThePanelOrigin() {
         let panel = CGRect(x: -504, y: 982, width: 2560, height: 1440)
-        let centre = DragCarrierGeometry.carriedCenter(pointer: CGPoint(x: 0, y: 1000),
-                                                       grabOffset: .zero, panelFrame: panel)
+        let centre = DragCarrierGeometry.carriedCenter(
+            pointer: CGPoint(x: 0, y: 1000),
+            grabOffset: .zero,
+            panelFrame: panel
+        )
         XCTAssertEqual(centre, CGPoint(x: 504, y: 18))
     }
 
@@ -95,15 +127,18 @@ final class DragCarrierGeometryTests: XCTestCase {
     func testGrabOffsetIsTheInverseOfCarriedCenter() {
         for panel in [main, CGRect(x: -504, y: 982, width: 2560, height: 1440)] {
             let pointer = CGPoint(x: 123.4, y: 1000.6)
-            let centre = CGPoint(x: 700.25, y: 40.5)   // 面板内
+            let centre = CGPoint(x: 700.25, y: 40.5)  // 面板内
             let grab = DragCarrierGeometry.grabOffset(pointer: pointer, carriedCenter: centre, panelFrame: panel)
             let back = DragCarrierGeometry.carriedCenter(pointer: pointer, grabOffset: grab, panelFrame: panel)
             XCTAssertEqual(back.x, centre.x, accuracy: 0.0001)
             XCTAssertEqual(back.y, centre.y, accuracy: 0.0001)
         }
         // 方向：指针在图标中心右下方 6/10pt → 和 `testGrabOffsetVerticalIsInverted` 同一组数。
-        let grab = DragCarrierGeometry.grabOffset(pointer: CGPoint(x: 400, y: 300),
-                                                  carriedCenter: CGPoint(x: 406, y: 290), panelFrame: main)
+        let grab = DragCarrierGeometry.grabOffset(
+            pointer: CGPoint(x: 400, y: 300),
+            carriedCenter: CGPoint(x: 406, y: 290),
+            panelFrame: main
+        )
         XCTAssertEqual(grab, CGSize(width: 6, height: 10))
     }
 
@@ -111,8 +146,10 @@ final class DragCarrierGeometryTests: XCTestCase {
 
     /// `DragLandingPlan.flight` 的终点是「面板内左上原点、y 向下」，摆位要翻过来。
     func testTopLeftPointFlipsIntoLayerCoordinates() {
-        let flipped = DragCarrierGeometry.panelPoint(fromTopLeft: CGPoint(x: 720, y: 947),
-                                                     panelFrame: main)
+        let flipped = DragCarrierGeometry.panelPoint(
+            fromTopLeft: CGPoint(x: 720, y: 947),
+            panelFrame: main
+        )
         XCTAssertEqual(flipped, CGPoint(x: 720, y: 35))
     }
 
@@ -123,8 +160,10 @@ final class DragCarrierGeometryTests: XCTestCase {
         let layerCentre = DragCarrierGeometry.panelCenter(ofScreenRect: slot, panelFrame: main)
         // DragLandingPlan 用的就是这个换算算终点。
         let topLeft = CGPoint(x: slot.midX - main.minX, y: main.maxY - slot.midY)
-        XCTAssertEqual(DragCarrierGeometry.panelPoint(fromTopLeft: topLeft, panelFrame: main),
-                       layerCentre)
+        XCTAssertEqual(
+            DragCarrierGeometry.panelPoint(fromTopLeft: topLeft, panelFrame: main),
+            layerCentre
+        )
     }
 
     /// 飞行**起点**同样走左上原点系，且必须和跟手时的位置是同一个物理点。
@@ -132,8 +171,11 @@ final class DragCarrierGeometryTests: XCTestCase {
         let pointer = CGPoint(x: 400, y: 300)
         let grab = CGSize(width: 6, height: 10)
         let live = DragCarrierGeometry.carriedCenter(pointer: pointer, grabOffset: grab, panelFrame: main)
-        let start = DragCarrierGeometry.topLeftCarriedCenter(pointer: pointer, grabOffset: grab,
-                                                             panelFrame: main)
+        let start = DragCarrierGeometry.topLeftCarriedCenter(
+            pointer: pointer,
+            grabOffset: grab,
+            panelFrame: main
+        )
         XCTAssertEqual(DragCarrierGeometry.panelPoint(fromTopLeft: start, panelFrame: main), live)
     }
 
@@ -143,8 +185,11 @@ final class DragCarrierGeometryTests: XCTestCase {
         let pointer = CGPoint(x: -100, y: 900)
         let grab = CGSize(width: -4, height: 7)
         let live = DragCarrierGeometry.carriedCenter(pointer: pointer, grabOffset: grab, panelFrame: panel)
-        let start = DragCarrierGeometry.topLeftCarriedCenter(pointer: pointer, grabOffset: grab,
-                                                             panelFrame: panel)
+        let start = DragCarrierGeometry.topLeftCarriedCenter(
+            pointer: pointer,
+            grabOffset: grab,
+            panelFrame: panel
+        )
         XCTAssertEqual(DragCarrierGeometry.panelPoint(fromTopLeft: start, panelFrame: panel), live)
     }
 
@@ -174,7 +219,9 @@ final class DragCarrierGeometryTests: XCTestCase {
 
     /// 什么都没有 = 静息。
     func testPickUpPoseRestingIsIdentity() {
-        XCTAssertEqual(DragCarrierGeometry.pickUpPose(chipHeight: 54, pressedScale: nil, hoverScale: nil),
-                       .resting)
+        XCTAssertEqual(
+            DragCarrierGeometry.pickUpPose(chipHeight: 54, pressedScale: nil, hoverScale: nil),
+            .resting
+        )
     }
 }

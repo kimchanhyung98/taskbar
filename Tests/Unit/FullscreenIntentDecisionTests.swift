@@ -19,32 +19,58 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         let point = CGPoint(x: 120, y: 110)
         for modifier: CGEventFlags in [
             .maskControl, .maskCommand, .maskAlternate, .maskShift,
-            .maskSecondaryFn, .maskHelp, .maskNumericPad
+            .maskSecondaryFn, .maskHelp, .maskNumericPad,
         ] {
-            XCTAssertNil(FullscreenIntentDecision.greenButtonRequest(
-                location: point, flags: modifier, snapshot: makeSnapshot()
-            ))
+            XCTAssertNil(
+                FullscreenIntentDecision.greenButtonRequest(
+                    location: point,
+                    flags: modifier,
+                    snapshot: makeSnapshot()
+                )
+            )
         }
-        XCTAssertNil(FullscreenIntentDecision.greenButtonRequest(
-            location: CGPoint(x: 200, y: 200), flags: [], snapshot: makeSnapshot()
-        ))
-        XCTAssertNil(FullscreenIntentDecision.greenButtonRequest(
-            location: point, flags: [], snapshot: makeSnapshot(buttonEnabled: false)
-        ))
-        XCTAssertNil(FullscreenIntentDecision.greenButtonRequest(
-            location: point, flags: [], snapshot: makeSnapshot(isFullscreen: true)
-        ))
-        XCTAssertNil(FullscreenIntentDecision.greenButtonRequest(
-            location: point, flags: [], snapshot: makeSnapshot(panelScreens: [])
-        ))
-        XCTAssertNil(FullscreenIntentDecision.greenButtonRequest(
-            location: point,
-            flags: [],
-            snapshot: makeSnapshot(panelScreens: [CGRect(x: 1512, y: 0, width: 1920, height: 1080)])
-        ))
-        XCTAssertNil(FullscreenIntentDecision.greenButtonRequest(
-            location: point, flags: [], snapshot: nil
-        ))
+        XCTAssertNil(
+            FullscreenIntentDecision.greenButtonRequest(
+                location: CGPoint(x: 200, y: 200),
+                flags: [],
+                snapshot: makeSnapshot()
+            )
+        )
+        XCTAssertNil(
+            FullscreenIntentDecision.greenButtonRequest(
+                location: point,
+                flags: [],
+                snapshot: makeSnapshot(buttonEnabled: false)
+            )
+        )
+        XCTAssertNil(
+            FullscreenIntentDecision.greenButtonRequest(
+                location: point,
+                flags: [],
+                snapshot: makeSnapshot(isFullscreen: true)
+            )
+        )
+        XCTAssertNil(
+            FullscreenIntentDecision.greenButtonRequest(
+                location: point,
+                flags: [],
+                snapshot: makeSnapshot(panelScreens: [])
+            )
+        )
+        XCTAssertNil(
+            FullscreenIntentDecision.greenButtonRequest(
+                location: point,
+                flags: [],
+                snapshot: makeSnapshot(panelScreens: [CGRect(x: 1512, y: 0, width: 1920, height: 1080)])
+            )
+        )
+        XCTAssertNil(
+            FullscreenIntentDecision.greenButtonRequest(
+                location: point,
+                flags: [],
+                snapshot: nil
+            )
+        )
     }
 
     func testShortcutAcceptsExactControlCommandAndCapsLock() {
@@ -64,81 +90,99 @@ final class FullscreenIntentDecisionTests: XCTestCase {
             [.maskControl, .maskCommand, .maskSecondaryFn],
             [.maskControl, .maskCommand, .maskHelp],
             [.maskControl, .maskCommand, .maskNumericPad],
-            [.maskCommand]
+            [.maskCommand],
         ] {
-            XCTAssertNil(FullscreenIntentDecision.shortcutRequest(
+            XCTAssertNil(
+                FullscreenIntentDecision.shortcutRequest(
+                    keyCode: FullscreenIntentDecision.ansiFKeyCode,
+                    flags: flags,
+                    isRepeat: false,
+                    snapshot: makeSnapshot()
+                )
+            )
+        }
+        XCTAssertNil(
+            FullscreenIntentDecision.shortcutRequest(
                 keyCode: FullscreenIntentDecision.ansiFKeyCode,
-                flags: flags,
+                flags: [.maskControl, .maskCommand],
+                isRepeat: true,
+                snapshot: makeSnapshot()
+            )
+        )
+        XCTAssertNil(
+            FullscreenIntentDecision.shortcutRequest(
+                keyCode: 4,
+                flags: [.maskControl, .maskCommand],
                 isRepeat: false,
                 snapshot: makeSnapshot()
-            ))
-        }
-        XCTAssertNil(FullscreenIntentDecision.shortcutRequest(
-            keyCode: FullscreenIntentDecision.ansiFKeyCode,
-            flags: [.maskControl, .maskCommand],
-            isRepeat: true,
-            snapshot: makeSnapshot()
-        ))
-        XCTAssertNil(FullscreenIntentDecision.shortcutRequest(
-            keyCode: 4,
-            flags: [.maskControl, .maskCommand],
-            isRepeat: false,
-            snapshot: makeSnapshot()
-        ))
-        XCTAssertNil(FullscreenIntentDecision.shortcutRequest(
-            keyCode: FullscreenIntentDecision.ansiFKeyCode,
-            flags: [.maskControl, .maskCommand],
-            isRepeat: false,
-            snapshot: makeSnapshot(buttonEnabled: false)
-        ))
+            )
+        )
+        XCTAssertNil(
+            FullscreenIntentDecision.shortcutRequest(
+                keyCode: FullscreenIntentDecision.ansiFKeyCode,
+                flags: [.maskControl, .maskCommand],
+                isRepeat: false,
+                snapshot: makeSnapshot(buttonEnabled: false)
+            )
+        )
     }
 
     func testSettingAndEnvironmentMustBothEnableMonitor() {
         XCTAssertTrue(FullscreenIntentDecision.isEnabled(settingEnabled: true, environment: [:]))
-        XCTAssertFalse(FullscreenIntentDecision.isEnabled(
-            settingEnabled: true,
-            environment: ["DOCK_FULLSCREEN_INTENT": "0"]
-        ))
+        XCTAssertFalse(
+            FullscreenIntentDecision.isEnabled(
+                settingEnabled: true,
+                environment: ["DOCK_FULLSCREEN_INTENT": "0"]
+            )
+        )
         XCTAssertFalse(FullscreenIntentDecision.isEnabled(settingEnabled: false, environment: [:]))
     }
 
     func testStaleAXRefreshAndForegroundPIDSwitchCannotReplaceCache() {
-        XCTAssertTrue(FullscreenIntentCacheDecision.shouldApplyRefresh(
-            started: true,
-            expectedObservation: 4,
-            currentObservation: 4,
-            expectedCache: 7,
-            currentCache: 7,
-            requestedPID: 123,
-            activePID: 123
-        ))
-        XCTAssertFalse(FullscreenIntentCacheDecision.shouldApplyRefresh(
-            started: true,
-            expectedObservation: 4,
-            currentObservation: 5,
-            expectedCache: 7,
-            currentCache: 7,
-            requestedPID: 123,
-            activePID: 123
-        ))
-        XCTAssertFalse(FullscreenIntentCacheDecision.shouldApplyRefresh(
-            started: true,
-            expectedObservation: 4,
-            currentObservation: 4,
-            expectedCache: 7,
-            currentCache: 8,
-            requestedPID: 123,
-            activePID: 123
-        ))
-        XCTAssertFalse(FullscreenIntentCacheDecision.shouldApplyRefresh(
-            started: true,
-            expectedObservation: 4,
-            currentObservation: 4,
-            expectedCache: 7,
-            currentCache: 7,
-            requestedPID: 123,
-            activePID: 124
-        ))
+        XCTAssertTrue(
+            FullscreenIntentCacheDecision.shouldApplyRefresh(
+                started: true,
+                expectedObservation: 4,
+                currentObservation: 4,
+                expectedCache: 7,
+                currentCache: 7,
+                requestedPID: 123,
+                activePID: 123
+            )
+        )
+        XCTAssertFalse(
+            FullscreenIntentCacheDecision.shouldApplyRefresh(
+                started: true,
+                expectedObservation: 4,
+                currentObservation: 5,
+                expectedCache: 7,
+                currentCache: 7,
+                requestedPID: 123,
+                activePID: 123
+            )
+        )
+        XCTAssertFalse(
+            FullscreenIntentCacheDecision.shouldApplyRefresh(
+                started: true,
+                expectedObservation: 4,
+                currentObservation: 4,
+                expectedCache: 7,
+                currentCache: 8,
+                requestedPID: 123,
+                activePID: 123
+            )
+        )
+        XCTAssertFalse(
+            FullscreenIntentCacheDecision.shouldApplyRefresh(
+                started: true,
+                expectedObservation: 4,
+                currentObservation: 4,
+                expectedCache: 7,
+                currentCache: 7,
+                requestedPID: 123,
+                activePID: 124
+            )
+        )
     }
 
     func testRequestMustMatchCurrentPIDWindowScreenAndCacheGeneration() {
@@ -149,30 +193,38 @@ final class FullscreenIntentDecisionTests: XCTestCase {
             isRepeat: false,
             snapshot: snapshot
         )!
-        XCTAssertTrue(FullscreenIntentCacheDecision.isCurrentRequest(
-            request,
-            snapshot: snapshot,
-            activePID: snapshot.pid,
-            started: true
-        ))
-        XCTAssertFalse(FullscreenIntentCacheDecision.isCurrentRequest(
-            request,
-            snapshot: makeSnapshot(generation: 10),
-            activePID: snapshot.pid,
-            started: true
-        ))
-        XCTAssertFalse(FullscreenIntentCacheDecision.isCurrentRequest(
-            request,
-            snapshot: makeSnapshot(focusedWindowID: 999),
-            activePID: snapshot.pid,
-            started: true
-        ))
-        XCTAssertFalse(FullscreenIntentCacheDecision.isCurrentRequest(
-            request,
-            snapshot: snapshot,
-            activePID: 124,
-            started: true
-        ))
+        XCTAssertTrue(
+            FullscreenIntentCacheDecision.isCurrentRequest(
+                request,
+                snapshot: snapshot,
+                activePID: snapshot.pid,
+                started: true
+            )
+        )
+        XCTAssertFalse(
+            FullscreenIntentCacheDecision.isCurrentRequest(
+                request,
+                snapshot: makeSnapshot(generation: 10),
+                activePID: snapshot.pid,
+                started: true
+            )
+        )
+        XCTAssertFalse(
+            FullscreenIntentCacheDecision.isCurrentRequest(
+                request,
+                snapshot: makeSnapshot(focusedWindowID: 999),
+                activePID: snapshot.pid,
+                started: true
+            )
+        )
+        XCTAssertFalse(
+            FullscreenIntentCacheDecision.isCurrentRequest(
+                request,
+                snapshot: snapshot,
+                activePID: 124,
+                started: true
+            )
+        )
     }
 
     func testRefreshCoalescerCollapsesBurstIntoOneTrailingRefresh() {
@@ -245,50 +297,63 @@ final class FullscreenIntentDecisionTests: XCTestCase {
     /// 「548ms 提前量不够，这条路走不通」。
     func testPhysicalArrowIntrinsicFlagsDoNotBlockTheMatch() {
         let physicalControlLeft: CGEventFlags = [
-            .maskControl, .maskSecondaryFn, .maskNumericPad, .maskNonCoalesced
+            .maskControl, .maskSecondaryFn, .maskNumericPad, .maskNonCoalesced,
         ]
-        XCTAssertTrue(FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
-            keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
-            flags: physicalControlLeft,
-            isRepeat: false
-        ))
-        XCTAssertTrue(FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
-            keyCode: FullscreenSpaceSwitchDecision.rightArrowKeyCode,
-            flags: physicalControlLeft,
-            isRepeat: false
-        ))
+        XCTAssertTrue(
+            FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
+                keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
+                flags: physicalControlLeft,
+                isRepeat: false
+            )
+        )
+        XCTAssertTrue(
+            FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
+                keyCode: FullscreenSpaceSwitchDecision.rightArrowKeyCode,
+                flags: physicalControlLeft,
+                isRepeat: false
+            )
+        )
     }
 
     func testSpaceSwitchArrowRejectsEveryOtherShape() {
         let intrinsic: CGEventFlags = [.maskSecondaryFn, .maskNumericPad, .maskNonCoalesced]
         // 没按 Control
-        XCTAssertFalse(FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
-            keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
-            flags: intrinsic,
-            isRepeat: false
-        ))
+        XCTAssertFalse(
+            FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
+                keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
+                flags: intrinsic,
+                isRepeat: false
+            )
+        )
         // 多带了别的修饰键
         for extra: CGEventFlags in [.maskCommand, .maskAlternate, .maskShift, .maskHelp] {
-            XCTAssertFalse(FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
-                keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
-                flags: intrinsic.union([.maskControl]).union(extra),
-                isRepeat: false
-            ), "\(extra) 不该放行")
+            XCTAssertFalse(
+                FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
+                    keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
+                    flags: intrinsic.union([.maskControl]).union(extra),
+                    isRepeat: false
+                ),
+                "\(extra) 不该放行"
+            )
         }
         // 上下方向键不是切空间
         for keyCode in [CGKeyCode(125), CGKeyCode(126)] {
-            XCTAssertFalse(FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
-                keyCode: keyCode,
-                flags: intrinsic.union([.maskControl]),
-                isRepeat: false
-            ))
+            XCTAssertFalse(
+                FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
+                    keyCode: keyCode,
+                    flags: intrinsic.union([.maskControl]),
+                    isRepeat: false
+                )
+            )
         }
         // 长按重复不再触发
-        XCTAssertFalse(FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
-            keyCode: FullscreenSpaceSwitchDecision.rightArrowKeyCode,
-            flags: intrinsic.union([.maskControl]),
-            isRepeat: true
-        ))
+        XCTAssertFalse(
+            FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
+                keyCode: FullscreenSpaceSwitchDecision.rightArrowKeyCode,
+                flags: intrinsic.union([.maskControl]),
+                isRepeat: true
+            )
+        )
     }
 
     func testArrowDirectionMapsKeyCodes() {
@@ -296,14 +361,16 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         XCTAssertEqual(
             FullscreenSpaceSwitchDecision.arrowDirection(
                 keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
-                flags: physical, isRepeat: false
+                flags: physical,
+                isRepeat: false
             ),
             .left
         )
         XCTAssertEqual(
             FullscreenSpaceSwitchDecision.arrowDirection(
                 keyCode: FullscreenSpaceSwitchDecision.rightArrowKeyCode,
-                flags: physical, isRepeat: false
+                flags: physical,
+                isRepeat: false
             ),
             .right
         )
@@ -330,9 +397,9 @@ final class FullscreenIntentDecisionTests: XCTestCase {
     }
 
     func testNeighborGateHandlesEdgesAndUnknownCurrentSpace() {
-        XCTAssertFalse(layout(current: 1).neighborIsFullscreen(.left))   // 最左边没有左邻
+        XCTAssertFalse(layout(current: 1).neighborIsFullscreen(.left))  // 最左边没有左邻
         XCTAssertFalse(layout(current: 4).neighborIsFullscreen(.right))  // 最右边没有右邻
-        XCTAssertFalse(layout(current: 99).hasAnyFullscreenNeighbor)     // 当前空间不在列表里
+        XCTAssertFalse(layout(current: 99).hasAnyFullscreenNeighbor)  // 当前空间不在列表里
     }
 
     // 2026-08-31 补：闸只属于「站在桌面上的人」。当前已在全屏空间时不预测——
@@ -357,12 +424,14 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         var tracker = SpaceSwipeTracker()
         XCTAssertNil(tracker.consume(touches: 3, x: 0.5, y: 0.5, at: 0, naturalScrolling: true))
         XCTAssertEqual(
-            tracker.consume(touches: 3, x: 0.3, y: 0.5, at: 0, naturalScrolling: true), .right
+            tracker.consume(touches: 3, x: 0.3, y: 0.5, at: 0, naturalScrolling: true),
+            .right
         )
         tracker.reset()
         XCTAssertNil(tracker.consume(touches: 3, x: 0.5, y: 0.5, at: 0, naturalScrolling: false))
         XCTAssertEqual(
-            tracker.consume(touches: 3, x: 0.3, y: 0.5, at: 0, naturalScrolling: false), .left
+            tracker.consume(touches: 3, x: 0.3, y: 0.5, at: 0, naturalScrolling: false),
+            .left
         )
     }
 
@@ -413,7 +482,6 @@ final class FullscreenIntentDecisionTests: XCTestCase {
             buttonEnabled: buttonEnabled
         )
     }
-
 
     // MARK: - 多屏（2026-09-02）
 

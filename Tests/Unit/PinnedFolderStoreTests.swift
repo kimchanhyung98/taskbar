@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 @MainActor
@@ -20,8 +21,10 @@ final class PinnedFolderStoreTests: XCTestCase {
         let store = PinnedFolderStore(defaults: defaults)
         store.seedDownloadsForFreshInstall(lineage: .pristine, downloadsURL: downloads)
         XCTAssertEqual(store.folderPaths, [downloads.path])
-        XCTAssertTrue(store.isUnopenedSeed(downloads.path),
-                      "the seed must stay unread until the user opens it, or launch raises the Downloads access prompt")
+        XCTAssertTrue(
+            store.isUnopenedSeed(downloads.path),
+            "the seed must stay unread until the user opens it, or launch raises the Downloads access prompt"
+        )
         // Both survive a relaunch.
         let relaunched = PinnedFolderStore(defaults: defaults)
         XCTAssertEqual(relaunched.folderPaths, [downloads.path])

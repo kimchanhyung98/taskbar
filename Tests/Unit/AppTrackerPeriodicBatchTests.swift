@@ -114,7 +114,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
 
     func testQuiescentPidIsSkippedOnSecondBatch() async {
         let reader = PeriodicBatchReader(resultsByPID: [
-            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")]),
+            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")])
         ])
         let tracker = AppTracker(
             reader: reader,
@@ -131,13 +131,13 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         // 第二轮：无事件、CG 集不变、上一轮无变化 → 跳过，连 pending 都不注册。
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
-        await waitUntil(timeoutNanoseconds: 300_000_000) { reader.readCount > 1 }   // 短暂等待以证明确实没有读发生
+        await waitUntil(timeoutNanoseconds: 300_000_000) { reader.readCount > 1 }  // 短暂等待以证明确实没有读发生
         XCTAssertEqual(reader.readCount, 1)
     }
 
     func testMinimizeEventReopensGate() async {
         let reader = PeriodicBatchReader(resultsByPID: [
-            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")]),
+            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")])
         ])
         let tracker = AppTracker(
             reader: reader,
@@ -162,7 +162,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
 
     func testCGSetChangeReopensGate() async {
         let reader = PeriodicBatchReader(resultsByPID: [
-            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")]),
+            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")])
         ])
         let tracker = AppTracker(
             reader: reader,
@@ -217,7 +217,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
     func testRefreshDueForcesReadAfterMaxSkipInterval() async {
         let uptime = UptimeBox(value: 1000)
         let reader = PeriodicBatchReader(resultsByPID: [
-            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")]),
+            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")])
         ])
         let tracker = AppTracker(
             reader: reader,
@@ -303,15 +303,21 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         uptime: UptimeBox? = nil
     ) -> AppTracker {
         let reader = PeriodicBatchReader(resultsByPID: [
-            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")]),
+            pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")])
         ])
         let snapshot = cgSnapshot()
         let box = uptime
         return AppTracker(
             reader: reader,
             processProvider: BatchFixedProcessProvider(),
-            cgSnapshotProvider: { counters.noteCapture(); return snapshot },
-            onScreenWindowIDsProvider: { counters.noteProbe(); return probeBox.value },
+            cgSnapshotProvider: {
+                counters.noteCapture()
+                return snapshot
+            },
+            onScreenWindowIDsProvider: {
+                counters.noteProbe()
+                return probeBox.value
+            },
             eventAXAsyncEnabled: true,
             cgSnapshotReuseEnabled: reuseEnabled,
             uptimeProvider: { box?.value ?? 1000 }
@@ -329,11 +335,11 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
         tracker.setObserverActiveForTesting(pid: pidA, active: true)
 
-        await runEventRead(tracker)          // 无缓存 → 探针 + 现拍，缓存接上
+        await runEventRead(tracker)  // 无缓存 → 探针 + 现拍，缓存接上
         XCTAssertNotNil(tracker.cgSnapshotCacheForTesting())
         let capturesAfterFirst = counters.captures
 
-        await runEventRead(tracker)          // 安静 tick：探针相同 → 复用，全拍数不增
+        await runEventRead(tracker)  // 安静 tick：探针相同 → 复用，全拍数不增
         XCTAssertEqual(counters.captures, capturesAfterFirst)
     }
 
@@ -347,7 +353,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         await runEventRead(tracker)
         let capturesAfterFirst = counters.captures
 
-        probeBox.value = [cgWindowA, cgWindowB]   // on-screen 集变了（如切了标签）
+        probeBox.value = [cgWindowA, cgWindowB]  // on-screen 集变了（如切了标签）
         await runEventRead(tracker)
         XCTAssertEqual(counters.captures, capturesAfterFirst + 1)
     }
@@ -370,7 +376,9 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         let counters = CGCallCounters()
         let uptime = UptimeBox(value: 1000)
         let tracker = makeCountingTracker(
-            probeBox: ProbeBox(value: [cgWindowA]), counters: counters, uptime: uptime
+            probeBox: ProbeBox(value: [cgWindowA]),
+            counters: counters,
+            uptime: uptime
         )
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
         tracker.setObserverActiveForTesting(pid: pidA, active: true)
@@ -386,7 +394,9 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
     func testKillSwitchCapturesEveryTimeAndNeverProbes() async {
         let counters = CGCallCounters()
         let tracker = makeCountingTracker(
-            reuseEnabled: false, probeBox: ProbeBox(value: [cgWindowA]), counters: counters
+            reuseEnabled: false,
+            probeBox: ProbeBox(value: [cgWindowA]),
+            counters: counters
         )
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
         tracker.setObserverActiveForTesting(pid: pidA, active: true)
@@ -409,19 +419,29 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
             pidA: .success([
                 makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window"),
                 makeSnapshot(pid: pidA, cgWindowID: cgWindowB, title: "Raised"),
-            ]),
+            ])
         ])
-        let table = SnapshotBox(value: AppTrackerCGWindowSnapshot(
-            allWindowIDs: [cgWindowA], onScreenWindowIDs: [cgWindowA],
-            windowIDsByPID: [pidA: [cgWindowA]], alphaByWindowID: [:],
-            belowNormalLayerWindowIDs: [cgWindowB]
-        ))
+        let table = SnapshotBox(
+            value: AppTrackerCGWindowSnapshot(
+                allWindowIDs: [cgWindowA],
+                onScreenWindowIDs: [cgWindowA],
+                windowIDsByPID: [pidA: [cgWindowA]],
+                alphaByWindowID: [:],
+                belowNormalLayerWindowIDs: [cgWindowB]
+            )
+        )
         let onScreen: Set<CGWindowID> = [cgWindowA]
         let tracker = AppTracker(
             reader: reader,
             processProvider: BatchFixedProcessProvider(),
-            cgSnapshotProvider: { counters.noteCapture(); return table.value },
-            onScreenWindowIDsProvider: { counters.noteProbe(); return onScreen },
+            cgSnapshotProvider: {
+                counters.noteCapture()
+                return table.value
+            },
+            onScreenWindowIDsProvider: {
+                counters.noteProbe()
+                return onScreen
+            },
             eventAXAsyncEnabled: true,
             cgSnapshotReuseEnabled: true,
             uptimeProvider: { 1000 }
@@ -429,15 +449,17 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
         tracker.setObserverActiveForTesting(pid: pidA, active: true)
 
-        await runEventRead(tracker)          // primes the cache; B is on the desktop layer → no seat
+        await runEventRead(tracker)  // primes the cache; B is on the desktop layer → no seat
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowB])
         let tokenA = tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA]?.token
         let capturesAfterFirst = counters.captures
 
         // B rises to layer 0 while off-screen: the layer-0 on-screen probe does not change.
         table.value = AppTrackerCGWindowSnapshot(
-            allWindowIDs: [cgWindowA, cgWindowB], onScreenWindowIDs: [cgWindowA],
-            windowIDsByPID: [pidA: [cgWindowA, cgWindowB]], alphaByWindowID: [:]
+            allWindowIDs: [cgWindowA, cgWindowB],
+            onScreenWindowIDs: [cgWindowA],
+            windowIDsByPID: [pidA: [cgWindowA, cgWindowB]],
+            alphaByWindowID: [:]
         )
         await runEventRead(tracker)
 
@@ -453,7 +475,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
             pidA: .success([
                 makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window"),
                 makeSnapshot(pid: pidA, cgWindowID: cgWindowB, title: ""),
-            ]),
+            ])
         ])
         let tracker = AppTracker(
             reader: reader,
@@ -466,11 +488,15 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
         XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowB])
 
-        tracker.runPeriodicBatchForTesting(cgSnapshot: AppTrackerCGWindowSnapshot(
-            allWindowIDs: [cgWindowA], onScreenWindowIDs: [cgWindowA],
-            windowIDsByPID: [pidA: [cgWindowA]], alphaByWindowID: [:],
-            belowNormalLayerWindowIDs: [cgWindowB]
-        ))
+        tracker.runPeriodicBatchForTesting(
+            cgSnapshot: AppTrackerCGWindowSnapshot(
+                allWindowIDs: [cgWindowA],
+                onScreenWindowIDs: [cgWindowA],
+                windowIDsByPID: [pidA: [cgWindowA]],
+                alphaByWindowID: [:],
+                belowNormalLayerWindowIDs: [cgWindowB]
+            )
+        )
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowB])
         XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA])
@@ -482,7 +508,10 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
     func testWindowDestroyedUsesTimedBackgroundReadNeverUntimedMainActorRead() async {
         let reader = PeriodicBatchReader(resultsByPID: [pidA: .success([])])
         let emptyCG = AppTrackerCGWindowSnapshot(
-            allWindowIDs: [], onScreenWindowIDs: [], windowIDsByPID: [:], alphaByWindowID: [:]
+            allWindowIDs: [],
+            onScreenWindowIDs: [],
+            windowIDsByPID: [:],
+            alphaByWindowID: [:]
         )
         let tracker = AppTracker(
             reader: reader,
@@ -528,9 +557,13 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         )
         var app = makeApp(pid: pidA, cgWindowID: hidden)
         app.windowsByID[minimized] = WindowEntry(
-            cgWindowID: minimized, token: "tabgrp-\(pidA)-s2", title: "Other",
+            cgWindowID: minimized,
+            token: "tabgrp-\(pidA)-s2",
+            title: "Other",
             bounds: CGRect(x: 10, y: 20, width: 500, height: 400),
-            isMinimized: false, isFocused: false, everSeenVisible: true
+            isMinimized: false,
+            isFocused: false,
+            everSeenVisible: true
         )
         app.windowOrder.append(minimized)
         tracker.installFixtureForTesting(app)
@@ -539,9 +572,9 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertTrue(tracker.hasPendingEventReadForTesting(pid: pidA))
         tracker.minimizeForTesting(pid: pidA, cgWindowID: minimized)
 
-        reader.releaseOne()   // the destroy's read lands as skipped (generation moved)
+        reader.releaseOne()  // the destroy's read lands as skipped (generation moved)
         await waitUntil { reader.readCount == 2 }
-        reader.releaseOne()   // the follow-up read
+        reader.releaseOne()  // the follow-up read
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
 
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[hidden])
@@ -554,8 +587,12 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let log = IssueLog(directory: directory, enabled: true, schedulesTimer: false)
         let reader = PeriodicBatchReader(resultsByPID: [pidA: .unread(.cannotComplete)])
-        let tracker = AppTracker(issueLog: log, reader: reader, processProvider: BatchFixedProcessProvider(),
-                                 eventAXAsyncEnabled: true)
+        let tracker = AppTracker(
+            issueLog: log,
+            reader: reader,
+            processProvider: BatchFixedProcessProvider(),
+            eventAXAsyncEnabled: true
+        )
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
         for round in 1...6 {
             tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
@@ -580,13 +617,24 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("build/issue-log-tests/\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let log = IssueLog(directory: directory, enabled: true, schedulesTimer: false)
-        let inventory = WindowInventoryAnomalyLog(configuration: .init(enabled: false, directoryURL: directory,
-                                                                      maxFileSize: 1024, archiveCount: 1))
+        let inventory = WindowInventoryAnomalyLog(
+            configuration: .init(
+                enabled: false,
+                directoryURL: directory,
+                maxFileSize: 1024,
+                archiveCount: 1
+            )
+        )
         let reader = PeriodicBatchReader(resultsByPID: [
             pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Private new window")])
         ])
-        let tracker = AppTracker(inventoryLog: inventory, issueLog: log, reader: reader,
-                                 processProvider: BatchFixedProcessProvider(), eventAXAsyncEnabled: true)
+        let tracker = AppTracker(
+            inventoryLog: inventory,
+            issueLog: log,
+            reader: reader,
+            processProvider: BatchFixedProcessProvider(),
+            eventAXAsyncEnabled: true
+        )
         var app = makeApp(pid: pidA, cgWindowID: cgWindowA)
         app.windowsByID = [:]
         app.windowOrder = []
@@ -710,11 +758,27 @@ private final class CGCallCounters: @unchecked Sendable {
     private var captureCount = 0
     private var probeCount = 0
 
-    func noteCapture() { lock.lock(); captureCount += 1; lock.unlock() }
-    func noteProbe() { lock.lock(); probeCount += 1; lock.unlock() }
+    func noteCapture() {
+        lock.lock()
+        captureCount += 1
+        lock.unlock()
+    }
+    func noteProbe() {
+        lock.lock()
+        probeCount += 1
+        lock.unlock()
+    }
 
-    var captures: Int { lock.lock(); defer { lock.unlock() }; return captureCount }
-    var probes: Int { lock.lock(); defer { lock.unlock() }; return probeCount }
+    var captures: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return captureCount
+    }
+    var probes: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return probeCount
+    }
 }
 
 private final class ProbeBox: @unchecked Sendable {
@@ -724,8 +788,16 @@ private final class ProbeBox: @unchecked Sendable {
     init(value: Set<CGWindowID>) { self.storage = value }
 
     var value: Set<CGWindowID> {
-        get { lock.lock(); defer { lock.unlock() }; return storage }
-        set { lock.lock(); storage = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            storage = newValue
+            lock.unlock()
+        }
     }
 }
 
@@ -736,8 +808,16 @@ private final class SnapshotBox: @unchecked Sendable {
     init(value: AppTrackerCGWindowSnapshot) { self.storage = value }
 
     var value: AppTrackerCGWindowSnapshot {
-        get { lock.lock(); defer { lock.unlock() }; return storage }
-        set { lock.lock(); storage = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            storage = newValue
+            lock.unlock()
+        }
     }
 }
 
@@ -750,8 +830,16 @@ private final class UptimeBox: @unchecked Sendable {
     }
 
     var value: TimeInterval {
-        get { lock.lock(); defer { lock.unlock() }; return storage }
-        set { lock.lock(); storage = newValue; lock.unlock() }
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            storage = newValue
+            lock.unlock()
+        }
     }
 }
 

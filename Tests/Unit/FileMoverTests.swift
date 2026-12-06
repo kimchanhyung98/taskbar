@@ -5,7 +5,7 @@ final class FileMoverTests: XCTestCase {
     private var roots: [URL] = []
 
     override func tearDownWithError() throws {
-        roots.forEach { try? FileManager.default.removeItem(at: $0) }
+        for root in roots { try? FileManager.default.removeItem(at: root) }
         roots.removeAll()
         try super.tearDownWithError()
     }
@@ -122,10 +122,13 @@ final class FileMoverTests: XCTestCase {
         fs.failCopyFor = first.path
 
         var temporaryIndex = 0
-        let result = FileMover(fileSystem: fs, temporaryName: { _ in
-            defer { temporaryIndex += 1 }
-            return ".temp-\(temporaryIndex)"
-        }).move([first, second], into: destination)
+        let result = FileMover(
+            fileSystem: fs,
+            temporaryName: { _ in
+                defer { temporaryIndex += 1 }
+                return ".temp-\(temporaryIndex)"
+            }
+        ).move([first, second], into: destination)
 
         XCTAssertEqual(result.failed, [first])
         XCTAssertEqual(result.succeeded, [second])
@@ -169,7 +172,7 @@ private final class FakeFileSystem: FileMovingFileSystem {
 
     func copyItem(at source: URL, to destination: URL) throws {
         copyCalls.append((source, destination))
-        existing.insert(destination.path) // 模拟复制已产生部分临时内容后失败。
+        existing.insert(destination.path)  // 模拟复制已产生部分临时内容后失败。
         if let createDuringCopy { existing.insert(createDuringCopy) }
         if failCopyFor == source.path { throw Failure.requested }
     }

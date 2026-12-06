@@ -10,7 +10,7 @@ final class FinderP0Tests: XCTestCase {
             SystemObservation.ObservationKind.unchanged,
             .unhidden,
             .minimized,
-            .hidden
+            .hidden,
         ] {
             merged = ObservationKindMergeRule.preferred(merged, kind)
         }
@@ -983,7 +983,7 @@ final class FinderP0Tests: XCTestCase {
 
         for bounds in [
             CGRect(x: 0, y: 0, width: 79, height: 40),
-            CGRect(x: 0, y: 0, width: 80, height: 39)
+            CGRect(x: 0, y: 0, width: 80, height: 39),
         ] {
             XCTAssertEqual(
                 policy.evaluate(
@@ -1299,7 +1299,8 @@ final class FinderP0Tests: XCTestCase {
                     title: "天气预报",
                     bounds: CGRect(x: 188, y: 38, width: 180, height: 180),
                     activationPolicy: .accessory,
-                    executablePath: "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+                    executablePath:
+                        "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
                 )
             ),
             .filter
@@ -1314,7 +1315,8 @@ final class FinderP0Tests: XCTestCase {
                 candidate(
                     title: "Share Extension",
                     activationPolicy: .regular,
-                    executablePath: "/System/Applications/App.app/Contents/PlugIns/ShareExtension.appex/Contents/MacOS/ShareExtension"
+                    executablePath:
+                        "/System/Applications/App.app/Contents/PlugIns/ShareExtension.appex/Contents/MacOS/ShareExtension"
                 )
             ),
             .filter
@@ -1342,7 +1344,8 @@ final class FinderP0Tests: XCTestCase {
                     title: nil,
                     subrole: kAXStandardWindowSubrole as String,
                     activationPolicy: .regular,
-                    executablePath: "/System/Applications/App.app/Contents/PlugIns/ShareExtension.appex/Contents/MacOS/ShareExtension"
+                    executablePath:
+                        "/System/Applications/App.app/Contents/PlugIns/ShareExtension.appex/Contents/MacOS/ShareExtension"
                 )
             ),
             .filter
@@ -1357,7 +1360,7 @@ final class FinderP0Tests: XCTestCase {
             "/System/Library/PrivateFrameworks/ChronoCore.framework/Support/chronod",
             "/System/Library/CoreServices/Dock.app/Contents/XPCServices/DockHelper.xpc/Contents/MacOS/DockHelper",
             "/System/Library/CoreServices/Dock.app/Contents/XPCServices/com.apple.dock.extra.xpc/Contents/MacOS/com.apple.dock.extra",
-            "/System/Library/CoreServices/ControlCenter.app/Contents/XPCServices/ControlCenterHelper.xpc/Contents/MacOS/ControlCenterHelper"
+            "/System/Library/CoreServices/ControlCenter.app/Contents/XPCServices/ControlCenterHelper.xpc/Contents/MacOS/ControlCenterHelper",
         ]
 
         for path in paths {
@@ -1696,7 +1699,7 @@ final class FinderP0Tests: XCTestCase {
         // （唯一 min=0 的那个），而不是 fallback 到最小 cgID 的 anchor——anchor 这里恰好
         // 落在一个被最小化的后台标签上，旧逻辑会显示错误标题。
         let frame = CGRect(x: 82, y: 107, width: 1191, height: 809)
-        let bgLow = WindowRecord(   // 最小 cgID = anchor，但它是后台（最小化）标签
+        let bgLow = WindowRecord(  // 最小 cgID = anchor，但它是后台（最小化）标签
             id: WindowID(rawValue: "cgw-249469"),
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
@@ -1808,8 +1811,13 @@ final class FinderP0Tests: XCTestCase {
 
         func record(_ id: WindowID, pid: Int32, status: WindowStatus) -> WindowRecord {
             WindowRecord(
-                id: id, appID: AppID(rawValue: "test-app"), pid: pid,
-                bundleIdentifier: nil, title: "Test", bounds: nil, status: status
+                id: id,
+                appID: AppID(rawValue: "test-app"),
+                pid: pid,
+                bundleIdentifier: nil,
+                title: "Test",
+                bounds: nil,
+                status: status
             )
         }
         func makeSnapshot(_ records: [WindowRecord]) -> DockSnapshot {
@@ -1820,54 +1828,73 @@ final class FinderP0Tests: XCTestCase {
         }
 
         let now = Date()
-        func superseded(predicted: WindowStatus, snapshot: DockSnapshot,
-                        optimisticStates: [String: OptimisticWindowState] = [:]) -> Bool {
+        func superseded(
+            predicted: WindowStatus,
+            snapshot: DockSnapshot,
+            optimisticStates: [String: OptimisticWindowState] = [:]
+        ) -> Bool {
             OptimisticWindowState.supersededByActiveSibling(
                 windowID: w1.rawValue,
                 state: OptimisticWindowState(status: predicted, createdAt: now),
-                now: now, optimisticStates: optimisticStates,
-                snapshot: snapshot, handoffGraceEnabled: true
+                now: now,
+                optimisticStates: optimisticStates,
+                snapshot: snapshot,
+                handoffGraceEnabled: true
             )
         }
 
         // 同 pid 兄弟已 .active → 顶替成立
-        XCTAssertTrue(superseded(
-            predicted: .active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
-        ))
+        XCTAssertTrue(
+            superseded(
+                predicted: .active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
+            )
+        )
         // 兄弟 .active 但属于别的 pid → 不算顶替
-        XCTAssertFalse(superseded(
-            predicted: .active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 2, status: .active)])
-        ))
+        XCTAssertFalse(
+            superseded(
+                predicted: .active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 2, status: .active)])
+            )
+        )
         // 没有任何兄弟 .active → 预测继续等兑现/超时
-        XCTAssertFalse(superseded(
-            predicted: .active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive)])
-        ))
+        XCTAssertFalse(
+            superseded(
+                predicted: .active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive)])
+            )
+        )
         // 预测不是 .active（minimize 类）→ 与兄弟状态无关，永不因顶替被清
-        XCTAssertFalse(superseded(
-            predicted: .minimized,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
-        ))
+        XCTAssertFalse(
+            superseded(
+                predicted: .minimized,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
+            )
+        )
         // 自己 .active 不算「兄弟」——兑现路径由 optimisticConfirmed 负责
-        XCTAssertFalse(superseded(
-            predicted: .active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .active)])
-        ))
+        XCTAssertFalse(
+            superseded(
+                predicted: .active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .active)])
+            )
+        )
         // 在飞折扣（2026-08-26）：兄弟快照 .active 但它自己有在飞的乐观 .minimized
         //（用户刚收起它）→ 那是残影，不算顶替者
-        XCTAssertFalse(superseded(
-            predicted: .active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)]),
-            optimisticStates: [w2.rawValue: OptimisticWindowState(status: .minimized, createdAt: now)]
-        ))
+        XCTAssertFalse(
+            superseded(
+                predicted: .active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)]),
+                optimisticStates: [w2.rawValue: OptimisticWindowState(status: .minimized, createdAt: now)]
+            )
+        )
         // 兄弟在飞的是乐观 .active（用户点了它）→ 快照 .active 可信，顶替照常成立
-        XCTAssertTrue(superseded(
-            predicted: .active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)]),
-            optimisticStates: [w2.rawValue: OptimisticWindowState(status: .active, createdAt: now)]
-        ))
+        XCTAssertTrue(
+            superseded(
+                predicted: .active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)]),
+                optimisticStates: [w2.rawValue: OptimisticWindowState(status: .active, createdAt: now)]
+            )
+        )
     }
 
     /// 还原宽限（2026-08-26）：还原出身的乐观 .active 在 1.5s 宽限内不被兄弟顶替清掉。
@@ -1880,8 +1907,13 @@ final class FinderP0Tests: XCTestCase {
         let w2 = WindowID(rawValue: "cg-restore-2")
         func record(_ id: WindowID, pid: Int32, status: WindowStatus) -> WindowRecord {
             WindowRecord(
-                id: id, appID: AppID(rawValue: "test-app"), pid: pid,
-                bundleIdentifier: nil, title: "Test", bounds: nil, status: status
+                id: id,
+                appID: AppID(rawValue: "test-app"),
+                pid: pid,
+                bundleIdentifier: nil,
+                title: "Test",
+                bounds: nil,
+                status: status
             )
         }
         func makeSnapshot(_ records: [WindowRecord]) -> DockSnapshot {
@@ -1898,49 +1930,76 @@ final class FinderP0Tests: XCTestCase {
         let restoreOrigin = OptimisticWindowState(status: .active, createdAt: now, focusHandoffGrace: true)
 
         // 还原出身 + 宽限内 + 无兄弟在飞 → 豁免，预测存活
-        XCTAssertFalse(OptimisticWindowState.supersededByActiveSibling(
-            windowID: w1.rawValue, state: restoreOrigin, now: now,
-            optimisticStates: [w1.rawValue: restoreOrigin],
-            snapshot: handoffSnapshot, handoffGraceEnabled: true
-        ))
+        XCTAssertFalse(
+            OptimisticWindowState.supersededByActiveSibling(
+                windowID: w1.rawValue,
+                state: restoreOrigin,
+                now: now,
+                optimisticStates: [w1.rawValue: restoreOrigin],
+                snapshot: handoffSnapshot,
+                handoffGraceEnabled: true
+            )
+        )
         // 非还原出身（普通激活）→ 顶替原语义照清
-        XCTAssertTrue(OptimisticWindowState.supersededByActiveSibling(
-            windowID: w1.rawValue,
-            state: OptimisticWindowState(status: .active, createdAt: now),
-            now: now, optimisticStates: [:],
-            snapshot: handoffSnapshot, handoffGraceEnabled: true
-        ))
+        XCTAssertTrue(
+            OptimisticWindowState.supersededByActiveSibling(
+                windowID: w1.rawValue,
+                state: OptimisticWindowState(status: .active, createdAt: now),
+                now: now,
+                optimisticStates: [:],
+                snapshot: handoffSnapshot,
+                handoffGraceEnabled: true
+            )
+        )
         // 过宽限 → 照清
-        XCTAssertTrue(OptimisticWindowState.supersededByActiveSibling(
-            windowID: w1.rawValue, state: restoreOrigin,
-            now: now.addingTimeInterval(OptimisticWindowState.handoffSupersessionGrace + 0.1),
-            optimisticStates: [w1.rawValue: restoreOrigin],
-            snapshot: handoffSnapshot, handoffGraceEnabled: true
-        ))
+        XCTAssertTrue(
+            OptimisticWindowState.supersededByActiveSibling(
+                windowID: w1.rawValue,
+                state: restoreOrigin,
+                now: now.addingTimeInterval(OptimisticWindowState.handoffSupersessionGrace + 0.1),
+                optimisticStates: [w1.rawValue: restoreOrigin],
+                snapshot: handoffSnapshot,
+                handoffGraceEnabled: true
+            )
+        )
         // 兄弟自己也持有乐观 .active（用户点了兄弟卡，焦点真被拿走）→ 照清
-        XCTAssertTrue(OptimisticWindowState.supersededByActiveSibling(
-            windowID: w1.rawValue, state: restoreOrigin, now: now,
-            optimisticStates: [
-                w1.rawValue: restoreOrigin,
-                w2.rawValue: OptimisticWindowState(status: .active, createdAt: now),
-            ],
-            snapshot: handoffSnapshot, handoffGraceEnabled: true
-        ))
+        XCTAssertTrue(
+            OptimisticWindowState.supersededByActiveSibling(
+                windowID: w1.rawValue,
+                state: restoreOrigin,
+                now: now,
+                optimisticStates: [
+                    w1.rawValue: restoreOrigin,
+                    w2.rawValue: OptimisticWindowState(status: .active, createdAt: now),
+                ],
+                snapshot: handoffSnapshot,
+                handoffGraceEnabled: true
+            )
+        )
         // 杀开关关 → 照清
-        XCTAssertTrue(OptimisticWindowState.supersededByActiveSibling(
-            windowID: w1.rawValue, state: restoreOrigin, now: now,
-            optimisticStates: [w1.rawValue: restoreOrigin],
-            snapshot: handoffSnapshot, handoffGraceEnabled: false
-        ))
+        XCTAssertTrue(
+            OptimisticWindowState.supersededByActiveSibling(
+                windowID: w1.rawValue,
+                state: restoreOrigin,
+                now: now,
+                optimisticStates: [w1.rawValue: restoreOrigin],
+                snapshot: handoffSnapshot,
+                handoffGraceEnabled: false
+            )
+        )
         // 没有兄弟被证实 .active → 核心判定就不成立，与豁免无关
-        XCTAssertFalse(OptimisticWindowState.supersededByActiveSibling(
-            windowID: w1.rawValue, state: restoreOrigin, now: now,
-            optimisticStates: [w1.rawValue: restoreOrigin],
-            snapshot: makeSnapshot([
-                record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive),
-            ]),
-            handoffGraceEnabled: true
-        ))
+        XCTAssertFalse(
+            OptimisticWindowState.supersededByActiveSibling(
+                windowID: w1.rawValue,
+                state: restoreOrigin,
+                now: now,
+                optimisticStates: [w1.rawValue: restoreOrigin],
+                snapshot: makeSnapshot([
+                    record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive),
+                ]),
+                handoffGraceEnabled: true
+            )
+        )
     }
 
     /// 系统预测证伪（2026-08-26）：交接预测落在实际已收起的窗上时（快照滞后 + 动画期 CG
@@ -1949,7 +2008,10 @@ final class FinderP0Tests: XCTestCase {
     func testSystemPredictionFalsifiedOnlyClearsSystemPredictions() {
         let now = Date()
         let prediction = OptimisticWindowState(
-            status: .active, createdAt: now, focusHandoffGrace: true, systemPredicted: true
+            status: .active,
+            createdAt: now,
+            focusHandoffGrace: true,
+            systemPredicted: true
         )
         let userRestore = OptimisticWindowState(status: .active, createdAt: now, focusHandoffGrace: true)
 
@@ -1961,10 +2023,12 @@ final class FinderP0Tests: XCTestCase {
         // 用户还原出身（非系统预测）→ 交替态正常在飞，绝不清
         XCTAssertFalse(OptimisticWindowState.systemPredictionFalsified(state: userRestore, actual: .minimized))
         // 非 .active 预测与证伪无关
-        XCTAssertFalse(OptimisticWindowState.systemPredictionFalsified(
-            state: OptimisticWindowState(status: .minimized, createdAt: now, systemPredicted: true),
-            actual: .inactive
-        ))
+        XCTAssertFalse(
+            OptimisticWindowState.systemPredictionFalsified(
+                state: OptimisticWindowState(status: .minimized, createdAt: now, systemPredicted: true),
+                actual: .inactive
+            )
+        )
     }
 
     /// 兄弟激活在飞（2026-08-25）：同 App 另一窗口的乐观 .active 尚未兑现 → toggle 的收起
@@ -1975,8 +2039,13 @@ final class FinderP0Tests: XCTestCase {
         let w2 = WindowID(rawValue: "cg-inflight-2")
         func record(_ id: WindowID, pid: Int32, status: WindowStatus) -> WindowRecord {
             WindowRecord(
-                id: id, appID: AppID(rawValue: "test-app"), pid: pid,
-                bundleIdentifier: nil, title: "Test", bounds: nil, status: status
+                id: id,
+                appID: AppID(rawValue: "test-app"),
+                pid: pid,
+                bundleIdentifier: nil,
+                title: "Test",
+                bounds: nil,
+                status: status
             )
         }
         func makeSnapshot(_ records: [WindowRecord]) -> DockSnapshot {
@@ -1989,26 +2058,37 @@ final class FinderP0Tests: XCTestCase {
         let optimisticW2Active = ["cg-inflight-2": OptimisticWindowState(status: .active, createdAt: Date())]
 
         // 纯函数：兄弟乐观 .active 未兑现 → 在飞
-        XCTAssertTrue(OptimisticWindowState.siblingActivationInFlight(
-            windowID: w1.rawValue, optimisticStates: optimisticW2Active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 1, status: .inactive)])
-        ))
+        XCTAssertTrue(
+            OptimisticWindowState.siblingActivationInFlight(
+                windowID: w1.rawValue,
+                optimisticStates: optimisticW2Active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 1, status: .inactive)])
+            )
+        )
         // 兄弟已兑现（快照 .active）→ 不在飞
-        XCTAssertFalse(OptimisticWindowState.siblingActivationInFlight(
-            windowID: w1.rawValue, optimisticStates: optimisticW2Active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
-        ))
+        XCTAssertFalse(
+            OptimisticWindowState.siblingActivationInFlight(
+                windowID: w1.rawValue,
+                optimisticStates: optimisticW2Active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
+            )
+        )
         // 兄弟属别的 pid → 不相干
-        XCTAssertFalse(OptimisticWindowState.siblingActivationInFlight(
-            windowID: w1.rawValue, optimisticStates: optimisticW2Active,
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 2, status: .inactive)])
-        ))
+        XCTAssertFalse(
+            OptimisticWindowState.siblingActivationInFlight(
+                windowID: w1.rawValue,
+                optimisticStates: optimisticW2Active,
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .active), record(w2, pid: 2, status: .inactive)])
+            )
+        )
         // 自己的乐观态不算兄弟
-        XCTAssertFalse(OptimisticWindowState.siblingActivationInFlight(
-            windowID: w1.rawValue,
-            optimisticStates: ["cg-inflight-1": OptimisticWindowState(status: .active, createdAt: Date())],
-            snapshot: makeSnapshot([record(w1, pid: 1, status: .active)])
-        ))
+        XCTAssertFalse(
+            OptimisticWindowState.siblingActivationInFlight(
+                windowID: w1.rawValue,
+                optimisticStates: ["cg-inflight-1": OptimisticWindowState(status: .active, createdAt: Date())],
+                snapshot: makeSnapshot([record(w1, pid: 1, status: .active)])
+            )
+        )
         // 规划接线：W1 快照 active + 前台，但 W2 激活在飞 → 降级为 activate
         XCTAssertEqual(
             planner.plan(
@@ -2072,8 +2152,13 @@ final class FinderP0Tests: XCTestCase {
         let t2 = WindowID(rawValue: "cg-restore-2")
         func record(_ id: WindowID, pid: Int32, status: WindowStatus) -> WindowRecord {
             WindowRecord(
-                id: id, appID: AppID(rawValue: "test-app"), pid: pid,
-                bundleIdentifier: nil, title: "Test", bounds: nil, status: status
+                id: id,
+                appID: AppID(rawValue: "test-app"),
+                pid: pid,
+                bundleIdentifier: nil,
+                title: "Test",
+                bounds: nil,
+                status: status
             )
         }
         func makeSnapshot(_ records: [WindowRecord]) -> DockSnapshot {
@@ -2085,22 +2170,46 @@ final class FinderP0Tests: XCTestCase {
         let target = record(t1, pid: 1, status: .minimized)
 
         // 没有任何兄弟 → 可预激活
-        XCTAssertTrue(MinimizedRestorePreActivation.canPreActivate(
-            snapshot: makeSnapshot([target]), target: target))
+        XCTAssertTrue(
+            MinimizedRestorePreActivation.canPreActivate(
+                snapshot: makeSnapshot([target]),
+                target: target
+            )
+        )
         // 兄弟也是最小化 → 可预激活
-        XCTAssertTrue(MinimizedRestorePreActivation.canPreActivate(
-            snapshot: makeSnapshot([target, record(t2, pid: 1, status: .minimized)]), target: target))
+        XCTAssertTrue(
+            MinimizedRestorePreActivation.canPreActivate(
+                snapshot: makeSnapshot([target, record(t2, pid: 1, status: .minimized)]),
+                target: target
+            )
+        )
         // 兄弟可见（inactive / active）→ 禁用
-        XCTAssertFalse(MinimizedRestorePreActivation.canPreActivate(
-            snapshot: makeSnapshot([target, record(t2, pid: 1, status: .inactive)]), target: target))
-        XCTAssertFalse(MinimizedRestorePreActivation.canPreActivate(
-            snapshot: makeSnapshot([target, record(t2, pid: 1, status: .active)]), target: target))
+        XCTAssertFalse(
+            MinimizedRestorePreActivation.canPreActivate(
+                snapshot: makeSnapshot([target, record(t2, pid: 1, status: .inactive)]),
+                target: target
+            )
+        )
+        XCTAssertFalse(
+            MinimizedRestorePreActivation.canPreActivate(
+                snapshot: makeSnapshot([target, record(t2, pid: 1, status: .active)]),
+                target: target
+            )
+        )
         // 兄弟 hidden → 保守禁用
-        XCTAssertFalse(MinimizedRestorePreActivation.canPreActivate(
-            snapshot: makeSnapshot([target, record(t2, pid: 1, status: .hidden)]), target: target))
+        XCTAssertFalse(
+            MinimizedRestorePreActivation.canPreActivate(
+                snapshot: makeSnapshot([target, record(t2, pid: 1, status: .hidden)]),
+                target: target
+            )
+        )
         // 别的 App 的可见窗口不算兄弟
-        XCTAssertTrue(MinimizedRestorePreActivation.canPreActivate(
-            snapshot: makeSnapshot([target, record(t2, pid: 2, status: .active)]), target: target))
+        XCTAssertTrue(
+            MinimizedRestorePreActivation.canPreActivate(
+                snapshot: makeSnapshot([target, record(t2, pid: 2, status: .active)]),
+                target: target
+            )
+        )
     }
 
     private func snapshot(windowID: WindowID, status: WindowStatus) -> DockSnapshot {

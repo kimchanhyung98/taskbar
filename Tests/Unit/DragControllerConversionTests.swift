@@ -20,7 +20,7 @@ final class DragControllerConversionTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        _ = NSApplication.shared   // 无宿主 app 的测试 bundle 里创建 NSPanel 前先起 AppKit
+        _ = NSApplication.shared  // 无宿主 app 的测试 bundle 里创建 NSPanel 前先起 AppKit
         let suite = "test-dragconv-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -38,31 +38,51 @@ final class DragControllerConversionTests: XCTestCase {
     }
 
     override func tearDown() {
-        controller.cancelDrag()   // 幂等收尾，防面板/监视器泄漏到下个用例
+        controller.cancelDrag()  // 幂等收尾，防面板/监视器泄漏到下个用例
         super.tearDown()
     }
 
     private func payload(_ source: DragSource, _ bid: String) -> DragPayload {
-        DragPayload(source: source, id: bid, bundleID: bid, item: nil,
-                    visualKind: .drawerIcon, canExternalDrop: true)
+        DragPayload(
+            source: source,
+            id: bid,
+            bundleID: bid,
+            item: nil,
+            visualKind: .drawerIcon,
+            canExternalDrop: true
+        )
     }
 
     /// 起拖必须带一张载体位图（拍不出来就不起拖，见 `DragController.beginDrag`）。
     /// 这些用例验的是成员关系与载荷，位图画什么无所谓，给一张 1×1 的就行。
     private func stubSnapshot(side: Int = 1) -> CarrierSnapshot {
-        let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 4 * side,
-                                space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        return CarrierSnapshot(image: context.makeImage()!,
-                               size: CGSize(width: side, height: side),
-                               contentSize: CGSize(width: side, height: side),
-                               scale: 1)
+        let context = CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: 4 * side,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        return CarrierSnapshot(
+            image: context.makeImage()!,
+            size: CGSize(width: side, height: side),
+            contentSize: CGSize(width: side, height: side),
+            scale: 1
+        )
     }
 
     private func begin(_ source: DragSource, _ bid: String, at point: CGPoint, surface: String? = nil) {
-        controller.beginDrag(payload: payload(source, bid), stripSurfaceID: surface, startScreenLocation: point,
-                             grabOffset: .zero, sourceScreenRect: .zero, pose: .resting,
-                             snapshot: stubSnapshot())
+        controller.beginDrag(
+            payload: payload(source, bid),
+            stripSurfaceID: surface,
+            startScreenLocation: point,
+            grabOffset: .zero,
+            sourceScreenRect: .zero,
+            pose: .resting,
+            snapshot: stubSnapshot()
+        )
     }
 
     /// 等一小段真实时间（跑 run loop），给 `DragLandingPlan.pickUpSettle` 那种按时间的推迟用。
@@ -103,7 +123,8 @@ final class DragControllerConversionTests: XCTestCase {
     /// 抽屉消息应用释放进消息区走的是另一条路（`convertDrawerToMessaging`），认领 / 放手必须同款：
     /// 漏掉放手，撤销后指针再进另一条 strip 的消息区就没人能释放；漏掉认领，两条 strip 每 tick 互相撤销。
     func testDrawerToMessagingClaimClearsOnRevert() {
-        messaging.mark("chat"); drawer.add("chat")
+        messaging.mark("chat")
+        drawer.add("chat")
         begin(.drawer, "chat", at: outsideZone)
         controller.claimStripSurface("strip-B")
         controller.convertDrawerToMessaging()
@@ -136,7 +157,7 @@ final class DragControllerConversionTests: XCTestCase {
         controller.noteStripEntered(surfaceID: "strip-B", displayUUID: "display-B")
         XCTAssertEqual(controller.activeStripSurfaceID, "strip-A", "进框不换手")
         XCTAssertTrue(controller.stripSlotCollapsed, "B 没认领，进它的框不重开")
-        controller.claimStripSurface("strip-B", displayUUID: "display-B")   // 指针到了 B 屏
+        controller.claimStripSurface("strip-B", displayUUID: "display-B")  // 指针到了 B 屏
         controller.noteStripEntered(surfaceID: "strip-B", displayUUID: "display-B")
         XCTAssertFalse(controller.stripSlotCollapsed, "认领的 B 条让位")
         controller.noteStripLeft(surfaceID: "strip-B")
@@ -178,7 +199,7 @@ final class DragControllerConversionTests: XCTestCase {
         begin(.strip, "com.example.a", at: outsideZone, surface: "strip-A")
         controller.setLandingAnchor(CGRect(x: 400, y: 400, width: 40, height: 54), owner: .strip)
         controller.noteStripLeft(surfaceID: "strip-A")
-        controller.setLandingAnchor(nil, owner: .strip)   // 合拢后条上报不出槽位
+        controller.setLandingAnchor(nil, owner: .strip)  // 合拢后条上报不出槽位
         controller.endDrag()
         XCTAssertFalse(controller.stripSlotCollapsed, "松手即重开槽")
         XCTAssertNotNil(controller.landing, "有最后已知槽位就飞，不瞬移")
@@ -190,9 +211,15 @@ final class DragControllerConversionTests: XCTestCase {
     func testStashReleaseKeepsTheSlotCollapsedUntilLanding() {
         let stashing = makeStashingController()
         defer { stashing.cancelDrag() }
-        stashing.beginDrag(payload: payload(.strip, "app"), stripSurfaceID: "strip-A",
-                           startScreenLocation: insideZone, grabOffset: .zero, sourceScreenRect: .zero,
-                           pose: .resting, snapshot: stubSnapshot())
+        stashing.beginDrag(
+            payload: payload(.strip, "app"),
+            stripSurfaceID: "strip-A",
+            startScreenLocation: insideZone,
+            grabOffset: .zero,
+            sourceScreenRect: .zero,
+            pose: .resting,
+            snapshot: stubSnapshot()
+        )
         waitUntil { stashing.hiddenSlotPayload != nil }
         stashing.noteStripLeft(surfaceID: "strip-A")
         XCTAssertTrue(stashing.stripSlotCollapsed)
@@ -241,9 +268,14 @@ final class DragControllerConversionTests: XCTestCase {
     func testPreparedCandidateArmsImmediately() {
         let slot = CGRect(x: 100, y: 10, width: 40, height: 54)
         controller.prepareCandidate(payloadID: "app", sourceScreenRect: slot, snapshot: stubSnapshot())
-        controller.beginDrag(payload: payload(.strip, "app"), startScreenLocation: outsideZone,
-                             grabOffset: .zero, sourceScreenRect: slot, pose: .resting,
-                             snapshot: nil)   // 有候选就不该再拍：这里传 nil 也必须能起拖
+        controller.beginDrag(
+            payload: payload(.strip, "app"),
+            startScreenLocation: outsideZone,
+            grabOffset: .zero,
+            sourceScreenRect: slot,
+            pose: .resting,
+            snapshot: nil
+        )  // 有候选就不该再拍：这里传 nil 也必须能起拖
         XCTAssertNotNil(controller.draggingPayload)
         XCTAssertEqual(controller.hiddenSlotPayload?.bundleID, "app", "当轮就藏卡")
         XCTAssertFalse(controller.hoverFrozen)
@@ -292,16 +324,18 @@ final class DragControllerConversionTests: XCTestCase {
         begin(.strip, "com.example.a", at: outsideZone, surface: "strip-A")
         controller.setLandingAnchor(CGRect(x: 400, y: 400, width: 40, height: 54), owner: .strip)
         controller.noteStripLeft(surfaceID: "strip-A")
-        controller.setLandingAnchor(nil, owner: .strip)   // A 合拢后报不出槽位
-        controller.claimStripSurface("strip-B", displayUUID: "display-B")   // 指针到了 B 屏
+        controller.setLandingAnchor(nil, owner: .strip)  // A 合拢后报不出槽位
+        controller.claimStripSurface("strip-B", displayUUID: "display-B")  // 指针到了 B 屏
         controller.endDrag()
         XCTAssertFalse(controller.stripSlotCollapsed, "松手即重开槽（在 B 条上）")
         guard let held = controller.landing else { return XCTFail("要有一段原地按住的飞行") }
         XCTAssertEqual(held.kind, .returnToSlot)
         XCTAssertTrue(held.flight.isStationary, "不认 A 条的旧槽位")
         // B 条下一轮提交报上真锚点 → 按住期内整段替换
-        controller.setLandingAnchor(CGRect(x: outsideZone.x + 200, y: outsideZone.y, width: 40, height: 54),
-                                    owner: .strip)
+        controller.setLandingAnchor(
+            CGRect(x: outsideZone.x + 200, y: outsideZone.y, width: 40, height: 54),
+            owner: .strip
+        )
         guard let flying = controller.landing else { return XCTFail("锚点来了还得在飞") }
         XCTAssertFalse(flying.flight.isStationary, "换成朝 B 条那格的飞行")
         XCTAssertEqual(flying.token, held.token, "同一次落地，不是新的一次")
@@ -339,8 +373,10 @@ final class DragControllerConversionTests: XCTestCase {
         waitUntil { controller.hiddenSlotPayload != nil }
         XCTAssertTrue(controller.hoverSuppressed, "拎着的时候整条不判悬停")
 
-        controller.setLandingAnchor(CGRect(x: outsideZone.x + 200, y: outsideZone.y, width: 40, height: 54),
-                                    owner: .strip)
+        controller.setLandingAnchor(
+            CGRect(x: outsideZone.x + 200, y: outsideZone.y, width: 40, height: 54),
+            owner: .strip
+        )
         controller.endDrag()
         XCTAssertNotNil(controller.landing, "起飞了")
         XCTAssertFalse(controller.hoverSuppressed, "飞行期不再整条压制——别的卡要能悬停")
@@ -411,7 +447,10 @@ final class DragControllerConversionTests: XCTestCase {
         flyBack(from: outsideZone)
         XCTAssertTrue(controller.regrabLanding(at: outsideZone, requireHit: false))
         // 真机上重抓那一下 `pointerMoves` 一发，任务条就把卡槽帧重新报上来；这里替它报。
-        controller.setLandingAnchor(CGRect(x: outsideZone.x + 200, y: outsideZone.y, width: 40, height: 54), owner: .strip)
+        controller.setLandingAnchor(
+            CGRect(x: outsideZone.x + 200, y: outsideZone.y, width: 40, height: 54),
+            owner: .strip
+        )
         controller.endDrag()
         XCTAssertEqual(clicks.map(\.bundleID), ["app"])
         XCTAssertNotNil(controller.landing, "点完图标接着飞回卡槽")
@@ -441,17 +480,27 @@ final class DragControllerConversionTests: XCTestCase {
     // MARK: - 松在胶囊上收纳 = 吸进胶囊（owner 2026-08-19：收纳后图标往任务条那头飘一段再消失）
 
     private func makeStashingController() -> DragController {
-        DragController(drawerStore: drawer, messagingStore: messaging, membershipController: membership,
-                       dropZonesProvider: { [dropZone] _ in [dropZone] },
-                       screensProvider: { NSScreen.screens },
-                       stashTargetProvider: { CGRect(x: 40, y: 40, width: 20, height: 20) })
+        DragController(
+            drawerStore: drawer,
+            messagingStore: messaging,
+            membershipController: membership,
+            dropZonesProvider: { [dropZone] _ in [dropZone] },
+            screensProvider: { NSScreen.screens },
+            stashTargetProvider: { CGRect(x: 40, y: 40, width: 20, height: 20) }
+        )
     }
 
     func testStripDropOnCapsuleFliesIntoTheCapsuleAndNeverRetargets() {
         let stashing = makeStashingController()
         defer { stashing.cancelDrag() }
-        stashing.beginDrag(payload: payload(.strip, "app"), startScreenLocation: insideZone,
-                           grabOffset: .zero, sourceScreenRect: .zero, pose: .resting, snapshot: stubSnapshot())
+        stashing.beginDrag(
+            payload: payload(.strip, "app"),
+            startScreenLocation: insideZone,
+            grabOffset: .zero,
+            sourceScreenRect: .zero,
+            pose: .resting,
+            snapshot: stubSnapshot()
+        )
         waitUntil { stashing.hiddenSlotPayload != nil }
         XCTAssertTrue(stashing.isOverDropZone)
         stashing.endDrag()
@@ -485,11 +534,16 @@ final class DragControllerConversionTests: XCTestCase {
         // 重锚要等载体「抬起」，而抬起按显示帧计时——GitHub 的无头 runner 没有会刷新的显示器，
         // `carrierLifted` 永远不会变 true。本机照常跑；CI 上跳过，不改断言。
         try XCTSkipIf(ProcessInfo.processInfo.environment["CI"] != nil, "needs a refreshing display; skipped on CI")
-        controller.beginDrag(payload: payload(.strip, "app"), startScreenLocation: outsideZone,
-                             grabOffset: CGSize(width: 10, height: -6), sourceScreenRect: .zero,
-                             pose: .resting, snapshot: stubSnapshot(side: 4))
+        controller.beginDrag(
+            payload: payload(.strip, "app"),
+            startScreenLocation: outsideZone,
+            grabOffset: CGSize(width: 10, height: -6),
+            sourceScreenRect: .zero,
+            pose: .resting,
+            snapshot: stubSnapshot(side: 4)
+        )
         waitUntil { controller.hiddenSlotPayload != nil }
-        waitUntil { controller.carrierLifted }       // 抬起之后才允许重锚
+        waitUntil { controller.carrierLifted }  // 抬起之后才允许重锚
         XCTAssertTrue(controller.carrierLifted)
         controller.setCarrierSnapshot(stubSnapshot(side: 2), reanchor: true)
         XCTAssertEqual(controller.grabOffset.width, 5, accuracy: 0.0001)
@@ -529,7 +583,7 @@ final class DragControllerConversionTests: XCTestCase {
         messaging.mark("chat")
         begin(.messaging, "chat", at: outsideZone)
         controller.convertMessagingToDrawer()
-        controller.endDrag()   // 抽屉体内松手（不在外部投放区）
+        controller.endDrag()  // 抽屉体内松手（不在外部投放区）
         XCTAssertTrue(drawer.contains("chat"), "落定后仍是抽屉成员")
         XCTAssertNil(controller.draggingPayload)
         XCTAssertFalse(controller.isConvertedFromMessaging, "commit 清转换态")
@@ -564,7 +618,8 @@ final class DragControllerConversionTests: XCTestCase {
     // MARK: - 抽屉里的消息应用 → 消息区（临时释放）
 
     func testDrawerToMessagingReleaseRemovesMemberAndFlipsPayload() {
-        messaging.mark("chat"); drawer.add("chat")
+        messaging.mark("chat")
+        drawer.add("chat")
         begin(.drawer, "chat", at: outsideZone)
         controller.convertDrawerToMessaging()
         XCTAssertFalse(drawer.contains("chat"))
@@ -573,7 +628,8 @@ final class DragControllerConversionTests: XCTestCase {
     }
 
     func testDrawerToMessagingRevertRestoresDrawer() {
-        messaging.mark("chat"); drawer.add("chat")
+        messaging.mark("chat")
+        drawer.add("chat")
         begin(.drawer, "chat", at: outsideZone)
         controller.convertDrawerToMessaging()
         controller.revertDrawerToMessaging()
@@ -583,17 +639,19 @@ final class DragControllerConversionTests: XCTestCase {
     }
 
     func testDrawerToMessagingDropCommits() {
-        messaging.mark("chat"); drawer.add("chat")
+        messaging.mark("chat")
+        drawer.add("chat")
         begin(.drawer, "chat", at: outsideZone)
         controller.convertDrawerToMessaging()
-        controller.endDrag()   // 消息区内松手（非投放区）
+        controller.endDrag()  // 消息区内松手（非投放区）
         XCTAssertFalse(drawer.contains("chat"), "落定：已离开抽屉")
         XCTAssertTrue(messaging.contains("chat"), "消息 flag 原样")
         XCTAssertNil(controller.draggingPayload)
     }
 
     func testDrawerToMessagingCancelRollsBack() {
-        messaging.mark("chat"); drawer.add("chat")
+        messaging.mark("chat")
+        drawer.add("chat")
         begin(.drawer, "chat", at: outsideZone)
         controller.convertDrawerToMessaging()
         controller.cancelDrag()
@@ -602,8 +660,9 @@ final class DragControllerConversionTests: XCTestCase {
 
     /// 消息成员的抽屉图标在任务条（消息区范围外）松手 → 不走降级 unstash,留在抽屉（评审 P1-3）。
     func testMessagingMemberDrawerDragNeverFallbackUnstashes() {
-        messaging.mark("chat"); drawer.add("chat")
-        begin(.drawer, "chat", at: insideZone)   // 投放区内（任务条面板）
+        messaging.mark("chat")
+        drawer.add("chat")
+        begin(.drawer, "chat", at: insideZone)  // 投放区内（任务条面板）
         controller.endDrag()
         XCTAssertTrue(drawer.contains("chat"))
     }
@@ -632,7 +691,8 @@ final class DragControllerConversionTests: XCTestCase {
     }
 
     func testDrawerToStripConvertAndRevertPreservesKept() {
-        drawer.add("app"); kept.add("app")
+        drawer.add("app")
+        kept.add("app")
         begin(.drawer, "app", at: outsideZone)
         controller.convertDrawerToStrip()
         XCTAssertFalse(drawer.contains("app"))
@@ -651,9 +711,11 @@ final class DragControllerConversionTests: XCTestCase {
         ["a", "b", "app"].forEach(drawer.add)
         func settled() -> Int {
             let delta = controller.drawerConversionDelta
-            return DrawerGridShape.settledCount(visibleIDs: drawer.bundleIDs,
-                                                convertedInID: delta.convertedInID,
-                                                convertedOutID: delta.convertedOutID)
+            return DrawerGridShape.settledCount(
+                visibleIDs: drawer.bundleIDs,
+                convertedInID: delta.convertedInID,
+                convertedOutID: delta.convertedOutID
+            )
         }
         begin(.drawer, "app", at: outsideZone)
         XCTAssertEqual(settled(), 3)
@@ -672,9 +734,11 @@ final class DragControllerConversionTests: XCTestCase {
         ["a", "b"].forEach(drawer.add)
         func settled() -> Int {
             let delta = controller.drawerConversionDelta
-            return DrawerGridShape.settledCount(visibleIDs: drawer.bundleIDs,
-                                                convertedInID: delta.convertedInID,
-                                                convertedOutID: delta.convertedOutID)
+            return DrawerGridShape.settledCount(
+                visibleIDs: drawer.bundleIDs,
+                convertedInID: delta.convertedInID,
+                convertedOutID: delta.convertedOutID
+            )
         }
         begin(.strip, "app", at: outsideZone)
         controller.convertStripToDrawer()
@@ -805,7 +869,7 @@ final class DragControllerConversionTests: XCTestCase {
 
     /// 2026-08-20：访达也能拖进抽屉，落定同样顺手勾上保留（与普通应用一视同仁）。
     func testFinderEntersKeptThroughDrop() {
-        kept.remove(FinderTaskbarPolicy.bundleID)   // 抵消 store 初始化时的一次性播种
+        kept.remove(FinderTaskbarPolicy.bundleID)  // 抵消 store 初始化时的一次性播种
         begin(.strip, FinderTaskbarPolicy.bundleID, at: insideZone)
         controller.endDrag()
         XCTAssertTrue(kept.contains(FinderTaskbarPolicy.bundleID))
@@ -817,8 +881,12 @@ final class DragControllerConversionTests: XCTestCase {
 extension DragControllerConversionTests {
     func testExternalDropHoldsUntilTheSlotIsReportedThenFliesThere() {
         let from = CGRect(x: 300, y: 300, width: 40, height: 40)
-        controller.beginExternalLanding(payload: payload(.drawer, "app"), snapshot: stubSnapshot(side: 4),
-                                        fromScreenRect: from, kind: .returnToSlot)
+        controller.beginExternalLanding(
+            payload: payload(.drawer, "app"),
+            snapshot: stubSnapshot(side: 4),
+            fromScreenRect: from,
+            kind: .returnToSlot
+        )
         guard let held = controller.landing else { return XCTFail("要有落位飞行") }
         XCTAssertEqual(held.kind, .returnToSlot)
         XCTAssertTrue(held.flight.isStationary, "格子还没报上来：原地按住")
@@ -831,8 +899,12 @@ extension DragControllerConversionTests {
     func testExternalDropOnTheCapsuleFliesIntoTheCapsule() {
         let stashing = makeStashingController()
         defer { stashing.cancelDrag() }
-        stashing.beginExternalLanding(payload: payload(.drawer, "app"), snapshot: stubSnapshot(side: 4),
-                                      fromScreenRect: CGRect(x: 300, y: 300, width: 64, height: 64), kind: .stash)
+        stashing.beginExternalLanding(
+            payload: payload(.drawer, "app"),
+            snapshot: stubSnapshot(side: 4),
+            fromScreenRect: CGRect(x: 300, y: 300, width: 64, height: 64),
+            kind: .stash
+        )
         guard let landing = stashing.landing else { return XCTFail("要有吸进胶囊的飞行") }
         XCTAssertEqual(landing.kind, .stash)
         XCTAssertEqual(landing.flight.toOpacity, 0)
@@ -841,15 +913,23 @@ extension DragControllerConversionTests {
 
     func testExternalDropNeverInterruptsADragOfOurOwn() {
         begin(.strip, "card", at: outsideZone)
-        controller.beginExternalLanding(payload: payload(.drawer, "app"), snapshot: stubSnapshot(side: 4),
-                                        fromScreenRect: CGRect(x: 300, y: 300, width: 40, height: 40), kind: .returnToSlot)
+        controller.beginExternalLanding(
+            payload: payload(.drawer, "app"),
+            snapshot: stubSnapshot(side: 4),
+            fromScreenRect: CGRect(x: 300, y: 300, width: 40, height: 40),
+            kind: .returnToSlot
+        )
         XCTAssertNil(controller.landing)
         XCTAssertEqual(controller.draggingPayload?.id, "card")
     }
 
     func testExternalDropWithoutABitmapDoesNotFly() {
-        controller.beginExternalLanding(payload: payload(.drawer, "app"), snapshot: nil,
-                                        fromScreenRect: CGRect(x: 300, y: 300, width: 40, height: 40), kind: .returnToSlot)
+        controller.beginExternalLanding(
+            payload: payload(.drawer, "app"),
+            snapshot: nil,
+            fromScreenRect: CGRect(x: 300, y: 300, width: 40, height: 40),
+            kind: .returnToSlot
+        )
         XCTAssertNil(controller.landing)
     }
 }

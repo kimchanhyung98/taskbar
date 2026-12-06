@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 /// 松手归位飞行的纯判定。这里钉的核心是**坐标换算**：屏幕是左下原点、载体面板是左上原点，
@@ -10,10 +11,12 @@ final class DragLandingPlanTests: XCTestCase {
     func testAnchorCentreConvertsToCarrierPanelCoordinates() {
         // 任务条上一张 40×54 的卡，可视区底边在 y=8（屏幕左下原点）。
         let slot = CGRect(x: 700, y: 8, width: 40, height: 54)
-        let flight = DragLandingPlan.flight(from: CGPoint(x: 900, y: 400),
-                                            fromScale: DragLandingPlan.carriedScale,
-                                            anchorScreenRect: slot,
-                                            carrierScreenFrame: carrier)
+        let flight = DragLandingPlan.flight(
+            from: CGPoint(x: 900, y: 400),
+            fromScale: DragLandingPlan.carriedScale,
+            anchorScreenRect: slot,
+            carrierScreenFrame: carrier
+        )
         // 中心 x = 720；y 要翻过来：982 − 35 = 947（面板内左上原点）。
         XCTAssertEqual(flight?.to.x, 720)
         XCTAssertEqual(flight?.to.y, 947)
@@ -23,10 +26,12 @@ final class DragLandingPlanTests: XCTestCase {
     func testCarrierOriginIsSubtracted() {
         let external = CGRect(x: -504, y: 982, width: 2560, height: 1440)
         let slot = CGRect(x: 0, y: 1000, width: 40, height: 54)
-        let flight = DragLandingPlan.flight(from: .zero,
-                                            fromScale: 1,
-                                            anchorScreenRect: slot,
-                                            carrierScreenFrame: external)
+        let flight = DragLandingPlan.flight(
+            from: .zero,
+            fromScale: 1,
+            anchorScreenRect: slot,
+            carrierScreenFrame: external
+        )
         XCTAssertEqual(flight?.to.x, 20 - (-504))
         XCTAssertEqual(flight?.to.y, (982 + 1440) - 1027)
     }
@@ -34,10 +39,12 @@ final class DragLandingPlanTests: XCTestCase {
     /// 起点与起始缩放原样带出去：载体在投放区里是缩着的（0.82），飞行必须从那个尺寸开始，
     /// 否则松手一瞬间会先跳大再飞。
     func testStartStateIsCarriedThrough() {
-        let flight = DragLandingPlan.flight(from: CGPoint(x: 123, y: 456),
-                                            fromScale: DragLandingPlan.dropZoneScale,
-                                            anchorScreenRect: CGRect(x: 0, y: 0, width: 40, height: 40),
-                                            carrierScreenFrame: carrier)
+        let flight = DragLandingPlan.flight(
+            from: CGPoint(x: 123, y: 456),
+            fromScale: DragLandingPlan.dropZoneScale,
+            anchorScreenRect: CGRect(x: 0, y: 0, width: 40, height: 40),
+            carrierScreenFrame: carrier
+        )
         XCTAssertEqual(flight?.from, CGPoint(x: 123, y: 456))
         XCTAssertEqual(flight?.fromScale, DragLandingPlan.dropZoneScale)
     }
@@ -45,9 +52,12 @@ final class DragLandingPlanTests: XCTestCase {
     /// 终点缩放恒为 1：落地那一刻必须和条上那张卡逐像素同尺寸，不然收载体时会闪一下。
     func testAlwaysLandsAtNativeScale() {
         for start in [DragLandingPlan.carriedScale, DragLandingPlan.dropZoneScale] {
-            let flight = DragLandingPlan.flight(from: .zero, fromScale: start,
-                                                anchorScreenRect: CGRect(x: 0, y: 0, width: 40, height: 40),
-                                                carrierScreenFrame: carrier)
+            let flight = DragLandingPlan.flight(
+                from: .zero,
+                fromScale: start,
+                anchorScreenRect: CGRect(x: 0, y: 0, width: 40, height: 40),
+                carrierScreenFrame: carrier
+            )
             XCTAssertEqual(flight?.toScale, 1.0)
         }
     }
@@ -57,24 +67,46 @@ final class DragLandingPlanTests: XCTestCase {
     /// 拿不到落点 → 不飞。转正进任务条那一支就是这种：松手会解冻条宽、整条重新居中，
     /// 落点在飞行途中还会漂，与其飞歪不如不飞。
     func testNoAnchorMeansNoFlight() {
-        XCTAssertNil(DragLandingPlan.flight(from: .zero, fromScale: 1,
-                                            anchorScreenRect: nil, carrierScreenFrame: carrier))
+        XCTAssertNil(
+            DragLandingPlan.flight(
+                from: .zero,
+                fromScale: 1,
+                anchorScreenRect: nil,
+                carrierScreenFrame: carrier
+            )
+        )
     }
 
     /// 还没量到的帧（`.zero` / 零宽高）不能当落点——那会让图标飞到屏幕左下角。
     func testUnmeasuredAnchorIsRejected() {
-        XCTAssertNil(DragLandingPlan.flight(from: .zero, fromScale: 1,
-                                            anchorScreenRect: .zero, carrierScreenFrame: carrier))
-        XCTAssertNil(DragLandingPlan.flight(from: .zero, fromScale: 1,
-                                            anchorScreenRect: CGRect(x: 10, y: 10, width: 0, height: 54),
-                                            carrierScreenFrame: carrier))
+        XCTAssertNil(
+            DragLandingPlan.flight(
+                from: .zero,
+                fromScale: 1,
+                anchorScreenRect: .zero,
+                carrierScreenFrame: carrier
+            )
+        )
+        XCTAssertNil(
+            DragLandingPlan.flight(
+                from: .zero,
+                fromScale: 1,
+                anchorScreenRect: CGRect(x: 10, y: 10, width: 0, height: 54),
+                carrierScreenFrame: carrier
+            )
+        )
     }
 
     /// 载体面板还没建起来（frame 为空）同理。
     func testEmptyCarrierFrameIsRejected() {
-        XCTAssertNil(DragLandingPlan.flight(from: .zero, fromScale: 1,
-                                            anchorScreenRect: CGRect(x: 0, y: 0, width: 40, height: 40),
-                                            carrierScreenFrame: .zero))
+        XCTAssertNil(
+            DragLandingPlan.flight(
+                from: .zero,
+                fromScale: 1,
+                anchorScreenRect: CGRect(x: 0, y: 0, width: 40, height: 40),
+                carrierScreenFrame: .zero
+            )
+        )
     }
 
     // MARK: - 时长按距离取（owner 2026-08-18：「没有原生的动画从容优雅」）
@@ -82,11 +114,17 @@ final class DragLandingPlanTests: XCTestCase {
     /// 定长会让短距离显得急、长距离显得赶。距离越远飞得越久，但两端都有闸。
     func testDurationGrowsWithDistanceAndIsClampedAtBothEnds() {
         XCTAssertEqual(DragLandingPlan.duration(travel: 0), DragLandingPlan.minimumDuration)
-        XCTAssertEqual(DragLandingPlan.duration(travel: DragLandingPlan.referenceTravel),
-                       DragLandingPlan.maximumFlightDuration, accuracy: 0.0001)
+        XCTAssertEqual(
+            DragLandingPlan.duration(travel: DragLandingPlan.referenceTravel),
+            DragLandingPlan.maximumFlightDuration,
+            accuracy: 0.0001
+        )
         // 再远也不加了，否则跨屏那种超长距离会拖沓。
-        XCTAssertEqual(DragLandingPlan.duration(travel: 5000),
-                       DragLandingPlan.maximumFlightDuration, accuracy: 0.0001)
+        XCTAssertEqual(
+            DragLandingPlan.duration(travel: 5000),
+            DragLandingPlan.maximumFlightDuration,
+            accuracy: 0.0001
+        )
         // 负数（不该出现）也不能穿到下界以下。
         XCTAssertEqual(DragLandingPlan.duration(travel: -10), DragLandingPlan.minimumDuration)
     }
@@ -94,19 +132,26 @@ final class DragLandingPlanTests: XCTestCase {
     /// 开根号而不是线性：**近距离要比线性更慷慨**，不然小归位一闪而过看不见。
     func testShortTravelIsMoreGenerousThanLinear() {
         let quarter = DragLandingPlan.referenceTravel / 4
-        let linear = DragLandingPlan.minimumDuration
+        let linear =
+            DragLandingPlan.minimumDuration
             + (DragLandingPlan.maximumFlightDuration - DragLandingPlan.minimumDuration) * 0.25
         XCTAssertGreaterThan(DragLandingPlan.duration(travel: quarter), linear)
     }
 
     /// 每一次飞行都自带时长，视图和计时器读的是同一个值——分开算过就会漂。
     func testFlightCarriesItsOwnDuration() {
-        let near = DragLandingPlan.flight(from: CGPoint(x: 100, y: 100), fromScale: 1,
-                                          anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
-                                          carrierScreenFrame: carrier)
-        let far = DragLandingPlan.flight(from: CGPoint(x: 100, y: 100), fromScale: 1,
-                                         anchorScreenRect: CGRect(x: 1200, y: 8, width: 40, height: 54),
-                                         carrierScreenFrame: carrier)
+        let near = DragLandingPlan.flight(
+            from: CGPoint(x: 100, y: 100),
+            fromScale: 1,
+            anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
+            carrierScreenFrame: carrier
+        )
+        let far = DragLandingPlan.flight(
+            from: CGPoint(x: 100, y: 100),
+            fromScale: 1,
+            anchorScreenRect: CGRect(x: 1200, y: 8, width: 40, height: 54),
+            carrierScreenFrame: carrier
+        )
         XCTAssertNotNil(near?.duration)
         XCTAssertLessThan(near!.duration, far!.duration)
     }
@@ -118,19 +163,37 @@ final class DragLandingPlanTests: XCTestCase {
         let slot = CGRect(x: 700, y: 8, width: 40, height: 54)
         let centre = CGPoint(x: 720, y: 982 - 35)
         let subPixel = CGPoint(x: centre.x + 0.3, y: centre.y + 0.2)
-        XCTAssertNil(DragLandingPlan.flight(from: subPixel, fromScale: 1,
-                                            anchorScreenRect: slot, carrierScreenFrame: carrier))
+        XCTAssertNil(
+            DragLandingPlan.flight(
+                from: subPixel,
+                fromScale: 1,
+                anchorScreenRect: slot,
+                carrierScreenFrame: carrier
+            )
+        )
         let jitter = CGPoint(x: centre.x + 4, y: centre.y + 3)
-        XCTAssertNotNil(DragLandingPlan.flight(from: jitter, fromScale: 1,
-                                               anchorScreenRect: slot, carrierScreenFrame: carrier))
+        XCTAssertNotNil(
+            DragLandingPlan.flight(
+                from: jitter,
+                fromScale: 1,
+                anchorScreenRect: slot,
+                carrierScreenFrame: carrier
+            )
+        )
     }
 
     /// 真的拖开了就照飞不误。
     func testTravelBeyondTheThresholdStillFlies() {
         let slot = CGRect(x: 700, y: 8, width: 40, height: 54)
         let away = CGPoint(x: 720 + DragLandingPlan.minimumTravel + 6, y: 982 - 35)
-        XCTAssertNotNil(DragLandingPlan.flight(from: away, fromScale: 1,
-                                               anchorScreenRect: slot, carrierScreenFrame: carrier))
+        XCTAssertNotNil(
+            DragLandingPlan.flight(
+                from: away,
+                fromScale: 1,
+                anchorScreenRect: slot,
+                carrierScreenFrame: carrier
+            )
+        )
     }
 
     /// 阈值必须**小于**起拖门槛 8pt：每一次真起拖（≥ 8pt）松手都要有归位飞行，不许再为
@@ -168,14 +231,19 @@ final class DragLandingPlanTests: XCTestCase {
         XCTAssertTrue(between(mid.c0y, DragLandingPlan.shortCurve.c0y, DragLandingPlan.curve.c0y))
         XCTAssertTrue(between(mid.c1x, DragLandingPlan.shortCurve.c1x, DragLandingPlan.curve.c1x))
         XCTAssertTrue(between(mid.c1y, DragLandingPlan.shortCurve.c1y, DragLandingPlan.curve.c1y))
-        XCTAssertEqual(mid.c0y, DragLandingPlan.shortCurve.c0y
-                       + (DragLandingPlan.curve.c0y - DragLandingPlan.shortCurve.c0y) * f, accuracy: 0.0001)
+        XCTAssertEqual(
+            mid.c0y,
+            DragLandingPlan.shortCurve.c0y
+                + (DragLandingPlan.curve.c0y - DragLandingPlan.shortCurve.c0y) * f,
+            accuracy: 0.0001
+        )
     }
 
     /// 曲线求值（重抓时算图标此刻在哪）：两端为 0 / 1、单调、和手算的形状对得上
     ///（长途 17% 时间走完约 61%；短途 50% 时间走完约 77%）。
     func testCurveProgressMatchesTheBezier() {
-        let long = DragLandingPlan.curve, short = DragLandingPlan.shortCurve
+        let long = DragLandingPlan.curve
+        let short = DragLandingPlan.shortCurve
         XCTAssertEqual(long.progress(at: 0), 0)
         XCTAssertEqual(long.progress(at: 1), 1)
         XCTAssertEqual(long.progress(at: -1), 0)
@@ -193,12 +261,15 @@ final class DragLandingPlanTests: XCTestCase {
 
     /// 每次飞行自带曲线，和 `duration` 一样——控制器读的必须是同一个值。
     func testFlightCarriesItsOwnCurve() {
-        let near = DragLandingPlan.flight(from: CGPoint(x: 100, y: 100), fromScale: 1,
-                                          anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
-                                          carrierScreenFrame: carrier)!
+        let near = DragLandingPlan.flight(
+            from: CGPoint(x: 100, y: 100),
+            fromScale: 1,
+            anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
+            carrierScreenFrame: carrier
+        )!
         let travel = hypot(near.to.x - near.from.x, near.to.y - near.from.y)
         XCTAssertEqual(near.curve, DragLandingPlan.curve(travel: travel))
-        XCTAssertNotEqual(near.curve, DragLandingPlan.curve)   // 短途不是长途那条
+        XCTAssertNotEqual(near.curve, DragLandingPlan.curve)  // 短途不是长途那条
     }
 
     // MARK: - 吸进胶囊（owner 2026-08-19：收纳后图标往任务条那头飘一段再消失）
@@ -206,8 +277,12 @@ final class DragLandingPlanTests: XCTestCase {
     /// 松在胶囊上收纳：终点 = 胶囊中心、缩到 0.3、淡到 0、定时长——不是飞回卡槽。
     func testStashFlightShrinksAndFadesIntoTheTarget() {
         let capsule = CGRect(x: 1400, y: 8, width: 44, height: 54)
-        let flight = DragLandingPlan.stashFlight(from: CGPoint(x: 1300, y: 900), fromScale: 0.82,
-                                                 targetScreenRect: capsule, carrierScreenFrame: carrier)!
+        let flight = DragLandingPlan.stashFlight(
+            from: CGPoint(x: 1300, y: 900),
+            fromScale: 0.82,
+            targetScreenRect: capsule,
+            carrierScreenFrame: carrier
+        )!
         XCTAssertEqual(flight.to, CGPoint(x: 1422, y: 982 - 35))
         XCTAssertEqual(flight.fromScale, 0.82)
         XCTAssertEqual(flight.toScale, DragLandingPlan.stashScale)
@@ -215,15 +290,24 @@ final class DragLandingPlanTests: XCTestCase {
         XCTAssertEqual(flight.duration, DragLandingPlan.stashDuration)
         XCTAssertLessThan(DragLandingPlan.stashScale, 0.5, "得看出来是被吸进去")
         // 不知道胶囊在哪 → 不飞（瞬时收尾），绝不能退回「飞回卡槽」。
-        XCTAssertNil(DragLandingPlan.stashFlight(from: .zero, fromScale: 1, targetScreenRect: nil,
-                                                 carrierScreenFrame: carrier))
+        XCTAssertNil(
+            DragLandingPlan.stashFlight(
+                from: .zero,
+                fromScale: 1,
+                targetScreenRect: nil,
+                carrierScreenFrame: carrier
+            )
+        )
     }
 
     /// 常规归位飞行落地是不透明的。
     func testReturnFlightLandsOpaque() {
-        let flight = DragLandingPlan.flight(from: CGPoint(x: 100, y: 100), fromScale: 1,
-                                            anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
-                                            carrierScreenFrame: carrier)!
+        let flight = DragLandingPlan.flight(
+            from: CGPoint(x: 100, y: 100),
+            fromScale: 1,
+            anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
+            carrierScreenFrame: carrier
+        )!
         XCTAssertEqual(flight.toOpacity, 1)
     }
 
@@ -233,30 +317,41 @@ final class DragLandingPlanTests: XCTestCase {
     /// 反而制造出要治的那一下跳。
     func testRetargetIsRefusedNearTheDeadline() {
         XCTAssertFalse(DragLandingPlan.allowsRetarget(remainingBeforeDeadline: 0))
-        XCTAssertFalse(DragLandingPlan.allowsRetarget(
-            remainingBeforeDeadline: DragLandingPlan.duration))
+        XCTAssertFalse(
+            DragLandingPlan.allowsRetarget(
+                remainingBeforeDeadline: DragLandingPlan.duration
+            )
+        )
         XCTAssertFalse(DragLandingPlan.allowsRetarget(remainingBeforeDeadline: -1))
     }
 
     /// 时间还够就允许——纠偏本身是治「卡槽还在动、终点会漂」的手段，不能一刀切掉。
     func testRetargetIsAllowedWhileThereIsRoomForAWholeFlight() {
-        XCTAssertTrue(DragLandingPlan.allowsRetarget(
-            remainingBeforeDeadline: DragLandingPlan.maximumDuration))
+        XCTAssertTrue(
+            DragLandingPlan.allowsRetarget(
+                remainingBeforeDeadline: DragLandingPlan.maximumDuration
+            )
+        )
     }
 
     /// 上限必须容得下至少一次完整的纠偏重飞，否则那个闸永远是关的、纠偏形同虚设。
     func testDeadlineLeavesRoomForAtLeastOneRetarget() {
-        XCTAssertGreaterThan(DragLandingPlan.maximumDuration,
-                             2 * (DragLandingPlan.duration + DragLandingPlan.settleMargin))
+        XCTAssertGreaterThan(
+            DragLandingPlan.maximumDuration,
+            2 * (DragLandingPlan.duration + DragLandingPlan.settleMargin)
+        )
     }
 
     /// 起飞后的纠偏只滑终点：时长、曲线、起点、透明度一律保留。换成按新距离重算的话，
     /// 每次纠偏都从此刻重新起步再缓停，锚点逐帧漂时就是「一抽一抽」（2026-09-03）。
     func testSlidingARetargetKeepsTheTimelineAndOnlyMovesTheDestination() {
         let carrier = CGRect(x: 0, y: 0, width: 1000, height: 1000)
-        let flight = DragLandingPlan.flight(from: CGPoint(x: 500, y: 100), fromScale: 1,
-                                            anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
-                                            carrierScreenFrame: carrier)!
+        let flight = DragLandingPlan.flight(
+            from: CGPoint(x: 500, y: 100),
+            fromScale: 1,
+            anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
+            carrierScreenFrame: carrier
+        )!
         let slid = flight.sliding(to: CGPoint(x: 480, y: 120), toScale: 0.5)
         XCTAssertEqual(slid.to, CGPoint(x: 480, y: 120))
         XCTAssertEqual(slid.toScale, 0.5)
@@ -276,14 +371,16 @@ final class DragLandingPlanTests: XCTestCase {
         XCTAssertEqual(held.toScale, DragLandingPlan.landedScale)
         XCTAssertEqual(held.toOpacity, 1)
         let carrier = CGRect(x: 0, y: 0, width: 1000, height: 1000)
-        let real = DragLandingPlan.flight(from: CGPoint(x: 500, y: 100), fromScale: 1,
-                                          anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
-                                          carrierScreenFrame: carrier)!
+        let real = DragLandingPlan.flight(
+            from: CGPoint(x: 500, y: 100),
+            fromScale: 1,
+            anchorScreenRect: CGRect(x: 90, y: 870, width: 40, height: 54),
+            carrierScreenFrame: carrier
+        )!
         XCTAssertFalse(real.isStationary)
         // 纠偏把按住替换成真飞行后同样不再 stationary；反过来滑到原点又算按住
         XCTAssertFalse(held.sliding(to: real.to, toScale: real.toScale).isStationary)
     }
-
 
     /// 抬起（从卡槽滑到指针下）要明显比归位飞行短：它是起拖的**接手**动作，
     /// 长了就变成「起拖要等一下」，反而是要治的那种迟滞。

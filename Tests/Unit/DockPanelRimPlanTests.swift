@@ -8,8 +8,10 @@ final class DockPanelRimPlanTests: XCTestCase {
     func testGlassRimSurvivesHighlight() {
         XCTAssertTrue(DockPanelRimPlan.glassRimVisible(usesLiquidGlass: true, usesSystemVariant: false))
         XCTAssertFalse(DockPanelRimPlan.glassRimVisible(usesLiquidGlass: false, usesSystemVariant: false))
-        XCTAssertFalse(DockPanelRimPlan.glassRimVisible(usesLiquidGlass: true, usesSystemVariant: true),
-                       "the Dock material draws its own rim")
+        XCTAssertFalse(
+            DockPanelRimPlan.glassRimVisible(usesLiquidGlass: true, usesSystemVariant: true),
+            "the Dock material draws its own rim"
+        )
         XCTAssertFalse(DockPanelRimPlan.glassRimVisible(usesLiquidGlass: false, usesSystemVariant: true))
     }
 

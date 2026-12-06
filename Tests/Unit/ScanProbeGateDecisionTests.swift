@@ -4,7 +4,10 @@ import XCTest
 /// 补扫探测门控判定矩阵：三个强制探测兜底、两个跳过判据、记忆失效的每条路径。
 final class ScanProbeGateDecisionTests: XCTestCase {
     private let identity = ScanAdmissionDecision.ProcessIdentity(
-        pid: 4242, startTimeSec: 1, startTimeUsec: 2, bundleID: "com.example.fixture"
+        pid: 4242,
+        startTimeSec: 1,
+        startTimeUsec: 2,
+        bundleID: "com.example.fixture"
     )
 
     private func conclusiveMemo(cgIDs: Set<CGWindowID> = [77]) -> ScanProbeGateDecision.Memo {
@@ -69,7 +72,10 @@ final class ScanProbeGateDecisionTests: XCTestCase {
         // pid 复用：代际不匹配的记忆必须作废。
         var stale = conclusiveMemo()
         stale.identity = ScanAdmissionDecision.ProcessIdentity(
-            pid: 4242, startTimeSec: 9, startTimeUsec: 9, bundleID: "com.example.fixture"
+            pid: 4242,
+            startTimeSec: 9,
+            startTimeUsec: 9,
+            bundleID: "com.example.fixture"
         )
         XCTAssertEqual(
             ScanProbeGateDecision.verdict(input(memo: stale)),

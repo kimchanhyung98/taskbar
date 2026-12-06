@@ -5,7 +5,7 @@ final class FolderDropPlanTests: XCTestCase {
     private var roots: [URL] = []
 
     override func tearDownWithError() throws {
-        roots.forEach { try? FileManager.default.removeItem(at: $0) }
+        for root in roots { try? FileManager.default.removeItem(at: root) }
         roots.removeAll()
         try super.tearDownWithError()
     }
@@ -50,8 +50,10 @@ final class FolderDropPlanTests: XCTestCase {
         try Data().write(to: source)
         let destination = try directory("destination", in: root)
 
-        XCTAssertEqual(FolderDropPlan.eligibleSources([source, source], destination: destination),
-                       [source.standardizedFileURL])
+        XCTAssertEqual(
+            FolderDropPlan.eligibleSources([source, source], destination: destination),
+            [source.standardizedFileURL]
+        )
     }
 
     func testPathPrefixIsNotTreatedAsDescendant() throws {
@@ -60,8 +62,10 @@ final class FolderDropPlanTests: XCTestCase {
         let similarlyNamed = try directory("abc", in: root)
         let destination = try directory("destination", in: similarlyNamed)
 
-        XCTAssertEqual(FolderDropPlan.eligibleSources([source], destination: destination),
-                       [source.standardizedFileURL])
+        XCTAssertEqual(
+            FolderDropPlan.eligibleSources([source], destination: destination),
+            [source.standardizedFileURL]
+        )
     }
 
     func testSymbolicLinkIsMovedAsLeafNotTreatedAsTargetDirectory() throws {
@@ -70,8 +74,10 @@ final class FolderDropPlanTests: XCTestCase {
         let link = root.appendingPathComponent("destination-link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: destination)
 
-        XCTAssertEqual(FolderDropPlan.eligibleSources([link], destination: destination),
-                       [link.standardizedFileURL])
+        XCTAssertEqual(
+            FolderDropPlan.eligibleSources([link], destination: destination),
+            [link.standardizedFileURL]
+        )
     }
 
     func testStandardizedParentDetectsAlreadyInsideDestination() throws {

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class StripContextMenuZoneTests: XCTestCase {
@@ -11,9 +12,9 @@ final class StripContextMenuZoneTests: XCTestCase {
     /// 会告诉你有没有漏。
     private let bounds = CGRect(x: 0, y: 0, width: 300, height: 54)
     private let chips: [CGRect] = [
-        CGRect(x: 20, y: 0, width: 40, height: 54),    // 20...60
-        CGRect(x: 62, y: 0, width: 40, height: 54),    // 62...102 （与上一个间隔 2pt）
-        CGRect(x: 115, y: 0, width: 40, height: 54),   // 115...155（与上一个间隔 13pt：分割线）
+        CGRect(x: 20, y: 0, width: 40, height: 54),  // 20...60
+        CGRect(x: 62, y: 0, width: 40, height: 54),  // 62...102 （与上一个间隔 2pt）
+        CGRect(x: 115, y: 0, width: 40, height: 54),  // 115...155（与上一个间隔 13pt：分割线）
     ]
     private let gap = StripContextMenuZone.defaultMinimumGapWidth
 
@@ -53,23 +54,27 @@ final class StripContextMenuZoneTests: XCTestCase {
 
     func testPointOutsideBoundsDoesNotClaim() {
         XCTAssertFalse(claims(x: -5))
-        XCTAssertFalse(StripContextMenuZone.claims(
-            point: CGPoint(x: 100, y: 999),
-            chipFrames: chips,
-            bounds: bounds,
-            minimumGapWidth: gap
-        ))
+        XCTAssertFalse(
+            StripContextMenuZone.claims(
+                point: CGPoint(x: 100, y: 999),
+                chipFrames: chips,
+                bounds: bounds,
+                minimumGapWidth: gap
+            )
+        )
     }
 
     /// 首帧还没量到任何 chip 时不认——此刻分不清点在不在图标上，
     /// 抢走那个 app 的菜单比少弹一次更糟。
     func testEmptyFramesDoNotClaim() {
-        XCTAssertFalse(StripContextMenuZone.claims(
-            point: CGPoint(x: 10, y: 26),
-            chipFrames: [],
-            bounds: bounds,
-            minimumGapWidth: gap
-        ))
+        XCTAssertFalse(
+            StripContextMenuZone.claims(
+                point: CGPoint(x: 10, y: 26),
+                chipFrames: [],
+                bounds: bounds,
+                minimumGapWidth: gap
+            )
+        )
     }
 
     /// 两种缝在四个档位下都必须分得开：阈值和几何一起缩放。
@@ -91,9 +96,9 @@ final class StripContextMenuZoneTests: XCTestCase {
     /// 帧重叠（消息区外扩过的帧、拖动中的临时位置）不能被算成一道缝。
     func testOverlappingFramesDoNotSynthesizeAGap() {
         let overlapping = [
-            CGRect(x: 20, y: 0, width: 40, height: 54),   // 20...60
-            CGRect(x: 52, y: 0, width: 40, height: 54),   // 52...92，与上一个重叠
-            CGRect(x: 84, y: 0, width: 40, height: 54),   // 84...124，与上一个重叠
+            CGRect(x: 20, y: 0, width: 40, height: 54),  // 20...60
+            CGRect(x: 52, y: 0, width: 40, height: 54),  // 52...92，与上一个重叠
+            CGRect(x: 84, y: 0, width: 40, height: 54),  // 84...124，与上一个重叠
         ]
         for x in stride(from: CGFloat(21), to: 123, by: 3) {
             XCTAssertFalse(
@@ -148,7 +153,7 @@ final class StripContextMenuZoneTests: XCTestCase {
     /// A single-zone bar has no divider, so the end insets are the only grip — still kept clear
     /// of the end icons.
     func testGripFallsBackToTheEndInsetsWithoutADivider() {
-        let singleZone = Array(chips.prefix(2))   // 20...60, 62...102
+        let singleZone = Array(chips.prefix(2))  // 20...60, 62...102
         func grip(_ x: CGFloat) -> Bool {
             StripContextMenuZone.gripClaims(
                 point: CGPoint(x: x, y: 26),
@@ -170,8 +175,8 @@ final class StripContextMenuZoneTests: XCTestCase {
         XCTAssertFalse(StripContextMenuZone.hasDividerGap(chipFrames: Array(chips.prefix(2)), minimumGapWidth: gap))
         XCTAssertFalse(StripContextMenuZone.hasDividerGap(chipFrames: [], minimumGapWidth: gap))
         let overlapping = [
-            CGRect(x: 20, y: 0, width: 80, height: 54),   // 20...100
-            CGRect(x: 30, y: 0, width: 40, height: 54),   // 30...70, inside the first
+            CGRect(x: 20, y: 0, width: 80, height: 54),  // 20...100
+            CGRect(x: 30, y: 0, width: 40, height: 54),  // 30...70, inside the first
             CGRect(x: 102, y: 0, width: 40, height: 54),  // 2pt after the first, 32pt after the second
         ]
         XCTAssertFalse(StripContextMenuZone.hasDividerGap(chipFrames: overlapping, minimumGapWidth: gap))

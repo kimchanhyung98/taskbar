@@ -42,6 +42,8 @@ final class HotKeyGlyphsTests: XCTestCase {
             ),
             "⌥⇧⌘D"
         )
-        XCTAssertNil(HotKeyGlyphs.display(keyCode: 9999, carbonModifiers: UInt32(cmdKey), charactersIgnoringModifiers: nil))
+        XCTAssertNil(
+            HotKeyGlyphs.display(keyCode: 9999, carbonModifiers: UInt32(cmdKey), charactersIgnoringModifiers: nil)
+        )
     }
 }

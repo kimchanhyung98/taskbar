@@ -28,13 +28,18 @@ final class FinderNewWindowTargetTests: XCTestCase {
     }
 
     func testUnusableOtherFolderPathGoesHome() {
-        for path in [nil, "", "https://example.com/x", "file://server/share", "file:///bad%zzpath", "relative/path"] as [String?] {
+        for path in [nil, "", "https://example.com/x", "file://server/share", "file:///bad%zzpath", "relative/path"]
+            as [String?]
+        {
             XCTAssertEqual(resolve("PfLo", path), .home, "path \(String(describing: path))")
         }
     }
 
     func testVolumeUsesPathElseRoot() {
-        XCTAssertEqual(resolve("PfVo", "file:///Volumes/Data/"), .folder(URL(fileURLWithPath: "/Volumes/Data", isDirectory: true)))
+        XCTAssertEqual(
+            resolve("PfVo", "file:///Volumes/Data/"),
+            .folder(URL(fileURLWithPath: "/Volumes/Data", isDirectory: true))
+        )
         XCTAssertEqual(resolve("PfVo"), .folder(URL(fileURLWithPath: "/", isDirectory: true)))
     }
 
@@ -71,16 +76,16 @@ final class FinderNewWindowTargetTests: XCTestCase {
             release.wait()
             return true
         }
-        XCTAssertEqual(probe.check(home), .unknown)   // hung past the timeout
-        XCTAssertEqual(probe.check(home), .unknown)   // slot still held: answered at once
+        XCTAssertEqual(probe.check(home), .unknown)  // hung past the timeout
+        XCTAssertEqual(probe.check(home), .unknown)  // slot still held: answered at once
         XCTAssertEqual(probe.check(home), .unknown)
         XCTAssertEqual(calls.value, 1)
 
-        release.signal()                              // the hung check finally returns
+        release.signal()  // the hung check finally returns
         let freed = expectation(description: "slot freed")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { freed.fulfill() }
         wait(for: [freed], timeout: 1)
-        release.signal()                              // let the next check through immediately
+        release.signal()  // let the next check through immediately
         XCTAssertEqual(probe.check(home), .directory)
         XCTAssertEqual(calls.value, 2)
     }
@@ -99,7 +104,15 @@ final class FinderNewWindowTargetTests: XCTestCase {
     private final class Counter {
         private let lock = NSLock()
         private var count = 0
-        var value: Int { lock.lock(); defer { lock.unlock() }; return count }
-        func increment() { lock.lock(); count += 1; lock.unlock() }
+        var value: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return count
+        }
+        func increment() {
+            lock.lock()
+            count += 1
+            lock.unlock()
+        }
     }
 }

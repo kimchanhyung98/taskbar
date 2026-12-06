@@ -17,13 +17,15 @@ final class AccessoryWindowPresentationTests: XCTestCase {
     }
 
     func testValidFrameIsUnchanged() {
-        XCTAssertNil(AccessoryWindowPresentation.repairedFrame(
-            windowFrame: CGRect(x: 200, y: 120, width: 520, height: 480),
-            titlebarHeight: 28,
-            visibleFrames: [primary],
-            preferredVisibleFrame: primary,
-            isFirstPresentation: false
-        ))
+        XCTAssertNil(
+            AccessoryWindowPresentation.repairedFrame(
+                windowFrame: CGRect(x: 200, y: 120, width: 520, height: 480),
+                titlebarHeight: 28,
+                visibleFrames: [primary],
+                preferredVisibleFrame: primary,
+                isFirstPresentation: false
+            )
+        )
     }
 
     func testUnreachableTitlebarIsClampedBackOnScreen() {
@@ -64,12 +66,14 @@ final class AccessoryWindowPresentationTests: XCTestCase {
 
     func testExistingNegativeCoordinateScreenWinsByIntersection() {
         let secondary = CGRect(x: -1200, y: 0, width: 1200, height: 800)
-        XCTAssertNil(AccessoryWindowPresentation.repairedFrame(
-            windowFrame: CGRect(x: -900, y: 120, width: 520, height: 480),
-            titlebarHeight: 28,
-            visibleFrames: [primary, secondary],
-            preferredVisibleFrame: primary,
-            isFirstPresentation: false
-        ))
+        XCTAssertNil(
+            AccessoryWindowPresentation.repairedFrame(
+                windowFrame: CGRect(x: -900, y: 120, width: 520, height: 480),
+                titlebarHeight: 28,
+                visibleFrames: [primary, secondary],
+                preferredVisibleFrame: primary,
+                isFirstPresentation: false
+            )
+        )
     }
 }

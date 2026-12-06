@@ -197,11 +197,13 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
     }
 
     private var customShortcut: GlobalHotKeyShortcut {
-        GlobalHotKeyShortcut(stored: StoredHotKeyShortcut(
-            keyCode: 40, // kVK_ANSI_K
-            carbonModifiers: UInt32(controlKey | cmdKey),
-            glyphs: "⌃⌘K"
-        ))
+        GlobalHotKeyShortcut(
+            stored: StoredHotKeyShortcut(
+                keyCode: 40,  // kVK_ANSI_K
+                carbonModifiers: UInt32(controlKey | cmdKey),
+                glyphs: "⌃⌘K"
+            )
+        )
     }
 
     func testUpdateStopsOldThenRegistersNewShortcut() {

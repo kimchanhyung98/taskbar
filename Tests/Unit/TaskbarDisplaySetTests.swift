@@ -20,7 +20,10 @@ final class TaskbarDisplaySetTests: XCTestCase {
     }
 
     func testDesiredUnitKeysOnePerDisplayForAllScreensModes() {
-        XCTAssertEqual(TaskbarDisplaySet.desiredUnitKeys(placement: .allScreens, connectedKeys: ["A", "B"]), ["A", "B"])
+        XCTAssertEqual(
+            TaskbarDisplaySet.desiredUnitKeys(placement: .allScreens, connectedKeys: ["A", "B"]),
+            ["A", "B"]
+        )
         XCTAssertEqual(
             TaskbarDisplaySet.desiredUnitKeys(placement: .allScreensPerDisplay, connectedKeys: ["B"]),
             ["B"]

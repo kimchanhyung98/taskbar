@@ -1,11 +1,17 @@
 import XCTest
+
 @testable import macos_dock_cc_v2
 
 final class MinimizeHandoffTargetTests: XCTestCase {
     private func record(_ id: String, pid: Int32, wid: CGWindowID?, status: WindowStatus = .inactive) -> WindowRecord {
         var r = WindowRecord(
-            id: WindowID(rawValue: id), appID: AppID(rawValue: "app-\(pid)"), pid: pid,
-            bundleIdentifier: nil, title: "T", bounds: nil, status: status
+            id: WindowID(rawValue: id),
+            appID: AppID(rawValue: "app-\(pid)"),
+            pid: pid,
+            bundleIdentifier: nil,
+            title: "T",
+            bounds: nil,
+            status: status
         )
         r.cgWindowID = wid
         return r
@@ -28,7 +34,10 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         let a = record("a", pid: 1, wid: 11)
         let b2 = record("b2", pid: 2, wid: 22)
         let verdict = MinimizeHandoffTarget.select(
-            zOrder: z([(2, 21), (1, 11), (2, 22)]), target: b1, snapshot: snapshot([b1, a, b2]))
+            zOrder: z([(2, 21), (1, 11), (2, 22)]),
+            target: b1,
+            snapshot: snapshot([b1, a, b2])
+        )
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
@@ -38,7 +47,10 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         let b2 = record("b2", pid: 2, wid: 22)
         let a = record("a", pid: 1, wid: 11)
         let verdict = MinimizeHandoffTarget.select(
-            zOrder: z([(2, 21), (2, 22), (1, 11)]), target: b1, snapshot: snapshot([b1, b2, a]))
+            zOrder: z([(2, 21), (2, 22), (1, 11)]),
+            target: b1,
+            snapshot: snapshot([b1, b2, a])
+        )
         XCTAssertEqual(verdict, .siblingTakesOver(windowID: WindowID(rawValue: "b2")))
     }
 
@@ -47,7 +59,10 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         let b1 = record("b1", pid: 2, wid: 21, status: .active)
         let a = record("a", pid: 1, wid: 11)
         let verdict = MinimizeHandoffTarget.select(
-            zOrder: z([(2, 21), (9, 99), (1, 11)]), target: b1, snapshot: snapshot([b1, a]))
+            zOrder: z([(2, 21), (9, 99), (1, 11)]),
+            target: b1,
+            snapshot: snapshot([b1, a])
+        )
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
@@ -57,7 +72,10 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         let c = record("c", pid: 3, wid: 31)
         let a = record("a", pid: 1, wid: 11)
         let verdict = MinimizeHandoffTarget.select(
-            zOrder: z([(3, 31), (2, 21), (1, 11)]), target: b1, snapshot: snapshot([b1, c, a]))
+            zOrder: z([(3, 31), (2, 21), (1, 11)]),
+            target: b1,
+            snapshot: snapshot([b1, c, a])
+        )
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
@@ -66,7 +84,10 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         let b1 = record("b1", pid: 2, wid: nil, status: .active)
         let a = record("a", pid: 1, wid: 11)
         let verdict = MinimizeHandoffTarget.select(
-            zOrder: z([(1, 11)]), target: b1, snapshot: snapshot([b1, a]))
+            zOrder: z([(1, 11)]),
+            target: b1,
+            snapshot: snapshot([b1, a])
+        )
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
@@ -75,7 +96,10 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         let b1 = record("b1", pid: 2, wid: 21, status: .active)
         let hidden = record("h", pid: 1, wid: 11, status: .hidden)
         let verdict = MinimizeHandoffTarget.select(
-            zOrder: z([(2, 21), (1, 11)]), target: b1, snapshot: snapshot([b1, hidden]))
+            zOrder: z([(2, 21), (1, 11)]),
+            target: b1,
+            snapshot: snapshot([b1, hidden])
+        )
         XCTAssertEqual(verdict, .none)
         XCTAssertEqual(MinimizeHandoffTarget.select(zOrder: [], target: b1, snapshot: snapshot([b1])), .none)
     }
