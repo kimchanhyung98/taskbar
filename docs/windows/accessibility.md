@@ -119,6 +119,7 @@ AX 호출 자체가 반환해야 다음 deadline을 검사하므로 엄격한 �
 
 기본 설정은 캐시와 CG ID 경로 사용.
 CG ID가 없으면 3단계로 바로 이동.
+Finder 창 명령과 일반 창 활성화는 숨긴 앱을 먼저 숨김 해제하고 최대 0.2초 동안 상태 전환 대기.
 Finder를 방금 숨김 해제한 경우 캐시와 CG ID 경로를 모두 건너뜀.
 일반 앱의 3단계는 1회, Finder는 최대 3회 시도.
 Finder 재시도 간격은 150ms.
@@ -267,12 +268,16 @@ Command-N의 앱별 의미에 따라 새 문서가 열리거나 아무 변화가
 일반 비최소화 창 활성화는 앱 단위 복구 가능.
 닫기의 앱 단위 대체 실행은 항상 실패.[^executor][^tests]
 
-앱 단위 복구는 0.3초 messaging timeout으로 창 목록 조회.
-비최소화 창이 있으면 첫 창 raise 후 앱 activate.
-없거나 목록 읽기 실패이면 앱 bundle URL로 `NSWorkspace.openApplication` 요청.
-이 요청은 완료 콜백 결과를 기다리지 않고 성공 반환.[^executor]
+앱 단위 복구는 종료한 프로세스를 거부하고 숨긴 앱을 먼저 숨김 해제.
+0.3초 messaging timeout으로 창 목록을 조회하며 Finder는 추적 가능한 실제 창만 사용.
+포커스된 비최소화 창, 다른 비최소화 창, 남은 첫 창 순서로 선택.
+선택한 창의 CG ID·최소화 상태를 전달해 기존 창 활성화 경로에서 복원하고, Finder는 대상 창의 포커스까지 확인.
+활성화 실패는 그대로 반환하며 다른 창 열기로 대체하지 않음.
+사용할 창이 없거나 목록 읽기에 실패하면 Finder는 새 창 열기, 일반 앱은 bundle URL로 `NSWorkspace.openApplication` 요청.
+일반 앱 열기는 새 인스턴스 생성과 다른 실행 앱 대체를 허용하지 않는 `AppLaunchOpenConfiguration.make()` 사용.
+이 열기 요청은 완료 콜백 결과를 기다리지 않고 성공 반환.[^executor]
 
-창 없는 Finder의 `app-*` 활성화는 `FinderNewWindowOpener` 사용.
+Finder 앱 단위 복구에서 사용할 창이 없으면 `FinderNewWindowOpener` 사용.
 macOS 주 버전 27 이상이며 재열기 경로가 켜져 있으면 `aevt/rapp` AppleEvent 요청.
 이벤트 timeout은 3초이며 Automation 동의 창을 띄우지 않는 옵션 사용.
 프로세스 없음 오류 `-600`이면 최대 5초 동안 Finder 실행을 기다린 뒤 이벤트 1회 재전송.
