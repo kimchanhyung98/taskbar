@@ -284,6 +284,7 @@ final class PermissionOnboardingTests: XCTestCase {
                 .stopWatchdog,
                 .freezeLift,
                 .suspendPanelsAndStores,
+                .restoreSystemDock,
                 .setActivationPolicy(.regular),
                 .showGuide,
                 .startPermissionEpisode(purpose: .runtimeRecovery, episode: episode),
@@ -434,6 +435,7 @@ final class PermissionOnboardingTests: XCTestCase {
         clock = 10
         coordinator.sampleTrust(false)
         XCTAssertEqual(handler.calls.last, "freezeLift")
+        XCTAssertFalse(handler.calls.contains("restoreSystemDock"))
         XCTAssertNil(coordinator.presentation)
 
         clock = 20
@@ -449,6 +451,7 @@ final class PermissionOnboardingTests: XCTestCase {
         // 반복 표본과 이전 안내 모델의 승인 콜백은 새 복구 단계에 영향을 주지 않음.
         coordinator.sampleTrust(false)
         coordinator.recheck()
+        XCTAssertEqual(handler.calls.filter { $0 == "restoreSystemDock" }.count, 1)
         XCTAssertEqual(spy.promptCount, 1)
         coordinator.openSettings()
         coordinator.openSettings()
@@ -647,6 +650,7 @@ private final class EffectSpy: PermissionEffectHandler {
         calls.append("restoreLiftedWindows")
         onRestore?()
     }
+    func restoreSystemDock() { calls.append("restoreSystemDock") }
     func suspendPanelsAndStores() { calls.append("suspendPanelsAndStores") }
     func releaseHotKey() {
         calls.append("releaseHotKey")

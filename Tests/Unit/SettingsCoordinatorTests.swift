@@ -314,6 +314,247 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.5)
     }
 
+    func testNativeDockRequestedDelayIsSeparateFromLegacyMirrorAndPersistsOnlyExplicitChoices() {
+        let suite = "NativeDockRequestedDelayTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let requestedKey = "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.requestedDelay"
+        defaults.set(999.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay")
+
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertNil(store.nativeDockRequestedDelay)
+        XCTAssertNil(defaults.object(forKey: requestedKey))
+        store.setNativeDockRequestedDelay(0.8)
+        store.setNativeDockAutoHideDelay(0.3)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).nativeDockRequestedDelay, 0.8)
+        store.setNativeDockRequestedDelay(nil)
+        XCTAssertNil(AppSettingsStore(defaults: defaults).nativeDockRequestedDelay)
+        defaults.set("invalid", forKey: requestedKey)
+        XCTAssertNil(AppSettingsStore(defaults: defaults).nativeDockRequestedDelay)
+    }
+
+    func testNativeDockSessionDoesNotReapplyLegacyMirrorWithoutExplicitChoice() async {
+        let native = NativeDockServiceStub()
+        let store = makeStore(nativeDelay: AppSettingsStore.neverWakeDelay)
+        let coordinator = makeCoordinator(store: store, native: native)
+
+        let error = await coordinator.startNativeDockSession()
+
+        XCTAssertNil(error)
+        XCTAssertEqual(native.events, ["restore"])
+        XCTAssertNil(store.nativeDockRequestedDelay)
+    }
+
+    func testNativeDockSessionRecoversBeforeReapplyingExplicitChoice() async {
+        let native = NativeDockServiceStub(states: [
+            NativeDockAutohideState(enabled: false, delay: nil),
+            NativeDockAutohideState(enabled: true, delay: 0.8),
+        ])
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(0.8)
+        let coordinator = makeCoordinator(store: store, native: native)
+
+        let error = await coordinator.startNativeDockSession()
+
+        XCTAssertNil(error)
+        XCTAssertEqual(native.events, ["restore", "apply"])
+        XCTAssertEqual(native.appliedDelays, [0.8])
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 0.8)
+    }
+
+    func testNativeDockStartupReloadsChoiceChangedByPreviousInstance() async {
+        for previousInstanceChoice: Double? in [nil, 0.4] {
+            let suite = "NativeDockPreviousInstanceTests.\(UUID().uuidString)"
+            let previousDefaults = UserDefaults(suiteName: suite)!
+            defer { previousDefaults.removePersistentDomain(forName: suite) }
+            let previousStore = AppSettingsStore(defaults: previousDefaults)
+            previousStore.setNativeDockRequestedDelay(0.8)
+            let store = AppSettingsStore(defaults: UserDefaults(suiteName: suite)!)
+            XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+            let native = NativeDockServiceStub()
+            let coordinator = makeCoordinator(store: store, native: native)
+
+            let error = await coordinator.startNativeDockSession {
+                previousStore.setNativeDockRequestedDelay(previousInstanceChoice)
+            }
+
+            XCTAssertNil(error)
+            XCTAssertEqual(store.nativeDockRequestedDelay, previousInstanceChoice)
+            XCTAssertEqual(native.appliedDelays, previousInstanceChoice.map { [$0] } ?? [])
+        }
+    }
+
+    func testNativeDockExternalChangesClearSavedChoiceAtStartupAndTermination() async {
+        for restoresAtStartup in [true, false] {
+            let native = NativeDockServiceStub()
+            native.restoreFoundExternalChanges = true
+            let store = makeStore()
+            store.setNativeDockRequestedDelay(999.0)
+            let coordinator = makeCoordinator(store: store, native: native)
+
+            let error =
+                if restoresAtStartup {
+                    await coordinator.startNativeDockSession()
+                } else {
+                    await coordinator.finishNativeDockSession()
+                }
+
+            XCTAssertNil(error)
+            XCTAssertNil(store.nativeDockRequestedDelay)
+            XCTAssertTrue(native.appliedDelays.isEmpty)
+        }
+    }
+
+    func testNativeDockMirrorAndFailedWritesPreserveRequestedChoice() async {
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(0.8)
+        let native = NativeDockServiceStub(states: [
+            NativeDockAutohideState(enabled: true, delay: 0.3),
+            NativeDockAutohideState(enabled: true, delay: 0.3),
+            NativeDockAutohideState(enabled: true, delay: 0.3),
+        ])
+        let coordinator = makeCoordinator(store: store, native: native)
+        _ = await coordinator.reconcileNativeDockMirror()
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 0.3)
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+
+        native.applyError = TestError.failed
+        let outcome = await coordinator.applyNativeDock(target: 1.0)
+        XCTAssertNotNil(outcome.error)
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+    }
+
+    func testNativeDockStartupFailureDoesNotReapplyOrRestoreOtherInstanceSettings() async {
+        let native = NativeDockServiceStub()
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(0.8)
+        let coordinator = makeCoordinator(store: store, native: native)
+
+        let startupError = await coordinator.startNativeDockSession { throw TestError.failed }
+        let repeatedError = await coordinator.startNativeDockSession()
+        let write = await coordinator.applyNativeDock(target: 0.4)
+        let terminationError = await coordinator.finishNativeDockSession()
+
+        XCTAssertNotNil(startupError)
+        XCTAssertNotNil(repeatedError)
+        XCTAssertNotNil(write.error)
+        XCTAssertNil(terminationError)
+        XCTAssertTrue(native.events.isEmpty)
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+    }
+
+    func testNativeDockRestoreFailureSharesTheOriginalTask() async {
+        let native = NativeDockServiceStub()
+        native.restoreError = TestError.failed
+        let coordinator = makeCoordinator(native: native)
+
+        let first = await coordinator.finishNativeDockSession()
+        let repeated = await coordinator.finishNativeDockSession()
+
+        XCTAssertNotNil(first)
+        XCTAssertNotNil(repeated)
+        XCTAssertEqual(native.events, ["restore"])
+    }
+
+    func testNativeDockTerminationWaitsForSubmittedWriteAndRejectsLaterWrites() async {
+        let reader = ControlledNativeDockStateReader()
+        let native = ControlledNativeDockService(reader: reader)
+        let coordinator = makeCoordinator(native: native)
+        let write = Task { await coordinator.applyNativeDock(target: 0.8) }
+        await reader.waitForReadCount(1)
+        let finish = Task { await coordinator.finishNativeDockSession() }
+        await Task.yield()
+        await reader.resume(id: 0, state: NativeDockAutohideState(enabled: false, delay: nil))
+        await reader.waitForReadCount(2)
+
+        let rejected = await coordinator.applyNativeDock(target: 0.4)
+        XCTAssertNotNil(rejected.error)
+        XCTAssertEqual(native.restoreCount, 0)
+        await reader.resume(id: 1, state: NativeDockAutohideState(enabled: true, delay: 0.8))
+        let outcome = await write.value
+        let finishError = await finish.value
+
+        XCTAssertNil(outcome.error)
+        XCTAssertNil(finishError)
+        XCTAssertEqual(native.appliedDelays, [0.8])
+        XCTAssertEqual(native.restoreCount, 1)
+    }
+
+    func testNativeDockStartupWaitsBeforeQueuedWrites() async {
+        let gate = NativeDockStartupGate()
+        let native = NativeDockServiceStub()
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(0.8)
+        let coordinator = makeCoordinator(store: store, native: native)
+        let startup = Task { await coordinator.startNativeDockSession { await gate.wait() } }
+        await gate.waitUntilStarted()
+        let write = Task { await coordinator.applyNativeDock(target: 0.4) }
+        await Task.yield()
+        XCTAssertTrue(native.events.isEmpty)
+        await gate.resume()
+        let startupError = await startup.value
+        let outcome = await write.value
+
+        XCTAssertNil(startupError)
+        XCTAssertNil(outcome.error)
+        XCTAssertEqual(native.events, ["restore", "apply", "apply"])
+        XCTAssertEqual(native.appliedDelays, [0.8, 0.4])
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.4)
+    }
+
+    func testNativeDockTerminationDuringStartupSkipsReapplication() async {
+        let gate = NativeDockStartupGate()
+        let native = NativeDockServiceStub()
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(0.8)
+        let coordinator = makeCoordinator(store: store, native: native)
+        let startup = Task { await coordinator.startNativeDockSession { await gate.wait() } }
+        await gate.waitUntilStarted()
+        let finish = Task { await coordinator.finishNativeDockSession() }
+        await Task.yield()
+        await gate.resume()
+        let startupError = await startup.value
+        let finishError = await finish.value
+
+        XCTAssertNil(startupError)
+        XCTAssertNil(finishError)
+        XCTAssertTrue(native.appliedDelays.isEmpty)
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+    }
+
+    func testPermissionGuideStartupRecoversDockWithoutHidingIt() async {
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(AppSettingsStore.neverWakeDelay)
+        let native = NativeDockServiceStub()
+        let coordinator = makeCoordinator(store: store, native: native)
+        let error = await coordinator.startNativeDockSession(reapplyRequestedDelay: false)
+        XCTAssertNil(error)
+        XCTAssertTrue(native.appliedDelays.isEmpty)
+        XCTAssertEqual(native.events, ["restore"])
+        XCTAssertEqual(store.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
+    }
+
+    func testOverlappingDockWritesReadBackInSubmissionOrder() async {
+        let reader = ControlledNativeDockStateReader()
+        let native = ControlledNativeDockService(reader: reader)
+        let store = makeStore()
+        let coordinator = makeCoordinator(store: store, native: native)
+
+        let first = Task { await coordinator.applyNativeDock(target: 0.2) }
+        await reader.waitForReadCount(1)
+        let second = Task { await coordinator.applyNativeDock(target: 0.8) }
+        for (id, delay) in [1.0, 0.2, 0.2, 0.8].enumerated() {
+            await reader.waitForReadCount(id + 1)
+            await reader.resume(id: id, state: NativeDockAutohideState(enabled: true, delay: delay))
+        }
+        let firstResult = await first.value
+        let secondResult = await second.value
+        XCTAssertEqual(firstResult.resolvedDelay, 0.2)
+        XCTAssertEqual(secondResult.resolvedDelay, 0.8)
+        XCTAssertEqual(native.appliedDelays, [0.2, 0.8])
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 0.8)
+    }
+
     func testOlderLaunchRefreshCannotOverwriteNewerResult() async {
         let reader = ControlledLaunchStateReader()
         let launch = ControlledLaunchService(reader: reader)
@@ -475,7 +716,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
         launch: LaunchServiceStub? = nil,
-        native: NativeDockServiceStub? = nil,
+        native: NativeDockPreferencesServicing? = nil,
         updates: UpdateControlStub? = nil,
         hotKeys: ((GlobalHotKeyShortcut) -> GlobalHotKeyMonitor.RegistrationStatus)? = nil
     ) -> SettingsCoordinator {
@@ -526,20 +767,19 @@ private final class NativeDockServiceStub: NativeDockPreferencesServicing {
     let isAvailable: Bool
     var states: [NativeDockAutohideState?]
     var applyError: Error?
+    var restoreError: Error?
     var appliedDelays: [Double] = []
     var appliedRecommendations: [NativeDockRecommendations] = []
+    var events: [String] = []
+    var restoreFoundExternalChanges = false
 
     init(isAvailable: Bool = true, states: [NativeDockAutohideState?] = []) {
         self.isAvailable = isAvailable
         self.states = states
     }
 
-    func apply(delay: Double) throws {
-        appliedDelays.append(delay)
-        if let applyError { throw applyError }
-    }
-
     func apply(recommendations: NativeDockRecommendations) throws {
+        events.append("apply")
         appliedRecommendations.append(recommendations)
         if let delay = recommendations.autoHideDelay { appliedDelays.append(delay) }
         if let applyError { throw applyError }
@@ -550,6 +790,33 @@ private final class NativeDockServiceStub: NativeDockPreferencesServicing {
     }
 
     func openSystemSettings() -> Bool { true }
+
+    func restoreAutohidePreferences() throws -> Bool {
+        events.append("restore")
+        if let restoreError { throw restoreError }
+        return restoreFoundExternalChanges
+    }
+}
+
+private actor NativeDockStartupGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var started = false
+
+    func wait() async {
+        await withCheckedContinuation {
+            continuation = $0
+            started = true
+        }
+    }
+
+    func waitUntilStarted() async {
+        while !started { await Task.yield() }
+    }
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
+    }
 }
 
 private actor ControlledLaunchStateReader {
@@ -609,12 +876,11 @@ private final class ControlledNativeDockService: NativeDockPreferencesServicing 
     private let reader: ControlledNativeDockStateReader
     private(set) var appliedDelays: [Double] = []
     private(set) var appliedRecommendations: [NativeDockRecommendations] = []
+    private(set) var restoreCount = 0
 
     init(reader: ControlledNativeDockStateReader) {
         self.reader = reader
     }
-
-    func apply(delay: Double) throws { appliedDelays.append(delay) }
 
     func apply(recommendations: NativeDockRecommendations) throws {
         appliedRecommendations.append(recommendations)
@@ -622,6 +888,10 @@ private final class ControlledNativeDockService: NativeDockPreferencesServicing 
     }
     func currentAutohideState() async -> NativeDockAutohideState? { await reader.read() }
     func openSystemSettings() -> Bool { true }
+    func restoreAutohidePreferences() throws -> Bool {
+        restoreCount += 1
+        return false
+    }
 }
 
 @MainActor
@@ -641,4 +911,302 @@ private final class UpdateControlStub: UpdateControlling {
 
 private enum TestError: Error {
     case failed
+}
+
+@MainActor
+final class NativeDockRestoreTests: XCTestCase {
+    private final class DefaultsProbe: UserDefaults {
+        enum Event: Equatable {
+            case removed(String)
+            case synchronized
+        }
+
+        var events: [Event] = []
+
+        override func removeObject(forKey defaultName: String) {
+            super.removeObject(forKey: defaultName)
+            events.append(.removed(defaultName))
+        }
+
+        override func synchronize() -> Bool {
+            guard super.synchronize() else { return false }
+            events.append(.synchronized)
+            return true
+        }
+    }
+
+    /// 실제 Dock 명령을 실행하지 않고 쓰기 전후 실패와 재시작 횟수를 재현.
+    // 시스템 작업은 직렬 큐에서 실행하고, 테스트는 작업 완료 후에만 값을 변경.
+    private final class DockDomain: @unchecked Sendable {
+        let suite = "NativeDockRestoreTests." + UUID().uuidString
+        var values: [String: Any]
+        var failBefore: String?
+        var failAfter: String?
+        var restarts = 0
+
+        init(_ values: [String: Any] = [:]) {
+            self.values = values
+        }
+
+        deinit {
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        }
+
+        @MainActor
+        func service(defaults: UserDefaults? = nil) -> NativeDockPreferencesService {
+            NativeDockPreferencesService(
+                sandbox: SandboxEnvironment(isSandboxed: false),
+                runner: { try self.run($0, $1) },
+                defaults: defaults ?? UserDefaults(suiteName: suite)!,
+                readDockValue: { self.values[$0] },
+                restoreDockValue: { key, value in self.values[key] = value }
+            )
+        }
+
+        private func run(_ executable: String, _ arguments: [String]) throws {
+            if executable == "/usr/bin/killall", arguments == ["Dock"] {
+                if failBefore == "restart" { throw TestError.failed }
+                restarts += 1
+                return
+            }
+            guard executable == "/usr/bin/defaults", arguments.count == 5,
+                arguments[0] == "write", arguments[1] == "com.apple.dock"
+            else { throw TestError.failed }
+            let key = arguments[2]
+            if failBefore == key { throw TestError.failed }
+            switch arguments[3] {
+            case "-bool":
+                values[key] = NSNumber(value: try XCTUnwrap(Bool(arguments[4])))
+            case "-float":
+                values[key] = NSNumber(value: try XCTUnwrap(Float(arguments[4])))
+            case "-int":
+                values[key] = NSNumber(value: try XCTUnwrap(Int(arguments[4])))
+            case "-string":
+                values[key] = arguments[4]
+            default: throw TestError.failed
+            }
+            if failAfter == key { throw TestError.failed }
+        }
+    }
+
+    private func assertDockFailure(
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ operation: () async throws -> Void
+    ) async throws {
+        do {
+            try await operation()
+            XCTFail("주입한 Dock 명령 오류가 전달되어야 함", file: file, line: line)
+        } catch TestError.failed {}
+    }
+
+    func testRepeatedApplicationsRestoreOriginalValuesAndPlistTypesAcrossRelaunch() async throws {
+        let dock = DockDomain(["autohide": false, "autohide-delay": NSNumber(value: 3)])
+        try await dock.service().apply(delay: 0.3)
+        try await dock.service().apply(delay: 0.7)
+        let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+        XCTAssertFalse(preservedExternalChange)
+        let enabled = try XCTUnwrap(dock.values["autohide"] as? NSNumber)
+        let delay = try XCTUnwrap(dock.values["autohide-delay"] as? NSNumber)
+        XCTAssertEqual(CFGetTypeID(enabled), CFBooleanGetTypeID())
+        XCTAssertFalse(enabled.boolValue)
+        XCTAssertEqual(CFGetTypeID(delay), CFNumberGetTypeID())
+        XCTAssertFalse(CFNumberIsFloatType(delay))
+        XCTAssertEqual(delay.intValue, 3)
+    }
+
+    func testRestoreRemovesInitiallyAbsentKeysAndKeepsOtherDockPreferences() async throws {
+        let dock = DockDomain(["orientation": "left", "mineffect": "genie"])
+        try await dock.service().apply(
+            recommendations: NativeDockRecommendations(
+                autoHideDelay: 0.3,
+                minimizeEffectScale: true,
+                minimizeIntoAppIcon: true
+            )
+        )
+        let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+        XCTAssertFalse(preservedExternalChange)
+        XCTAssertNil(dock.values["autohide"])
+        XCTAssertNil(dock.values["autohide-delay"])
+        XCTAssertEqual(dock.values["mineffect"] as? String, "scale")
+        XCTAssertEqual(dock.values["minimize-to-application"] as? Bool, true)
+        XCTAssertEqual(dock.values["orientation"] as? String, "left")
+    }
+
+    func testNeverWakeReplacesAndRestoresAppearanceAcrossModeChangesAndQuit() async throws {
+        for nextDelay in [0.5, AppSettingsStore.neverHideDelay] {
+            let dock = DockDomain(["orientation": "left", "tilesize": 52])
+            let service = dock.service()
+            try await service.apply(delay: AppSettingsStore.neverWakeDelay)
+            XCTAssertEqual(dock.values["orientation"] as? String, "bottom")
+            XCTAssertEqual(dock.values["tilesize"] as? Int, 1)
+            XCTAssertEqual(dock.values["magnification"] as? Bool, false)
+            dock.values["tilesize"] = 42
+            try await service.apply(delay: nextDelay)
+            XCTAssertEqual(dock.values["orientation"] as? String, "left")
+            XCTAssertEqual(dock.values["tilesize"] as? Int, 42)
+            XCTAssertNil(dock.values["magnification"])
+            try await service.apply(delay: AppSettingsStore.neverWakeDelay)
+            let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+            XCTAssertFalse(preservedExternalChange)
+            XCTAssertEqual(dock.values["orientation"] as? String, "left")
+            XCTAssertEqual(dock.values["tilesize"] as? Int, 42)
+            XCTAssertNil(dock.values["magnification"])
+            XCTAssertEqual(dock.restarts, 4)
+        }
+    }
+
+    func testPartialCompactDockWriteRecoversAfterRelaunch() async throws {
+        let dock = DockDomain(["orientation": "right", "magnification": true])
+        dock.failAfter = "tilesize"
+        try await assertDockFailure { try await dock.service().apply(delay: AppSettingsStore.neverWakeDelay) }
+        dock.failAfter = nil
+        let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+        XCTAssertFalse(preservedExternalChange)
+        XCTAssertEqual(dock.values["orientation"] as? String, "right")
+        XCTAssertNil(dock.values["tilesize"])
+        XCTAssertEqual(dock.values["magnification"] as? Bool, true)
+        XCTAssertNil(dock.values["autohide-delay"])
+    }
+
+    func testRestorePreservesOnlyTheExternallyChangedKey() async throws {
+        let externalDelay = DockDomain(["autohide": false])
+        try await externalDelay.service().apply(delay: 0.3)
+        externalDelay.values["autohide-delay"] = 4
+        let preservedDelay = try await externalDelay.service().restoreAutohidePreferences()
+        XCTAssertTrue(preservedDelay)
+        XCTAssertEqual(externalDelay.values["autohide-delay"] as? Int, 4)
+        XCTAssertEqual(externalDelay.values["autohide"] as? Bool, false)
+
+        let externalAutohide = DockDomain(["autohide-delay": 3])
+        try await externalAutohide.service().apply(delay: 0.3)
+        externalAutohide.values["autohide"] = false
+        let preservedAutohide = try await externalAutohide.service().restoreAutohidePreferences()
+        XCTAssertTrue(preservedAutohide)
+        XCTAssertEqual(externalAutohide.values["autohide"] as? Bool, false)
+        XCTAssertEqual(externalAutohide.values["autohide-delay"] as? Int, 3)
+    }
+
+    func testApplyAfterExternalEditUsesTheNewValueAsTheRestoreBaseline() async throws {
+        let dock = DockDomain(["autohide": false, "autohide-delay": 1])
+        try await dock.service().apply(delay: 0.3)
+        dock.values["autohide-delay"] = 4
+        try await dock.service().apply(delay: 0.6)
+        let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+        XCTAssertFalse(preservedExternalChange)
+        XCTAssertEqual(dock.values["autohide"] as? Bool, false)
+        XCTAssertEqual(dock.values["autohide-delay"] as? Int, 4)
+    }
+
+    func testFailedSecondWriteRestoresTheBaselineAfterRelaunchWhetherOrNotItLanded() async throws {
+        for writeLanded in [false, true] {
+            let dock = DockDomain(["autohide": false, "autohide-delay": 3])
+            try await dock.service().apply(delay: 0.3)
+            if writeLanded {
+                dock.failAfter = "autohide-delay"
+            } else {
+                dock.failBefore = "autohide-delay"
+            }
+            try await assertDockFailure { try await dock.service().apply(delay: 0.7) }
+            XCTAssertEqual(dock.values["autohide-delay"] as? Float, writeLanded ? 0.7 : 0.3)
+            dock.failBefore = nil
+            dock.failAfter = nil
+            let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+            XCTAssertFalse(preservedExternalChange)
+            XCTAssertEqual(dock.values["autohide"] as? Bool, false)
+            XCTAssertEqual(dock.values["autohide-delay"] as? Int, 3)
+        }
+    }
+
+    func testFirstPartialApplicationRestoresTheOnlyWriteThatLanded() async throws {
+        let dock = DockDomain(["autohide-delay": 3])
+        dock.failBefore = "autohide-delay"
+        try await assertDockFailure { try await dock.service().apply(delay: 0.3) }
+        XCTAssertEqual(dock.values["autohide"] as? Bool, true)
+        XCTAssertEqual(dock.values["autohide-delay"] as? Int, 3)
+        dock.failBefore = nil
+        _ = try await dock.service().restoreAutohidePreferences()
+        XCTAssertNil(dock.values["autohide"])
+        XCTAssertEqual(dock.values["autohide-delay"] as? Int, 3)
+    }
+
+    func testFailedRestoreRestartIsRetriedAfterRelaunch() async throws {
+        let dock = DockDomain(["autohide": false])
+        try await dock.service().apply(delay: 0.3)
+        dock.failBefore = "restart"
+        try await assertDockFailure { _ = try await dock.service().restoreAutohidePreferences() }
+        XCTAssertEqual(dock.values["autohide"] as? Bool, false)
+        XCTAssertNil(dock.values["autohide-delay"])
+        dock.failBefore = nil
+        let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+        XCTAssertFalse(preservedExternalChange)
+        XCTAssertEqual(dock.restarts, 2)
+        _ = try await dock.service().restoreAutohidePreferences()
+        XCTAssertEqual(dock.restarts, 2)
+    }
+
+    func testRestoreRetryLeavesRelinquishedKeyAloneEvenIfItsValueMatchesOurWriteAgain() async throws {
+        let dock = DockDomain(["autohide-delay": 3])
+        try await dock.service().apply(delay: 0.3)
+        dock.values["autohide"] = false
+        dock.failBefore = "restart"
+        try await assertDockFailure { _ = try await dock.service().restoreAutohidePreferences() }
+        XCTAssertEqual(dock.values["autohide"] as? Bool, false)
+        XCTAssertEqual(dock.values["autohide-delay"] as? Int, 3)
+
+        dock.values["autohide"] = true
+        dock.failBefore = nil
+        let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+        XCTAssertTrue(preservedExternalChange)
+        XCTAssertEqual(dock.values["autohide"] as? Bool, true)
+        XCTAssertEqual(dock.restarts, 2)
+    }
+
+    func testRelaunchRestoresBothWritesAfterApplyRestartFails() async throws {
+        let dock = DockDomain(["autohide": false, "autohide-delay": 3])
+        dock.failBefore = "restart"
+        try await assertDockFailure { try await dock.service().apply(delay: 0.3) }
+        XCTAssertEqual(dock.values["autohide"] as? Bool, true)
+        XCTAssertEqual(dock.values["autohide-delay"] as? Float, 0.3)
+        XCTAssertEqual(dock.restarts, 0)
+
+        dock.failBefore = nil
+        let preservedExternalChange = try await dock.service().restoreAutohidePreferences()
+        XCTAssertFalse(preservedExternalChange)
+        XCTAssertEqual(dock.values["autohide"] as? Bool, false)
+        XCTAssertEqual(dock.values["autohide-delay"] as? Int, 3)
+        XCTAssertEqual(dock.restarts, 1)
+    }
+
+    func testOnlyExternalEditClearsAndSynchronizesTheRequestedDelayBeforeRemovingTheRestoreJournal() async throws {
+        let requestKey = AppSettingsStore.requestedNativeDockDelayKey
+        let journalKey = TaskbarIdentity.releaseID + ".autoHide.nativeDock.restoreJournal"
+        for externalEdit in [false, true] {
+            let dock = DockDomain(["autohide": false])
+            let defaults = try XCTUnwrap(DefaultsProbe(suiteName: dock.suite))
+            defaults.set(0.3, forKey: requestKey)
+            let service = dock.service(defaults: defaults)
+            try await service.apply(delay: 0.3)
+            if externalEdit { dock.values["autohide-delay"] = 2 }
+            defaults.events = []
+
+            let preservedExternalChange = try await service.restoreAutohidePreferences()
+            XCTAssertEqual(preservedExternalChange, externalEdit)
+            let journalRemoval = try XCTUnwrap(defaults.events.firstIndex(of: .removed(journalKey)))
+            if externalEdit {
+                let requestRemoval = try XCTUnwrap(defaults.events.firstIndex(of: .removed(requestKey)))
+                let firstSyncAfterRemoval = try XCTUnwrap(
+                    defaults.events.indices.first {
+                        $0 > requestRemoval && defaults.events[$0] == .synchronized
+                    }
+                )
+                XCTAssertLessThan(firstSyncAfterRemoval, journalRemoval)
+                XCTAssertNil(defaults.object(forKey: requestKey))
+            } else {
+                XCTAssertFalse(defaults.events.contains(.removed(requestKey)))
+                XCTAssertEqual(defaults.object(forKey: requestKey) as? Double, 0.3)
+            }
+        }
+    }
+
 }

@@ -59,6 +59,7 @@ protocol PermissionEffectHandler: AnyObject {
     func freezeLiftSnapshots()
     func unfreezeLiftSnapshots()
     func restoreLiftedWindows(episode: UInt64) async
+    func restoreSystemDock()
     func suspendPanelsAndStores()
     func releaseHotKey()
     func registerHotKey()
@@ -182,6 +183,8 @@ final class PermissionRecoveryCoordinator: ObservableObject {
                 handler?.unfreezeLiftSnapshots()
             case let .restoreLiftedWindows(episode):
                 startRestore(episode: episode)
+            case .restoreSystemDock:
+                handler?.restoreSystemDock()
             case .suspendPanelsAndStores:
                 handler?.suspendPanelsAndStores()
             case .releaseHotKey:

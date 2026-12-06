@@ -100,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionWatchdogGate = PermissionWatchdogGate()
     private var cachedAccessibilityTrusted = false
     private var hasStartedApp = false
+    private var isNativeDockSessionReady = false
     private let permissionLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "permissions")
     private lazy var statusMenuController = StatusMenuController(
         store: settingsStore,
@@ -175,7 +176,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         logPermissionLaunch(installLocation: location, isTrusted: trusted)
 
         if !location.isTransient {
-            terminateOtherInstances()
+            let previousInstances = terminateOtherInstances()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let error = await self.settingsCoordinator.startNativeDockSession(
+                    reapplyRequestedDelay: trusted
+                ) {
+                    let deadline = ProcessInfo.processInfo.systemUptime + 5
+                    // 이전 인스턴스가 Dock 복원을 마친 뒤 현재 세션의 기준값을 읽도록 대기.
+                    while previousInstances.contains(where: { !$0.isTerminated }) {
+                        guard ProcessInfo.processInfo.systemUptime < deadline else { throw CancellationError() }
+                        try await Task.sleep(nanoseconds: 100_000_000)
+                    }
+                }
+                if let error {
+                    Logger(subsystem: TaskbarIdentity.bundleID, category: "native-dock")
+                        .error("Dock 시작 설정 복구 실패: \(error.localizedDescription, privacy: .public)")
+                }
+                self.isNativeDockSessionReady = true
+                self.presentWelcomeGuideIfNeeded()
+            }
 
             // 先注册热键再建状态菜单：菜单构建时要读注册状态决定是否显示快捷键提示。
             // Carbon 热键不依赖辅助功能权限，不用等权限引导分支。
@@ -242,18 +262,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 验证构建，也和 `Scripts/build_and_run.sh` 先 pkill 再启动的既有行为矛盾。
     /// 用礼貌的 `terminate()` 而不是强杀，让旧实例的 `stopAndRestore` 把被抬起的窗口
     /// 还原回去；只有它迟迟不退时才强制结束，避免"两个任务条"这个原始症状复发。
-    private func terminateOtherInstances() {
-        guard let bundleID = Bundle.main.bundleIdentifier else { return }
+    private func terminateOtherInstances() -> [NSRunningApplication] {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return [] }
         let myPID = ProcessInfo.processInfo.processIdentifier
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .filter { $0.processIdentifier != myPID && !$0.isTerminated }
-        guard !others.isEmpty else { return }
+        guard !others.isEmpty else { return [] }
 
         let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "instance")
         for app in others {
             logger.warning(
                 """
-                发现另一个Taskbar实例，终止它：pid=\(app.processIdentifier, privacy: .public) \
+                Terminating existing Taskbar instance: pid=\(app.processIdentifier, privacy: .public) \
                 path=\(app.bundleURL?.path ?? "(unknown)", privacy: .public)
                 """
             )
@@ -266,21 +286,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 app.forceTerminate()
             }
         }
+        return others
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        launchPermissionCheck?.cancel()
-        launchPermissionCheck = nil
+        // 최초 조회 중에는 이 프로세스가 Dock 설정이나 다른 창을 변경하기 전.
+        if let launchPermissionCheck {
+            launchPermissionCheck.cancel()
+            return .terminateNow
+        }
+        // 창 복원을 기다리는 동안에도 이벤트 루프는 동작하므로 단축키 입력과 권한 복구 작업을 먼저 중단.
         edgeToggleHotKey?.stop()
         permissionCoordinator?.terminationRequested()
 
-        guard let controller = windowLiftAvoidanceController else { return .terminateNow }
         guard terminationTask == nil else { return .terminateLater }
+        guard !installLocation.isTransient else { return .terminateNow }
 
         terminationTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            if await self.permissionService.queryTrust() {
+            guard let self else {
+                sender.reply(toApplicationShouldTerminate: true)
+                return
+            }
+            async let dockError = self.settingsCoordinator.finishNativeDockSession()
+            if let controller = self.windowLiftAvoidanceController,
+                await self.permissionService.queryTrust()
+            {
                 await controller.stopAndRestore()
+            }
+            if let error = await dockError {
+                Logger(subsystem: TaskbarIdentity.bundleID, category: "native-dock")
+                    .error("Dock 종료 설정 복원 실패: \(error.localizedDescription, privacy: .public)")
             }
             self.terminationTask = nil
             sender.reply(toApplicationShouldTerminate: true)
@@ -303,13 +338,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 首次运行欢迎引导
 
-    /// 首次运行的一次性引导：建议把系统 Dock 收起来。
-    ///
-    /// 只在 `startTaskbarRuntime()` 末尾调一次，也就是「权限已授、面板已建、任务条真的在跑」
-    /// 的那一刻。临时副本（DMG 里双击运行的那份）永远走不到这里——它在
-    /// `PermissionRecoveryMachine` 里只有 `showGuide` 一条效果——这是对的，那份副本
-    /// 卸载就没了，不该教它配置系统。
+    /// 런타임 시작과 Dock 세션 준비가 모두 끝나면 최초 권장 설정 안내를 판정.
     private func presentWelcomeGuideIfNeeded() {
+        guard hasStartedApp, isNativeDockSessionReady, welcomeWindow == nil, terminationTask == nil else { return }
         // 先用不需要 I/O 的两个条件挡一道，省掉绝大多数启动的那次异步读。
         guard !settingsStore.hasSeenWelcome else { return }
 
@@ -327,6 +358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let state = await self.nativeDockPreferencesService.currentAutohideState()
+            guard self.welcomeWindow == nil, self.panelCoordinator != nil, self.terminationTask == nil else { return }
             // 这一轮 await 期间用户可能已经从别处看过/改过了，所以重新读一遍标记。
             switch WelcomeGuideDecision.evaluate(
                 hasSeenWelcome: self.settingsStore.hasSeenWelcome,
@@ -739,7 +771,17 @@ extension AppDelegate: PermissionEffectHandler {
         runningApplicationStore.stop()
     }
 
-    /// 权限刚回来，AX 才写得动窗口——整条恢复链把还原推迟到这一刻就是为了这个。
+    /// 작업표시줄이 사라지는 동안 시스템 Dock을 복원. 종료와 겹치면 같은 작업 공유.
+    func restoreSystemDock() {
+        Task { [settingsCoordinator] in
+            if let error = await settingsCoordinator.finishNativeDockSession() {
+                Logger(subsystem: TaskbarIdentity.bundleID, category: "native-dock")
+                    .error("권한 상실 후 Dock 복원 실패: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// 권한이 회복된 뒤 보존한 창 위치 복원을 시도.
     func restoreLiftedWindows(episode: UInt64) async {
         await windowLiftAvoidanceController?.restoreAndStopForPermissionRecovery()
         windowLiftAvoidanceController = nil

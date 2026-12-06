@@ -59,7 +59,11 @@ final class SettingsCoordinator: ObservableObject {
     private var updateServiceSubscription: AnyCancellable?
     private var launchRefreshGeneration: UInt64 = 0
     private var nativeDockRefreshGeneration: UInt64 = 0
-    private var nativeDockWriteInFlight = false
+    private var pendingNativeDockWrite: Task<NativeDockApplyOutcome, Never>?
+    private var nativeDockStartup: Task<NativeDockApplyOutcome, Never>?
+    private var nativeDockTermination: Task<Error?, Never>?
+    private var isNativeDockSessionEnding = false
+    private var canUseNativeDockPreferences = true
 
     init(
         store: AppSettingsStore,
@@ -196,29 +200,27 @@ final class SettingsCoordinator: ObservableObject {
         return .success(())
     }
 
-    // MARK: 系统 Dock
+    // MARK: 시스템 Dock
 
-    /// 只改本地镜像让 UI 对齐系统真值，**绝不反向应用**——展示一次设置界面
-    /// 不该招来一次 `killall Dock`。写入期间不发起竞争读取；迟到的旧读取由代次丢弃。
-    /// 返回 false 表示本次结果未被接受，调用方不得据此刷新在屏 UI。
+    /// Dock 쓰기·종료 중에는 조회하지 않고 최신 세대의 결과만 로컬 표시값에 반영.
     @discardableResult
     func reconcileNativeDockMirror() async -> Bool {
-        guard !nativeDockWriteInFlight else { return false }
+        guard !isNativeDockSessionEnding, pendingNativeDockWrite == nil else { return false }
         nativeDockRefreshGeneration &+= 1
         let generation = nativeDockRefreshGeneration
         let state = await nativeDockPreferencesService.currentAutohideState()
         guard !Task.isCancelled,
-            !nativeDockWriteInFlight,
+            pendingNativeDockWrite == nil,
             generation == nativeDockRefreshGeneration
         else { return false }
         _ = reconcileNativeDockMirror(using: state)
         return true
     }
 
+    /// 읽기 실패 시 현재 표시값을 유지하고 실제 시스템 값을 읽었을 때만 동기화.
     @discardableResult
     private func reconcileNativeDockMirror(using state: NativeDockAutohideState?) -> Double {
         guard let state else {
-            // 读不到系统真值（沙箱等）时保持镜像不动，调用方按当前镜像继续。
             return store.nativeDockAutoHideDelay
         }
         if let target = AutoHideToggleMenuModel.reconciledStoreDelay(
@@ -231,14 +233,71 @@ final class SettingsCoordinator: ObservableObject {
         return store.nativeDockAutoHideDelay
     }
 
-    /// 系统 Dock 的**唯一**写入路径。
-    ///
-    /// `previous` 不由界面传进来：草稿摊在屏幕上的这段时间里，用户随时可能用 ⌥⌘D 或
-    /// 系统设置改掉真值，界面手里那个起点早就过期了。所以写之前先重读一次系统真值。
-    ///
-    /// defaults + killall 是多步非事务序列，写完一律重读系统真值再决定镜像落什么
-    /// （四象限见 `AutoHideToggleMenuModel.resolvedStoreDelay`）。这里**不弹窗**：
-    /// 弹窗归调用方，两套界面的弹法不一样（菜单用 NSAlert，设置窗口用附着式 alert）。
+    /// 이전 인스턴스 종료 후 복원 저널을 처리하고 저장된 자동 숨김 요청을 재적용.
+    func startNativeDockSession(
+        reapplyRequestedDelay: Bool = true,
+        after waitForPreviousInstances: @escaping @MainActor () async throws -> Void = {}
+    ) async -> Error? {
+        if let nativeDockStartup { return await nativeDockStartup.value.error }
+        guard !isNativeDockSessionEnding else { return CancellationError() }
+        guard nativeDockPreferencesService.isAvailable else { return nil }
+
+        nativeDockRefreshGeneration &+= 1
+        let generation = nativeDockRefreshGeneration
+        let previousWrite = pendingNativeDockWrite
+        // 이전 인스턴스의 복원과 저장값 동기화가 끝나기 전에는 새 Dock 쓰기 차단.
+        canUseNativeDockPreferences = false
+        let startup = Task {
+            _ = await previousWrite?.value
+            do {
+                try await waitForPreviousInstances()
+                try store.refreshNativeDockRequestedDelay()
+                canUseNativeDockPreferences = true
+                if try await nativeDockPreferencesService.restoreAutohidePreferences() {
+                    store.setNativeDockRequestedDelay(nil)
+                }
+            } catch {
+                return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: error)
+            }
+            // 권한 안내만 표시하는 동안에는 이전 기록을 복원하고 시스템 Dock을 계속 사용할 수 있게 함.
+            guard reapplyRequestedDelay, !isNativeDockSessionEnding, let delay = store.nativeDockRequestedDelay else {
+                return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: nil)
+            }
+            return await writeNativeDock(
+                NativeDockRecommendations(autoHideDelay: delay, minimizeEffectScale: false, minimizeIntoAppIcon: false)
+            )
+        }
+        nativeDockStartup = startup
+        pendingNativeDockWrite = startup
+        let result = await startup.value
+        if nativeDockRefreshGeneration == generation { pendingNativeDockWrite = nil }
+        return result.error
+    }
+
+    /// 새 쓰기를 차단하고 마지막 쓰기 완료 후 소유 중인 Dock 설정만 원래 값으로 복원.
+    func finishNativeDockSession() async -> Error? {
+        if let nativeDockTermination { return await nativeDockTermination.value }
+        isNativeDockSessionEnding = true
+        nativeDockRefreshGeneration &+= 1
+        let previousWrite = pendingNativeDockWrite
+        let termination = Task<Error?, Never> {
+            // 이미 허용한 쓰기는 끝까지 기다린 뒤 그 결과를 포함해 복원.
+            _ = await previousWrite?.value
+            pendingNativeDockWrite = nil
+            guard canUseNativeDockPreferences, nativeDockPreferencesService.isAvailable else { return nil }
+            do {
+                if try await nativeDockPreferencesService.restoreAutohidePreferences() {
+                    store.setNativeDockRequestedDelay(nil)
+                }
+                return nil
+            } catch {
+                return error
+            }
+        }
+        nativeDockTermination = termination
+        return await termination.value
+    }
+
     func applyNativeDock(target: Double) async -> NativeDockApplyOutcome {
         await applyNativeDock(
             recommendations: NativeDockRecommendations(
@@ -249,9 +308,11 @@ final class SettingsCoordinator: ObservableObject {
         )
     }
 
-    /// 引导那一屏的批量写入。**四象限回读只对 `autohide` 那一半负责**：只勾了最小化两项时
-    /// 一次系统状态都不读、镜像一个字不动——没动 autohide 就没有「写完之后它变成什么」可解析。
+    /// 동시 적용 요청을 직렬화하고 최신 요청만 진행 중 작업 참조를 해제.
     func applyNativeDock(recommendations: NativeDockRecommendations) async -> NativeDockApplyOutcome {
+        guard !isNativeDockSessionEnding else {
+            return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: CancellationError())
+        }
         guard nativeDockPreferencesService.isAvailable else {
             return NativeDockApplyOutcome(
                 resolvedDelay: store.nativeDockAutoHideDelay,
@@ -259,10 +320,25 @@ final class SettingsCoordinator: ObservableObject {
             )
         }
 
-        nativeDockWriteInFlight = true
+        // 상태 메뉴와 설정 창에서 보낸 요청은 시스템 값 확인·쓰기를 한 번씩 순서대로 실행.
         nativeDockRefreshGeneration &+= 1
-        defer { nativeDockWriteInFlight = false }
+        let generation = nativeDockRefreshGeneration
+        let previousWrite = pendingNativeDockWrite
+        let write = Task {
+            _ = await previousWrite?.value
+            guard canUseNativeDockPreferences else {
+                return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: CancellationError())
+            }
+            return await writeNativeDock(recommendations)
+        }
+        pendingNativeDockWrite = write
+        let result = await write.value
+        if nativeDockRefreshGeneration == generation { pendingNativeDockWrite = nil }
+        return result
+    }
 
+    /// 적용 전후 시스템 상태를 읽어 표시값을 확정하고 성공한 요청만 재적용용으로 저장.
+    private func writeNativeDock(_ recommendations: NativeDockRecommendations) async -> NativeDockApplyOutcome {
         var previous: Double?
         if recommendations.autoHideDelay != nil {
             let previousState = await nativeDockPreferencesService.currentAutohideState()
@@ -271,7 +347,7 @@ final class SettingsCoordinator: ObservableObject {
 
         var writeError: Error?
         do {
-            try nativeDockPreferencesService.apply(recommendations: recommendations)
+            try await nativeDockPreferencesService.apply(recommendations: recommendations)
         } catch {
             writeError = error
         }
@@ -288,6 +364,7 @@ final class SettingsCoordinator: ObservableObject {
             previous: previous
         )
         store.setNativeDockAutoHideDelay(resolved)
+        if writeError == nil { store.setNativeDockRequestedDelay(target) }
         return NativeDockApplyOutcome(resolvedDelay: resolved, error: writeError)
     }
 

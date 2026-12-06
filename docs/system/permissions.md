@@ -101,7 +101,7 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 연속 두 번 이상 권한 없음이 관측되고 첫 관측 이후 5초 이상이면 상실 확정.[^permission-decision]
 
 1. 첫 실패 관측 시 최대화 창 조정용 스냅샷 동결.
-2. 상실 확정 시 패널·스토어 중단과 복구 안내 표시. 시스템 권한 요청은 사용자가 설정 열기를 선택할 때만 실행.
+2. 상실 확정 시 패널·스토어 중단, 시스템 Dock 복원 시작과 복구 안내 표시. 시스템 권한 요청은 사용자가 설정 열기를 선택할 때만 실행.
 3. 권한 회복 후 조정했던 창의 복원 시도.
 4. 전역 단축키 해제 후 새 앱 인스턴스 실행.
 5. 새 인스턴스 실행 성공 시 기존 프로세스 종료.[^permission-recovery]
@@ -166,7 +166,7 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 | `idle` | launched, 정상 위치·미허용 | `onboarding(new episode)` | regular→안내→최초 권한 모델→시스템 요청 |
 | `running` | uncertain | `uncertain` | 창 조정 스냅샷 동결 |
 | `uncertain` | stable | `running` | 스냅샷 동결 해제 |
-| `running`·`uncertain` | lost | `suspended(new episode)` | 감시 중단→동결→런타임 중단→regular→안내→복구 권한 모델 |
+| `running`·`uncertain` | lost | `suspended(new episode)` | 감시 중단→동결→런타임 중단→Dock 복원 시작→regular→안내→복구 권한 모델 |
 | `onboarding` | 같은 episode의 grantObserved | `running` | 권한 모델 중단→안내 닫기→accessory→앱 시작→감시 시작 |
 | `suspended` | 같은 episode의 grantObserved | `restoringWindows` | 권한 모델 중단→안내 갱신→창 복원 |
 | `restoringWindows` | 같은 episode의 windowsRestored | `relaunching` | 안내 갱신→단축키 해제→새 인스턴스 실행 |
@@ -201,7 +201,7 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 상실 확정 시 설정 창과 초기 안내 창 닫기.
 배지 문맥의 구독 해제.
 문서 사용 감시·패널·배지·런타임·실행 앱 스토어 중단.
-창 조정 컨트롤러는 복원용 상태를 남기고 권한 회복까지 대기.[^app-entry]
+창 조정 컨트롤러는 복원용 상태를 남기고 권한 회복까지 대기. 시스템 Dock은 AX 권한과 관계없이 앱이 소유한 설정부터 비동기로 복원하며 종료와 겹치면 같은 복원 작업을 공유.[^app-entry]
 
 권한 회복 후 `restoreAndStopForPermissionRecovery()`를 기다린 다음 컨트롤러 제거.
 복원 완료 이벤트에는 창별 성공 여부가 별도 전달되지 않으므로 모든 창의 원래 크기 복원을 뜻하지 않음.

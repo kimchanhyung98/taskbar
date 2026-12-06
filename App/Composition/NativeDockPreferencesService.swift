@@ -2,29 +2,26 @@ import AppKit
 import Foundation
 import Security
 
-typealias ShellRunner = @MainActor (_ executable: String, _ arguments: [String]) throws -> Void
+typealias ShellRunner = @Sendable (_ executable: String, _ arguments: [String]) throws -> Void
 typealias URLOpener = @MainActor (URL) -> Bool
 
-/// 系统 Dock 自动隐藏的实际状态快照。delay 为 nil = autohide-delay 键不存在（系统默认值）。
+/// 시스템 Dock의 자동 숨김 상태. 지연값이 없으면 시스템 기본 지연을 사용.
 struct NativeDockAutohideState: Equatable {
     var enabled: Bool
     var delay: Double?
 }
 
-/// 写系统 Dock 只剩 `apply(delay:)` 一条路径（owner 2026-08-01 定）：菜单里的显隐命令已删掉，
-/// 整组由滑块 + 确认行表达——滑块能表达全部状态（常驻 / 秒数 / 不唤醒），命令是冗余的，
-/// 而它只切 `autohide` 不碰 `autohide-delay`，字面承诺的「隐藏」大于实际效果，反而误导。
-/// 一键显隐交还给系统自己的 ⌥⌘D（macOS 持有，恒生效，且沿用这里写下的延迟档）。
+/// 자동 숨김과 지연 설정을 함께 적용. 시스템 단축키 ⌥⌘D는 기존 지연값을 유지.
 @MainActor
 protocol NativeDockPreferencesServicing {
     var isAvailable: Bool { get }
-    func apply(delay: Double) throws
-    /// 首次引导那一屏的一次性写入：三项各自可选，**整批只重启一次 Dock**（屏幕只闪一次）。
-    func apply(recommendations: NativeDockRecommendations) throws
-    /// 系统 Dock 当前的自动隐藏状态。nil = 读不到（沙箱等），调用方回退本地存值推导。
-    /// 必须读系统实际值：用户随时可用 ⌥⌘D / 系统设置改它，本地存值会过期。
+    /// 외부에서 바뀐 키를 하나라도 보존했으면 true. 저널이 없거나 모두 원래대로 복원하면 false.
+    func restoreAutohidePreferences() async throws -> Bool
+    /// 첫 실행 안내에서 선택한 항목을 모아 Dock을 한 번만 다시 시작.
+    func apply(recommendations: NativeDockRecommendations) async throws
+    /// 시스템 설정이나 단축키로 바뀐 현재 상태를 조회. 읽을 수 없으면 nil 반환.
     func currentAutohideState() async -> NativeDockAutohideState?
-    /// 只打开系统设置里的 Dock 页面，不修改偏好，也不受写入路径的沙箱门控。
+    /// 쓰기 권한과 관계없이 시스템 설정의 Dock 페이지 열기.
     func openSystemSettings() -> Bool
 }
 
@@ -44,47 +41,58 @@ struct SandboxEnvironment {
 
 @MainActor
 final class NativeDockPreferencesService: NativeDockPreferencesServicing {
-    /// 系统 Dock 的「不唤醒」落值。刻意用 999 而不是极端浮点，Dock 偏好对后者解析不稳定。
+    /// Dock에서 안정적으로 읽을 수 있는 유한 지연값.
     static let noWakeDelay = 999.0
 
     private let sandbox: SandboxEnvironment
-    private let runner: ShellRunner
+    private let transaction: NativeDockTransaction
     private let autohideReader: @Sendable () -> NativeDockAutohideState?
     private let urlOpener: URLOpener
-    private let readerQueue = DispatchQueue(
-        label: "\(TaskbarIdentity.bundleID).native-dock-reader",
+    private static let ioQueue = DispatchQueue(
+        label: "\(TaskbarIdentity.bundleID).native-dock-io",
         qos: .userInitiated
     )
 
     init(
         sandbox: SandboxEnvironment = .current,
-        runner: @escaping ShellRunner = NativeDockPreferencesService.runProcess,
+        runner: @escaping ShellRunner = { try NativeDockPreferencesService.runProcess(executable: $0, arguments: $1) },
         autohideReader: @escaping @Sendable () -> NativeDockAutohideState? = {
             NativeDockPreferencesService.readAutohideStateFromSystem()
         },
-        urlOpener: @escaping URLOpener = NativeDockPreferencesService.openURL
+        urlOpener: @escaping URLOpener = NativeDockPreferencesService.openURL,
+        defaults: UserDefaults = .standard,
+        readDockValue: @escaping @Sendable (String) throws -> Any? = {
+            try NativeDockPreferencesService.readDockValue($0)
+        },
+        restoreDockValue: @escaping @Sendable (String, Any?) throws -> Void = {
+            try NativeDockPreferencesService.restoreDockValue($0, $1)
+        }
     ) {
         self.sandbox = sandbox
-        self.runner = runner
+        self.transaction = NativeDockTransaction(
+            defaults: defaults,
+            runner: runner,
+            readDockValue: readDockValue,
+            restoreDockValue: restoreDockValue
+        )
         self.autohideReader = autohideReader
         self.urlOpener = urlOpener
     }
 
     var isAvailable: Bool { !sandbox.isSandboxed }
 
+    /// 샌드박스에서는 조회를 생략하고 별도 직렬 큐에서 Dock 설정 읽기.
     func currentAutohideState() async -> NativeDockAutohideState? {
         guard isAvailable else { return nil }
         let autohideReader = autohideReader
-        let readerQueue = readerQueue
         return await withCheckedContinuation { continuation in
-            readerQueue.async {
+            Self.ioQueue.async {
                 continuation.resume(returning: autohideReader())
             }
         }
     }
 
-    /// Monterey 使用「程序坞与菜单栏」，Ventura 及以上映射到「桌面与程序坞」。
-    /// 深链失败时交给系统打开 Dock.prefPane；两条路径都不启动子进程。
+    /// Monterey의 Dock 설정과 Ventura 이후의 데스크탑 및 Dock 설정에 같은 링크 사용.
     func openSystemSettings() -> Bool {
         if let primary = URL(string: "x-apple.systempreferences:com.apple.preference.dock"),
             urlOpener(primary)
@@ -100,8 +108,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
 
     nonisolated static func readAutohideStateFromSystem() -> NativeDockAutohideState? {
         let domain = "com.apple.dock" as CFString
-        // 外部修改（⌥⌘D / 系统设置 / killall Dock）不会自动进入本进程的 CFPreferences 缓存，
-        // 每次读取前必须先同步，否则可能一直拿到旧值。
+        // 다른 프로세스가 변경한 값은 읽기 전에 CFPreferences 캐시와 동기화.
         return readAutohideState(
             synchronize: { CFPreferencesAppSynchronize(domain) },
             valueForKey: { key in
@@ -110,7 +117,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
         )
     }
 
-    /// 注入同步与取值动作，既隔离 CFPreferences I/O，也让同步失败等分支可直接单测。
+    /// 동기화 실패와 읽기 오류를 실제 시스템 쓰기 없이 검사.
     nonisolated static func readAutohideState(
         synchronize: () -> Bool,
         valueForKey: (String) -> Any?
@@ -122,8 +129,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
         )
     }
 
-    /// 纯解码规则：autohide 缺键代表关闭；存在却不是布尔值代表整份快照不可读。
-    /// 开启时，delay 缺键代表系统默认，坏类型代表不可读；关闭时 delay 不影响开关真值。
+    /// 자동 숨김 값이 없으면 꺼짐. 켜져 있을 때 지연값이 없으면 시스템 기본값을 사용.
     nonisolated static func decodeAutohideState(
         autohideValue: Any?,
         delayValue: Any?
@@ -151,73 +157,120 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
         return NativeDockAutohideState(enabled: enabled, delay: delay)
     }
 
-    /// 滑块：整档写入。常驻档只关 `autohide`，不写延迟——延迟此时无意义，写了反而覆盖用户原值。
-    func apply(delay: Double) throws {
-        guard isAvailable else { throw NativeDockPreferencesError.sandboxed }
-        for command in Self.commands(for: delay) {
-            try runner(command.executable, command.arguments)
+    /// 현재 사용자의 원시 Dock 값을 읽어 타입과 키 부재 상태까지 복원용으로 보존.
+    nonisolated private static func readDockValue(_ key: String) throws -> Any? {
+        let domain = "com.apple.dock" as CFString
+        guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        return CFPreferencesCopyValue(key as CFString, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+
+    /// 원래 사용자 도메인 값과 키 부재를 복원하고 저장 실패를 호출자에게 전달.
+    nonisolated private static func restoreDockValue(_ key: String, _ value: Any?) throws {
+        let domain = "com.apple.dock" as CFString
+        CFPreferencesSetValue(
+            key as CFString,
+            value as CFPropertyList?,
+            domain,
+            kCFPreferencesCurrentUser,
+            kCFPreferencesAnyHost
+        )
+        guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else {
+            throw CocoaError(.fileWriteUnknown)
         }
     }
 
-    func apply(recommendations: NativeDockRecommendations) throws {
+    func apply(delay: Double) async throws {
+        try await apply(
+            recommendations: .init(autoHideDelay: delay, minimizeEffectScale: false, minimizeIntoAppIcon: false)
+        )
+    }
+
+    func apply(recommendations: NativeDockRecommendations) async throws {
         guard isAvailable else { throw NativeDockPreferencesError.sandboxed }
-        for command in Self.commands(for: recommendations) {
-            try runner(command.executable, command.arguments)
+        let commands = Self.commands(for: recommendations)
+        try await performTransaction { try $0.apply(commands, delay: recommendations.autoHideDelay) }
+    }
+
+    func restoreAutohidePreferences() async throws -> Bool {
+        let available = isAvailable
+        return try await performTransaction { try $0.restoreAutohidePreferences(isAvailable: available) }
+    }
+
+    /// 저널 저장·시스템 쓰기·Dock 재시작을 한 묶음으로 실행해 다른 조회나 복원이 끼어들지 않도록 처리.
+    private func performTransaction<T: Sendable>(
+        _ operation: @escaping @Sendable (NativeDockTransaction) throws -> T
+    ) async throws -> T {
+        let transaction = transaction
+        return try await withCheckedThrowingContinuation { continuation in
+            Self.ioQueue.async {
+                continuation.resume(with: Result { try operation(transaction) })
+            }
         }
     }
 
-    static let restartDockCommand: (executable: String, arguments: [String]) = ("/usr/bin/killall", ["Dock"])
-
-    static func commands(for delay: Double) -> [(executable: String, arguments: [String])] {
-        autohideWriteCommands(for: delay) + [restartDockCommand]
+    struct Command: Sendable {
+        let executable: String
+        let arguments: [String]
+        fileprivate var ownedWrite: (String, any Sendable)?
     }
 
-    /// 引导那一屏：三项各自可选，命令按 autohide → mineffect → minimize-to-application 排，
-    /// **末尾只追加一条 `killall Dock`**。每写一项就重启一次的话，用户会看到屏幕连闪三下。
-    /// 一项都没勾就返回空数组——不写、不重启、不闪。
-    static func commands(for recommendations: NativeDockRecommendations) -> [(executable: String, arguments: [String])]
-    {
+    nonisolated static let restartDockCommand = Command(executable: "/usr/bin/killall", arguments: ["Dock"])
+
+    static func commands(for delay: Double) -> [Command] {
+        commands(for: .init(autoHideDelay: delay, minimizeEffectScale: false, minimizeIntoAppIcon: false))
+    }
+
+    /// 선택한 항목만 명령으로 구성. 자동 숨김 관련 값에만 복원 소유권 표시.
+    static func commands(for recommendations: NativeDockRecommendations) -> [Command] {
         guard !recommendations.isEmpty else { return [] }
-
-        var commands: [(executable: String, arguments: [String])] = []
+        var commands: [Command] = []
+        func append(_ key: String, _ type: String, _ literal: String, ownedValue: (any Sendable)? = nil) {
+            commands.append(
+                Command(
+                    executable: "/usr/bin/defaults",
+                    arguments: ["write", "com.apple.dock", key, type, literal],
+                    ownedWrite: ownedValue.map { (key, $0) }
+                )
+            )
+        }
         if let delay = recommendations.autoHideDelay {
-            commands += autohideWriteCommands(for: delay)
+            let enabled = !(delay <= AppSettingsStore.neverHideDelay)
+            append("autohide", "-bool", String(enabled), ownedValue: NSNumber(value: enabled))
+            if enabled {
+                let effective =
+                    delay >= AppSettingsStore.neverWakeDelay
+                    ? noWakeDelay
+                    : AppSettingsStore.snapDelay(
+                        delay,
+                        fallbackForNonFinite: AppSettingsStore.defaultNativeDockAutoHideDelay
+                    )
+                // defaults -float은 32비트 실수를 기록한다.
+                append(
+                    "autohide-delay",
+                    "-float",
+                    String(format: "%.1f", effective),
+                    ownedValue: NSNumber(value: Float(effective))
+                )
+            }
+        }
+        if let delay = recommendations.autoHideDelay, delay >= AppSettingsStore.neverWakeDelay {
+            append("orientation", "-string", "bottom", ownedValue: "bottom")
+            append("tilesize", "-int", "1", ownedValue: 1)
+            append("magnification", "-bool", "false", ownedValue: false)
         }
         if recommendations.minimizeEffectScale {
-            commands.append(("/usr/bin/defaults", ["write", "com.apple.dock", "mineffect", "-string", "scale"]))
+            append("mineffect", "-string", "scale")
         }
         if recommendations.minimizeIntoAppIcon {
-            commands.append(
-                ("/usr/bin/defaults", ["write", "com.apple.dock", "minimize-to-application", "-bool", "true"])
-            )
+            append("minimize-to-application", "-bool", "true")
         }
         return commands + [restartDockCommand]
     }
 
-    /// 只有写入部分，不含 `killall`——好让多组写入合并成一次重启。
-    private static func autohideWriteCommands(enabled: Bool) -> [(executable: String, arguments: [String])] {
-        [("/usr/bin/defaults", ["write", "com.apple.dock", "autohide", "-bool", enabled ? "true" : "false"])]
-    }
-
-    private static func autohideWriteCommands(for delay: Double) -> [(executable: String, arguments: [String])] {
-        if delay <= AppSettingsStore.neverHideDelay {
-            return autohideWriteCommands(enabled: false)
-        }
-
-        let effectiveDelay =
-            delay >= AppSettingsStore.neverWakeDelay
-            ? noWakeDelay
-            : AppSettingsStore.snapDelay(delay, fallbackForNonFinite: AppSettingsStore.defaultNativeDockAutoHideDelay)
-        return [
-            ("/usr/bin/defaults", ["write", "com.apple.dock", "autohide", "-bool", "true"]),
-            (
-                "/usr/bin/defaults",
-                ["write", "com.apple.dock", "autohide-delay", "-float", String(format: "%.1f", effectiveDelay)]
-            ),
-        ]
-    }
-
-    private static func runProcess(executable: String, arguments: [String]) throws {
+    /// 명령 완료를 기다리고 비정상 종료 코드를 적용 실패로 전파.
+    nonisolated private static func runProcess(executable: String, arguments: [String]) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -237,14 +290,151 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     }
 }
 
-/// 冻结键：`d08e8d6` 的「彻底隐藏」曾用这三个键记录隐藏前的精确 delay。滑块回归后这套快照
-/// 不再需要，但**不读、不写、也不删**——已有用户机器上可能存着精确旧值（如 0.75，滑块 0.1 步进
-/// 本来就表达不了），删掉既丢值又破坏 `git revert d08e8d6` 的数据边界。留作孤儿键，无害。
-/// 要做有损迁移必须先问 owner。这里只保留名字，防止将来撞键。
-///
-/// - `com.tungsten.edge.nativeDock.restoreDelay.captured`
-/// - `com.tungsten.edge.nativeDock.restoreDelay.present`
-/// - `com.tungsten.edge.nativeDock.restoreDelay.value`
+/// 주입한 함수는 Sendable이며, UserDefaults의 저널 읽기·수정·쓰기는 서비스의 단일 직렬 큐에서만 실행.
+private struct NativeDockTransaction: @unchecked Sendable {
+    let defaults: UserDefaults
+    let runner: ShellRunner
+    let readDockValue: @Sendable (String) throws -> Any?
+    let restoreDockValue: @Sendable (String, Any?) throws -> Void
+    private static let compactDockKeys = ["orientation", "tilesize", "magnification"]
+
+    private static let journalKey = TaskbarIdentity.releaseID + ".autoHide.nativeDock.restoreJournal"
+
+    private struct Entry: Codable {
+        var original: Data?
+        var applied: Data?
+        var pending: Data?
+        var restoring = false
+        var relinquished = false
+
+        /// 외부 변경으로 소유권을 포기하지 않았으며 적용값 또는 진행 중 목표값과 같은지 확인.
+        func owns(_ value: Data?) -> Bool {
+            guard !relinquished, let value else { return false }
+            return value == applied || value == pending
+        }
+    }
+
+    private struct Journal: Codable {
+        var entries: [String: Entry] = [:]
+        var needsRestart = false
+    }
+
+    /// 복원 기록이 없으면 빈 저널 반환. 손상된 기록은 덮어쓰지 않고 오류 전파.
+    private func loadJournal() throws -> Journal {
+        guard let stored = defaults.object(forKey: Self.journalKey) else { return Journal() }
+        guard let data = stored as? Data else { throw CocoaError(.propertyListReadCorrupt) }
+        return try PropertyListDecoder().decode(Journal.self, from: data)
+    }
+
+    /// 빈 저널은 제거하고 변경 기록을 동기화한 뒤 다음 시스템 쓰기 허용.
+    private func save(_ journal: Journal) throws {
+        if journal.entries.isEmpty {
+            defaults.removeObject(forKey: Self.journalKey)
+        } else {
+            defaults.set(try PropertyListEncoder().encode(journal), forKey: Self.journalKey)
+        }
+        guard defaults.synchronize() else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    // 원시 plist에는 Bool/정수/실수 타입을 그대로 담고, nil은 해당 사용자 도메인에 없는 키로 기록.
+    private static func encodeValue(_ value: Any?) throws -> Data? {
+        try value.map { try PropertyListSerialization.data(fromPropertyList: $0, format: .binary, options: 0) }
+    }
+
+    /// 자동 숨김 쓰기 전후에 복원 저널을 저장하고 요청 묶음마다 Dock을 한 번 재시작.
+    func apply(_ commands: [NativeDockPreferencesService.Command], delay: Double?) throws {
+        var journal = delay != nil ? try loadJournal() : Journal()
+        let leavesCompactMode = delay.map { $0 < AppSettingsStore.neverWakeDelay } ?? false
+        if leavesCompactMode {
+            // 유한 지연이나 상시 표시로 바꾸면 숨김 전의 위치·크기·확대를 즉시 복원.
+            _ = try restore(keys: Self.compactDockKeys, journal: &journal)
+        }
+        for command in commands {
+            if let (key, target) = command.ownedWrite {
+                let current = try Self.encodeValue(readDockValue(key))
+                var entry = journal.entries[key] ?? Entry(original: current)
+                // 외부에서 값을 바꿨으면 그 값을 새 복원 원본으로 삼아 이전 사용자 선택 보존.
+                if !entry.owns(current) { entry = Entry(original: current) }
+                // 쓰기 도중 종료되면 이전에 적용한 값 또는 새 목표 중 실제 남은 값만 되돌린다.
+                entry.applied = entry.owns(current) ? current : nil
+                entry.pending = try Self.encodeValue(target)
+                entry.restoring = false
+                journal.entries[key] = entry
+                journal.needsRestart = true
+                try save(journal)
+                try runner(command.executable, command.arguments)
+                entry.applied = entry.pending
+                entry.pending = nil
+                journal.entries[key] = entry
+                try save(journal)
+            } else {
+                try runner(command.executable, command.arguments)
+            }
+        }
+        if leavesCompactMode {
+            for key in Self.compactDockKeys { journal.entries.removeValue(forKey: key) }
+        }
+        if journal.needsRestart {
+            journal.needsRestart = false
+            try save(journal)
+        }
+    }
+
+    /// 외부에서 변경한 키가 있으면 true 반환. 복원이나 Dock 재시작 실패 시 다음 실행에서 재시도.
+    func restoreAutohidePreferences(isAvailable: Bool) throws -> Bool {
+        var journal = try loadJournal()
+        guard !journal.entries.isEmpty else { return false }
+        guard isAvailable else { throw NativeDockPreferencesError.sandboxed }
+        let preservedExternalChange = try restore(
+            keys: ["autohide", "autohide-delay"] + Self.compactDockKeys,
+            journal: &journal
+        )
+        if journal.needsRestart {
+            try runner(
+                NativeDockPreferencesService.restartDockCommand.executable,
+                NativeDockPreferencesService.restartDockCommand.arguments
+            )
+        }
+        if preservedExternalChange {
+            // 재적용 요청을 먼저 지워 저널이 사라진 직후 프로세스가 중단돼도 외부 변경을 보존.
+            AppSettingsStore.clearNativeDockRequests(in: defaults)
+            guard defaults.synchronize() else { throw CocoaError(.fileWriteUnknown) }
+        }
+        try save(Journal())
+        return preservedExternalChange
+    }
+
+    /// 앱이 적용한 값만 원본으로 복원. 이미 복원한 값과 외부에서 변경한 값은 유지.
+    private func restore(keys: [String], journal: inout Journal) throws -> Bool {
+        var preservedExternalChange = false
+        for key in keys {
+            guard var entry = journal.entries[key] else { continue }
+            if entry.relinquished {
+                preservedExternalChange = true
+                continue
+            }
+            let current = try Self.encodeValue(readDockValue(key))
+            // 이전 복원 시도에서 원래 값까지 썼다면 같은 키를 다시 변경하지 않음.
+            if current == entry.original && (entry.restoring || entry.applied == nil) { continue }
+            guard entry.owns(current) else {
+                // 앱이 마지막으로 쓴 값과 다르면 사용자·다른 앱의 변경으로 보고 소유권 포기.
+                preservedExternalChange = true
+                entry.relinquished = true
+                journal.entries[key] = entry
+                try save(journal)
+                continue
+            }
+            guard current != entry.original else { continue }
+            let value = try entry.original.map { try PropertyListSerialization.propertyList(from: $0, format: nil) }
+            entry.restoring = true
+            journal.entries[key] = entry
+            journal.needsRestart = true
+            try save(journal)
+            try restoreDockValue(key, value)
+        }
+        return preservedExternalChange
+    }
+}
 
 enum NativeDockPreferencesError: LocalizedError {
     case sandboxed
