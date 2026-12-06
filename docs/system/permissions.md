@@ -113,7 +113,8 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 ## Finder 자동화
 
 Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
-기존 창 ID를 기록한 뒤 새 창 생성을 확인하고, 재열기 실패 시 Finder 기본 대상 폴더를 여는 경로 사용.[^finder-permission]
+이벤트 결과가 실패가 아니면 반환하며, 실패하거나 해당 경로를 사용하지 않으면 Finder 설정의 대상 폴더를 여는 경로 사용.
+이 함수와 호출자는 새 창 생성 여부를 별도로 확인하지 않음.[^finder-permission]
 자동화 권한 설명과 Apple Events entitlement는 이 기능에 맞게 유지.
 폴더 내용 미리보기용 권한 확인·요청과 진단 상태 수집은 제공하지 않음.[^finder-permission]
 상세 실패·대체 동작은 [창 제어](/docs/windows/accessibility.md) 참조.

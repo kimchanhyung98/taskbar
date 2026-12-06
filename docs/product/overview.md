@@ -72,7 +72,7 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 
 기능 구성의 근거는 `AppDelegate`에서 생성하는 서비스·스토어와 `StripEntry`의 표시 항목.[^app-composition]
 창 동작은 실제 창과 앱 단위 항목을 구분하여 실행.[^interactions]
-파일 등록·이동·삭제는 서로 다른 명령으로 처리.[^file-actions]
+외부에서 드롭한 앱을 작업표시줄에 고정하며 일반 파일 드롭은 받지 않음.[^file-actions]
 최근 문서 순위는 로컬 사용 기록과 읽을 수 있는 시스템 최근 문서 목록으로 구성.[^recent-documents]
 설정·진단·외부 연동은 각 서비스의 조건과 실패 처리에 종속.[^settings][^permissions][^integrations]
 
