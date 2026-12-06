@@ -617,15 +617,6 @@ final class PanelCoordinator: NSObject {
         }
     }
 
-    /// 这个单元要落在哪块屏的 display UUID：`.fixed` 用编排层给的；`.followSettings` 用设置里的固定屏；
-    /// 跟随鼠标档为 nil。
-    var fixedDisplayUUID: String? {
-        switch unitPlacement {
-        case .fixed(let uuid): return uuid
-        case .followSettings: return settingsStore.taskbarScreenPlacement.pinnedSelection?.uuid
-        }
-    }
-
     // MARK: - Frame Helpers
 
     // 这两个不随档位缩放，保持静态常量。

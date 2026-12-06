@@ -40,7 +40,7 @@ final class TaskbarDisplaySetTests: XCTestCase {
         )
         XCTAssertEqual(
             TaskbarDisplaySet.desiredUnitKeys(
-                placement: .allScreensPerDisplay,
+                placement: .allScreens,
                 connectedKeys: ["B"],
                 physicalDisplayCount: 1
             ),
@@ -50,7 +50,7 @@ final class TaskbarDisplaySetTests: XCTestCase {
 
     func testHeadlessStartupAndReconnectUsePhysicalScreenCountInEveryMode() {
         let modes: [TaskbarScreenPlacement] = [
-            .followMouse, .pinned(.init(uuid: "A", name: "A")), .allScreens, .allScreensPerDisplay,
+            .followMouse, .pinned(.init(uuid: "A", name: "A")), .allScreens, .mainDisplay,
         ]
         for mode in modes {
             XCTAssertEqual(

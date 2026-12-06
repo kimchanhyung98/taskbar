@@ -1640,6 +1640,8 @@ final class AppSettingsStoreTests: XCTestCase {
         let store = AppSettingsStore(defaults: defaults)
 
         XCTAssertEqual(store.taskbarScreenPlacement, .followMouse)
+        XCTAssertEqual(store.displayButtonScope, .allDisplays)
+        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.buttonScope"))
         // 缺键即默认，init 不许把键写出来（老用户升级无感）。
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"))
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"))
@@ -1696,12 +1698,59 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"), "allScreens")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarScreenPlacement, .allScreens)
 
-        store.setTaskbarScreenPlacement(.allScreensPerDisplay)
+        store.setDisplayButtonScope(.mainAndOwningDisplay)
+        store.setTaskbarScreenPlacement(.mainDisplay)
+        let reopened = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(reopened.taskbarScreenPlacement, .mainDisplay)
+        reopened.setTaskbarScreenPlacement(.allScreens)
+        XCTAssertEqual(reopened.displayButtonScope, .mainAndOwningDisplay)
+    }
+
+    func testLegacyPerDisplayModePreservesWindowFilteringAfterSwitchingAndRelaunching() {
+        let defaults = makeDefaults()
+        defaults.set("allScreensPerDisplay", forKey: TaskbarIdentity.releaseID + ".taskbarScreen.mode")
+
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.taskbarScreenPlacement, .allScreens)
+        XCTAssertEqual(store.displayButtonScope, .owningDisplay)
+        store.setTaskbarScreenPlacement(.mainDisplay)
+        let reopened = AppSettingsStore(defaults: defaults)
+        reopened.setTaskbarScreenPlacement(.allScreens)
+        XCTAssertEqual(reopened.displayButtonScope, .owningDisplay)
+        reopened.selectTaskbarScreen(token: "allScreensMainAndOwning", screens: [])
+        XCTAssertEqual(reopened.displayButtonScope, .mainAndOwningDisplay)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).displayButtonScope, .mainAndOwningDisplay)
+    }
+
+    func testSelectingMainDisplayPersistsModeAndPreservesLastPinnedScreen() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        let screens = [(uuid: "A", title: "Built-in"), (uuid: "B", title: "External")]
+        store.selectTaskbarScreen(token: "screen:B", screens: screens)
+        store.selectTaskbarScreen(token: "mainDisplay", screens: screens)
+
+        XCTAssertEqual(store.taskbarScreenPlacement, .mainDisplay)
+        XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"), "mainDisplay")
         XCTAssertEqual(
-            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
-            "allScreensPerDisplay"
+            defaults.dictionary(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned") as? [String: String],
+            ["uuid": "B", "name": "External"]
         )
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarScreenPlacement, .allScreensPerDisplay)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarScreenPlacement, .mainDisplay)
+    }
+
+    func testLegacyPerDisplayMigrationPreservesAnExistingButtonScope() {
+        for scope in TaskbarDisplayButtonScope.allCases {
+            let defaults = makeDefaults()
+            defaults.set("allScreensPerDisplay", forKey: TaskbarIdentity.releaseID + ".taskbarScreen.mode")
+            defaults.set(scope.rawValue, forKey: TaskbarIdentity.releaseID + ".taskbarScreen.buttonScope")
+
+            let store = AppSettingsStore(defaults: defaults)
+
+            XCTAssertEqual(store.taskbarScreenPlacement, .allScreens)
+            XCTAssertEqual(store.displayButtonScope, scope)
+            XCTAssertEqual(defaults.string(forKey: TaskbarIdentity.releaseID + ".taskbarScreen.mode"), "allScreens")
+            XCTAssertEqual(AppSettingsStore(defaults: defaults).displayButtonScope, scope)
+        }
     }
 
     func testTaskbarScreenPlacementAllScreensKeepsPinnedSelectionRemembered() {
@@ -1768,16 +1817,12 @@ final class AppSettingsStoreTests: XCTestCase {
 
     func testTaskbarPerDisplaySeedWritesModeAndConsumesMarker() {
         let defaults = makeDefaults()
+        defaults.set(true, forKey: TaskbarIdentity.releaseID + ".taskbarScreen.perDisplaySeedPending")
         let store = AppSettingsStore(defaults: defaults)
-        store.armTaskbarPerDisplaySeedForFreshInstall(lineage: .pristine)
-
         store.applyTaskbarPerDisplaySeed()
 
-        XCTAssertEqual(store.taskbarScreenPlacement, .allScreensPerDisplay)
-        XCTAssertEqual(
-            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
-            "allScreensPerDisplay"
-        )
+        XCTAssertEqual(store.taskbarScreenPlacement, .allScreens)
+        XCTAssertEqual(store.displayButtonScope, .owningDisplay)
         XCTAssertFalse(store.taskbarPerDisplaySeedPending)
     }
 

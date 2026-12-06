@@ -1,99 +1,97 @@
 import Foundation
 
-/// 任务条屏幕安放模式（多屏路线四档：2026-08-26 上 ②，2026-09-02 立项 ③④）。
-/// rawValue 即 UserDefaults 持久化值。老版本读到不认识的 rawValue 会按 followMouse 跑
-/// 且**不改写键**（`AppSettingsStore`），所以新档位只加不改名。
-/// **与已删除的旧 `io.github.kimchanhyung98.taskbar.displayMode` 键无关**——那个键是孤儿键，永不再读。
+/// 저장된 rawValue를 유지하고 알 수 없는 값은 디스크에 보존.
 enum TaskbarScreenMode: String {
     case followMouse
+    case mainDisplay
     case pinned
-    /// ③ 所有屏都显示、内容相同。
+    /// 모든 화면에 같은 작업 목록 표시.
     case allScreens
-    /// ④ 所有屏都显示、各屏只显示本屏窗口。
+    /// 화면마다 해당 화면의 창만 표시.
     case allScreensPerDisplay
 }
 
-/// 固定屏的持久化身份。`uuid` 来自 `CGDisplayCreateUUIDFromDisplayID`（基于 EDID，
-/// 拔插 / 换口 / 休眠唤醒后稳定）；`name` 是选择那一刻 `localizedName` 的快照，
-/// **只供设置页展示**（屏幕拔掉后 Picker 里还能显示「XX（未连接）」），永不参与匹配。
-struct PinnedScreenSelection: Equatable {
+/// 고정할 화면은 UUID로 식별하고, 이름은 연결을 끊었을 때 설정 화면에 표시하는 용도로만 보관.
+struct PinnedScreenSelection: Equatable, Codable {
     let uuid: String
     let name: String
 }
 
-/// 任务条显示位置。默认 `.followMouse` = 现状行为（底边停留切屏）。
-enum TaskbarScreenPlacement: Equatable {
+enum TaskbarDisplayButtonScope: String, CaseIterable, Codable {
+    case allDisplays
+    case mainAndOwningDisplay
+    case owningDisplay
+
+    var displayName: String {
+        switch self {
+        case .allDisplays: return String(localized: "All taskbars")
+        case .mainAndOwningDisplay: return String(localized: "Main taskbar and taskbar where the window is open")
+        case .owningDisplay: return String(localized: "Taskbar where the window is open")
+        }
+    }
+}
+
+/// 작업표시줄을 배치할 화면. 창 버튼 범위는 별도로 선택한다.
+enum TaskbarScreenPlacement: Equatable, Codable {
     case followMouse
+    case mainDisplay
     case pinned(PinnedScreenSelection)
     case allScreens
-    case allScreensPerDisplay
 
-    /// 悬停切屏（底边停留搬 dock）只在跟随鼠标档生效——所有屏都有条时没有东西要搬。
+    /// 화면 하단에 포인터를 유지해 옮기는 동작은 포인터 추적 모드에만 적용.
     var allowsHoverScreenSwitching: Bool {
         self == .followMouse
     }
 
-    /// ③④：每块已连接屏各一个任务条单元。
+    /// 연결된 각 화면에 작업표시줄을 하나씩 배치.
     var showsOnEveryDisplay: Bool {
-        switch self {
-        case .allScreens, .allScreensPerDisplay: return true
-        case .followMouse, .pinned: return false
-        }
+        self == .allScreens
     }
 
     var mode: TaskbarScreenMode {
         switch self {
         case .followMouse: return .followMouse
+        case .mainDisplay: return .mainDisplay
         case .pinned: return .pinned
         case .allScreens: return .allScreens
-        case .allScreensPerDisplay: return .allScreensPerDisplay
         }
     }
 
     var pinnedSelection: PinnedScreenSelection? {
         switch self {
         case .pinned(let selection): return selection
-        case .followMouse, .allScreens, .allScreensPerDisplay: return nil
+        case .followMouse, .mainDisplay, .allScreens: return nil
         }
     }
 }
 
-/// 单个任务条单元（一个 `PanelCoordinator`）的安放。①② 下唯一的单元 `.followSettings`
-/// 读设置自己决定；③④ 下编排层给每块屏建一个 `.fixed` 单元——它的行为**就是**固定档
-///（不切屏、只在本屏底边唤醒、本屏缺席暂回主屏），只是屏由编排层指定而不是由设置指定。
+/// 단일 작업표시줄은 설정을 따르고, 화면별 작업표시줄은 해당 화면 UUID에 고정.
 enum TaskbarUnitPlacement: Equatable {
     case followSettings
     case fixed(displayUUID: String)
+
+    /// 주 디스플레이 모드는 메뉴 막대가 있는 첫 화면을, 고정 모드는 저장한 UUID를 기준으로 선택.
+    func resolvedScreen<Screen>(
+        placement: TaskbarScreenPlacement,
+        screens: [Screen],
+        uuid: (Screen) -> String?
+    ) -> Screen? {
+        let pinnedUUID: String
+        switch self {
+        case .fixed(let uuid):
+            pinnedUUID = uuid
+        case .followSettings:
+            if placement == .mainDisplay { return screens.first }
+            guard let selection = placement.pinnedSelection else { return nil }
+            pinnedUUID = selection.uuid
+        }
+        // 고정한 화면이 분리되면 UUID를 유지한 채 첫 화면을 임시로 사용.
+        return screens.first { uuid($0) == pinnedUUID } ?? screens.first
+    }
 }
 
-/// 固定屏 → 当前屏幕集合的纯解析。运行时不存任何额外状态：每次屏幕参数变化 /
-/// 设置变更时幂等地重解析一遍，屏一回来自然搬回去。
 enum TaskbarScreenResolution {
-    enum Outcome: Equatable {
-        /// 固定的屏在场，落在该下标。
-        case matched(index: Int)
-        /// 固定的屏缺席，回落主屏（无主屏则 0）。
-        case fallback(index: Int)
-    }
-
-    /// - Parameters:
-    ///   - pinnedUUID: 存下来的固定屏 UUID。
-    ///   - screenUUIDs: 当前 `NSScreen.screens` 逐个读出的 UUID；读不出的为 nil（不误匹配）。
-    ///   - mainIndex: `NSScreen.main` 在 screens 里的下标（可能为 nil）。
-    /// - Returns: 屏幕集合为空时返回 nil（无处可放，交调用方兜底）。
-    static func resolve(pinnedUUID: String, screenUUIDs: [String?], mainIndex: Int?) -> Outcome? {
-        guard !screenUUIDs.isEmpty else { return nil }
-        if let index = screenUUIDs.firstIndex(where: { $0 == pinnedUUID }) {
-            return .matched(index: index)
-        }
-        if let mainIndex, screenUUIDs.indices.contains(mainIndex) {
-            return .fallback(index: mainIndex)
-        }
-        return .fallback(index: 0)
-    }
-
-    /// 设置页 Picker 的展示名去重：两台同型号显示器同名时，第二台起加序号
-    /// （「LG HDR 4K」「LG HDR 4K (2)」）。顺序与输入一致。
+    /// 같은 이름의 화면에는 입력 순서대로 두 번째부터 번호 추가.
     static func displayTitles(names: [String]) -> [String] {
         var counts: [String: Int] = [:]
         for name in names {
@@ -109,15 +107,15 @@ enum TaskbarScreenResolution {
     }
 }
 
-/// 状态菜单「单/多屏模式 ▸」子菜单的纯展示模型（2026-08-26 入口从设置窗口搬到菜单）。
-/// 与 `LaunchAtLoginMenuPresentation` 同一房规：判定在这里、可单测，controller 只负责渲染。
+/// 단일 화면과 다중 화면 배치 메뉴의 선택 상태.
 struct TaskbarScreenMenuPresentation {
-    /// 一行代表的选择。`token` 是给 `NSMenuItem.representedObject` 用的字符串往返
-    /// （controller 在测试 target 也编译，不能用 ClosureMenuItem）。
+    /// 메뉴 항목은 선택한 모드와 화면 UUID를 토큰으로 저장.
     enum Selection: Equatable {
         case followMouse
+        case mainDisplay
         case screen(uuid: String)
         case allScreens
+        case allScreensMainAndOwning
         case allScreensPerDisplay
 
         private static let screenPrefix = "screen:"
@@ -125,16 +123,21 @@ struct TaskbarScreenMenuPresentation {
         var token: String {
             switch self {
             case .followMouse: return "followMouse"
+            case .mainDisplay: return "mainDisplay"
             case .allScreens: return "allScreens"
+            case .allScreensMainAndOwning: return "allScreensMainAndOwning"
             case .allScreensPerDisplay: return "allScreensPerDisplay"
             case .screen(let uuid): return Self.screenPrefix + uuid
             }
         }
 
+        /// 화면 토큰은 비어 있지 않은 UUID를 요구하고 알 수 없는 모드 이름은 거부.
         init?(token: String) {
             switch token {
             case "followMouse": self = .followMouse
+            case "mainDisplay": self = .mainDisplay
             case "allScreens": self = .allScreens
+            case "allScreensMainAndOwning": self = .allScreensMainAndOwning
             case "allScreensPerDisplay": self = .allScreensPerDisplay
             default:
                 guard token.hasPrefix(Self.screenPrefix) else { return nil }
@@ -144,7 +147,7 @@ struct TaskbarScreenMenuPresentation {
             }
         }
 
-        /// 便于旧测试 / 调用方按屏 UUID 取值；非屏幕行为 nil。
+        /// 특정 화면을 선택한 항목에서만 UUID 반환.
         var screenUUID: String? {
             if case .screen(let uuid) = self { return uuid }
             return nil
@@ -154,29 +157,27 @@ struct TaskbarScreenMenuPresentation {
     struct Item: Equatable {
         let selection: Selection
         let title: String
-        /// Grey text after the title, on the same line. Only 跟随栏 has one: its short name hides the
-        /// trigger (the bar moves only after the pointer dwells on a screen's bottom edge).
+        /// 포인터 추적 모드에는 화면 전환 조건을 설명하는 보조 문구 표시.
         let hint: String?
         let isChecked: Bool
     }
 
-    /// 子菜单的一行：灰色组标题（不可点）/ 分隔线 / 可选项。两组 + 组标题是 owner 2026-09-02 定的形态
-    ///（五行平铺时「所有屏幕」和「所有屏幕，各屏只显示本屏窗口」两行意义不清）。
+    /// 선택 가능한 화면과 배치 모드를 그룹으로 구분.
     enum Row: Equatable {
         case header(String)
         case separator
         case option(Item)
     }
 
-    /// Everything before the screen name on a 固定在 row. 跟随栏's hint is aligned to start after it.
+    /// 고정 화면 이름 앞에 붙는 현지화된 문구.
     static var pinnedTitlePrefix: String {
         String(format: String(localized: "Pinned to %@"), "")
     }
 
-    /// 整行（连同子菜单）不显示。
+    /// 서브메뉴 전체의 표시 여부.
     let isHidden: Bool
     let rows: [Row]
-    /// 可选项（按出现顺序），给测试 / 老调用方。
+    /// 화면에 표시하는 순서대로 선택 항목 제공.
     var items: [Item] {
         rows.compactMap { row in
             if case let .option(item) = row { return item }
@@ -184,14 +185,16 @@ struct TaskbarScreenMenuPresentation {
         }
     }
 
-    /// - Parameter connectedScreens: 当前在场的屏，`title` 已去重（`displayTitles`）。
-    init(placement: TaskbarScreenPlacement, connectedScreens: [(uuid: String, title: String)]) {
+    /// connectedScreens에는 같은 이름을 구분한 화면 이름과 UUID 전달.
+    init(
+        placement: TaskbarScreenPlacement,
+        buttonScope: TaskbarDisplayButtonScope? = .allDisplays,
+        connectedScreens: [(uuid: String, title: String)]
+    ) {
         let pinned = placement.pinnedSelection
-        // 只有一块屏**且**当前既不是固定档也不是所有屏档才隐藏。少了后半句会出死角：
-        // 固定到外接屏后把它拔掉 / 开着「所有屏幕」拔到只剩一块，整行消失 → 再也切不回「跟随鼠标」。
-        isHidden = connectedScreens.count < 2 && pinned == nil && !placement.showsOnEveryDisplay
+        // 외부 화면을 분리한 뒤에도 선택한 모드에서 포인터 추적으로 복귀할 수 있어야 함.
+        isHidden = connectedScreens.count < 2 && placement == .followMouse
 
-        // Group 1 — single-display mode: hover-to-switch, or pinned to one screen.
         var rows: [Row] = [
             .header(String(localized: "Single-display mode")),
             .option(
@@ -200,6 +203,14 @@ struct TaskbarScreenMenuPresentation {
                     title: String(localized: "Follows the pointer"),
                     hint: String(localized: "Hover a screen's bottom edge to switch"),
                     isChecked: placement == .followMouse
+                )
+            ),
+            .option(
+                Item(
+                    selection: .mainDisplay,
+                    title: String(localized: "Main display"),
+                    hint: nil,
+                    isChecked: placement == .mainDisplay
                 )
             ),
         ]
@@ -213,7 +224,7 @@ struct TaskbarScreenMenuPresentation {
                 )
             )
         }
-        // 固定的屏此刻不在场：第一组末尾补一项「固定在 XX（未连接）」并保持选中——选择不丢，接回自动生效。
+        // 분리한 고정 화면도 선택 상태를 보존하고 다시 연결하면 자동 적용.
         if let pinned, !connectedScreens.contains(where: { $0.uuid == pinned.uuid }) {
             rows.append(
                 .option(
@@ -229,29 +240,40 @@ struct TaskbarScreenMenuPresentation {
                 )
             )
         }
-        // Group 2 — multi-display mode: ③ same content everywhere / ④ each bar lists only its own screen.
+        // 여러 화면에서 같은 목록을 표시할지, 각 화면의 창만 표시할지 선택.
         rows.append(.separator)
         rows.append(.header(String(localized: "Multi-display mode")))
-        rows.append(
-            .option(
-                Item(
-                    selection: .allScreens,
-                    title: String(localized: "Mirrored bars"),
-                    hint: nil,
-                    isChecked: placement == .allScreens
+        if let buttonScope {
+            let options: [(Selection, String, TaskbarDisplayButtonScope)] = [
+                (.allScreens, String(localized: "Mirrored bars"), .allDisplays),
+                (
+                    .allScreensMainAndOwning, TaskbarDisplayButtonScope.mainAndOwningDisplay.displayName,
+                    .mainAndOwningDisplay
+                ),
+                (.allScreensPerDisplay, String(localized: "Separate bar per display"), .owningDisplay),
+            ]
+            rows += options.map { selection, title, scope in
+                .option(
+                    Item(
+                        selection: selection,
+                        title: title,
+                        hint: nil,
+                        isChecked: placement == .allScreens && buttonScope == scope
+                    )
+                )
+            }
+        } else {
+            rows.append(
+                .option(
+                    Item(
+                        selection: .allScreens,
+                        title: String(localized: "All displays"),
+                        hint: nil,
+                        isChecked: placement == .allScreens
+                    )
                 )
             )
-        )
-        rows.append(
-            .option(
-                Item(
-                    selection: .allScreensPerDisplay,
-                    title: String(localized: "Separate bar per display"),
-                    hint: nil,
-                    isChecked: placement == .allScreensPerDisplay
-                )
-            )
-        )
+        }
         self.rows = rows
     }
 }

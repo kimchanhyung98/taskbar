@@ -8,24 +8,13 @@ import os
 // PanelCoordinator · 显隐：多屏悬停切屏、边缘自动隐藏 / 唤醒、可见性状态机的应用。
 // 2026-09-05 从 PanelCoordinator.swift 按 extension 拆出，只搬不改。
 extension PanelCoordinator {
-    /// 固定档下把 display UUID 解析成当前的 NSScreen（固定屏缺席回落主屏 / 首屏）；
-    /// 跟随鼠标档返回 nil。刻意**无持久运行态**：每次屏幕参数 / 设置变化都重解析一遍，
-    /// 固定的屏一接回来自然搬回去，不需要任何「记住上次在哪」的状态机。
-    /// ③④ 的 `.fixed` 单元同样走这里：屏刚拔掉、编排层还没来得及拆它的那一瞬回落主屏，不会飞到 nil。
+    /// 화면별·고정·주 화면 모드의 대상 화면 결정.
     func resolvedPinnedScreen() -> NSScreen? {
-        guard let pinnedUUID = fixedDisplayUUID else { return nil }
-        let screens = NSScreen.screens
-        let outcome = TaskbarScreenResolution.resolve(
-            pinnedUUID: pinnedUUID,
-            screenUUIDs: screens.map { DisplayIdentity.uuidString(for: $0) },
-            mainIndex: NSScreen.main.flatMap { screens.firstIndex(of: $0) }
+        unitPlacement.resolvedScreen(
+            placement: settingsStore.taskbarScreenPlacement,
+            screens: NSScreen.screens,
+            uuid: DisplayIdentity.uuidString(for:)
         )
-        switch outcome {
-        case .matched(let index), .fallback(let index):
-            return screens[index]
-        case nil:
-            return nil
-        }
     }
 
     // 鼠标移动监视器（安装 / 节流 / 菜单跟踪期间挂起）整体在编排层 `TaskbarScreenOrchestrator`：

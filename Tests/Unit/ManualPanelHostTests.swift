@@ -205,7 +205,7 @@ final class ManualPanelHostTests: XCTestCase {
         ]
         let modes: [TaskbarScreenPlacement] = [
             .followMouse, .pinned(.init(uuid: "B", name: "B")),
-            .allScreens, .allScreensPerDisplay,
+            .allScreens, .mainDisplay,
         ]
         for mode in modes {
             let keys = TaskbarDisplaySet.desiredUnitKeys(
