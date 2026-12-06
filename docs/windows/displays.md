@@ -30,7 +30,7 @@ sources:
     title: 화면 배치와 이동의 회귀 조건
   - id: avoidance
     resource: taskbar 저장소의 Core/Support/WindowLiftAvoidance.swift, App/Composition/WindowLiftAvoidanceController.swift 및 App/Entry/PanelCoordinator.swift
-    title: 최대화·분할 창의 작업표시줄 겹침 방지
+    title: 최대화·분할·일반 창의 작업표시줄 겹침 방지
   - id: panel
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Visibility.swift 및 PanelCoordinator.swift
     title: 고정 화면 해석과 포인터에 따른 화면 전환
@@ -235,7 +235,9 @@ AX 창 핸들을 얻을 수 없는 항목은 대상 화면에 귀속을 유지�
 활성 앱만 새 조정 대상이며 `.regular`·`.accessory` 정책 허용.[^avoidance]
 화면의 사용 가능 영역을 채운 창과 일정 크기 이상으로 하단에 붙은 분할 창이 대상.
 분할 창은 하단 외에도 위·왼쪽·오른쪽 중 한 경계에 맞닿아 있어야 함.
-일반 작은 창은 자동 조정 대상에서 제외.[^avoidance]
+일반 창은 별도 옵션을 켠 경우에만 조정. 기본값은 끄기이며 최대화·분할 창 옵션과 독립.[^avoidance]
+일반 창도 작업표시줄과 실제로 겹치고 해당 화면에 면적의 절반 이상이 걸친 경우만 대상.
+왼쪽 버튼을 누르고 있으면 새 조정을 시작하지 않으며, 이동·크기 변경이 끝난 뒤 안정성 검증을 거쳐 높이만 줄임.
 
 분할 창의 최소 너비는 사용 가능 영역 너비의 25%에서 허용 오차를 뺀 값.
 최소 높이는 사용 가능 영역 높이의 30%.
@@ -252,15 +254,16 @@ AX 창 핸들을 얻을 수 없는 항목은 대상 화면에 귀속을 유지�
 
 ## 겹침 방지의 수집과 검증
 
-CG 화면 표시 목록에서 화면마다 앞쪽의 적격 후보 하나 선택.
-후보는 layer 0, 자기 앱 아님, 최소 80×40pt, alpha 양수, 대상 화면과 교차 조건 필요.
-빠른 후보 검사에서는 화면 너비의 70% 초과 창을 우선 허용.
-분할 창 기능이 켜져 있으면 이미 관리 중인 창과 하단 분할 조건을 만족한 창도 후보 허용.
-실제 쓰기 전에는 위 기하·활성 앱 조건을 다시 적용.[^avoidance]
+CG 화면 표시 목록을 한 번 읽고 화면마다 앞쪽 순서로 후보 수집.
+후보는 layer 0, 자기 앱 아님, alpha 양수, 대상 화면과 교차 조건 필요.
+일반 창 옵션이 꺼져 있으면 최소 80×40pt와 화면 너비 70% 초과 조건을 적용하고, 허용된 하단 분할 창과 관리 중인 창도 후보에 포함.
+일반 창 옵션이 켜져 있으면 좁은 창과 뒤쪽 후보도 유지하며 활성 앱·창 역할·기하 조건을 후속 검증.
+한 스캔에서 처음 처리한 적격 창 이후의 새 후보는 다음 조회에서 판단.[^avoidance]
 
 관리 세션·억제 프레임·복구 작업이 없으면 전체 CG 조회 주기 1초.
 하나라도 있으면 전체 조회 주기 0.2초.
 관리 중인 창만 읽는 별도 CG 확인 주기는 0.05초.
+창 ID를 모아 한 번 조회하고 화면 표시 상태와 PID가 모두 일치한 프레임만 반영. 창 ID 재사용이나 닫힌 창은 제외.
 앞쪽 앱 변경과 앞쪽 창 기하 이벤트는 추가 조회 요청.
 진행 중 스캔의 이벤트는 후속 조회 하나로 합치고 조회 시작 사이 최소 0.2초 유지.[^avoidance]
 
@@ -268,12 +271,16 @@ CG 화면 표시 목록에서 화면마다 앞쪽의 적격 후보 하나 선택
 첫 시점만으로는 안정 판정하지 않고 뒤 확인을 요구.
 각 시점에 CG 프레임 → CG ID 핸들 → AX role·전체 화면·최소화·프레임·크기 쓰기 가능 여부 확인.
 최초 CG·확인 CG·확인 AX 프레임 세 쌍이 모두 각각 2pt 이내여야 통과.
-AX messaging timeout은 0.1초.[^avoidance]
+AX messaging timeout은 0.1초.
+일반 창은 일반 문서 창 역할도 확인하고, 검증 중 새 클릭이 생기거나 왼쪽 버튼이 눌리면 쓰기 취소.[^avoidance]
 
 핸들·role·프레임·쓰기 가능 여부 조회 실패와 위치 변화는 일시적 검증 실패.
 role이 `AXWindow`가 아니거나 크기 쓰기 불가이면 지원 불가.
 전체 화면·최소화는 마지막 확인까지 기다려도 참이면 지원 불가.
 쓰기 직전에도 화면 문맥·활성 PID·작업 세대가 같은지 재확인.[^avoidance]
+
+일반 창의 적용 후 비교 허용 오차는 0.5pt. 실제 드래그와 프레임 변경을 함께 확인하면 관리 해제.
+드래그 없이 앱이 다른 프레임을 적용하면 반복 조정을 보류. 버튼을 눌렀다 놓았어도 프레임이 같으면 관리 유지.[^avoidance]
 
 ## 겹침 방지의 상태 전이
 
@@ -307,9 +314,9 @@ role이 `AXWindow`가 아니거나 크기 쓰기 불가이면 지원 불가.
 ## 겹침 방지의 쓰기·복구
 
 AX 위치를 다시 쓰지 않고 Quartz 원점을 유지한 `setSize`로 아래 경계 조정.
-기본 조정은 0.5초·초당 30회 일정의 크기 변화.
-애니메이션을 사용하지 않는 경로는 한 번의 크기 쓰기.
-각 쓰기에 예상 현재 프레임과 2pt 확인 오차 적용.
+최대화·분할 창의 기본 조정은 0.5초·초당 30회 일정의 크기 변화.
+일반 창과 애니메이션을 사용하지 않는 경로는 한 번의 크기 쓰기.
+각 쓰기에 예상 현재 프레임 적용. 확인 오차는 일반 창 0.5pt, 나머지 창 2pt.
 프레임 읽기 불일치가 이미 목표이면 성공 처리.
 마지막 확인 프레임 또는 관리 중간 경로이면 현재 프레임부터 계속 진행.
 0.5초 조정 시간 안에서 원본으로 돌아왔으면 한 번만 재조정.
@@ -322,11 +329,12 @@ AX 위치를 다시 쓰지 않고 Quartz 원점을 유지한 `setSize`로 아래
 새 복구는 취소한 쓰기 완료를 기다린 뒤 수행.
 저장한 프로세스 시작 시각이 바뀌었거나 창이 CG에서 사라졌으면 복구 생략.[^avoidance]
 
-복구 시 현재 창이 목표 또는 관리 중간 경로인 경우만 원본 프레임으로 변경.
-이미 원본이면 일반 복구 불필요.
-외부 프레임이면 사용자가 바꾼 현재 위치·크기 보존.
-핸들·프레임을 읽지 못한 창은 복구 대기 상태 유지.
-일반 복구의 AX 쓰기 실패는 무한 재시도하지 않음.
+최대화·분할 창은 현재 프레임이 목표 또는 관리 중간 경로인 경우 원본 프레임으로 복구.
+일반 창은 쓰기 완료가 확인된 프레임에서 0.5pt 이내일 때만 원래 크기 복원.
+이미 원본이면 복구 불필요. 외부 프레임이면 사용자가 바꾼 현재 위치·크기 보존.
+일반 창 복원은 왼쪽 버튼 해제를 기다리고 새 클릭 여부도 확인. 적용 중이던 쓰기를 취소했으면 완료 결과까지 확인한 뒤 복원.
+핸들·프레임을 읽지 못한 창은 한 번 재시도하고 대기 기록 유지. 실패한 창을 같은 복원에서 무한 재시도하지 않음.
+정상 종료는 취소한 쓰기와 복원 작업, 마우스 해제 대기까지 완료한 뒤 진행.
 취소된 개별 쓰기의 롤백도 현재 프레임이 원본이면 생략하고 마지막 시도값일 때만 복원.
 현재 프레임을 읽지 못했거나 다른 값이면 덮어쓰지 않음.[^avoidance]
 
@@ -337,7 +345,8 @@ AX 위치를 다시 쓰지 않고 Quartz 원점을 유지한 `setSize`로 아래
 클릭 위치는 조정 창 안이면서 상단 100pt 영역이어야 함.
 조정 창이 원본 최대화 프레임으로 돌아온 시점에 이 입력과 저장 사용자 프레임이 있으면 사용자 크기로 복원.
 확인된 사용자 프레임이 없으면 이 특수 복원 생략.
-사용자 복원 시간은 0.25초이며 복원 중 외부 프레임으로 바뀌면 그 값을 보존.[^avoidance]
+사용자 복원 시간은 0.25초. 마지막 확인 프레임과 실제 요청한 프레임을 기록하고, AX 크기 쓰기만 적용된 부분 결과도 재개 가능.
+복원 중 관찰값이 이 기록과 맞지 않으면 시작·목표 사이의 위치라도 외부 변경으로 보존.[^avoidance]
 사용자 복원 시간 뒤 목표 쓰기는 최대 3회이며 재시도 사이 50ms 대기.
 AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체 처리의 엄격한 상한은 아님.[^avoidance]
 
@@ -365,7 +374,8 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 | `StripDisplayFilterTests` | 창 없는 앱·알 수 없는 화면·실행 항목의 표시 위치 |
 | `AppTrackerDisplayAttributionTests` | 최소화·숨김 시 화면 유지, CG 갱신, 이동 중 이전 읽기 무시 |
 | `WindowDisplayMoveTests` | 상대 위치·축소·대상 화면 도착 판정 |
-| `WindowLiftAvoidanceTests` | 최대화·분할 창 구분, 아래 경계만 조정, 시스템 Dock 여백 보존 |
+| `WindowLiftAvoidanceTests` | 최대화·분할·일반 창 구분, 아래 경계 조정, 부분 복원·외부 변경·마우스 해제 대기 |
+| `WindowLiftCGWindowProbeTests` | 여러 창의 단일 조회, 원시 CG ID 배열, PID·표시 상태 확인과 조회 실패 |
 
 겹침 방지 테스트는 세 프레임의 2pt 안정 비교, 이전 세대 무시, 재조정 1회, 반복 회차 2 제한도 검증.
 관리 경로와 외부 변경의 구분, 실패한 쓰기의 소유 프레임만 복구, 1초·0.2초·0.05초 조회 간격도 고정.
@@ -379,8 +389,8 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 [^orchestration]: [TaskbarScreenOrchestrator](/App/Entry/TaskbarScreenOrchestrator.swift).
 [^attribution]: [StripDisplayFilter](/Core/Support/StripDisplayFilter.swift), [작업표시줄 표시 구성](/App/Scenes/DockStripView+Projection.swift), [AppTracker](/Platform/AppTracking/AppTracker.swift).
 [^move]: [AppComposition](/App/Composition/AppComposition.swift), [WindowDisplayMove](/Core/Support/WindowDisplayMove.swift).
-[^avoidance]: [WindowLiftAvoidance](/Core/Support/WindowLiftAvoidance.swift), [WindowLiftAvoidanceController](/App/Composition/WindowLiftAvoidanceController.swift), [PanelCoordinator](/App/Entry/PanelCoordinator.swift).
+[^avoidance]: [WindowLiftCGWindowProbe](/Platform/CoreGraphics/WindowLiftCGWindowProbe.swift), [WindowLiftFrameWriter](/Platform/Accessibility/WindowLiftFrameWriter.swift), [WindowLiftAvoidance](/Core/Support/WindowLiftAvoidance.swift), [WindowLiftAvoidanceController](/App/Composition/WindowLiftAvoidanceController.swift), [PanelCoordinator](/App/Entry/PanelCoordinator.swift).
 [^topology]: [DisplayTopologyStore](/App/Composition/DisplayTopologyStore.swift), [TaskbarDisplaySet](/Core/Support/TaskbarDisplaySet.swift), [DisplayIdentity](/Platform/CoreGraphics/DisplayIdentity.swift).
 [^panel]: [PanelCoordinator+Visibility](/App/Entry/PanelCoordinator+Visibility.swift), [PanelCoordinator](/App/Entry/PanelCoordinator.swift).
 [^seed-controller]: [TaskbarPerDisplaySeedController](/Core/Support/TaskbarPerDisplaySeedController.swift).
-[^tests]: [TaskbarScreenPlacementTests](/Tests/Unit/TaskbarScreenPlacementTests.swift), [TaskbarPerDisplaySeedControllerTests](/Tests/Unit/TaskbarPerDisplaySeedControllerTests.swift), [StripDisplayFilterTests](/Tests/Unit/StripDisplayFilterTests.swift), [AppTrackerDisplayAttributionTests](/Tests/Unit/AppTrackerDisplayAttributionTests.swift), [WindowDisplayMoveTests](/Tests/Unit/WindowDisplayMoveTests.swift), [WindowLiftAvoidanceTests](/Tests/Unit/WindowLiftAvoidanceTests.swift).
+[^tests]: [TaskbarScreenPlacementTests](/Tests/Unit/TaskbarScreenPlacementTests.swift), [TaskbarPerDisplaySeedControllerTests](/Tests/Unit/TaskbarPerDisplaySeedControllerTests.swift), [StripDisplayFilterTests](/Tests/Unit/StripDisplayFilterTests.swift), [AppTrackerDisplayAttributionTests](/Tests/Unit/AppTrackerDisplayAttributionTests.swift), [WindowDisplayMoveTests](/Tests/Unit/WindowDisplayMoveTests.swift), [WindowLiftAvoidanceTests](/Tests/Unit/WindowLiftAvoidanceTests.swift), [WindowLiftCGWindowProbeTests](/Tests/Unit/WindowLiftCGWindowProbeTests.swift).

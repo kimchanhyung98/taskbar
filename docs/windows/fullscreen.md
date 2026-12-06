@@ -14,7 +14,7 @@ sources:
     resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenWindowClassifier.swift
     title: 전체 화면·일반 창·다른 화면 분류
   - id: cg-probe
-    resource: taskbar 저장소의 App/Composition/WindowLiftAvoidanceController.swift
+    resource: taskbar 저장소의 Platform/CoreGraphics/WindowLiftCGWindowProbe.swift
     title: 동기 전체 화면 확인에 사용하는 CG 창 후보
   - id: intent
     resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentDecision.swift
@@ -440,7 +440,7 @@ OS의 타임아웃·사용자 입력에 의한 탭 비활성은 단조 시간 �
 [^coordinator]: [PanelCoordinator+Fullscreen](/App/Entry/PanelCoordinator+Fullscreen.swift).
 [^lifecycle]: [PanelCoordinator](/App/Entry/PanelCoordinator.swift).
 [^classification]: [FullscreenWindowClassifier](/Platform/CoreGraphics/FullscreenWindowClassifier.swift).
-[^cg-probe]: [WindowLiftAvoidanceController](/App/Composition/WindowLiftAvoidanceController.swift).
+[^cg-probe]: [WindowLiftCGWindowProbe](/Platform/CoreGraphics/WindowLiftCGWindowProbe.swift).
 [^intent]: [FullscreenIntentDecision](/Platform/CoreGraphics/FullscreenIntentDecision.swift).
 [^monitor]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^visibility]: [PanelVisibilityState](/App/Composition/PanelVisibilityState.swift).
