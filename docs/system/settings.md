@@ -22,9 +22,6 @@ sources:
   - id: geometry
     resource: taskbar 저장소의 App/Composition/PanelGeometry.swift
     title: 크기와 제목 폭 범위
-  - id: license
-    resource: taskbar 저장소의 App/Composition/LicenseStore.swift
-    title: 라이선스 상태와 발급 기능 플래그
   - id: setting-tests
     resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, SettingsCoordinatorTests.swift, LaunchAtLoginServiceTests.swift 및 AccessoryWindowPresentationTests.swift
     title: 설정 저장과 시스템 상태 처리 테스트
@@ -33,8 +30,8 @@ sources:
 # 설정과 메뉴 막대
 
 메뉴 막대는 작업표시줄·시스템 Dock·로그인 시 실행을 조절하는 입구.
-설정 창은 언어, 입력, 진단, 피드백과 업데이트 관리 담당.[^status-menu][^settings-ui]
-현재 표시 이름과 라이선스 안내에는 Tungsten Edge 명칭 사용.
+설정 창은 언어, 입력, 진단과 업데이트 관리 담당.[^status-menu][^settings-ui]
+현재 앱 표시 이름은 Taskbar.
 taskbar의 제품 범위와 릴리스 결정은 [제품 범위](/docs/product/overview.md) 참조.
 
 ## 메뉴 막대
@@ -93,27 +90,24 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 |---|---|
 | General | 언어, 화면 모양, 마우스 휠 반전, 포커스 창 표시선, 전역 단축키, 초기 안내 다시 열기 |
 | Advanced | 전체 화면 전환 예측, 창 제목 폭, 고정 폭 |
-| License | 라이선스 상태와 이메일 등록 |
-| Feedback | 유형·본문·연락처·파일·선택적 진단 첨부 |
 | Diagnostics | 진단 수집·복사, 창 제목 포함 여부, 최근 문제 목록 |
 | About | 버전, 수동 업데이트 확인, 자동 확인·다운로드 설정 |
 
 설정 탭 선택은 실행 중에만 기억.
 진단 보고서는 설정 창을 닫으면 폐기하며 창 제목 포함 선택도 해제.[^settings-ui]
-진단 수집 범위는 [진단과 로그](/docs/system/diagnostics.md), 피드백 전송 조건은 [외부 연동](/docs/system/integrations.md) 참조.
+진단 수집 범위는 [진단과 로그](/docs/system/diagnostics.md), 업데이트 조건은 [외부 연동](/docs/system/integrations.md) 참조.
 
 ### 설정 창의 수명
 
-SettingsWindowController가 실행 중 탭 상태와 피드백 초안을 보유.
+SettingsWindowController가 실행 중 탭 상태를 보유.
 최초 선택은 General이며 같은 앱 실행 중에는 마지막 탭 유지.
-본문·연락처·유형·첨부·진단 첨부 선택은 창을 닫아도 초안에 유지.
-탭·초안·닫기 전 창 위치는 디스크 저장하지 않으므로 앱 재시작 시 초기화.[^settings-ui]
+탭·닫기 전 창 위치는 디스크 저장하지 않으므로 앱 재시작 시 초기화.[^settings-ui]
 
 present마다 새 SwiftUI host 생성과 탭 제목·선택 상태 동기화.
-라이선스·등록 완료·최근 문제 펼침·진단 첨부 선택 변경의 세션 구독 연결.
+최근 문제 펼침 변경의 세션 구독 연결.
 닫을 때 레이아웃 편집 종료, 현재 frame 기억, 진단 세션 close·제거.
 그다음 세션 구독과 SwiftUI host 제거.
-NSWindow 자체·탭 상태·초안은 컨트롤러에 유지.[^settings-ui]
+NSWindow 자체·탭 상태은 컨트롤러에 유지.[^settings-ui]
 
 창 비활성화와 탭 변경에서도 진행 중 레이아웃 편집 종료.
 비활성화 당시 단축키 녹화 영역이 first responder이면 해제.
@@ -217,7 +211,7 @@ General에서 변경 가능하며 새 조합 등록 실패 시 저장값 유지�
 등록 세대·반복 입력·조합 검증은 [입력과 초기 안내](/docs/system/input.md) 참조.
 시스템 Dock의 `⌥⌘D`는 macOS 단축키.[^status-menu]
 
-## 로그인과 라이선스
+## 로그인
 
 macOS 13 이상은 `SMAppService.mainApp`, macOS 12는 로그인 항목 목록 사용.
 승인 대기 상태에서는 메뉴에 상태와 시스템 설정 입구 표시.
@@ -245,11 +239,6 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 실패 시 저장값 유지, 오류 반환, 실제 상태 재조회 예약.
 각 조회·쓰기마다 세대 번호를 올리며 취소·이전 세대 조회는 무시.[^system-settings]
 
-현재 라이선스 발급 플래그는 `false`.
-미활성 상태에서 라이선스 입력란과 활성화 버튼은 표시하지 않음.[^license][^settings-ui]
-저장된 유효 라이선스는 로컬에서 확인해 표시.
-코드에 포함된 발급 예정 안내는 taskbar의 확정된 과금·릴리스 정책을 뜻하지 않음.[^license]
-
 ## 구성 요소와 테스트 계약
 
 | 구성 요소 | 책임 | 관련 테스트의 확인 항목 |
@@ -268,5 +257,4 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 [^system-settings]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [LaunchAtLoginService](/App/Composition/LaunchAtLoginService.swift), [NativeDockPreferencesService](/App/Composition/NativeDockPreferencesService.swift), [LegacyLoginItemBackend](/App/Composition/LegacyLoginItemBackend.swift), [AutoHideToggleMenuModel](/App/Composition/AutoHideToggleMenuModel.swift).
 [^language]: [AppLanguageOption](/Core/Support/AppLanguageOption.swift).
 [^geometry]: [PanelGeometry](/App/Composition/PanelGeometry.swift).
-[^license]: [LicenseStore](/App/Composition/LicenseStore.swift).
 [^setting-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift), [LaunchAtLoginServiceTests](/Tests/Unit/LaunchAtLoginServiceTests.swift), [AccessoryWindowPresentationTests](/Tests/Unit/AccessoryWindowPresentationTests.swift).

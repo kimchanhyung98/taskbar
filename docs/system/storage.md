@@ -19,11 +19,8 @@ sources:
   - id: document-usage
     resource: taskbar 저장소의 App/Composition/DocumentUsageStore.swift 및 Core/Support/DocumentUsageRanking.swift
     title: 자주 사용한 문서 기록
-  - id: installation-license
-    resource: taskbar 저장소의 Core/Support/InstallationRecord.swift 및 App/Composition/LicenseStore.swift
-    title: 첫 실행과 라이선스 코드 저장
   - id: storage-tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift, PinnedFolderStoreTests.swift, ShelfLogicTests.swift, DocumentUsageRankingTests.swift 및 InstallationRecordTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift, PinnedFolderStoreTests.swift, ShelfLogicTests.swift, DocumentUsageRankingTests.swift
     title: 저장·복원 경계 테스트
 ---
 
@@ -87,7 +84,6 @@ sources:
 | `taskbarScreen.mode` | String | `followMouse`, `pinned`, `allScreens`, `allScreensPerDisplay` | 누락은 `followMouse`, 상세 규칙은 아래 표 |
 | `taskbarScreen.pinned` | Dictionary | 없음 | `uuid: String`, `name: String` |
 | `taskbarScreen.perDisplaySeedPending` | Bool | 없음=기존 사용자, `false`=소비 완료 | 새 설치에서만 키가 없을 때 `true` 기록 |
-| `hasSubscribed` | Bool | `false` | 이메일 등록 성공 표시용, 구독 권한 원장 아님 |
 | `hasSeenWelcome` | Bool | `false` | 초기 안내 확인 여부 |
 | `autoHide.nativeDock.delay` | Double | 1.0초 | 등록 기본값, 보정값 재저장 |
 | `autoHide.nativeDock.lastEnabledDelay` | Double | 현재 값 또는 1.0초 | 현재 항상 표시 여부에 따라 복원, 보정값 재저장 |
@@ -274,14 +270,6 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 디렉토리 생성·쓰기 오류는 현재 구현에서 사용자에게 별도 보고하지 않음.
 따라서 사용 횟수는 완전한 사용 이력이나 저장 성공을 보장하는 원장이 아님.[^document-usage]
 
-## 첫 실행과 라이선스
-
-`io.github.kimchanhyung98.taskbar.firstLaunchDate`는 값이 없을 때 현재 시각을 한 번 기록.
-기존 기록은 다음 실행에서 덮어쓰지 않음.[^installation-license]
-라이선스 코드는 `io.github.kimchanhyung98.taskbar.licenseKey`에 저장하며 다음 시작에서 서명 재검증.
-새 코드가 유효할 때만 저장값 교체.[^installation-license]
-발급 상태와 오프라인 검증 범위는 [외부 연동과 라이선스](/docs/system/integrations.md) 참조.
-
 ## 테스트가 확인하는 계약
 
 | 테스트 | 확인 항목 |
@@ -292,7 +280,6 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 | `KeptAppPositionTests` | 같은 부팅의 정확한 순서, 새 부팅의 앱 단위 순위, 늦게 나타난 창 배치 |
 | `PinnedFolderStoreTests`·`ShelfLogicTests` | 폴더별 보기 저장, 새 설치 표식, 경로 중복·순서 정리 |
 | `DocumentUsageRankingTests` | 최초 표본 제외, 횟수 정렬과 파일·앱 상한 |
-| `InstallationRecordTests` | 첫 기록 이후 시각 유지와 저장 키 계약 |
 
 위 계약은 코드와 해당 단위 테스트에서 확인 가능한 저장 의미.[^storage-tests]
 실제 사용자 환경의 파일 접근·디스크 쓰기 성공은 별도 시스템 경계 확인 대상.
@@ -302,5 +289,4 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
 [^file-references]: [PinnedFolderStore](/App/Composition/PinnedFolderStore.swift), [ShelfStore](/App/Composition/ShelfStore.swift), [FolderContentsLoader](/Core/Support/FolderContentsLoader.swift).
 [^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).
-[^installation-license]: [InstallationRecord](/Core/Support/InstallationRecord.swift), [LicenseStore](/App/Composition/LicenseStore.swift).
-[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [PinnedFolderStoreTests](/Tests/Unit/PinnedFolderStoreTests.swift), [ShelfLogicTests](/Tests/Unit/ShelfLogicTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift), [InstallationRecordTests](/Tests/Unit/InstallationRecordTests.swift).
+[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [PinnedFolderStoreTests](/Tests/Unit/PinnedFolderStoreTests.swift), [ShelfLogicTests](/Tests/Unit/ShelfLogicTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).

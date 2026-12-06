@@ -35,14 +35,14 @@ sources:
     resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, LaunchAtLoginService.swift, App/Entry/StatusMenuController.swift 및 App/Scenes/SettingsWindowView.swift
     title: 설정 적용과 오류 전달
   - id: diagnostics
-    resource: taskbar 저장소의 App/Scenes/SettingsTab.swift 및 App/Composition/FeedbackSubmitter.swift
-    title: 진단과 명시적 피드백 전송
+    resource: taskbar 저장소의 App/Scenes/SettingsTab.swift 및 App/Composition/AppComposition.swift
+    title: 로컬 진단 수집과 복사
   - id: visibility
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Visibility.swift 및 PanelCoordinator+Fullscreen.swift
     title: 화면 하단 호출과 전체 화면 대응
   - id: integrations
-    resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift, SubscriptionSubmitter.swift, LicenseStore.swift 및 Resources/Info.plist
-    title: 업데이트·이메일 등록·라이선스의 실행 조건
+    resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift 및 Resources/Info.plist
+    title: 업데이트 실행 조건
   - id: tests
     resource: taskbar 저장소의 Tests/Unit/WelcomeGuideDecisionTests.swift, LaunchGateDecisionTests.swift, DrawerAppDropTests.swift, FileMoverTests.swift, StripDisplayFilterTests.swift 및 SettingsCoordinatorTests.swift
     title: 사용자 흐름의 분기·상태·실패 계약 테스트
@@ -257,32 +257,21 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 
 설정 저장과 시스템 API 성공을 분리하는 규칙.[^settings]
 
-진단 수집 → 보고서 확인·복사 → 필요하면 피드백에 첨부하는 흐름.
-진단 수집 자체는 피드백 전송이 아님.
-보고서에 창 제목을 포함할지와 피드백에 진단을 첨부할지는 별도 선택.[^diagnostics]
-두 선택은 기본적으로 꺼짐.[^diagnostics]
-창 제목 포함 선택을 바꾸면 기존 보고서를 폐기하고 새 수집 필요.[^diagnostics]
-진단 첨부를 선택했다면 수집 중·수집 실패·보고서 없음 상태에서는 전송 불가.[^diagnostics]
-설정 창을 닫으면 진단 보고서는 폐기하지만 피드백 초안은 같은 프로세스 안에서 유지.[^diagnostics]
-피드백 전송 실패는 메시지·연락처·첨부 선택을 유지하고 성공 시 초안 초기화.[^diagnostics]
-진단 데이터와 실제 전송 조건은 [진단](/docs/system/diagnostics.md) 및 [외부 연동](/docs/system/integrations.md) 참조.
+진단 수집 → 보고서 확인·복사 흐름. 수집과 복사는 로컬에서 처리.[^diagnostics]
+창 제목 포함 선택은 기본적으로 꺼짐. 선택을 바꾸면 기존 보고서를 폐기하고 새 수집 필요.[^diagnostics]
+설정 창을 닫으면 진단 보고서 폐기. 자세한 수집 범위는 [진단](/docs/system/diagnostics.md) 참조.
 
-## 업데이트·이메일 등록·라이선스
+## 업데이트
 
 | 사용자 동작 또는 조건 | 현재 결과 |
 |---|---|
-| 정상 설치 위치에서 앱 시작 | Sparkle 업데이트 서비스 시작 |
+| 정상 설치 위치에서 앱 시작 | 배포 번들에 유효한 피드·공개키가 있으면 Sparkle 시작 |
 | 자동 확인·다운로드 설정 허용 | Sparkle의 백그라운드 확인·다운로드 경로 사용 |
 | 업데이트 확인 명령 | 가능 상태에서 Sparkle 확인 UI 호출 |
-| 이메일 등록 전송 | 입력 검증 뒤 기존 등록 엔드포인트로 요청 |
-| 이메일 등록 성공 | 로컬 `hasSubscribed` 표시 설정 저장 |
-| License 탭 진입 | 미활성 상태에서 안내만 표시, 코드 입력·활성화 버튼 비노출 |
 
 자동 확인·다운로드의 최초 값은 켜짐이며 설정에서 변경 가능.[^integrations][^settings]
-이메일 등록 성공은 응답 수락을 뜻하며 실제 메일 도착·확인·라이선스 발급 완료를 보장하지 않음.[^integrations][^settings]
-저장한 라이선스 코드가 있으면 시작 시 오프라인으로 다시 검증.[^integrations]
-현재 주소·안내 문구·검증 구현과 taskbar의 확정 운영 정책은 별개.
-요청 본문·오류·업데이트 상태는 [외부 연동](/docs/system/integrations.md) 참조.
+기본 번들에는 피드·공개키가 없고 Debug에서는 업데이트 비활성화.
+상태와 오류 처리는 [외부 연동](/docs/system/integrations.md) 참조.
 
 ## 실행 중 권한이 사라진 경우
 
@@ -333,7 +322,7 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 [^trash]: [휴지통 상태와 작업](/App/Composition/TrashStateStore.swift), [휴지통 확인과 시스템 연결](/App/Composition/TrashStateStore+Live.swift), [휴지통 목록](/App/Scenes/TrashGridPopupView.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
-[^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [피드백 전송](/App/Composition/FeedbackSubmitter.swift).
+[^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).
 [^visibility]: [작업표시줄 표시·숨김](/App/Entry/PanelCoordinator+Visibility.swift), [전체 화면 처리](/App/Entry/PanelCoordinator+Fullscreen.swift).
-[^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [이메일 등록](/App/Composition/SubscriptionSubmitter.swift), [라이선스](/App/Composition/LicenseStore.swift), [업데이트 초기 설정](/Resources/Info.plist).
+[^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [업데이트 초기 설정](/Resources/Info.plist).
 [^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [서랍 앱 드롭 테스트](/Tests/Unit/DrawerAppDropTests.swift), [파일 이동 테스트](/Tests/Unit/FileMoverTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).

@@ -32,8 +32,8 @@ sources:
     resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift 및 Platform/CoreGraphics/ScrollReverserMonitor.swift
     title: 실행 권한과 선택적 입력 처리
   - id: integrations
-    resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift, FeedbackSubmitter.swift, SubscriptionSubmitter.swift 및 LicenseStore.swift
-    title: 기존 외부 통신과 오프라인 라이선스
+    resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift
+    title: 업데이트 서비스
 ---
 
 # 제품 범위
@@ -69,8 +69,8 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 화면 관리 | 단일·다중 디스플레이, 자동 숨김, 전체 화면 대응, 최대화 창 겹침 방지 | [화면 배치](/docs/windows/displays.md) |
 | 환경 설정 | 언어, 단축키, 로그인 시 실행, 시스템 Dock 설정, 마우스 휠 반전 | [설정](/docs/system/settings.md) |
 | 권한 연동 | 손쉬운 사용 권한, Finder 자동화, 실행 중 권한 상실 복구 | [권한](/docs/system/permissions.md) |
-| 문제 확인 | 로컬 문제 목록, 진단 수집·복사, 선택적 피드백 전송 | [진단](/docs/system/diagnostics.md) |
-| 배포 관련 기능 | Sparkle 업데이트, 이메일 등록, 오프라인 라이선스 검증 코드 | [외부 연동](/docs/system/integrations.md) |
+| 문제 확인 | 로컬 문제 목록, 진단 수집·복사 | [진단](/docs/system/diagnostics.md) |
+| 배포 관련 기능 | 배포 설정에 따른 Sparkle 업데이트 | [외부 연동](/docs/system/integrations.md) |
 
 기능 구성의 근거는 `AppDelegate`에서 생성하는 서비스·스토어와 `StripEntry`의 표시 항목.[^app-composition]
 창 동작은 실제 창과 앱 단위 항목을 구분하여 실행.[^interactions]
@@ -87,7 +87,7 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 서랍 | 배치한 앱 접근과 순서 변경 | 현재 실행 중이거나 보존한 서랍 앱 |
 | 폴더·Shelf·휴지통 | 내용 확인, 파일 열기·전달·관리 | 등록 경로 또는 Finder가 제공하는 휴지통 |
 | 메뉴 막대와 작업표시줄의 설정 메뉴 | 표시 위치·자동 숨김·설정 창·종료 | 앱 실행과 표시 설정 |
-| 설정 창 | General·Advanced·License·Feedback·Diagnostics·About | 6개 탭 |
+| 설정 창 | General·Advanced·Diagnostics·About | 4개 탭 |
 
 창·앱 메뉴의 근거는 클릭 계획과 카드 메뉴.[^interactions]
 서랍·파일 진입점의 구성은 앱 조립과 표시 항목.[^app-composition]
@@ -102,7 +102,7 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 파일 참조 | 폴더 고정, Shelf 경로 목록 | 참조 제거와 원본 파일 삭제 |
 | 파일 시스템 | 명시적 드롭·메뉴로 이동·복사·삭제·추출 | 전체 성공과 부분 실패 |
 | 시스템 설정 | Dock 설정 변경, 로그인 항목, 선택적 휠 이벤트 반전 | 앱 내부 설정과 macOS 상태 |
-| 외부 요청 | 기존 업데이트·피드백·이메일 등록 경로 | 로컬 진단 수집과 네트워크 전송 |
+| 외부 요청 | 배포 설정에 따른 업데이트 경로 | 로컬 진단 수집과 네트워크 전송 |
 
 폴더와 Shelf의 등록만으로 원본 파일 이동·복제 없음.[^file-actions]
 외부 앱을 작업표시줄에 놓는 동작은 보존·배치 변경이며, 휴지통에 놓는 동작은 별도 삭제 경로.[^file-actions]
@@ -115,10 +115,6 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 일반 창·앱·파일 기능은 로컬 macOS API와 저장소를 사용하는 구조.[^app-composition][^file-actions]
 기존 외부 통신 경로가 있으므로 앱 전체를 네트워크 요청이 없는 제품으로 정의하지 않음.[^integrations]
 Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 사용자 변경은 별도 저장.[^build-identity][^integrations]
-피드백과 이메일 등록은 사용자의 전송 동작으로 시작.[^settings][^integrations]
-라이선스 검증은 오프라인이며 `LicenseStore.isIssuingLicenses = false`로 입력·활성화 UI 비노출.[^settings][^integrations]
-라이선스 안내 문구와 서비스 주소의 존재는 taskbar의 가격·발급·보관·배포 정책 확정을 뜻하지 않음.[^project-policy][^settings]
-
 ## 문서의 읽는 순서
 
 1. 이 페이지에서 제품 목표와 구현 범위 확인.
@@ -161,4 +157,4 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 [^settings]: [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 탭과 세션](/App/Scenes/SettingsTab.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift).
 [^recent-documents]: [앱별 문서 메뉴](/App/Scenes/AppMenuFragments.swift), [로컬 문서 사용 기록](/App/Composition/DocumentUsageStore.swift).
 [^permissions]: [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift), [마우스 휠 이벤트 처리](/Platform/CoreGraphics/ScrollReverserMonitor.swift).
-[^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [피드백](/App/Composition/FeedbackSubmitter.swift), [이메일 등록](/App/Composition/SubscriptionSubmitter.swift), [라이선스](/App/Composition/LicenseStore.swift).
+[^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift).
