@@ -30,46 +30,6 @@ final class DockThemeTests: XCTestCase {
         }
     }
 
-    /// 中转格是条上唯一一个**不是应用图标**的 chip。它必须是**不透明的实心瓷砖**：
-    /// 半透明的话玻璃底下一暗就消失（owner 2026-08-16 报过），所以它的配色走 `DockRGB`
-    /// 而不是只有黑白两种基色的 `DockTint`——这条断言就是防止有人把它改回半透明染色。
-    func testShelfTileIsAnOpaqueColouredTile() {
-        for style in DockShelfTileStyle.allCases {
-            let c = style.colors
-            XCTAssertNotEqual(c.top, c.bottom, "\(style) 要有渐变，纯平色不像一枚真图标")
-            // 符号与瓷砖必须分处明暗两端，否则符号在自己的底上消失。
-            let tileLuma = (c.top.luminance + c.bottom.luminance) / 2
-            XCTAssertGreaterThan(
-                abs(c.glyph.luminance - tileLuma),
-                0.3,
-                "\(style) 的符号和瓷砖对比不够"
-            )
-        }
-    }
-
-    /// 投放命中是**整块提亮**（实心瓷砖上「加浓」没有意义）。
-    func testShelfTileDropTargetLifts() {
-        XCTAssertGreaterThan(DockShelfTileStyle.dropTargetLift, 0)
-        let base = DockShelfTileStyle.blue.colors.top
-        XCTAssertGreaterThan(
-            base.lightened(by: DockShelfTileStyle.dropTargetLift).luminance,
-            base.luminance
-        )
-    }
-
-    /// 认不出的名字回落到默认档，别崩也别黑屏。
-    func testShelfTileStyleFallsBackToDefault() {
-        for bad in ["", " ", "purple", "1"] {
-            XCTAssertEqual(DockShelfTileStyle.resolve(bad), .tray, "非法值 \(bad) 要回落")
-        }
-        XCTAssertEqual(DockShelfTileStyle.resolve(" GRAPHITE "), .graphite)
-        XCTAssertEqual(
-            theme.effectiveShelfTile,
-            theme.shelfTile,
-            "测试进程没设环境变量，生效值必须是表里的值"
-        )
-    }
-
     /// 面板描边是「上沿亮（白高光）+ 下沿暗（黑细线）」——苹果原生玻璃的打光方向。
     /// 均匀一圈白描边在浅底板上就是用户看到的那种灰框。
     func testPanelRimIsBrightTopDarkBottom() {
@@ -455,7 +415,6 @@ final class DockThemeTests: XCTestCase {
         XCTAssertEqual(dark.stackPopupHairline, .white(0.18))
         XCTAssertEqual(dark.stackPopupSeparator, .white(0.1))
         XCTAssertEqual(dark.stackPopupShadow, theme.stackPopupShadow)
-        XCTAssertEqual(dark.shelfTile, theme.shelfTile, "the shelf tile is opaque art, not a tint")
     }
 
     /// Same rule as the light column, mirrored: white text, so the pill darkens the plate.
@@ -558,7 +517,6 @@ extension DockThemeTokens {
             chipPillRimTop.normal, chipPillRimTop.emphasized, chipPillRimBottom,
             labelActive, labelInactive, labelSubtitle,
             runningDot, zoneDivider,
-            shelfDropGlow,
             capsuleGlyph, capsuleStashGlow,
             folderDropRing, folderThumbHairline,
             stackPopupText, stackPopupNote, stackPopupGlyph, stackPopupBackFill,

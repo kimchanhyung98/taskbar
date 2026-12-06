@@ -22,18 +22,9 @@ struct FolderChipFramePreferenceKey: PreferenceKey {
     }
 }
 
-/// 中转格 frame（单值）。独立于 FolderChipFramePreferenceKey（评审：文件夹帧字典不混 sentinel）。
-struct ShelfFramePreferenceKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
-    }
-}
-
 // MARK: - Where the reported geometry lives
 
-/// Every frame the strip reports about itself — the four per-zone chip-frame tables, the shelf and
+/// Every frame the strip reports about itself — the four per-zone chip-frame tables and
 /// the content area's screen rect — lives here, in one reference box held by
 /// `DockStripView` as `@State var frames`, **never as `@State` values of its own**.
 ///
@@ -55,7 +46,6 @@ final class StripFrameBox {
     /// Pinned-folder chip frames — popup anchors, external pin routing, in-zone reorder. Never merged
     /// into `chipFrames` (a folder id there becomes a landing target).
     var folderChipFrames: [String: CGRect] = [:]
-    var shelfFrame: CGRect = .zero
     /// The content area's frame in screen coordinates (bottom-left); `.zero` until first reported.
     var stripRootScreenRect: CGRect = .zero
     /// The `stripSlotCollapsed` value the last committed body rendered. Written from

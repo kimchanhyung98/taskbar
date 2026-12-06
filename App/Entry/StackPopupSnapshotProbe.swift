@@ -4,8 +4,7 @@ import SwiftUI
 /// `DOCK_STACK_POPUP_SNAPSHOT=<folder>`: draws that folder's popup content — the real
 /// `FolderGridPopupView`, sorted by name as the native Dock sorts — in a window parked far
 /// off-screen and writes it to `<tmp>/tungsten-stack-popup.png`, so titles, icons, thumbnails and
-/// names can be diffed against a native capture without anyone clicking. `shelf`
-/// instead of a path draws the shelf popup. The plate is not in the
+/// names can be diffed against a native capture without anyone clicking. The plate is not in the
 /// picture (glass and frosted backdrops only exist composited on screen); neither is anything
 /// blended against it.
 @MainActor
@@ -19,11 +18,7 @@ enum StackPopupSnapshotProbe {
             return
         }
         let url = URL(fileURLWithPath: folder)
-        let isFolder = folder != "shelf"
-        let entries =
-            isFolder
-            ? FolderContentsLoader.sorted((try? FolderContentsLoader.load(directory: url)) ?? [], by: .name)
-            : []
+        let entries = FolderContentsLoader.sorted((try? FolderContentsLoader.load(directory: url)) ?? [], by: .name)
         FolderIconResolver.warm(paths: entries.map(\.url.path), timeout: 2)
         let screen = NSScreen.main?.frame.size ?? CGSize(width: 1352, height: 878)
         let context = StackPopupContext(
@@ -37,21 +32,15 @@ enum StackPopupSnapshotProbe {
             failures.append(line)
             lock.unlock()
         }
-        let content: AnyView
-        switch folder {
-        case "shelf":
-            content = AnyView(ShelfGridPopupView(shelfStore: ShelfStore(), context: context, usesLiquidGlass: false))
-        default:
-            content = AnyView(
-                FolderGridPopupView(
-                    rootURL: url,
-                    initialEntries: entries,
-                    sortOrder: .name,
-                    context: context,
-                    usesLiquidGlass: false
-                )
+        let content = AnyView(
+            FolderGridPopupView(
+                rootURL: url,
+                initialEntries: entries,
+                sortOrder: .name,
+                context: context,
+                usesLiquidGlass: false
             )
-        }
+        )
         let hosting = NSHostingView(rootView: content)
         let size = hosting.fittingSize
         hosting.frame = NSRect(origin: .zero, size: size)

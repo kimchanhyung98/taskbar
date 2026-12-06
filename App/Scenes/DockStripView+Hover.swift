@@ -79,11 +79,6 @@ extension DockStripView {
             return appBubbleName(bundleID: item.bundleIdentifier, fallback: item.appID)
         case let .keptApp(bid):
             return appBubbleName(bundleID: bid, fallback: bid)
-        case .shelf:
-            let count = shelfStore.itemPaths.count
-            return count > 0
-                ? String(format: String(localized: "Shelf · %d"), count)
-                : String(localized: "Shelf")
         case let .pinnedFolder(path):
             return FileManager.default.displayName(atPath: path)
         case .divider, .externalDropGhost:
@@ -115,7 +110,7 @@ extension DockStripView {
     }
 
     /// 右键任务条底板时该不该弹Taskbar菜单。判定本身在纯 `StripContextMenuZone` 里，
-    /// 这里只负责换算坐标、把四个区的帧凑齐（消息区 / 固定文件夹 / 中转格的帧各有独立的
+    /// 这里只负责换算坐标、把各区域的帧凑齐（固定文件夹的帧有独立的
     /// PreferenceKey，从来不合并进 `chipFrames`）。
     func taskbarMenuZoneClaims(atScreen global: CGPoint) -> Bool {
         guard let point = stripPoint(from: global) else { return false }
@@ -155,7 +150,6 @@ extension DockStripView {
     private func allStripChipFrames() -> [CGRect] {
         var frames = Array(chipFrames.values)
         frames.append(contentsOf: folderChipFrames.values)
-        if shelfFrame != .zero { frames.append(shelfFrame) }
         return frames
     }
 }

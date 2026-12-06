@@ -44,7 +44,7 @@ extension DockStripView {
     /// 解析完才进投影——这中间把空档撤掉就会看到「空档合上 → 图标弹出」闪一下。
     /// 空档由 `keepDroppedApplications` 在真图标就位后清，外加 `armExternalDropGhostTimeout` 兜底。
     /// - Parameter isLanding: `true` 只有 `performDrop` 传——那一支要把空档留给落定交接。
-    ///   其余收尾（`dropExited`、中转格开关变化）一律 `false`：没有落定要接，空档必须当场收掉，
+    ///   其余收尾（`dropExited`）一律 `false`：没有落定要接，空档必须当场收掉，
     ///   否则条上留一个永远不走的空位。
     func externalDropHoverEnded(isLanding: Bool) {
         externalDropHoverActive = false
@@ -208,14 +208,12 @@ extension DockStripView {
     }
 
     /// 外部拖放落定（DropDelegate 异步取齐 URL 后回到主线程调）。
-    /// 中转收一切；命中 chip 移入；间隙/尾部固定只收目录。
+    /// 폴더 중앙은 파일 이동, 간격·끝 영역은 폴더 고정으로 처리.
     ///
     /// **`urls` 里绝不会有应用 bundle**——`StripFileDropDelegate` 已经把它们分流到
     /// `handleExternalApplicationDrop`，`.keepApp` 也不会走到这里来。
     func handleExternalDrop(_ target: StripDropRouting.Target, urls: [URL]) {
         switch target {
-        case .stash:
-            shelfStore.stash(paths: urls.map(\.path))
         case .moveInto(let path):
             // 第二道闸也守这一支：这里是真实的文件移动（同卷移动、跨卷复制），漏进一个
             // 应用就等于把它从「应用程序」里搬走。分流那道闸在 `StripFileDropDelegate`。

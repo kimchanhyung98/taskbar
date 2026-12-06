@@ -74,7 +74,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// Taskbar组的分组标题，恒不可点（title 在 refreshEdgeSectionTitle 里随热键注册状态落）。
     private let edgeSectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let edgeSectionHeader = MenuStaticSectionHeaderView(title: "")
-    // 中转站 / 悬停显示应用名 / 最大化避让 / 任务条大小 2026-09-01 从设置窗口搬回菜单
+    // 悬停显示应用名 / 最大化避让 / 任务条大小 2026-09-01 从设置窗口搬回菜单
     // （owner 拍板，反转 2026-08-03 的分工）：它们是调外观时随手要切的，为此开一次窗不值。
     // 四项并进Taskbar组（不另起帽子），与「单/多屏模式 ▸」同组。
 
@@ -115,11 +115,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// Always present (rows must not be added or removed while the menu is up); state lands in
     /// `refreshTaskbarPreferenceStates`.
     private lazy var taskbarToggleTiles = MenuToggleTileRowView(specs: [
-        MenuToggleTileSpec(
-            glyph: .shelf,
-            shortTitle: String(localized: "Shelf"),
-            fullTitle: String(localized: "Show Shelf")
-        ) { [weak self] in self?.toggleShowShelf() },
         MenuToggleTileSpec(
             glyph: .hoverName,
             shortTitle: String(localized: "Name on Hover"),
@@ -585,11 +580,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         refreshTaskbarPreferenceStates()
     }
 
-    /// The three taskbar tiles. Only flips tile state — no rows added, removed or hidden — so it is
+    /// The two taskbar tiles. Only flips tile state — no rows added, removed or hidden — so it is
     /// safe while the menu is tracking (not bound by `allowsLayoutChange`).
     private func refreshTaskbarPreferenceStates() {
         taskbarToggleTiles.setStates([
-            store.showShelf,
             store.hoverStyle.isExpressive,
             store.windowLiftEnabled,
         ])
@@ -799,11 +793,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     // Tiles fire with the menu still open, so they refresh only their own state: the full
     // `refreshCheckmarks()` may show or hide rows, which must not happen while the menu tracks.
-    private func toggleShowShelf() {
-        store.setShowShelf(!store.showShelf)
-        refreshTaskbarPreferenceStates()
-    }
-
     /// 悬停显示应用名 = `hoverStyle` 的两档（`.standard` 显示 / `.quiet` 不显示），
     /// 不是独立的布尔字段——设置窗口那版也是这么读写的，别在这里另开一个镜像。
     private func toggleHoverName() {

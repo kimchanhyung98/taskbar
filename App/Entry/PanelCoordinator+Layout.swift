@@ -126,17 +126,6 @@ extension PanelCoordinator {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { [weak self] in self?.relayout(animated: true) }
             }
-        // 中转格显隐会改变任务条内容宽度：只让 chip 消失不重排，面板会停在旧宽度，
-        // 胶囊和打开着的抽屉也跟着停在旧位置。relayout 必须等 SwiftUI 这一轮布局跑完
-        // （fittingSize 那时才是新值），所以再推一轮主队列。
-        showShelfSubscription = settingsStore.$showShelf
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                if self.folderPopupWantsOpen, self.openPopupContent == .shelf { self.closeFolderPopup() }
-                DispatchQueue.main.async { [weak self] in self?.relayout(animated: true) }
-            }
         dockPanelHeightSubscription =
             heightResizePresentation
             .nonInteractiveHeightChanges(from: settingsStore.$dockPanelHeight)

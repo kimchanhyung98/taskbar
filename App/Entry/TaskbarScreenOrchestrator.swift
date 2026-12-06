@@ -34,7 +34,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let settingsStore: AppSettingsStore
     private let pinnedFolderStore: PinnedFolderStore
     private let folderCoverStore: PinnedFolderCoverStore
-    private let shelfStore: ShelfStore
     private let keptAppStore: KeptAppStore
     private let runningApplicationStore: RunningApplicationStore
     private let appMembershipController: AppMembershipController
@@ -87,7 +86,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         settingsStore: AppSettingsStore,
         pinnedFolderStore: PinnedFolderStore,
         folderCoverStore: PinnedFolderCoverStore,
-        shelfStore: ShelfStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
         appMembershipController: AppMembershipController,
@@ -109,7 +107,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         self.settingsStore = settingsStore
         self.pinnedFolderStore = pinnedFolderStore
         self.folderCoverStore = folderCoverStore
-        self.shelfStore = shelfStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
         self.appMembershipController = appMembershipController
@@ -297,7 +294,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             settingsStore: settingsStore,
             pinnedFolderStore: pinnedFolderStore,
             folderCoverStore: folderCoverStore,
-            shelfStore: shelfStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
             appMembershipController: appMembershipController,

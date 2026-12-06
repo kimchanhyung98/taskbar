@@ -12,8 +12,6 @@ enum StripDropRouting {
     static let defaultHeadSlack: CGFloat = 8
 
     enum Target: Equatable {
-        /// 落在中转格 → 暂存（任何文件/文件夹，引用不搬家）。
-        case stash
         /// 落在某个固定文件夹 chip → 把来源移入该文件夹。
         case moveInto(path: String)
         /// 落在文件夹区 → 固定目录到显示序 index 位（仅目录有效，由调用方过滤）。
@@ -33,10 +31,6 @@ enum StripDropRouting {
     ///     纯函数入参而不是在这里读盘，是为了让这条安全边界能进单测。
     ///   - isTrashItemDrag: 모든 URL이 휴지통 내부인지 여부. 누락을 막기 위해 기본값을 두지 않으며,
     ///     앱 판정보다 먼저 검사해 휴지통 항목의 직접 파일 접근을 차단.
-    ///   - shelfFrame: 中转格 frame（独立 PreferenceKey 上报，**不混入 folderFrames**）。
-    ///     **nil = 用户关掉了中转格**。调用方必须直接按设置传 `showShelf ? frame : nil`，
-    ///     不能等 PreferenceKey 把旧帧清掉——`ShelfFramePreferenceKey.reduce` 刻意忽略 `.zero`，
-    ///     旧帧会一直留着，关掉后落在原位置仍会误判成 `.stash`。
     ///   - folderFrames: 文件夹 chip 帧（键 = StripEntry id，即 "folder-<path>"）。
     ///   - orderedPaths: 当前固定文件夹显示序（PinnedFolderStore.folderPaths）。
     ///   - headSlack: 第一个文件夹**左侧**仍算文件夹区的余量。它是「插到第 0 位」的唯一落点——
@@ -53,7 +47,6 @@ enum StripDropRouting {
         location: CGPoint,
         isApplicationDrag: Bool,
         isTrashItemDrag: Bool,
-        shelfFrame: CGRect?,
         folderFrames: [String: CGRect],
         orderedPaths: [String],
         headSlack: CGFloat = defaultHeadSlack,
@@ -66,12 +59,6 @@ enum StripDropRouting {
 
         // 앱 번들은 파일 이동·보관 경로로 전달하지 않음.
         if isApplicationDrag { return .keepApp }
-
-        // The shelf is its own target, away from the folders (last cell of the pinned-app zone).
-        if let shelfFrame {
-            guard shelfFrame != .zero else { return .none }  // 中转格开着但帧未就绪（首帧）不接
-            if location.x >= shelfFrame.minX, location.x <= shelfFrame.maxX { return .stash }
-        }
 
         let frames = orderedPaths.compactMap { folderFrames["folder-" + $0] }
 
@@ -117,7 +104,7 @@ struct StripDropGhost: Equatable {
         case folder
     }
     let zone: Zone
-    /// 空档插在所在区显示序的第几位（live 区的卡 / 固定文件夹，都不含中转格）。
+    /// 空档插在所在区显示序的第几位（live 区的卡 / 固定文件夹）。
     let insertIndex: Int
 }
 
@@ -127,7 +114,7 @@ extension StripDropRouting {
 
     /// The make-way gap open among the pinned folders, as `route` needs it.
     struct OpenFolderGap: Equatable {
-        /// Position among the pinned folders (the shelf is not counted).
+        /// Position among the pinned folders.
         let insertIndex: Int
         /// Layout width the gap adds: one card plus one chip spacing.
         let width: CGFloat
@@ -148,7 +135,7 @@ extension StripDropRouting {
         switch target {
         case let .pin(insertIndex): return insertIndex
         case .moveInto: return current
-        case .stash, .keepApp, .none: return nil
+        case .keepApp, .none: return nil
         }
     }
 
@@ -242,7 +229,7 @@ extension StripDropRouting {
 
     /// The URLs a drop commits. The item providers are the authority; only when **none** of them
     /// yields a URL does the drop fall back to the drag pasteboard snapshot — an in-process drag
-    /// (our folder / shelf popup) may not coerce to `URL` at all.
+    /// (our folder popup) may not coerce to `URL` at all.
     /// Trash items are dropped from either source (second gate; the first is the hover route).
     static func committedURLs(loaded: [URL?], pasteboard: [URL], homeDirectory: URL) -> [URL] {
         let resolved = loaded.compactMap { $0 }

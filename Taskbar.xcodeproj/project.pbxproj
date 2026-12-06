@@ -255,13 +255,7 @@
 		E20000000000000000000003 /* DockGlassRuntimeBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000003 /* DockGlassRuntimeBridge.m */; };
 		E20000000000000000000004 /* DockLiquidGlassConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000005 /* DockLiquidGlassConfigurationTests.swift */; };
 		A0000000000000000000FD01 /* DockThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000FD00 /* DockThemeTests.swift */; };
-		A00000000000000000009311 /* ShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009310 /* ShelfStore.swift */; };
-		A00000000000000000009312 /* ShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009310 /* ShelfStore.swift */; };
-		A00000000000000000009321 /* ShelfChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009320 /* ShelfChip.swift */; };
-		A00000000000000000009AA1 /* ShelfTrayArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009AA0 /* ShelfTrayArt.swift */; };
-		A00000000000000000009331 /* ShelfGridPopupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009330 /* ShelfGridPopupView.swift */; };
 		A00000000000000000009341 /* StripDropRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009340 /* StripDropRoutingTests.swift */; };
-		A00000000000000000009351 /* ShelfLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009350 /* ShelfLogicTests.swift */; };
 		A00000000000000000009361 /* FolderChipDropZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009360 /* FolderChipDropZone.swift */; };
 		A00000000000000000009362 /* FolderChipDropZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009360 /* FolderChipDropZone.swift */; };
 		A00000000000000000009371 /* FolderChipDropZoneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009370 /* FolderChipDropZoneTests.swift */; };
@@ -866,7 +860,6 @@
 		E10000000000000000000004 /* TungstenEdge-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "TungstenEdge-Bridging-Header.h"; sourceTree = "<group>"; };
 		E10000000000000000000005 /* DockLiquidGlassConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockLiquidGlassConfigurationTests.swift; sourceTree = "<group>"; };
 		A0000000000000000000FD00 /* DockThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockThemeTests.swift; sourceTree = "<group>"; };
-		A00000000000000000009310 /* ShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfStore.swift; sourceTree = "<group>"; };
 		A00000000000000000009500 /* KeptAppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeptAppStore.swift; sourceTree = "<group>"; };
 		A00000000000000000009510 /* RunningApplicationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunningApplicationStore.swift; sourceTree = "<group>"; };
 		A00000000000000000009520 /* AppMembershipController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMembershipController.swift; sourceTree = "<group>"; };
@@ -876,11 +869,7 @@
 		A00000000000000000009550 /* AppMembershipControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMembershipControllerTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009560 /* KeptAppPositionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeptAppPositionTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009570 /* DrawerOrderStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawerOrderStoreTests.swift; sourceTree = "<group>"; };
-		A00000000000000000009320 /* ShelfChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfChip.swift; sourceTree = "<group>"; };
-		A00000000000000000009AA0 /* ShelfTrayArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfTrayArt.swift; sourceTree = "<group>"; };
-		A00000000000000000009330 /* ShelfGridPopupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfGridPopupView.swift; sourceTree = "<group>"; };
 		A00000000000000000009340 /* StripDropRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripDropRoutingTests.swift; sourceTree = "<group>"; };
-		A00000000000000000009350 /* ShelfLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfLogicTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009360 /* FolderChipDropZone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderChipDropZone.swift; sourceTree = "<group>"; };
 		A00000000000000000009370 /* FolderChipDropZoneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderChipDropZoneTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009240 /* FolderGridPopupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderGridPopupView.swift; sourceTree = "<group>"; };
@@ -1009,7 +998,6 @@
 				A00000000000000000009230 /* PinnedFolderCoverStore.swift */,
 				A00000000000000000009260 /* FileItemMenuBuilder.swift */,
 				A00000000000000000009910 /* FileMover.swift */,
-				A00000000000000000009310 /* ShelfStore.swift */,
 				A00000000000000000009500 /* KeptAppStore.swift */,
 				A00000000000000000009510 /* RunningApplicationStore.swift */,
 				A00000000000000000009520 /* AppMembershipController.swift */,
@@ -1069,9 +1057,6 @@
 				A000000000000000000019C1 /* AppMenuFragments.swift */,
 				A00000000000000000009240 /* FolderGridPopupView.swift */,
 				A00000000000000000009250 /* PinnedFolderChip.swift */,
-				A00000000000000000009320 /* ShelfChip.swift */,
-				A00000000000000000009AA0 /* ShelfTrayArt.swift */,
-				A00000000000000000009330 /* ShelfGridPopupView.swift */,
 				A0000000000000000000BD10 /* StackPopupBackdrop.swift */,
 				A0000000000000000000BD20 /* StackPopupChrome.swift */,
 				F838FFD821C90E1884C4A68B /* StackPopupFanView.swift */,
@@ -1445,7 +1430,6 @@
 				A0000000000000000000FF40 /* WindowDisplayTitleTests.swift */,
 				A0000000000000000000FD00 /* DockThemeTests.swift */,
 				E10000000000000000000005 /* DockLiquidGlassConfigurationTests.swift */,
-				A00000000000000000009350 /* ShelfLogicTests.swift */,
 				A00000000000000000009370 /* FolderChipDropZoneTests.swift */,
 				A00000000000000000009530 /* KeptAppStoreTests.swift */,
 				A00000000000000000009F20 /* PinnedFolderStoreTests.swift */,
@@ -1832,13 +1816,9 @@
 					A00000000000000000000B121 /* DockPanelRimPlan.swift in Sources */,
 					A00000000000000000000C101 /* ScheduledUpdatePresentation.swift in Sources */,
 					A00000000000000000009361 /* FolderChipDropZone.swift in Sources */,
-					A00000000000000000009311 /* ShelfStore.swift in Sources */,
 					A00000000000000000009501 /* KeptAppStore.swift in Sources */,
 					A00000000000000000009511 /* RunningApplicationStore.swift in Sources */,
 					A00000000000000000009521 /* AppMembershipController.swift in Sources */,
-					A00000000000000000009321 /* ShelfChip.swift in Sources */,
-				A00000000000000000009AA1 /* ShelfTrayArt.swift in Sources */,
-					A00000000000000000009331 /* ShelfGridPopupView.swift in Sources */,
 					A0000000000000000000BD11 /* StackPopupBackdrop.swift in Sources */,
 					A0000000000000000000BD21 /* StackPopupChrome.swift in Sources */,
 					F5EFCCD7DAE3FD4442484305 /* StackPopupFanView.swift in Sources */,
@@ -2060,7 +2040,6 @@
 				C9000000000000000000000C /* ClickLatencyTrace.swift in Sources */,
 				C9000000000000000000000B /* AXElementCache.swift in Sources */,
 				A00000000000000000009362 /* FolderChipDropZone.swift in Sources */,
-				A00000000000000000009312 /* ShelfStore.swift in Sources */,
 				A00000000000000000009341 /* StripDropRoutingTests.swift in Sources */,
 				A0000000000000000000BD31 /* StackPopupGeometryTests.swift in Sources */,
 				FFC24518FA6100990D057A99 /* StackFanGeometryTests.swift in Sources */,
@@ -2077,7 +2056,6 @@
 				A0000000000000000000FF41 /* WindowDisplayTitleTests.swift in Sources */,
 				A0000000000000000000FD01 /* DockThemeTests.swift in Sources */,
 				E20000000000000000000004 /* DockLiquidGlassConfigurationTests.swift in Sources */,
-				A00000000000000000009351 /* ShelfLogicTests.swift in Sources */,
 				A00000000000000000009371 /* FolderChipDropZoneTests.swift in Sources */,
 				A00000000000000000009531 /* KeptAppStoreTests.swift in Sources */,
 				A00000000000000000009F21 /* PinnedFolderStoreTests.swift in Sources */,

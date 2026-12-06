@@ -9,12 +9,6 @@ struct MenuGlassGlyph {
     let front: @Sendable (inout Path) -> Void
     let detail: @Sendable (inout Path) -> Void
 
-    static let shelf = MenuGlassGlyph(
-        back: { roundedRect(&$0, 6.5, 2.5, 11, 12, 2) },
-        front: { roundedRect(&$0, 2, 10, 20, 11.5, 3.2) },
-        detail: { line(&$0, 8.5, 14.5, 15.5, 14.5) }
-    )
-
     static let hoverName = MenuGlassGlyph(
         back: { roundedRect(&$0, 10, 2, 12, 10, 3) },
         front: {

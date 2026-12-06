@@ -36,7 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let drawerOrderStore = DrawerOrderStore()
     let settingsStore = AppSettingsStore()
     let pinnedFolderStore = PinnedFolderStore()
-    let shelfStore = ShelfStore()
     let runningApplicationStore = RunningApplicationStore()
     private(set) lazy var appMembershipController = AppMembershipController(
         keptAppStore: keptAppStore,
@@ -534,7 +533,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsStore: settingsStore,
             pinnedFolderStore: pinnedFolderStore,
             folderCoverStore: folderCoverStore,
-            shelfStore: shelfStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
             appMembershipController: appMembershipController,
@@ -586,7 +584,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 窗口图标固定文件夹」不可行,已按预案砍掉,拖入固定区只走真实文件 URL（系统拖放）。
     }
 
-    /// 文件夹 chip / 中转格右键的「添加固定文件夹…」入口。
+    /// 文件夹 chip 右键的「添加固定文件夹…」入口。
     /// accessory app 必须先 activate，否则 NSOpenPanel 不上前台。
     func presentAddPinnedFolderPanel() {
         NSApp.activate(ignoringOtherApps: true)

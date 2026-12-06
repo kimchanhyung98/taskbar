@@ -113,13 +113,12 @@ final class PanelCoordinator: NSObject {
     let settingsStore: AppSettingsStore
     let pinnedFolderStore: PinnedFolderStore
     let folderCoverStore: PinnedFolderCoverStore
-    let shelfStore: ShelfStore
     let keptAppStore: KeptAppStore
     let runningApplicationStore: RunningApplicationStore
     let appMembershipController: AppMembershipController
     /// 外部文件移入固定文件夹的唯一执行队列：资格判断与磁盘操作都按投放批次串行。
     let fileDropQueue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).folder-drop", qos: .userInitiated)
-    /// 文件夹 chip / 中转格右键「添加文件夹…」入口（AppDelegate 注入，NSOpenPanel 归它管）。
+    /// 文件夹 chip 右键「添加文件夹…」入口（AppDelegate 注入，NSOpenPanel 归它管）。
     var onAddFolder: () -> Void = {}
     /// 右键任务条 / 胶囊时弹出Taskbar菜单。菜单归 `StatusMenuController` 持有，这里只转发事件——
     /// 正常运行时应用是 `.accessory`（没有菜单栏，也就没有 ⌘,），状态栏图标一旦被挤掉或被刘海挡住，
@@ -164,11 +163,10 @@ final class PanelCoordinator: NSObject {
     var drawerGlobalMonitor: Any?
     /// A plain left press on the bar while the drawer is open; closes it on release if still a tap.
     var drawerBarPress = DrawerClickAway.Press()
-    // MARK: 文件夹/中转弹窗状态（一次只有一个活的会话，外加最多一个正在收起的）
-    /// 공유 팝업 내용: 고정 폴더 또는 Shelf.
+    // MARK: 文件夹弹窗状态（一次只有一个活的会话，外加最多一个正在收起的）
+    /// 공유 팝업에 표시할 폴더.
     enum PopupContent: Equatable {
         case folder(path: String)
-        case shelf
     }
     /// One showing of the popup, from open to the end of its close animation. Every asynchronous
     /// write-back (content resize, deferred re-measure, frame tween, animation completion, menu
@@ -268,7 +266,6 @@ final class PanelCoordinator: NSObject {
     var edgeDelaySubscription: AnyCancellable?
     var taskbarScreenPlacementSubscription: AnyCancellable?
     var displayTopologySubscription: AnyCancellable?
-    var showShelfSubscription: AnyCancellable?
     var dockPanelHeightSubscription: AnyCancellable?
     var labelSizingSubscription: AnyCancellable?
     /// The drag session when **this** unit's grip is being dragged; nil on every other unit.
@@ -441,7 +438,6 @@ final class PanelCoordinator: NSObject {
         settingsStore: AppSettingsStore,
         pinnedFolderStore: PinnedFolderStore,
         folderCoverStore: PinnedFolderCoverStore,
-        shelfStore: ShelfStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
         appMembershipController: AppMembershipController,
@@ -458,7 +454,6 @@ final class PanelCoordinator: NSObject {
         self.settingsStore = settingsStore
         self.pinnedFolderStore = pinnedFolderStore
         self.folderCoverStore = folderCoverStore
-        self.shelfStore = shelfStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
         self.appMembershipController = appMembershipController

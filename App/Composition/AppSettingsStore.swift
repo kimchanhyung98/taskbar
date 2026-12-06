@@ -100,8 +100,6 @@ final class AppSettingsStore: ObservableObject {
     nonisolated static let defaultEnabledEdgeAutoHideDelay: Double = 0.1
 
     @Published private(set) var launchAtLogin: Bool
-    /// 中转格是否显示在固定文件夹区头位。关掉后它不再渲染，暂存的文件不受影响。
-    @Published private(set) var showShelf: Bool
     /// Front-window bar: the running dot under the card whose window is in front stretches into a
     /// short bar (`FrontWindowIndicatorDecision`). Off by default for everyone (owner 2026-10-16),
     /// so it sits in `register(defaults:)` like the other plain toggles — no fresh-install seed.
@@ -171,7 +169,6 @@ final class AppSettingsStore: ObservableObject {
         // 从未写过时由下面的播种逻辑决定，而不是静默拿到一个注册出来的假历史值。
         defaults.register(defaults: [
             Keys.launchAtLogin: false,
-            Keys.showShelf: true,
             Keys.frontWindowBar: false,
             Keys.fullscreenIntentEnabled: true,
             Keys.nativeDockAutoHideDelay: Self.defaultNativeDockAutoHideDelay,
@@ -180,7 +177,6 @@ final class AppSettingsStore: ObservableObject {
         ])
 
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
-        showShelf = defaults.bool(forKey: Keys.showShelf)
         frontWindowBar = defaults.bool(forKey: Keys.frontWindowBar)
         // 有意**不**进上面的 register：缺键即 false = 老用户维持关。
         // 全新安装那一次由 `seedWindowLiftEnabledForFreshInstall()` 显式写成 true——
@@ -384,12 +380,6 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(value.rawValue, forKey: Keys.hoverStyle)
     }
 
-    func setShowShelf(_ value: Bool) {
-        guard showShelf != value else { return }
-        showShelf = value
-        defaults.set(value, forKey: Keys.showShelf)
-    }
-
     func setFrontWindowBar(_ value: Bool) {
         guard frontWindowBar != value else { return }
         frontWindowBar = value
@@ -563,7 +553,6 @@ final class AppSettingsStore: ObservableObject {
 
 private enum Keys {
     static let launchAtLogin = "io.github.kimchanhyung98.taskbar.launchAtLogin"
-    static let showShelf = "io.github.kimchanhyung98.taskbar.showShelf"
     static let frontWindowBar = "io.github.kimchanhyung98.taskbar.frontWindowBar"
     /// Continuous bar height in points (since the drag-to-resize release).
     static let dockPanelHeight = "io.github.kimchanhyung98.taskbar.dockPanelHeight"

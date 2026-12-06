@@ -22,7 +22,6 @@ final class FinderTrashTests: XCTestCase {
     }
 
     func testTrashItemDragsAreRefusedEverywhereOnTheBar() {
-        let shelf = CGRect(x: 100, y: 0, width: 44, height: 52)
         let folders = ["folder-/a": CGRect(x: 152, y: 0, width: 52, height: 52)]
         for x: CGFloat in [10, 120, 170, 300, 420] {
             for isApp in [false, true] {
@@ -31,7 +30,6 @@ final class FinderTrashTests: XCTestCase {
                         location: CGPoint(x: x, y: 20),
                         isApplicationDrag: isApp,
                         isTrashItemDrag: true,
-                        shelfFrame: shelf,
                         folderFrames: folders,
                         orderedPaths: ["/a"]
                     ),
