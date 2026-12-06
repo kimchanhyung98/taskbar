@@ -14,9 +14,10 @@ protocol WindowLiftAvoidanceHost: AnyObject {
 
 @MainActor
 final class WindowLiftAvoidanceController {
-    /// 세션 종료 후에도 쓰기 작업과 복원 큐가 공유하는 실제 적용 프레임.
+    /// 세션 종료 후에도 쓰기 작업과 복원 큐가 공유하는 적용 프레임과 확인 대기 요청.
     @MainActor private final class GeneralWindowWrite {
         var appliedFrame: CGRect?
+        var unverifiedFrame: CGRect?
     }
 
     private struct ManagedFrames {
@@ -257,13 +258,14 @@ final class WindowLiftAvoidanceController {
         )
     }
 
-    /// 권한 중단 시점에 실제 적용이 확인된 일반 창은 조정 완료로 처리하고, 남은 쓰기는 원래 프레임까지 재조정 보류.
+    /// 권한 중단 중 끝난 일반 창 쓰기는 확인 여부에 따라 완료 또는 후속 관찰 대기. 나머지 쓰기는 재조정 보류.
     private func convergeFrozenSessions() {
         let stalled = states.compactMap { key, state -> WindowLiftAvoidance.WindowKey? in
             if case .writing = state { return key }
             return nil
         }
         for key in stalled {
+            if managedFrames[key]?.generalWrite?.unverifiedFrame != nil { continue }
             if let frame = managedFrames[key]?.generalWrite?.appliedFrame, case let .writing(attempt) = states[key] {
                 finishOperation(
                     for: key,
@@ -730,7 +732,7 @@ final class WindowLiftAvoidanceController {
 
         if frames.kind == .general {
             // 일반 창은 한 번만 크기를 변경하므로 확인된 프레임만 소유. 이후 사용자나 다른 앱의 변경을 보존.
-            if case .writing = state { return true }
+            if case .writing = state, frames.generalWrite?.unverifiedFrame == nil { return true }
             if generalDrag?.key == key && CGEventSource.buttonState(.combinedSessionState, button: .left) {
                 return true
             }
@@ -739,7 +741,21 @@ final class WindowLiftAvoidanceController {
             {
                 return true
             }
-            let applied = frames.generalWrite?.appliedFrame ?? frames.nativeQuartz
+            if let requested = frames.generalWrite?.unverifiedFrame,
+                WindowLiftAvoidance.generalWindowCanRestore(current: quartzFrame, applied: requested)
+            {
+                frames.generalWrite?.appliedFrame = quartzFrame
+                frames.generalWrite?.unverifiedFrame = nil
+                if case let .writing(attempt) = state {
+                    finishOperation(
+                        for: key,
+                        generation: attempt.generation,
+                        outcome: .write(.completed(quartzFrame, reliftCount: attempt.reliftCount, anomalies: []))
+                    )
+                }
+            }
+            let applied =
+                frames.generalWrite?.appliedFrame ?? frames.generalWrite?.unverifiedFrame ?? frames.nativeQuartz
             if WindowLiftAvoidance.generalWindowObservation(at: quartzFrame, target: applied, userDraggedWindow: false)
                 == .suppress
             {
@@ -1194,6 +1210,10 @@ final class WindowLiftAvoidanceController {
             let outcome = await writer.write(kind: kind, animated: animate, initialReliftCount: attempt.reliftCount)
             await MainActor.run { [weak self] in
                 if case let .completed(frame, _, _) = outcome { generalWrite?.appliedFrame = frame }
+                if case .failed(.verificationUnavailable, _, _, _, _) = outcome, let generalWrite {
+                    generalWrite.unverifiedFrame = targetQuartz
+                    self?.observationWatermarks[key] = self?.nextGeneration
+                }
                 self?.finishOperation(for: key, generation: generation, outcome: .write(outcome))
             }
         }
@@ -1561,9 +1581,11 @@ final class WindowLiftAvoidanceController {
         launchRestoreTask(cancelledWrites: drains)
     }
 
-    /// 확인된 일반 창 크기 또는 적용 중인 쓰기만 원래 프레임과 함께 복원 큐에 보존.
+    /// 적용·확인 대기 중인 일반 창 쓰기를 원래 프레임과 함께 복원 큐에 보존.
     private func queueRestoration(_ frames: ManagedFrames, for key: WindowLiftAvoidance.WindowKey) {
-        if frames.kind == .general, frames.generalWrite?.appliedFrame == nil {
+        if frames.kind == .general, frames.generalWrite?.appliedFrame == nil,
+            frames.generalWrite?.unverifiedFrame == nil
+        {
             // 검증을 마치고 실제 쓰기를 시작한 창은 기존 작업이 끝난 뒤 적용 여부 확인.
             guard case .writing = states[key], validationGenerations[key] == nil else { return }
         }
@@ -1820,8 +1842,9 @@ final class WindowLiftAvoidanceController {
         }
         if liveWindowKeys?.contains(key) == false { return .handled }
         let frames = request.frames
-        let applied = await frames.generalWrite?.appliedFrame
-        if frames.kind == .general, applied == nil { return .handled }
+        var applied = await frames.generalWrite?.appliedFrame
+        let unverified = await frames.generalWrite?.unverifiedFrame
+        if frames.kind == .general, applied == nil, unverified == nil { return .handled }
 
         let mouseDownCount =
             frames.kind == .general
@@ -1839,6 +1862,17 @@ final class WindowLiftAvoidanceController {
         else {
             // 권한이나 AX 응답 문제로 읽을 수 없으면 현재 프레임을 유지하고 재시도 대상으로 반환.
             return .unreachable
+        }
+
+        if let unverified, applied == nil {
+            guard WindowLiftAvoidance.generalWindowCanRestore(current: currentAXFrame, applied: unverified) else {
+                return .handled
+            }
+            applied = currentAXFrame
+            await MainActor.run {
+                frames.generalWrite?.appliedFrame = currentAXFrame
+                frames.generalWrite?.unverifiedFrame = nil
+            }
         }
 
         if let applied {
