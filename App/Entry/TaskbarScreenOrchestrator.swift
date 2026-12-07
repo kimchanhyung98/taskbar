@@ -328,14 +328,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         return units.first { $0.coordinator.currentScreen?.frame.contains(mouse) == true }
     }
 
-    private func unit(forDisplayUUID uuid: String) -> Unit? {
-        if let unit = units.first(where: { $0.key == uuid }) { return unit }
-        // ①② 的唯一单元 key 为 nil：按它此刻所在的屏匹配。
-        return units.first { unit in
-            unit.coordinator.currentScreen.flatMap { DisplayIdentity.uuidString(for: $0) } == uuid
-        }
-    }
-
     @objc private func screenParametersChanged() {
         // 같은 스냅샷에서 화면 표·초기 배치·패널 집합을 차례로 갱신.
         // 초기 모드 선택이 끝나도 화면 재배치와 입력 감시는 계속 처리.
@@ -433,10 +425,18 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             onIntent: { [weak self] request in
                 for unit in self?.units ?? [] { unit.coordinator.beginFullscreenIntent(request) }
             },
-            // 空间切换按显示器发生：tap 已定位到那块屏，路由给它的单元；找不到就按鼠标所在屏兜底。
+            // 화면별 Space는 해당 화면에만 전달하며, 공유 Space에서만 다른 패널로 대체.
             onSpaceSwitchIntent: { [weak self] direction, displayUUID in
                 guard let self else { return }
-                let target = self.unit(forDisplayUUID: displayUUID) ?? self.unitContainingMouse() ?? self.units.first
+                let target = TaskbarDisplaySet.spaceSwitchTarget(
+                    for: displayUUID,
+                    units: self.units,
+                    separateSpaces: NSScreen.screensHaveSeparateSpaces,
+                    unitDisplayUUID: {
+                        $0.key ?? $0.coordinator.currentScreen.flatMap { DisplayIdentity.uuidString(for: $0) }
+                    },
+                    pointerUnit: self.unitContainingMouse()
+                )
                 target?.coordinator.beginFullscreenSpaceIntent(direction: direction)
             },
             onContextChange: { [weak self] change in
