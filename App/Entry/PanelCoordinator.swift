@@ -103,6 +103,7 @@ final class PanelCoordinator: NSObject {
     let badgeStore: BadgeStore
     let stripOrderStore: StripOrderStore
     let startMenuCatalog: StartMenuCatalog
+    let recentAppStore: RecentAppStore
     let settingsStore: AppSettingsStore
     let keptAppStore: KeptAppStore
     let runningApplicationStore: RunningApplicationStore
@@ -289,6 +290,7 @@ final class PanelCoordinator: NSObject {
         badgeStore: BadgeStore,
         stripOrderStore: StripOrderStore,
         startMenuCatalog: StartMenuCatalog,
+        recentAppStore: RecentAppStore,
         settingsStore: AppSettingsStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
@@ -303,6 +305,7 @@ final class PanelCoordinator: NSObject {
         self.badgeStore = badgeStore
         self.stripOrderStore = stripOrderStore
         self.startMenuCatalog = startMenuCatalog
+        self.recentAppStore = recentAppStore
         self.settingsStore = settingsStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore

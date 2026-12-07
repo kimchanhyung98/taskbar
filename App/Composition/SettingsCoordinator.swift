@@ -43,6 +43,7 @@ final class SettingsCoordinator: ObservableObject {
     /// 菜单与设置窗口先显示这份缓存，再异步刷新。
     @Published private(set) var launchAtLoginState: LaunchAtLoginState
     private let store: AppSettingsStore
+    private let recentAppStore: RecentAppStore?
     private let launchAtLoginService: LaunchAtLoginServicing
     private let nativeDockPreferencesService: NativeDockPreferencesServicing
     /// 更新走 Sparkle。**在飞守卫也归它**（`canCheckForUpdates`），所以这里不再自备一个——
@@ -67,12 +68,14 @@ final class SettingsCoordinator: ObservableObject {
 
     init(
         store: AppSettingsStore,
+        recentAppStore: RecentAppStore? = nil,
         launchAtLoginService: LaunchAtLoginServicing,
         nativeDockPreferencesService: NativeDockPreferencesServicing,
         updateService: any UpdateControlling,
         hotKeyRegistrar: @escaping (GlobalHotKeyShortcut) -> GlobalHotKeyMonitor.RegistrationStatus
     ) {
         self.store = store
+        self.recentAppStore = recentAppStore
         self.launchAtLoginService = launchAtLoginService
         self.nativeDockPreferencesService = nativeDockPreferencesService
         self.updateService = updateService
@@ -94,6 +97,8 @@ final class SettingsCoordinator: ObservableObject {
         updateServiceSubscription = updateService.changes
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }
+
+    func clearAppHistory() { recentAppStore?.clearHistory() }
 
     // MARK: Taskbar height
 

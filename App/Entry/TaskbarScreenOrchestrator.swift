@@ -31,6 +31,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let badgeStore: BadgeStore
     private let stripOrderStore: StripOrderStore
     private let startMenuCatalog: StartMenuCatalog
+    private let recentAppStore: RecentAppStore
     private let settingsStore: AppSettingsStore
     private let keptAppStore: KeptAppStore
     private let runningApplicationStore: RunningApplicationStore
@@ -78,6 +79,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         badgeStore: BadgeStore,
         stripOrderStore: StripOrderStore,
         startMenuCatalog: StartMenuCatalog,
+        recentAppStore: RecentAppStore,
         settingsStore: AppSettingsStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
@@ -97,6 +99,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         self.badgeStore = badgeStore
         self.stripOrderStore = stripOrderStore
         self.startMenuCatalog = startMenuCatalog
+        self.recentAppStore = recentAppStore
         self.settingsStore = settingsStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
@@ -280,6 +283,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             badgeStore: badgeStore,
             stripOrderStore: stripOrderStore,
             startMenuCatalog: startMenuCatalog,
+            recentAppStore: recentAppStore,
             settingsStore: settingsStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,

@@ -5,6 +5,30 @@ import XCTest
 
 @MainActor
 final class SettingsCoordinatorTests: XCTestCase {
+    func testClearAppHistoryPreservesPinnedAppsAndRecordingPreference() {
+        let suite = "SettingsCoordinatorHistoryTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["start.pin"], forKey: "drawerBundleIDs")
+        defaults.set(["taskbar.pin"], forKey: KeptAppStore.defaultsKey)
+        defaults.set(["recent.app"], forKey: "startMenuRecentBundleIDs")
+        defaults.set(Data([1, 2, 3]), forKey: FrequentAppUsage.storageKey)
+        let store = AppSettingsStore(defaults: defaults)
+        store.setRecordsAppUsage(false)
+        let recent = RecentAppStore(defaults: defaults)
+        let coordinator = makeCoordinator(store: store, recent: recent)
+
+        coordinator.clearAppHistory()
+
+        XCTAssertTrue(recent.bundleIDs.isEmpty)
+        XCTAssertNil(defaults.object(forKey: "startMenuRecentBundleIDs"))
+        XCTAssertNil(defaults.object(forKey: FrequentAppUsage.storageKey))
+        XCTAssertEqual(defaults.stringArray(forKey: "drawerBundleIDs"), ["start.pin"])
+        XCTAssertEqual(defaults.stringArray(forKey: KeptAppStore.defaultsKey), ["taskbar.pin"])
+        XCTAssertFalse(AppSettingsStore(defaults: defaults).recordsAppUsage)
+        XCTAssertTrue(RecentAppStore(defaults: defaults).bundleIDs.isEmpty)
+    }
+
     private struct WidthProbe: View {
         @ObservedObject var store: AppSettingsStore
         var body: some View {
@@ -715,6 +739,7 @@ final class SettingsCoordinatorTests: XCTestCase {
 
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
+        recent: RecentAppStore? = nil,
         launch: LaunchServiceStub? = nil,
         native: NativeDockPreferencesServicing? = nil,
         updates: UpdateControlStub? = nil,
@@ -722,6 +747,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     ) -> SettingsCoordinator {
         SettingsCoordinator(
             store: store ?? makeStore(),
+            recentAppStore: recent,
             launchAtLoginService: launch ?? LaunchServiceStub(state: .off),
             nativeDockPreferencesService: native ?? NativeDockServiceStub(),
             updateService: updates ?? UpdateControlStub(),

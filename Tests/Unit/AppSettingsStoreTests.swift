@@ -4,6 +4,46 @@ import XCTest
 
 @MainActor
 final class AppSettingsStoreTests: XCTestCase {
+    func testRecentAppPreferencesPersistWithoutCouplingDisplayAndRecording() {
+        let suite = "RecentAppPreferencesTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.recentAppLimit, 5)
+        XCTAssertTrue(store.showRecentApps)
+        XCTAssertTrue(store.recordsAppUsage)
+
+        store.setRecentAppLimit(12)
+        store.setShowRecentApps(false)
+        let hidden = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(hidden.recentAppLimit, 10)
+        XCTAssertFalse(hidden.showRecentApps)
+        XCTAssertTrue(hidden.recordsAppUsage)
+
+        hidden.setRecentAppLimit(0)
+        hidden.setRecordsAppUsage(false)
+        hidden.setShowRecentApps(true)
+        let paused = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(paused.recentAppLimit, 1)
+        XCTAssertTrue(paused.showRecentApps)
+        XCTAssertFalse(paused.recordsAppUsage)
+    }
+
+    func testStoredRecentLimitRejectsInvalidTypesAndClampsFiniteNumbers() {
+        let cases: [(Any, Int)] = [
+            (true, 5), ("8", 5), (Double.nan, 5), (Double.infinity, 5),
+            (-Double.greatestFiniteMagnitude, 1), (Double.greatestFiniteMagnitude, 10),
+            (0, 1), (11, 10), (3.6, 4),
+        ]
+        for (value, expected) in cases {
+            let suite = "RecentAppLimitTests.\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(value, forKey: TaskbarIdentity.releaseID + ".recentAppLimit")
+            XCTAssertEqual(AppSettingsStore(defaults: defaults).recentAppLimit, expected)
+        }
+    }
+
     func testExistingProfileWithoutBadgeAttentionKeepsItOffUntilChanged() {
         let defaults = makeDefaults()
         let key = TaskbarIdentity.releaseID + ".badgeAttentionEnabled"

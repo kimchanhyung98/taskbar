@@ -5,8 +5,10 @@ import UniformTypeIdentifiers
 @MainActor
 struct StartMenuView: View {
     @ObservedObject var catalog: StartMenuCatalog
+    @ObservedObject var recent: RecentAppStore
     @ObservedObject var pins: DrawerStore
     @ObservedObject var taskbarPins: KeptAppStore
+    @ObservedObject var settings: AppSettingsStore
     @ObservedObject var search: StartMenuSearch
     let onOpen: (StartMenuApp) -> Void
     let onClose: () -> Void
@@ -22,11 +24,12 @@ struct StartMenuView: View {
 
     var body: some View {
         let pinned = catalog.pinnedApplications(pins.bundleIDs)
-        let results = catalog.matching(search.query, including: pinned.compactMap(\.application))
+        let history = settings.showRecentApps ? recent.visibleApps(resolving: catalog.application(bundleID:)) : []
+        let results = catalog.matching(search.query, including: pinned.compactMap(\.application) + history)
         GeometryReader { bounds in
             let listWidth = floor(bounds.size.width * 0.4)
             let columns = pinnedColumns(pinned, width: max(0, bounds.size.width - listWidth - 8))
-            let sections = navigationSections(pinned, results: results, columns: columns)
+            let sections = navigationSections(pinned, history: history, results: results, columns: columns)
             VStack(spacing: 0) {
                 StartMenuSearchField(
                     text: $search.query,
@@ -47,6 +50,8 @@ struct StartMenuView: View {
                         let app: StartMenuApp?
                         if selection?.section == .pinned {
                             app = pinned.first(where: { $0.id == selection?.bundleID })?.application
+                        } else if selection?.section == .recent {
+                            app = history.first(where: { $0.bundleID == selection?.bundleID })
                         } else if selection?.section == .all {
                             app = results.first(where: { $0.bundleID == selection?.bundleID })
                         } else {
@@ -66,12 +71,7 @@ struct StartMenuView: View {
                         appList(results).frame(width: listWidth)
                         Rectangle().fill(Color.primary.opacity(0.12))
                             .frame(width: 1).frame(width: 8)
-                        ScrollViewReader { proxy in
-                            ScrollView { VStack(alignment: .leading) { pinnedSection(pinned, columns: columns) } }
-                                .onChange(of: selection) {
-                                    if let value = $0, value.section == .pinned { proxy.scrollTo(value.scrollID) }
-                                }
-                        }
+                        rightSections(pinned, history: history, columns: columns)
                     }
                 }
             }
@@ -95,6 +95,7 @@ struct StartMenuView: View {
 
     private func navigationSections(
         _ pinned: [StartMenuPin],
+        history: [StartMenuApp],
         results: [StartMenuApp],
         columns: Int
     ) -> [StartMenuNavigationSection] {
@@ -107,6 +108,7 @@ struct StartMenuView: View {
                 ids: pinned.map { $0.application?.bundleID },
                 columns: columns
             ),
+            StartMenuNavigationSection(section: .recent, ids: history.map(\.bundleID)),
         ]
     }
 
@@ -128,6 +130,40 @@ struct StartMenuView: View {
             }
             .onChange(of: selection) { value in
                 if let value, value.section == .all { proxy.scrollTo(value.scrollID) }
+            }
+        }
+    }
+
+    private func rightSections(_ pinned: [StartMenuPin], history: [StartMenuApp], columns: Int) -> some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView { VStack(alignment: .leading) { pinnedSection(pinned, columns: columns) } }
+                        .onChange(of: selection) {
+                            if let value = $0, value.section == .pinned { proxy.scrollTo(value.scrollID) }
+                        }
+                }.frame(
+                    height: settings.showRecentApps
+                        ? max(60, (geometry.size.height - 8) * 0.65) : geometry.size.height
+                )
+                if settings.showRecentApps {
+                    Rectangle().fill(Color.primary.opacity(0.12))
+                        .frame(height: 1).frame(height: 8)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 2) {
+                                sectionHeading(String(localized: "Recent apps"))
+                                if history.isEmpty {
+                                    emptyRow(String(localized: "No recent apps"))
+                                } else {
+                                    ForEach(history) { app in row(app, section: .recent) }
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }.onChange(of: selection) {
+                            if let value = $0, value.section == .recent { proxy.scrollTo(value.scrollID) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -230,7 +266,7 @@ struct StartMenuView: View {
         .onHover { hover(key, inside: $0) }
         .contextMenu {
             if let app = pin.application {
-                menu(for: app)
+                menu(for: app, recentItem: false)
             } else {
                 unpinButton(pin.id)
             }
@@ -281,14 +317,14 @@ struct StartMenuView: View {
         .background(highlight((hoveredID == key) || selection?.scrollID == key))
         .id(key)
         .onHover { hover(key, inside: $0) }
-        .contextMenu { menu(for: app) }
+        .contextMenu { menu(for: app, recentItem: section == .recent) }
         .padding(.horizontal, 6)
     }
 
     private static let pinType = UTType(exportedAs: "io.github.kimchanhyung98.taskbar.start-menu-pin")
 
     @ViewBuilder
-    private func menu(for app: StartMenuApp) -> some View {
+    private func menu(for app: StartMenuApp, recentItem: Bool) -> some View {
         let id = app.bundleID
         if pins.contains(id) {
             unpinButton(id)
@@ -304,6 +340,10 @@ struct StartMenuView: View {
             } else {
                 taskbarPins.add(id)
             }
+        }
+        if recentItem {
+            Divider()
+            Button(String(localized: "Remove from recents")) { recent.remove(id) }
         }
     }
 
