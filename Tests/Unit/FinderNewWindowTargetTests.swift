@@ -35,6 +35,18 @@ final class FinderNewWindowTargetTests: XCTestCase {
         }
     }
 
+    func testPlainFolderNamesKeepPercentCharactersAndFileURLsDecodeOnce() {
+        let name = "/Users/tester/100% done/%20"
+        let folder = FinderNewWindowTarget.folder(URL(fileURLWithPath: name, isDirectory: true))
+        XCTAssertEqual(resolve("PfLo", name), folder)
+        XCTAssertEqual(resolve("PfLo", "file:///Users/tester/100%25%20done/%2520"), folder)
+    }
+
+    func testNullInPathFallsBackWithoutOpeningTruncatedDirectory() {
+        XCTAssertEqual(resolve("PfLo", "file:///Users/tester%00/elsewhere"), .home)
+        XCTAssertEqual(resolve("PfLo", "/Users/tester\0/elsewhere"), .home)
+    }
+
     func testVolumeUsesPathElseRoot() {
         XCTAssertEqual(
             resolve("PfVo", "file:///Volumes/Data/"),

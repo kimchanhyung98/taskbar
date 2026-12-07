@@ -24,16 +24,17 @@ enum FinderNewWindowTarget: Equatable {
         }
     }
 
-    /// Parsed by hand rather than with `URL(string:)`: how leniently that accepts an unencoded
-    /// non-ASCII path differs between macOS releases, and the result must not depend on the OS.
+    /// macOS 버전별 URL 해석 차이를 피하도록 로컬 절대 경로와 file URL을 직접 구분.
     private static func folderURL(_ string: String?) -> URL? {
         guard var rest = string, !rest.isEmpty else { return nil }
         if rest.hasPrefix("file://") {
             rest.removeFirst("file://".count)
             if rest.hasPrefix("localhost/") { rest.removeFirst("localhost".count) }
+            guard rest.hasPrefix("/"), let decoded = rest.removingPercentEncoding else { return nil }
+            rest = decoded
         }
-        guard rest.hasPrefix("/"), let path = rest.removingPercentEncoding else { return nil }
-        return URL(fileURLWithPath: path, isDirectory: true)
+        guard rest.hasPrefix("/"), !rest.contains("\0") else { return nil }
+        return URL(fileURLWithPath: rest, isDirectory: true)
     }
 }
 
