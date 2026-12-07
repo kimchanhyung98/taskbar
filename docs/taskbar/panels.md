@@ -30,6 +30,12 @@ sources:
   - id: tooltip
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Tooltip.swift 및 App/Scenes/ChipView.swift
     title: 툴팁 표시 자격과 종료
+  - id: preview
+    resource: taskbar 저장소의 App/Composition/WindowPreviewSession.swift, App/Entry/PanelCoordinator+WindowPreview.swift, WindowPreviewPanel.swift 및 Platform/AppTracking/WindowPreviewCapture.swift
+    title: 공유 미리보기 세션과 캡처·표시·창 동작
+  - id: preview-tests
+    resource: taskbar 저장소의 Tests/Unit/WindowPreviewSessionTests.swift, WindowPreviewCaptureTests.swift 및 WindowPreviewPanelTests.swift
+    title: 미리보기 수명·프레임·버튼 회귀 테스트
   - id: layout
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Layout.swift
     title: 목표 프레임과 크기 조절 수명
@@ -49,7 +55,7 @@ sources:
 
 # 패널과 자동숨김
 
-시작 버튼을 포함한 단일 작업표시줄 본체와 별도 시작 메뉴·툴팁의 수명 명세.[^coordinator]
+시작 버튼을 포함한 단일 작업표시줄 본체와 별도 시작 메뉴·툴팁·미리보기의 수명 명세.[^coordinator][^preview]
 시작 메뉴의 열림은 패널 표시 상태로 판단하고, 툴팁의 숨겨진 호스트는 재사용.[^drawer][^tooltip]
 화면별 단위의 수와 귀속은 [화면 배치](/docs/windows/displays.md), 전체 화면 감지·전환·Space 복구는 [전체 화면](/docs/windows/fullscreen.md)에서 정의.
 
@@ -64,8 +70,10 @@ sources:
 | 작업표시줄 본체 | 단위 시작 시 생성, 단위 해제 시 종료 | 고정·작업·시작 버튼·메뉴 입력 수신 |
 | 시작 메뉴 패널 | 열 때 생성하고 닫을 때 해제 | 검색·키보드·앱 선택·고정 순서 |
 | 툴팁 패널 | 최초 표시 때 생성, 닫은 뒤 재사용 | 마우스 입력 무시 |
+| 창 미리보기 패널 | 모든 화면이 한 패널·세션 공유, 종료 시 이미지·콘텐츠 해제 | 본문 열기, 닫기, 묶음 창 이동 |
 
 종류별 생성·재사용·입력 계약은 패널 설정과 각 표시 경로에서 적용.[^setup][^drawer][^tooltip]
+미리보기는 공유 조정자가 패널을 소유하며 화면별 조정자는 표시 중인 패널을 약하게 참조.[^orchestrator][^preview]
 
 ## 활성화·레벨·Space
 
@@ -116,6 +124,7 @@ sources:
 |---|---|---|
 | `dragging` | 공용 내부 드래그 payload 존재 | payload 제거 |
 | `startMenu` | 해당 단위의 시작 메뉴가 논리적으로 열림 | 시작 메뉴 닫기 시작 |
+| `windowPreview` | 미리보기 대기·표시 중인 화면 | 세션 종료 또는 다른 화면으로 소유권 이동 |
 | `taskbarMenuOpen` | 작업표시줄 메뉴 또는 앱의 메뉴 추적 중 | 메뉴 추적 깊이가 0으로 복귀 |
 | `interactiveResize` | 높이 조절 세션의 대상 단위 | 마지막 배치 반영 뒤 세션 종료 |
 | `interactiveLabelWidth` | 제목 폭 조절 세션의 대상 단위 | 마지막 배치 반영 뒤 세션 종료 |
@@ -194,13 +203,39 @@ sources:
 
 제목을 숨겼거나 잘렸거나 배지 문자열이 있는 작업 위에서는 전체 제목 툴팁 요청 생성.
 고정 실행 아이콘에는 앱 이름·배지의 시스템 도움말 사용.[^tooltip]
-내부 드래그 중이거나 시작 메뉴가 열려 있으면 요청 무시.
+내부 드래그 중이거나 시작 메뉴·작업표시줄 메뉴가 열려 있으면 요청 무시.
 요청의 보이는 앵커와 본체 프레임 안에 포인터가 있을 때만 패널 표시.
 다른 작업으로 이동하면 요청을 교체하고, 같은 바 안에서 이탈할 때는 0.09초 유예 후 닫기.
 표시 중에는 0.1초 감시로 놓친 이탈을 정리. 클릭으로 닫힌 항목은 포인터가 떠날 때까지 재표시 억제.[^tooltip]
 
 로컬·전역 마우스 누름은 툴팁을 닫고 같은 항목을 떠날 때까지 재표시 억제.[^tooltip]
 툴팁 종료 시 이탈 유예·감시 타이머·마우스 감시를 제거하고 창만 숨겨 재사용.[^tooltip]
+
+## 창 미리보기
+
+고급 설정에서 창 미리보기를 켜면 제목이 잘리지 않은 작업에도 미리보기 요청 생성.
+실제 창은 표시 당시 슬롯·대표 창 ID·PID가 현재 목록과 일치할 때만 유지하며, 창 없는 앱도 작은 카드로 표시.
+동작 버튼 실행 전에는 런타임과 접근성 실행 경로에서 대상을 다시 확인.[^preview]
+
+- 첫 진입은 0.4초 뒤 정지 이미지, 0.8초 뒤 갱신 이미지, 1.4초 뒤 라이브 캡처 시작. 시각은 진입 시점 기준이며 늦은 첫 로딩 뒤에는 이미 지난 갱신 단계를 건너뛸 수 있음.
+- 모든 화면이 실행 중 캡처 하나와 최신 대기 대상 하나를 공유. 취소를 무시한 이전 호출이 끝나기 전에는 다음 캡처를 시작하지 않음.
+- 같은 대상의 제목·앵커 변경은 대기 시간을 다시 시작하지 않으며 콘텐츠와 버튼을 재사용. 다른 대표 창·PID·화면·배율은 새 요청으로 처리.
+- 이미지가 표시된 연속 탐색과 작은 카드에서는 포인터 이탈을 0.2초 유예. 패널 재진입은 종료 예약 취소. 첫 이미지 대기 중 이탈은 즉시 종료.
+- 캡처 실패·권한 없음·macOS 12·13에서는 아이콘·제목·닫기 버튼 카드 사용. 머무는 동안 실패한 캡처를 반복하지 않음.[^preview]
+
+썸네일의 최대 출력은 256×160pt이며 라이브 갱신 설정은 초당 5프레임.
+화면·오디오는 별도 저장하지 않으며 최신 이미지와 최대 한 개의 대기 프레임만 유지.
+라이브 종료·권한 철회·불완전한 전환 프레임은 이전 이미지를 제거하고 작은 카드로 전환.
+공간이 부족해 썸네일을 배치할 수 없을 때도 캡처를 끝내고 작은 카드 배치 시도.[^preview]
+
+패널 상단에 제목과 빨간 닫기 버튼을 표시. 본문 클릭은 대상 창을 열고 닫기 버튼은 그 창만 닫음.
+창 없는 일반 앱의 닫기 버튼은 앱 종료이며 Finder와 Taskbar에는 표시하지 않음.
+같은 앱의 창 묶음은 아래 탐색 버튼으로 현재 표시할 창 선택.
+유리 배경 설정과 macOS의 투명도 줄이기를 반영하며, 키 창을 빼앗지 않고 첫 클릭을 수신.
+바깥 클릭·Escape·설정 해제·권한 상실·화면 재배치·단위 해제 시 세션과 표시 정리.[^preview][^tooltip]
+
+세션 테스트는 가상 시간과 캡처 소스, 캡처 테스트는 주입 대상과 프레임, 패널 테스트는 AppKit 버튼·뷰 수명을 검증.
+실제 ScreenCaptureKit 권한 부여·철회와 외부 앱 창 조작은 이 검사만으로 검증되지 않음.[^preview-tests]
 
 ## 좌표·크기와 레이아웃 수명
 
@@ -260,6 +295,8 @@ sources:
 [^visibility]: [PanelCoordinator+Visibility.swift](/App/Entry/PanelCoordinator+Visibility.swift).
 [^drawer]: [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift).
 [^tooltip]: [PanelCoordinator+Tooltip.swift](/App/Entry/PanelCoordinator+Tooltip.swift), [ChipView.swift](/App/Scenes/ChipView.swift).
+[^preview]: [WindowPreviewSession.swift](/App/Composition/WindowPreviewSession.swift), [PanelCoordinator+WindowPreview.swift](/App/Entry/PanelCoordinator+WindowPreview.swift), [WindowPreviewPanel.swift](/App/Entry/WindowPreviewPanel.swift), [WindowPreviewCapture.swift](/Platform/AppTracking/WindowPreviewCapture.swift), [AppComposition.swift](/App/Composition/AppComposition.swift), [AccessibilitySource.swift](/Platform/Accessibility/AccessibilitySource.swift).
+[^preview-tests]: [WindowPreviewSessionTests.swift](/Tests/Unit/WindowPreviewSessionTests.swift), [WindowPreviewCaptureTests.swift](/Tests/Unit/WindowPreviewCaptureTests.swift), [WindowPreviewPanelTests.swift](/Tests/Unit/WindowPreviewPanelTests.swift).
 [^layout]: [PanelCoordinator+Layout.swift](/App/Entry/PanelCoordinator+Layout.swift).
 [^host]: [NonConstrainingPanel.swift](/App/Entry/NonConstrainingPanel.swift).
 [^geometry]: [PanelGeometry.swift](/App/Composition/PanelGeometry.swift).
