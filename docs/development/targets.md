@@ -19,8 +19,8 @@ sources:
 
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 앱 | 92 | 75 | 37 | 1 | 0 | 0 | 205 |
-| 검사 | 42 | 73 | 31 | 1 | 101 | 2 | 250 |
+| 앱 | 90 | 75 | 37 | 1 | 0 | 0 | 203 |
+| 검사 | 43 | 73 | 31 | 1 | 101 | 2 | 251 |
 | WindowLab | 0 | 19 | 11 | 0 | 0 | 4 | 34 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
@@ -31,7 +31,7 @@ sources:
 
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
-헤더·리소스·테스트·WindowLab 소스는 이 205개 목록에 포함하지 않음.
+헤더·리소스·테스트·WindowLab 소스는 이 203개 목록에 포함하지 않음.
 미연결 `ContentView`나 WindowLab에서도 쓰는 순수 엔진이 컴파일된다는 사실만으로 실제 UI 실행 경로에 연결되었다고 해석하지 않는 계약.
 
 ## 검사 타깃
@@ -58,18 +58,17 @@ App/Composition/SparkleUpdateService.swift
 App/Composition/TaskbarDebugSnapshot.swift
 App/Composition/WindowLiftAvoidanceController.swift
 App/Entry/AppDelegate.swift
-App/Entry/TaskbarApp.swift
-App/Entry/PanelCoordinator+Drawer.swift
-App/Entry/PanelCoordinator+ExternalDragSpring.swift
 App/Entry/PanelCoordinator+Fullscreen.swift
 App/Entry/PanelCoordinator+Layout.swift
 App/Entry/PanelCoordinator+PanelSetup.swift
 App/Entry/PanelCoordinator+ResizeCursor.swift
 App/Entry/PanelCoordinator+Spaces.swift
+App/Entry/PanelCoordinator+StartMenu.swift
 App/Entry/PanelCoordinator+Tooltip.swift
 App/Entry/PanelCoordinator+Visibility.swift
 App/Entry/PanelCoordinator.swift
 App/Entry/SettingsWindowController.swift
+App/Entry/TaskbarApp.swift
 App/Entry/TaskbarScreenOrchestrator.swift
 App/Scenes/ChipBadgeView.swift
 App/Scenes/ChipView.swift
@@ -83,8 +82,6 @@ App/Scenes/DockStripView+Projection.swift
 App/Scenes/DockStripView.swift
 App/Scenes/DockVisualEffectView.swift
 App/Scenes/DrawerAppDropReceiver.swift
-App/Scenes/DrawerCapsuleButton.swift
-App/Scenes/DrawerView.swift
 App/Scenes/HotKeyRecorderView.swift
 App/Scenes/LauncherChip.swift
 App/Scenes/PermissionOnboardingView.swift
