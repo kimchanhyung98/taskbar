@@ -284,11 +284,9 @@ final class WindowPreviewPanelTests: XCTestCase {
             var released = false
             let release: @MainActor @Sendable () -> Void = {
                 update()
+                // 해제 이벤트를 넣는 시점에 생성하여 초기 창 좌표가 남지 않게 함.
                 let up = try! event(.leftMouseUp)
                 XCTAssertGreaterThanOrEqual(up.timestamp, down.timestamp, "Release must not predate the press")
-                print(
-                    "[DEBUG-preview40] update panelFrame=\(panel.frame) contentFrame=\(content.frame) bodyFrame=\(button.frame) point=\(point) hit=\(content.hitTest(parent.convert(point, from: nil)) === button)"
-                )
                 released = true
                 app.postEvent(up, atStart: true)
             }
