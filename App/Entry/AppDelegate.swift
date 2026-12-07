@@ -24,9 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displayTableProvider: { [displayTopologyStore] in displayTopologyStore.table },
         isAccessibilityTrusted: { [weak self] in self?.cachedAccessibilityTrusted ?? false }
     )
+    // Dock 목록을 시작 메뉴로 가져오기 전에 기존 작업표시줄 고정 이관을 완료.
+    let keptAppStore = KeptAppStore()
     let drawerStore = DrawerStore()
     let badgeStore = BadgeStore()
-    let keptAppStore = KeptAppStore()
     lazy var stripOrderStore = StripOrderStore(
         keptIDsProvider: { [keptAppStore] in Set(keptAppStore.bundleIDs) },
         stableKeptOrderProvider: { [keptAppStore] in keptAppStore.bundleIDs },

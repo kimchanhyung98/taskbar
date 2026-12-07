@@ -157,7 +157,8 @@ extension PanelCoordinator {
     private func startMenuFrame(_ bar: NSPanel) -> CGRect? {
         let screen = panelCurrentScreen(panel: bar)
         return StartMenuInteraction.frame(
-            bar: bar.frame.insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding),
+            bar: (lastDockTargetFrame == .zero ? bar.frame : lastDockTargetFrame)
+                .insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding),
             visibleScreen: screen.visibleFrame
         )
     }

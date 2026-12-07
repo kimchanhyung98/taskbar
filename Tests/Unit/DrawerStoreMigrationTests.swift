@@ -2,6 +2,27 @@ import XCTest
 
 @MainActor
 final class DrawerStoreMigrationTests: XCTestCase {
+    func testStartupMigratesLegacyTaskbarPinsBeforeImportingStartMenuPins() {
+        let priorLists: [[String]?] = [nil, ["com.example.legacy"]]
+        for existingDrawer in priorLists {
+            let suite = UUID().uuidString
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            if let existingDrawer { defaults.set(existingDrawer, forKey: "drawerBundleIDs") }
+
+            let kept = KeptAppStore(defaults: defaults)
+            let pins = DrawerStore(defaults: defaults) { [self.dockTile(id: "com.example.imported")] }
+            XCTAssertEqual(kept.bundleIDs, (existingDrawer ?? []) + [FinderTaskbarPolicy.bundleID])
+            XCTAssertEqual(pins.bundleIDs, existingDrawer ?? ["com.example.imported"])
+            XCTAssertFalse(kept.contains("com.example.imported"))
+
+            pins.add("com.example.newPin")
+            let reopenedKept = KeptAppStore(defaults: defaults)
+            XCTAssertEqual(reopenedKept.bundleIDs, kept.bundleIDs)
+            XCTAssertFalse(reopenedKept.contains("com.example.newPin"))
+        }
+    }
+
     func testDrawerStoreMigratesLaunchFavoriteKey() {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!

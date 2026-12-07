@@ -56,6 +56,7 @@ IME 조합 중 방향키·Tab·Enter·Escape는 입력기에 위임.
 다른 화면에서 메뉴 열기, 레이아웃 조절, 전체 화면 전환, 권한 상실도 닫기 경계.[^view]
 열린 동안 자동숨김을 억제하고, 닫을 때 로컬·전역 클릭 감시와 호스팅 콘텐츠를 해제.
 크기는 최대 640×650pt이며 현재 화면 `visibleFrame`의 작업표시줄 위 공간 안으로 제한.[^view][^input]
+작업표시줄 폭이 애니메이션으로 바뀌어도 메뉴 위치는 확정된 목표 좌표를 기준으로 계산.[^view]
 
 ## 앱 열기와 실행 세션
 
@@ -133,6 +134,7 @@ OS 완료 콜백에는 반환된 앱·프로세스 세대·명시적 오류 여�
 이전 즐겨찾기 키는 이관 후 제거. 저장 순서에 없는 고정 앱은 목록 끝에 추가.[^storage]
 
 두 목록이 모두 없을 때만 macOS Dock의 앱 타일을 순서대로 가져옴.
+앱 시작 때 작업표시줄 고정 이관을 먼저 완료하므로 새 Dock 목록과 시작 메뉴 고정은 작업표시줄 고정으로 복사되지 않음.[^view]
 Dock을 읽지 못하면 저장하지 않아 다음 시작 때 재시도. 읽은 빈 배열은 초기화 완료로 저장.
 사용자가 직접 비운 목록은 다음 실행에서도 비어 있는 상태 유지.
 추가·제거는 목록과 순서를 함께 저장하고, 재정렬은 순서 키만 갱신.
@@ -141,7 +143,7 @@ Dock을 읽지 못하면 저장하지 않아 다음 시작 때 재시도. 읽은
 ## 검증 범위
 
 `StartMenuInteractionTests`는 키보드·IME·필드 편집기 클릭·작은 화면·PID별 창 선택을 확인.
-`DrawerStoreMigrationTests`는 기존 목록 이관·Dock 일회 초기화·미설치 자리·순서 재로딩을 확인.
+`DrawerStoreMigrationTests`는 기존 목록 이관·Dock 일회 초기화·작업표시줄 고정 분리·미설치 자리·순서 재로딩을 확인.
 실제 앱 실행, 다른 화면·Space와 물리 입력은 별도 [실행 검증](/docs/development/verification.md) 대상.
 
 [^view]: [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift), [AppDelegate.swift](/App/Entry/AppDelegate.swift).
