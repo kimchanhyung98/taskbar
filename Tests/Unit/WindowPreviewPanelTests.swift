@@ -286,6 +286,9 @@ final class WindowPreviewPanelTests: XCTestCase {
             var released = false
             let release: @MainActor @Sendable () -> Void = {
                 update()
+                print(
+                    "[DEBUG-preview40] update panelFrame=\(panel.frame) contentFrame=\(content.frame) bodyFrame=\(button.frame) point=\(point) hit=\(content.hitTest(parent.convert(point, from: nil)) === button)"
+                )
                 released = true
                 app.postEvent(up, atStart: true)
             }

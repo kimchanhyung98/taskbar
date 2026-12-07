@@ -467,6 +467,9 @@ private final class WindowPreviewButton: NSButton {
 
     /// 같은 버튼 위에서 누르고 놓았는지 실제 뷰 영역으로 판정.
     override func mouseDown(with event: NSEvent) {
+        print(
+            "[DEBUG-preview40] down type=\(event.type.rawValue) window=\(event.windowNumber) point=\(event.locationInWindow) time=\(event.timestamp) frame=\(frame) bounds=\(bounds) visible=\(window?.isVisible == true) hit=\(isHit(by: event))"
+        )
         guard isEnabled, let window, isHit(by: event) else { return }
         var releasedInside = false
         window.trackEvents(
@@ -475,22 +478,41 @@ private final class WindowPreviewButton: NSButton {
             mode: .eventTracking
         ) { tracked, stop in
             guard let tracked else {
+                print("[DEBUG-preview40] tracked nil")
                 stop.pointee = true
                 return
             }
+            print(
+                "[DEBUG-preview40] tracked type=\(tracked.type.rawValue) window=\(tracked.windowNumber) point=\(tracked.locationInWindow) time=\(tracked.timestamp) frame=\(self.frame) bounds=\(self.bounds) hit=\(self.isHit(by: tracked))"
+            )
             if tracked.type == .leftMouseUp {
                 releasedInside = self.isHit(by: tracked)
                 stop.pointee = true
             }
         }
+        print(
+            "[DEBUG-preview40] release inside=\(releasedInside) visible=\(self.window?.isVisible == true) connected=\(self.superview === self.window?.contentView)"
+        )
         if releasedInside { press() }
     }
 
     private func isHit(by event: NSEvent) -> Bool {
         guard let window, event.window === window, let content = window.contentView,
             let parent = content.superview
-        else { return false }
-        return content.hitTest(parent.convert(event.locationInWindow, from: nil)) === self
+        else {
+            print(
+                "[DEBUG-preview40] missing hierarchy window=\(String(describing: window?.windowNumber)) eventWindow=\(String(describing: event.window?.windowNumber))"
+            )
+            return false
+        }
+        let point = parent.convert(event.locationInWindow, from: nil)
+        let hit = content.hitTest(point)
+        if hit !== self {
+            print(
+                "[DEBUG-preview40] wrong hit=\(String(describing: hit)) converted=\(point) parentFrame=\(parent.frame) contentFrame=\(content.frame)"
+            )
+        }
+        return hit === self
     }
 
     @objc private func press() {
