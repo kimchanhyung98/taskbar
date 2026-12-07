@@ -80,6 +80,14 @@ extension WindowPreviewTarget {
         guard !members.isEmpty else { return false }
         return WindowPreviewTarget(item: StripItem(members: members)) == self
     }
+
+    func closeWindowIDs(in snapshot: DockSnapshot) -> [String] {
+        let members = StripItem.members(ofSlotID: slotID, in: snapshot)
+        guard !members.isEmpty else { return [] }
+        let item = StripItem(members: members)
+        guard WindowPreviewTarget(item: item) == self, item.canClose else { return [] }
+        return item.memberWindowIDs
+    }
 }
 
 struct WindowTitleTooltipRequest: Equatable {

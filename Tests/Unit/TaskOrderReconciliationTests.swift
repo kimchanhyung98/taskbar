@@ -391,6 +391,60 @@ final class TaskOrderReconciliationTests: XCTestCase {
         XCTAssertEqual(store.liveOrder, manual)
     }
 
+    func testCombinedButtonsReadDraggedGroupOrderAndUncombinedButtonsRestoreManualOrder() {
+        let manual = ["tabgrp-a1", "tabgrp-b1", "tabgrp-a2", "tabgrp-b2", "tabgrp-c1"]
+        let store = StripOrderStore(defaults: groupedDefaults(manualOrder: manual), bootTimeProvider: { 100 })
+        let keys = groupedAppKeys
+        store.reorder(
+            draggedID: "tabgrp-a1",
+            relativeTo: "tabgrp-c1",
+            after: true,
+            current: manual,
+            appKeyOf: keys,
+            groupTasksByApp: true
+        )
+        let items = manual.map { id in
+            StripItem(
+                record: WindowRecord(
+                    id: WindowID(rawValue: id),
+                    appID: AppID(rawValue: keys[id]!),
+                    pid: 42,
+                    bundleIdentifier: keys[id],
+                    title: id,
+                    bounds: nil,
+                    status: .inactive
+                )
+            )
+        }
+        for (mode, width, expected) in [
+            (TaskbarCombineMode.always, CGFloat(1200), ["tabgrp-b1", "tabgrp-c1", "tabgrp-a1"]),
+            (.whenFull, 400, ["tabgrp-b1", "tabgrp-c1", "tabgrp-a1"]),
+            (.whenFull, 1200, manual),
+            (.never, 400, manual),
+        ] {
+            let combines = StripButtons.shouldCombine(
+                mode: mode,
+                taskCount: items.count,
+                taskAreaWidth: width,
+                taskSlot: 171
+            )
+            let projection = StripProjection(
+                snapshotItems: items,
+                pinnedBundleIDs: [],
+                displayFilter: .unfiltered,
+                noWindowHome: [:],
+                heldTitles: [:],
+                frontWindowChipIDs: [],
+                order: { store.reconciled(current: $0, appKeyOf: $1, groupTasksByApp: combines) },
+                displayName: { $0 }
+            )
+            let buttons = StripButtons(projection: projection, mode: mode, taskAreaWidth: width, taskSlot: 171)
+            XCTAssertEqual(buttons.tasks.map(\.id), expected)
+            XCTAssertEqual(store.liveOrder, manual)
+            if combines { XCTAssertEqual(buttons.membersByApp["a"]?.map(\.id), ["tabgrp-a1", "tabgrp-a2"]) }
+        }
+    }
+
     private var groupedAppKeys: [String: String] {
         ["tabgrp-a1": "a", "tabgrp-a2": "a", "tabgrp-b1": "b", "tabgrp-b2": "b", "tabgrp-c1": "c"]
     }

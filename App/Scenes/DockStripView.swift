@@ -55,14 +55,22 @@ struct DockStripView: View {
                 width: geometry.size.width,
                 combines: false
             )
+            let combines = StripButtons.shouldCombine(
+                mode: settingsStore.taskbarCombineMode,
+                taskCount: projection.tasks.count,
+                taskAreaWidth: expanded.tasks,
+                taskSlot: taskSlot(combines: false)
+            )
+            let buttonProjection =
+                combines && !settingsStore.groupTasksByApp ? makeProjection(combines: true) : projection
             let buttons = StripButtons(
-                projection: projection,
+                projection: buttonProjection,
                 mode: settingsStore.taskbarCombineMode,
                 taskAreaWidth: expanded.tasks,
                 taskSlot: taskSlot(combines: false)
             )
             let _ = StripProjectionRegistry.shared.store(
-                projection,
+                buttonProjection,
                 buttons: buttons,
                 surface: stripSurfaceID,
                 displayUUID: displayUUID
@@ -78,9 +86,9 @@ struct DockStripView: View {
             HStack(spacing: 0) {
                 startButton
                 if widths.pinned > 0 {
-                    pinnedApps(projection, buttons: buttons, width: widths.pinned)
+                    pinnedApps(buttonProjection, buttons: buttons, width: widths.pinned)
                 }
-                tasks(projection, buttons: buttons, width: widths.tasks)
+                tasks(buttonProjection, buttons: buttons, width: widths.tasks)
             }
             .frame(
                 width: geometry.size.width,

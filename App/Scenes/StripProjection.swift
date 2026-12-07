@@ -31,12 +31,26 @@ struct StripButtons {
     let tasks: [StripItem]
     let membersByApp: [String: [StripItem]]
 
-    init(projection: StripProjection, mode: TaskbarCombineMode, taskAreaWidth: CGFloat, taskSlot: CGFloat) {
+    static func shouldCombine(
+        mode: TaskbarCombineMode,
+        taskCount: Int,
+        taskAreaWidth: CGFloat,
+        taskSlot: CGFloat
+    ) -> Bool {
         switch mode {
-        case .always: combines = true
-        case .never: combines = false
-        case .whenFull: combines = CGFloat(projection.tasks.count) * taskSlot > taskAreaWidth
+        case .always: return true
+        case .never: return false
+        case .whenFull: return CGFloat(taskCount) * taskSlot > taskAreaWidth
         }
+    }
+
+    init(projection: StripProjection, mode: TaskbarCombineMode, taskAreaWidth: CGFloat, taskSlot: CGFloat) {
+        combines = Self.shouldCombine(
+            mode: mode,
+            taskCount: projection.tasks.count,
+            taskAreaWidth: taskAreaWidth,
+            taskSlot: taskSlot
+        )
         guard combines else {
             tasks = projection.tasks
             membersByApp = [:]

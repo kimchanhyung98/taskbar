@@ -249,7 +249,9 @@ extension AppMenuBuilder {
             if item.canClose {
                 close.addItem(
                     ClosureMenuItem(title) {
-                        if target.isCurrent(in: runtime.snapshot) { runtime.close(windowID: target.actionWindowID) }
+                        for windowID in target.closeWindowIDs(in: runtime.snapshot) {
+                            runtime.close(windowID: windowID)
+                        }
                     }
                 )
             }

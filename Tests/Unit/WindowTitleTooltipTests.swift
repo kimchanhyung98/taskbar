@@ -240,6 +240,28 @@ final class WindowTitleTooltipTests: XCTestCase {
         XCTAssertTrue(changed.isCurrent(in: previewSnapshot([first, second])))
     }
 
+    func testGroupedCloseIncludesEveryCurrentTabAndRejectsAReplacedSlot() throws {
+        let first = previewRecord("first", cgWindowID: 11, status: .active)
+        let second = previewRecord("second", cgWindowID: 22)
+        let target = try XCTUnwrap(WindowPreviewTarget(item: StripItem(members: [first, second])))
+        let other = previewRecord("other", cgWindowID: 44, groupID: "tabgrp-other")
+        XCTAssertEqual(Set(target.closeWindowIDs(in: previewSnapshot([first, second, other]))), ["first", "second"])
+        let added = previewRecord("added", cgWindowID: 33)
+        XCTAssertEqual(
+            Set(target.closeWindowIDs(in: previewSnapshot([first, second, added]))),
+            ["first", "second", "added"]
+        )
+        XCTAssertEqual(target.closeWindowIDs(in: previewSnapshot([first, other])), ["first"])
+        XCTAssertTrue(target.closeWindowIDs(in: .empty).isEmpty)
+        XCTAssertTrue(target.closeWindowIDs(in: previewSnapshot([previewRecord("first", cgWindowID: 99)])).isEmpty)
+        XCTAssertTrue(
+            target.closeWindowIDs(in: previewSnapshot([previewRecord("first", cgWindowID: 11, pid: 43)])).isEmpty
+        )
+        let fallback = previewRecord("app-test", cgWindowID: nil, groupID: "app-test")
+        let appTarget = try XCTUnwrap(WindowPreviewTarget(item: StripItem(record: fallback)))
+        XCTAssertTrue(appTarget.closeWindowIDs(in: previewSnapshot([fallback])).isEmpty)
+    }
+
     func testPreviewTargetRejectsRemovedReplacedAndInvalidWindows() throws {
         let original = previewRecord("window", cgWindowID: 11)
         let target = try XCTUnwrap(WindowPreviewTarget(item: StripItem(record: original)))
