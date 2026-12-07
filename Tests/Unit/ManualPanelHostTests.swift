@@ -5,25 +5,6 @@ import XCTest
 
 @MainActor
 final class ManualPanelHostTests: XCTestCase {
-    private final class TitleModel: ObservableObject {
-        @Published var title = "A"
-    }
-
-    private struct LabelProbe: View {
-        @ObservedObject var store: AppSettingsStore
-        @ObservedObject var title: TitleModel
-
-        var body: some View {
-            WindowChipTitleLabel(
-                title: title.title,
-                color: .primary,
-                scale: store.dockPanelHeight.scale,
-                sizing: store.chipLabelSizing,
-                chipID: "probe"
-            )
-        }
-    }
-
     func testNativeSliderMouseTrackingBracketsDragButNotTrackClick() {
         let panel = makePanel(size: NSSize(width: 320, height: 50))
         panel.alphaValue = 0
@@ -81,102 +62,6 @@ final class ManualPanelHostTests: XCTestCase {
         XCTAssertTrue(updates.allSatisfy { $0.1 == nil })
     }
 
-    func testLabelWidthCommitsMeasureTheActualLabelSynchronously() {
-        let defaultsName = "label-layout-tests.\(UUID())"
-        let defaults = UserDefaults(suiteName: defaultsName)!
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
-        let store = AppSettingsStore(defaults: defaults)
-        let title = TitleModel()
-        title.title = String(repeating: "long title ", count: 20)
-        let presentation = PanelHeightResizePresentation()
-        let panel = makePanel()
-        let content = NSHostingView(
-            rootView: LabelProbe(store: store, title: title)
-                .modifier(PanelHeightResizeModifier(presentation: presentation))
-        )
-        let host = ManualPanelHost(contentView: content, in: panel)
-        defer { panel.close() }
-        host.layoutContent()
-        let session = TaskbarLayoutSession()
-        session.prepare = {
-            presentation.kind = $0
-            host.layoutContent()
-        }
-        session.commit = {
-            host.layoutContent()
-            XCTAssertEqual(
-                host.fittingSize.width,
-                ChipPillMetrics.labelWidth(
-                    title: title.title,
-                    scale: store.dockPanelHeight.scale,
-                    sizing: store.chipLabelSizing
-                ),
-                accuracy: 0.001
-            )
-        }
-        session.release = { _ in presentation.kind = nil }
-        store.layoutChangeHandler = { session.change($0, mutation: $1) }
-
-        let token = session.begin(.labelWidth)
-        for width: CGFloat in [40, 240, 80, 141, 140] {
-            store.setWindowLabelWidth(WindowLabelWidth(clamping: width))
-            XCTAssertEqual(host.fittingSize.width, width)
-        }
-        session.end(token: token)
-        store.setWindowLabelWidth(WindowLabelWidth(clamping: 240))
-        store.setWindowLabelWidth(WindowLabelWidth(clamping: 239))
-        store.setFixedWindowLabelWidth(true)
-        store.setWindowLabelWidth(.default)
-        XCTAssertNil(session.active)
-        XCTAssertFalse(presentation.isActive)
-    }
-
-    func testWidthChangeSettlesAnInFlightTitleAnimationEvenWhenItsTargetIsUnchanged() {
-        let defaultsName = "label-animation-tests.\(UUID())"
-        let defaults = UserDefaults(suiteName: defaultsName)!
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
-        let store = AppSettingsStore(defaults: defaults)
-        let title = TitleModel()
-        let presentation = PanelHeightResizePresentation()
-        let panel = makePanel(size: NSSize(width: 400, height: 100))
-        panel.alphaValue = 0
-        var liveWidth: CGFloat = 0
-        let content = NSHostingView(
-            rootView: LabelProbe(store: store, title: title)
-                .environment(\.labelBoxWidthTick, { _, width in liveWidth = width })
-                .modifier(PanelHeightResizeModifier(presentation: presentation))
-        )
-        let host = ManualPanelHost(contentView: content, in: panel)
-        panel.orderFront(nil)
-        defer {
-            panel.orderOut(nil)
-            panel.close()
-        }
-        host.layoutContent()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.03))
-        let initialWidth = liveWidth
-        title.title = String(repeating: "long title ", count: 20)
-        host.layoutContent()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.12))
-        XCTAssertGreaterThan(liveWidth, initialWidth)
-        XCTAssertLessThan(liveWidth, 140, "The probe must be sampling a moving label, not its terminal width")
-        let session = TaskbarLayoutSession()
-        session.prepare = {
-            presentation.kind = $0
-            host.layoutContent()
-        }
-        session.commit = { host.layoutContent() }
-        session.release = { _ in presentation.kind = nil }
-        store.layoutChangeHandler = { session.change($0, mutation: $1) }
-        store.setFixedWindowLabelWidth(true)
-        XCTAssertEqual(liveWidth, 140)
-        XCTAssertEqual(host.fittingSize.width, 140)
-        for _ in 0..<4 {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.03))
-            XCTAssertEqual(liveWidth, 140)
-        }
-    }
-
     func testLayoutSessionsAreExclusiveAndOldTokensCannotEndTheirSuccessor() {
         let session = TaskbarLayoutSession()
         var events: [String] = []
@@ -204,8 +89,8 @@ final class ManualPanelHostTests: XCTestCase {
             CGRect(x: 1000, y: 0, width: 1000, height: 800),
         ]
         let modes: [TaskbarScreenPlacement] = [
-            .followMouse, .pinned(.init(uuid: "B", name: "B")),
-            .allScreens, .mainDisplay,
+            .followMouse, .mainDisplay, .pinned(.init(uuid: "B", name: "B")),
+            .allScreens,
         ]
         for mode in modes {
             let keys = TaskbarDisplaySet.desiredUnitKeys(
@@ -243,7 +128,7 @@ final class ManualPanelHostTests: XCTestCase {
             for nextMode in modes {
                 let token = session.begin(.labelWidth)
                 XCTAssertEqual(visibility.filter { !$0.autoHideInhibitors.isEmpty }.count, 1)
-                // Rebuild ends the session even when modes 3 and 4 have identical unit keys.
+                // 화면별 모드의 패널 키가 같아도 재구성 시 진행 중인 배치 세션 종료.
                 session.end()
                 _ = TaskbarDisplaySet.desiredUnitKeys(
                     placement: nextMode,
@@ -265,75 +150,6 @@ final class ManualPanelHostTests: XCTestCase {
             XCTAssertNil(session.active)
         }
         XCTAssertNil(TaskbarLayoutSession.wakeUnitIndex(screenFrames: [], settingsScreen: nil, pointer: .zero))
-    }
-
-    func testQueuedLayoutsAreDiscardedAcrossACompleteShortTransaction() async {
-        let presentation = PanelHeightResizePresentation()
-        let changes = PassthroughSubject<Bool, Never>()
-        var delivered = 0
-        let subscription = presentation.deferredChanges(from: changes).sink { _ in delivered += 1 }
-        defer { subscription.cancel() }
-        changes.send(true)
-        presentation.kind = .labelWidth
-        // The drag cancellation publishes a reopened slot while teardown is still on the stack.
-        changes.send(false)
-        presentation.invalidateQueuedLayouts()
-        presentation.kind = nil
-        await drainMainQueue()
-        XCTAssertEqual(delivered, 0)
-        changes.send(true)
-        await drainMainQueue()
-        XCTAssertEqual(delivered, 1)
-    }
-
-    func testWidthAndFixedPublishersFilterBeforeQueueingAndAtDelivery() async {
-        let defaultsName = "label-publisher-tests.\(UUID())"
-        let defaults = UserDefaults(suiteName: defaultsName)!
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
-        let store = AppSettingsStore(defaults: defaults)
-        let presentation = PanelHeightResizePresentation()
-        var delivered = 0
-        let subscription = presentation.deferredChanges(
-            from: Publishers.Merge(
-                store.$windowLabelWidth.removeDuplicates().dropFirst().map { _ in () },
-                store.$fixedWindowLabelWidth.removeDuplicates().dropFirst().map { _ in () }
-            )
-        ).sink { delivered += 1 }
-        defer { subscription.cancel() }
-        store.setWindowLabelWidth(WindowLabelWidth(clamping: 40))
-        presentation.kind = .height
-        presentation.kind = nil
-        await drainMainQueue()
-        XCTAssertEqual(delivered, 0)
-        presentation.kind = .labelWidth
-        store.setFixedWindowLabelWidth(true)
-        presentation.kind = nil
-        await drainMainQueue()
-        XCTAssertEqual(delivered, 0)
-        store.setFixedWindowLabelWidth(false)
-        await drainMainQueue()
-        XCTAssertEqual(delivered, 1)
-    }
-
-    private final class ResizeModel: ObservableObject {
-        @Published var height: CGFloat = 54
-    }
-
-    private final class HeightChangesModel: ObservableObject {
-        @Published var height = DockPanelHeight.native
-    }
-
-    private struct ResizingProbe: View {
-        @ObservedObject var model: ResizeModel
-
-        var body: some View {
-            HStack(spacing: 0) {
-                Color.red.frame(width: model.height, height: model.height)
-                Color.blue.frame(width: model.height * 3, height: model.height)
-                    .animation(.linear(duration: 1), value: model.height)
-            }
-            .padding(20)
-        }
     }
 
     private struct SizedProbeView: View {
@@ -366,6 +182,67 @@ final class ManualPanelHostTests: XCTestCase {
         XCTAssertFalse(panel.contentView === content)
         XCTAssertEqual(panel.contentView?.subviews.count, 1)
         XCTAssertTrue(panel.contentView?.subviews.first === content)
+    }
+
+    func testTaskbarBackdropPaintsEveryCornerAtMaximumTransparency() throws {
+        let backdrop = NSHostingView(rootView: TaskbarBackdrop(transparency: 100))
+        backdrop.frame = CGRect(x: 0, y: 0, width: 90, height: 30)
+        backdrop.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(backdrop.bitmapImageRepForCachingDisplay(in: backdrop.bounds))
+        backdrop.cacheDisplay(in: backdrop.bounds, to: bitmap)
+        let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+        XCTAssertGreaterThan(center.alphaComponent, 0)
+        for x in [0, bitmap.pixelsWide - 1] {
+            for y in [0, bitmap.pixelsHigh - 1] {
+                let corner = try XCTUnwrap(bitmap.colorAt(x: x, y: y))
+                XCTAssertEqual(corner.alphaComponent, center.alphaComponent, accuracy: 1.0 / 255)
+            }
+        }
+    }
+
+    func testTaskbarBackdropReceivesClicksAtBothBottomCorners() throws {
+        guard let screen = NSScreen.main else { throw XCTSkip("화면이 있어야 창의 클릭 대상을 확인할 수 있다.") }
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        try XCTSkipIf(
+            session?["CGSSessionScreenIsLocked"] as? Bool == true
+                || session?[kCGSessionOnConsoleKey as String] as? Bool == false
+                || displayID.map { CGDisplayIsAsleep($0.uint32Value) != 0 } == true,
+            "잠금이 풀려 있고 디스플레이가 켜져 있어야 WindowServer의 클릭 대상을 확인할 수 있다."
+        )
+        let panel = makePanel(size: NSSize(width: 90, height: 30))
+        let reference = makePanel(size: panel.frame.size)
+        for window in [panel, reference] {
+            window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
+            window.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY))
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+        }
+        defer {
+            reference.close()
+            panel.close()
+        }
+        let backdrop = NSHostingView(rootView: TaskbarBackdrop(transparency: 100))
+        _ = ManualPanelHost(contentView: backdrop, in: panel)
+        panel.orderFront(nil)
+        reference.ignoresMouseEvents = true
+        reference.order(.above, relativeTo: panel.windowNumber)
+        panel.displayIfNeeded()
+
+        // 기준 창 위에 있는 다른 앱 창은 클릭 대상 조회에서 제외.
+        let frame = panel.frame
+        let deadline = Date(timeIntervalSinceNow: 1)
+        repeat {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+            let hitsBothCorners = [frame.minX + 1, frame.maxX - 1].allSatisfy { x in
+                let point = NSPoint(x: x, y: frame.minY + 1)
+                return NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: reference.windowNumber)
+                    == panel.windowNumber
+            }
+            if hitsBothCorners { return }
+        } while Date() < deadline
+        XCTFail("작업 표시줄 아래쪽 양쪽 모서리에서 패널이 클릭을 받아야 한다.")
     }
 
     func testHostedViewTracksPanelContentBounds() {
@@ -452,98 +329,6 @@ final class ManualPanelHostTests: XCTestCase {
         XCTAssertNil(content.window)
         XCTAssertFalse(panel.contentView === content)
         XCTAssertTrue(host.contentView === content)
-    }
-
-    func testInteractiveResizeMeasuresPublishedSizeWithoutWaitingForRunLoop() {
-        let panel = makePanel(size: NSSize(width: 256, height: 94))
-        let model = ResizeModel()
-        let presentation = PanelHeightResizePresentation()
-        presentation.isActive = true
-        let content = NSHostingView(
-            rootView: ResizingProbe(model: model)
-                .modifier(PanelHeightResizeModifier(presentation: presentation))
-        )
-        let host = ManualPanelHost(contentView: content, in: panel)
-        host.layoutContent()
-
-        // Reverse direction repeatedly: neither a stale fitting size nor a label-width
-        // animation may put the next panel frame on a different scale from its content.
-        for height: CGFloat in [55, 70, 32, 120, 40, 80, 54] {
-            model.height = height
-            host.layoutContent()
-            let expected = NSSize(width: height * 4 + 40, height: height + 40)
-            XCTAssertEqual(host.fittingSize, expected)
-            panel.setFrame(NSRect(origin: .zero, size: expected), display: false)
-            panel.layoutIfNeeded()
-            host.layoutContent()
-            XCTAssertEqual(content.frame.size, expected)
-            XCTAssertEqual(host.fittingSize, expected)
-        }
-    }
-
-    func testInteractiveHeightChangesAreNotReplayedAfterTheSessionEnds() async {
-        let model = HeightChangesModel()
-        let presentation = PanelHeightResizePresentation()
-        var delivered: [DockPanelHeight] = []
-        let subscription = presentation.nonInteractiveHeightChanges(from: model.$height)
-            .sink { delivered.append($0) }
-        defer { subscription.cancel() }
-
-        presentation.isActive = true
-        model.height = DockPanelHeight(clamping: 32)
-        model.height = DockPanelHeight(clamping: 120)
-        presentation.isActive = false
-        await drainMainQueue()
-        XCTAssertTrue(delivered.isEmpty)
-
-        model.height = .native
-        await drainMainQueue()
-        XCTAssertEqual(delivered, [.native])
-    }
-
-    func testQueuedOrdinaryHeightChangeStandsDownWhenADragStarts() async {
-        let model = HeightChangesModel()
-        let presentation = PanelHeightResizePresentation()
-        var delivered: [DockPanelHeight] = []
-        let subscription = presentation.nonInteractiveHeightChanges(from: model.$height)
-            .sink { delivered.append($0) }
-        defer { subscription.cancel() }
-
-        model.height = DockPanelHeight(clamping: 80)
-        presentation.isActive = true
-        await drainMainQueue()
-        XCTAssertTrue(delivered.isEmpty)
-
-        presentation.isActive = false
-        await drainMainQueue()
-        XCTAssertTrue(delivered.isEmpty)
-    }
-
-    func testOrdinaryHeightChangesArriveAfterAssignmentWithoutAnInitialLayout() async {
-        let model = HeightChangesModel()
-        let presentation = PanelHeightResizePresentation()
-        var delivered: [DockPanelHeight] = []
-        let subscription = presentation.nonInteractiveHeightChanges(from: model.$height)
-            .sink { height in
-                XCTAssertEqual(model.height, height)
-                delivered.append(height)
-            }
-        defer { subscription.cancel() }
-
-        await drainMainQueue()
-        XCTAssertTrue(delivered.isEmpty)
-        let height = DockPanelHeight(clamping: 80)
-        model.height = height
-        model.height = height
-        XCTAssertTrue(delivered.isEmpty)
-        await drainMainQueue()
-        XCTAssertEqual(delivered, [height])
-    }
-
-    private func drainMainQueue() async {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.main.async { continuation.resume() }
-        }
     }
 
     private func makePanel(size: NSSize = NSSize(width: 400, height: 100)) -> NonConstrainingPanel {

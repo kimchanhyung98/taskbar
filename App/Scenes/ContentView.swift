@@ -125,7 +125,7 @@ struct ContentView: View {
         let feedback = feedbackEntriesByWindowID[item.id]
 
         Group {
-            if item.showsTitle {
+            if item.sameAppCardCount >= 2 {
                 expandedTaskStripChip(item, feedback: feedback)
             } else {
                 compactTaskStripChip(item, feedback: feedback)
@@ -135,7 +135,7 @@ struct ContentView: View {
         .contextMenu {
             taskStripContextMenu(item)
         }
-        .animation(.easeInOut(duration: 0.18), value: item.showsTitle)
+        .animation(.easeInOut(duration: 0.18), value: (item.sameAppCardCount >= 2))
     }
 
     private func expandedTaskStripChip(

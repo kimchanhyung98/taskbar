@@ -64,11 +64,14 @@ enum StartMenuNavigationCommand: Equatable {
 
 enum StartMenuInteraction {
     /// 메뉴는 작업표시줄 위에 배치하고 화면 가용 영역 안으로 위치와 크기를 제한.
-    static func frame(bar: CGRect, visibleScreen: CGRect) -> CGRect {
+    static func frame(bar: CGRect, visibleScreen: CGRect, alignment: TaskbarAlignment = .left) -> CGRect {
         let width = min(640, max(0, visibleScreen.width))
         let bottom = min(max(bar.maxY, visibleScreen.minY), visibleScreen.maxY)
         return CGRect(
-            x: min(max(bar.minX, visibleScreen.minX), visibleScreen.maxX - width),
+            x: min(
+                max(alignment == .center ? bar.midX - width / 2 : bar.minX, visibleScreen.minX),
+                visibleScreen.maxX - width
+            ),
             y: bottom,
             width: width,
             height: min(650, max(0, visibleScreen.maxY - bottom))

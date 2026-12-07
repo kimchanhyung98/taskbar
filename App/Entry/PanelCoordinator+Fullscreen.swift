@@ -110,9 +110,7 @@ extension PanelCoordinator {
     // MARK: - Sync CG fullscreen probe (main thread only, no AX)
 
     private func checkFullscreenViaCGSync() -> Bool {
-        guard let panel = dockPanel else { return false }
-        let screen = panelCurrentScreen(panel: panel)
-        let screenCGFrame = Self.toCGRect(screen)
+        guard let screenCGFrame = currentPanelScreenCGFrame() else { return false }
         let ourPID = pid_t(ProcessInfo.processInfo.processIdentifier)
         guard
             let candidate = WindowLiftCGWindowProbe.frontmostLargeWindow(
@@ -138,9 +136,7 @@ extension PanelCoordinator {
         isFinalSpaceIntentVerdict: Bool = false,
         source: String = "ax"
     ) {
-        guard let panel = dockPanel else { return }
-        // Convert to CG coords on main thread; AX kAXPositionAttribute also uses CG (top-left origin)
-        let screenCGFrame = Self.toCGRect(panelCurrentScreen(panel: panel))
+        guard let screenCGFrame = currentPanelScreenCGFrame() else { return }
         let frontPID = explicitPID ?? lastActiveApplicationPID
         fullscreenProbeGeneration &+= 1
         let probeGeneration = fullscreenProbeGeneration
@@ -444,18 +440,7 @@ extension PanelCoordinator {
         cancelEdgeWake()
 
         dragController.cancelDrag()
-        closeStartMenu()
-        dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
-
-        noteVisibilityChange(visible: false, source: diagnosticFullscreenSource)
-        // 预测路径也是「因全屏而藏」：之后的揭示同样走淡入。
-        lastHideWasForFullscreen = true
-        // 全屏预测的快速隐藏路径不经过 applyPanelVisibility，角标门控要单独通知。
-        onLogicalVisibilityChanged?(false)
-        orderDockSurfaceOut()
-        capsulePanel?.orderOut(nil)
-        startMenu.panel?.orderOut(nil)
-        windowTitleTooltipPanel?.orderOut(nil)
+        orderOutTaskbarPanels()
     }
 
     // MARK: - 切换到全屏空间的预测隐藏（Control+←/→ 与三指水平滑动）
@@ -490,10 +475,8 @@ extension PanelCoordinator {
         // 同步瞬时 orderOut。handoff 在淡出调度后立即返回，输入不被阻塞。
         // 逻辑态立刻置「已藏」：不然本函数末尾的异步 reconcile 会看到 shouldShow=false、
         // panelsAreVisible=true，直接走硬 orderOut 把淡出绕过去。视觉上的 orderOut 等淡出完。
-        noteVisibilityChange(visible: false, source: diagnosticFullscreenSource)
-        lastHideWasForFullscreen = true
-        onLogicalVisibilityChanged?(false)
-        let fadingPanels = [dockGlassBackgroundPanel, dockPanel, capsulePanel].compactMap { $0 }
+        setPanelsLogicallyVisible(false)
+        let fadingPanels = allSpacesPanels
         NSAnimationContext.runAnimationGroup(
             { ctx in
                 ctx.duration = 0.15
@@ -708,8 +691,7 @@ extension PanelCoordinator {
     }
 
     func currentPanelScreenCGFrame() -> CGRect? {
-        guard let panel = dockPanel else { return nil }
-        return Self.toCGRect(panelCurrentScreen(panel: panel))
+        currentScreen.map(Self.toCGRect)
     }
 
     struct FullscreenAXProbe {
@@ -762,8 +744,8 @@ extension PanelCoordinator {
     /// 焦点窗口在别的屏上时，本屏的条问 SkyLight「本屏当前空间是不是原生全屏空间」
     ///（`type == 4`，按显示器隔离、0.13ms/次，`Docs/05`）。读不到 → nil = 「无信息」。
     private func fullscreenVerdictFromSpaceLayout() -> Bool? {
-        guard let panel = dockPanel,
-            let uuid = DisplayIdentity.uuidString(for: panelCurrentScreen(panel: panel)),
+        guard let screen = currentScreen,
+            let uuid = DisplayIdentity.uuidString(for: screen),
             let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid)
         else { return nil }
         return layout.fullscreenSpaceIDs.contains(layout.currentSpaceID)

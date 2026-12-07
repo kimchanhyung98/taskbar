@@ -2,319 +2,433 @@ import AppKit
 import SwiftUI
 import XCTest
 
-/// Continuous bar height: the two clamps plus the native baseline stand in for the old tiers.
-let sampleDockHeights: [DockPanelHeight] = [40, 54, 80].map { DockPanelHeight(clamping: $0) }
-
 final class WindowTitleTooltipTests: XCTestCase {
-    func testDefaultLabelWidthPreservesLegacyRoundingAtEveryHeight() {
-        for height in 32...120 {
+    func testContentAndSlotWidthsAcrossBarHeights() {
+        for height in 24...48 {
             let scale = DockPanelHeight(clamping: CGFloat(height)).scale
-            for title in ["", "A", "Projects", String(repeating: "long title ", count: 20)] {
-                let intrinsic = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale)
-                let legacy = ceil(min(intrinsic, 140 * scale))
-                XCTAssertEqual(ChipPillMetrics.labelWidth(title: title, scale: scale, sizing: .default), legacy)
-                XCTAssertEqual(ChipPillMetrics.width(title: title, scale: scale, sizing: .default), 48 * scale + legacy)
+            for width: CGFloat in [100, 171, 260] {
+                let sizing = ChipLabelSizing(width: WindowLabelWidth(clamping: width))
+                XCTAssertEqual(ChipPillMetrics.slotWidth(showsTitle: true, scale: scale, sizing: sizing), width)
+                let label = ChipPillMetrics.labelWidth(scale: scale, sizing: sizing)
+                XCTAssertGreaterThan(label, 0)
+                XCTAssertEqual(label + 44 * scale, width, accuracy: 0.001)
+                XCTAssertEqual(ChipPillMetrics.slotWidth(showsTitle: false, scale: scale, sizing: sizing), 36 * scale)
+            }
+        }
+        XCTAssertEqual(ChipPillMetrics.chipHeight, DockPanelHeight.native.points)
+        XCTAssertEqual(ChipPillMetrics.iconSlot, 20)
+    }
+
+    @MainActor
+    func testRenderedBadgesStayWithinTheirSizeLimitWhenTextChanges() {
+        let labels = ["1", "12", "99+", "•", "1234567890", "동기화가 필요합니다"]
+        for height: CGFloat in [24, 30, 48] {
+            let scale = DockPanelHeight(clamping: height).scale
+            let host = NSHostingView(rootView: ChipBadgeView(text: labels[0], scale: scale))
+            for text in labels {
+                host.rootView = ChipBadgeView(text: text, scale: scale)
+                let size = host.fittingSize
+                let minimum = text == "•" ? CGFloat(7) : 12
+                XCTAssertEqual(size.height, ceil(minimum * scale), accuracy: 0.01, text)
+                XCTAssertGreaterThanOrEqual(size.width, ceil(minimum * scale) - 0.01, text)
+                XCTAssertLessThanOrEqual(size.width, ceil(20 * scale) + 0.01, text)
             }
         }
     }
 
-    func testAdaptiveAndFixedLabelGeometryIncludesEmptyAndShortTitles() {
-        for height: CGFloat in [32, 40, 54, 63, 120] {
-            let scale = DockPanelHeight(clamping: height).scale
-            for width: CGFloat in [40, 140, 240] {
-                for fixed in [false, true] {
-                    let sizing = ChipLabelSizing(width: WindowLabelWidth(clamping: width), isFixed: fixed)
-                    for title in ["", "A", "Projects", String(repeating: "long title ", count: 20)] {
-                        let intrinsic = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale)
-                        let expectedLabel = ceil(fixed ? width * scale : min(intrinsic, width * scale))
-                        XCTAssertEqual(
-                            ChipPillMetrics.labelWidth(title: title, scale: scale, sizing: sizing),
-                            expectedLabel
+    @MainActor
+    func testIconBadgeOverlayLeavesTheIconCenterVisibleAcrossInsetsAndScales() throws {
+        for height: CGFloat in [24, 30, 48] {
+            let scale = height / 30
+            for displayScale: CGFloat in [1, 2] {
+                for kind in ["pinned", "task-title", "task-icon"] {
+                    let width: CGFloat = kind == "pinned" ? height : (kind == "task-title" ? 171 : 36 * scale)
+                    let iconX: CGFloat = kind == "pinned" ? 5 * scale : (kind == "task-title" ? 6 : 8) * scale
+                    func render(_ badge: String?) throws -> NSBitmapImageRep {
+                        let host = NSHostingView(
+                            rootView:
+                                Color.blue.frame(width: 20 * scale, height: 20 * scale)
+                                .chipBadge(badge, scale: scale)
+                                .padding(.leading, iconX)
+                                .frame(width: width, height: height, alignment: .leading)
+                                .environment(\.colorScheme, .dark).environment(\.displayScale, displayScale)
                         )
-                        XCTAssertEqual(
-                            ChipPillMetrics.labelTruncates(title: title, scale: scale, sizing: sizing),
-                            intrinsic > width * scale
+                        XCTAssertEqual(host.fittingSize.width, ceil(width), accuracy: 0.01)
+                        XCTAssertEqual(host.fittingSize.height, height, accuracy: 0.01)
+                        host.frame = CGRect(x: 0, y: 0, width: width, height: height)
+                        host.layoutSubtreeIfNeeded()
+                        let bitmap = try XCTUnwrap(
+                            NSBitmapImageRep(
+                                bitmapDataPlanes: nil,
+                                pixelsWide: Int(ceil(width * displayScale)),
+                                pixelsHigh: Int(ceil(height * displayScale)),
+                                bitsPerSample: 8,
+                                samplesPerPixel: 4,
+                                hasAlpha: true,
+                                isPlanar: false,
+                                colorSpaceName: .deviceRGB,
+                                bytesPerRow: 0,
+                                bitsPerPixel: 0
+                            )
                         )
-                        let pillWidth = 48 * scale + expectedLabel
-                        XCTAssertEqual(ChipPillMetrics.width(title: title, scale: scale, sizing: sizing), pillWidth)
-                        let card = CGRect(x: 10, y: 20, width: pillWidth + 8 * scale, height: 54 * scale)
-                        let pill = ChipPillMetrics.pillRect(inCard: card, title: title, scale: scale, sizing: sizing)
-                        XCTAssertEqual(pill.width, pillWidth)
-                        XCTAssertEqual(pill.midX, card.midX, accuracy: 0.00001)
-                        XCTAssertEqual(pill.minY, card.minY + 10 * scale, accuracy: 0.00001)
-                        XCTAssertEqual(pill.height, 34 * scale)
-                        let lift = ChipPillMetrics.quietHoverScale(forCardWidth: card.width, scale: scale)
-                        XCTAssertLessThanOrEqual(lift, 1.10)
-                        XCTAssertLessThanOrEqual((lift - 1) * card.width / 2, 3 * scale + 0.00001)
+                        bitmap.size = host.bounds.size
+                        host.cacheDisplay(in: host.bounds, to: bitmap)
+                        return bitmap
+                    }
+                    let original = try render(nil)
+                    for text in ["•", "1", "12", "99+", "ON", "1234567890"] {
+                        let bitmap = try render(text)
+                        let context = "\(kind) height=\(height) displayScale=\(displayScale) text=\(text)"
+                        var badgeBounds = CGRect.null
+                        for y in 0..<bitmap.pixelsHigh {
+                            for x in 0..<bitmap.pixelsWide {
+                                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                                    color.redComponent > 0.8, color.greenComponent < 0.4,
+                                    color.blueComponent < 0.4
+                                else { continue }
+                                badgeBounds = badgeBounds.union(
+                                    CGRect(
+                                        x: CGFloat(x) / displayScale,
+                                        y: CGFloat(y) / displayScale,
+                                        width: 1 / displayScale,
+                                        height: 1 / displayScale
+                                    )
+                                )
+                            }
+                        }
+                        XCTAssertFalse(badgeBounds.isNull, context)
+                        XCTAssertGreaterThanOrEqual(badgeBounds.minY, 0, context)
+                        XCTAssertLessThanOrEqual(badgeBounds.maxY, height / 2 + 0.1, context)
+                        XCTAssertLessThanOrEqual(badgeBounds.maxX, width + 0.1, context)
+                        if text == "•" {
+                            XCTAssertEqual(badgeBounds.maxX, iconX + 21 * scale, accuracy: 1.5 / displayScale, context)
+                            XCTAssertGreaterThan(badgeBounds.minX, iconX + 10 * scale, context)
+                            XCTAssertEqual(badgeBounds.minY, 4 * scale, accuracy: 1.0, context)
+                            XCTAssertLessThanOrEqual(badgeBounds.width, 7 * scale + 1 / displayScale, context)
+                        } else {
+                            XCTAssertEqual(badgeBounds.maxX, iconX + 25 * scale, accuracy: 1.0, context)
+                        }
+                        let centerX = Int(((iconX + 10 * scale) * displayScale).rounded(.down))
+                        let centerY = Int((height / 2 * displayScale).rounded(.down))
+                        XCTAssertEqual(
+                            bitmap.colorAt(x: centerX, y: centerY),
+                            original.colorAt(x: centerX, y: centerY),
+                            context
+                        )
                     }
                 }
             }
         }
     }
 
-    func testFontUsesRenderedSizeRules() {
-        XCTAssertEqual(WindowTitleTextMetrics.font(scale: 0.5).pointSize, 10)
-        XCTAssertEqual(WindowTitleTextMetrics.font(scale: 1).pointSize, 12)
-        XCTAssertEqual(WindowTitleTextMetrics.font(scale: 1.5).pointSize, 18)
-    }
-
-    func testFontUsesRoundedSystemDesign() {
-        XCTAssertTrue(WindowTitleTextMetrics.font(scale: 1).fontName.contains("Rounded"))
-    }
-
-    func testIntrinsicWidthTracksScale() {
-        let title = "activity-list.vue - project"
-        let small = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: 0.5)
-        let regular = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: 1)
-        let large = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: 1.5)
-
-        XCTAssertLessThan(small, regular)
-        XCTAssertLessThan(regular, large)
-    }
-
-    func testInStripTitleWidthTracksTheDockScale() {
-        // 条内标题宽度随任务条缩放，截断判定必须用同一个宽度——两处各写死 140 就会出现
-        // 「看着截断了却不弹 tooltip」（或反之）。这一条只管**条内**那段文字；
-        // 气泡自己的缩放锁在 `testMediumTierKeepsTheNativePixelsAndOtherTiersScaleWholesale`。
-        for tier in sampleDockHeights {
-            XCTAssertEqual(
-                WindowTitleTextMetrics.maximumWidth(for: tier.scale),
-                WindowTitleTextMetrics.maximumWidth * tier.scale,
-                accuracy: 0.001
-            )
+    @MainActor
+    func testAttentionBackgroundPulsesTwiceBeforeItStaysHighlighted() {
+        for time in [0.0, 0.8] {
+            XCTAssertEqual(ChipAttentionBackground.pulseOpacity(elapsed: time), 0.18, accuracy: 0.001)
         }
-        // 中档必须与历史字面值一致。
-        XCTAssertEqual(WindowTitleTextMetrics.maximumWidth(for: 1.0), 140)
-    }
-
-    // 截断判定（`isTruncated` / `needsTooltip`）连同它的三条测试于 2026-08-17 删除：
-    // 那是「标题被截断才弹 tooltip」的门槛，气泡先改成悬停就弹、后又改成只写应用名，
-    // 生产代码里已无调用方。别按旧签名把它们恢复回来。
-}
-
-/// 悬停时 chip 的几何**恒定不动**——应用名 2026-08-16 改成了原生 Dock 那种「图标正上方的
-/// 气泡」，chip 内部不再需要为它腾地方。
-///
-/// 这里以前锁的是 `ChipSubtitleMetrics` 那套位移公式（对着更早的 `VStack(spacing: 2)` 布局
-/// 解方程得来的 `pillHoverShift = 3s - 1 - Hs/2` 之类）。**那个类型和它的整组测试随功能
-/// 一起删除了，不要按旧公式恢复。**
-final class ChipHoverGeometryTests: XCTestCase {
-    private let tiers: [CGFloat] = sampleDockHeights.map(\.scale)
-
-    func testHoverDoesNotMoveAnyGeometry() {
-        for scale in tiers {
-            let rest = ChipHoverVisual.resolve(progress: 0, scale: scale)
-            let hover = ChipHoverVisual.resolve(progress: 1, scale: scale)
-            XCTAssertEqual(
-                rest.bareIconSize,
-                hover.bareIconSize,
-                accuracy: 0.001,
-                "悬停不该缩图标（scale=\(scale)）"
-            )
-            XCTAssertEqual(
-                rest.pillHeight,
-                hover.pillHeight,
-                accuracy: 0.001,
-                "悬停不该缩药丸（scale=\(scale)）"
-            )
-            XCTAssertEqual(
-                rest.pillIconSize,
-                hover.pillIconSize,
-                accuracy: 0.001,
-                "悬停不该缩药丸内的图标（scale=\(scale)）"
-            )
+        for time in [0.4, 1.2] {
+            XCTAssertEqual(ChipAttentionBackground.pulseOpacity(elapsed: time), 0.72, accuracy: 0.001)
+        }
+        for time in [1.6, 4.0] {
+            XCTAssertEqual(ChipAttentionBackground.pulseOpacity(elapsed: time), 0.31, accuracy: 0.001)
         }
     }
 
-    /// 唯一还随悬停变化的量：药丸底与描边的提亮。
-    func testOnlyEmphasisTracksHover() {
-        XCTAssertEqual(ChipHoverVisual.resolve(progress: 0, scale: 1).emphasisProgress, 0)
-        XCTAssertEqual(ChipHoverVisual.resolve(progress: 1, scale: 1).emphasisProgress, 1)
-        XCTAssertEqual(ChipHoverVisual.resolve(progress: 0.5, scale: 1).emphasisProgress, 0.5)
-    }
-
-    func testProgressIsClamped() {
-        XCTAssertEqual(ChipHoverVisual.resolve(progress: -3, scale: 1).progress, 0)
-        XCTAssertEqual(ChipHoverVisual.resolve(progress: 9, scale: 1).progress, 1)
-    }
-
-    func testSizesTrackTheTier() {
-        for scale in tiers {
-            let v = ChipHoverVisual.resolve(progress: 0, scale: scale)
-            XCTAssertEqual(v.bareIconSize, ChipPillMetrics.bareIconSlot * scale, accuracy: 0.001)
-            XCTAssertEqual(v.pillHeight, ChipPillMetrics.boxHeight * scale, accuracy: 0.001)
-            XCTAssertEqual(v.pillIconSize, ChipPillMetrics.iconSlot * scale, accuracy: 0.001)
-        }
-    }
-}
-
-/// 标签变长变短的曲线：条内与面板底板共用同一条贝塞尔，调参字符串解析错了要静默落回默认。
-final class LabelWidthAnimationTests: XCTestCase {
-    func testDefaultCurveIsAValidBezier() {
-        let c = LabelWidthAnimation.defaultCurve
-        XCTAssertGreaterThan(c.duration, 0)
-        XCTAssertTrue((0...1).contains(c.c1x))
-        XCTAssertTrue((0...1).contains(c.c2x))
-    }
-
-    func testParsesTheOverrideString() {
-        XCTAssertEqual(
-            LabelWidthAnimation.parse("300, 0.25, 0.1, 0.25, 1"),
-            LabelWidthAnimation.Curve(duration: 0.3, c1x: 0.25, c1y: 0.1, c2x: 0.25, c2y: 1)
+    func testBubbleMetricsMatchTheMeasuredNativeDockLabel() {
+        let native = WindowTitleTooltipStyle.native
+        XCTAssertEqual(native.height, 26)
+        XCTAssertEqual(native.fontSize, 14)
+        XCTAssertEqual(native.horizontalPadding, 13)
+        XCTAssertEqual(native.tailWidth, 23)
+        XCTAssertEqual(native.tailHeight, 6.5)
+        XCTAssertEqual(native.tipGap, 6.5)
+        XCTAssertEqual(native.maximumWidth, 360)
+        let slope =
+            (native.tailShoulderHalfWidth - native.tailTipHalfWidth)
+            / (native.tailTipDepth - native.tailShoulderDepth)
+        XCTAssertEqual(slope, 1.17, accuracy: 0.05)
+        let extrapolated = native.tailTipDepth + native.tailTipHalfWidth / slope
+        XCTAssertGreaterThan(
+            extrapolated,
+            native.tailHeight,
+            "直边外推必须落在实际尖端之下——差的那截才是圆头"
         )
+        XCTAssertEqual(native.cornerRadius, native.height / 2)
     }
 
-    func testRejectsMalformedOverrides() {
-        XCTAssertNil(LabelWidthAnimation.parse(nil))
-        XCTAssertNil(LabelWidthAnimation.parse(""))
-        XCTAssertNil(LabelWidthAnimation.parse("300,0.25,0.1,0.25"))  // 少一项
-        XCTAssertNil(LabelWidthAnimation.parse("0,0.25,0.1,0.25,1"))  // 时长非正
-        XCTAssertNil(LabelWidthAnimation.parse("300,1.5,0.1,0.25,1"))  // 控制点 x 越界
-        XCTAssertNil(LabelWidthAnimation.parse("300,a,0.1,0.25,1"))  // 非数字
-    }
-}
-
-/// 探针改量卡片矩形之后，tooltip 的锚点契约（pill rect）靠这组常量推出来，
-/// 所以推导必须与渲染用的是同一份数值。
-final class ChipPillMetricsTests: XCTestCase {
-    func testWidthMatchesTheRenderedComposition() {
-        let title = "psd-文件"
-        let scale: CGFloat = 1
-        let titleWidth = min(
-            WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale),
-            WindowTitleTextMetrics.maximumWidth(for: scale)
-        )
-        let expected = (2 * 10 + 22 + 6) * scale + ceil(titleWidth)
-        XCTAssertEqual(ChipPillMetrics.width(title: title, scale: scale), expected, accuracy: 0.001)
-    }
-
-    /// 标签盒宽度是渲染与推导的公共来源：向上取整的受限标题宽，`width` 只在它外面加常量。
-    func testLabelWidthIsTheCeiledCappedIntrinsicWidth() {
-        let title = "psd-文件"
-        let long = String(repeating: "very-long-window-title-", count: 20)
-        for scale in [CGFloat(0.85), 1, 1.15, 1.3] {
-            let intrinsic = WindowTitleTextMetrics.intrinsicWidth(of: title, scale: scale)
-            XCTAssertEqual(
-                ChipPillMetrics.labelWidth(title: title, scale: scale),
-                ceil(min(intrinsic, WindowTitleTextMetrics.maximumWidth(for: scale))),
-                accuracy: 0.001
-            )
-            XCTAssertEqual(
-                ChipPillMetrics.labelWidth(title: long, scale: scale),
-                ceil(WindowTitleTextMetrics.maximumWidth(for: scale)),
-                accuracy: 0.001
-            )
-            XCTAssertFalse(ChipPillMetrics.labelTruncates(title: title, scale: scale))
-            XCTAssertTrue(ChipPillMetrics.labelTruncates(title: long, scale: scale))
-            XCTAssertEqual(
-                ChipPillMetrics.width(title: long, scale: scale)
-                    - ChipPillMetrics.width(title: title, scale: scale),
-                ChipPillMetrics.labelWidth(title: long, scale: scale)
-                    - ChipPillMetrics.labelWidth(title: title, scale: scale),
-                accuracy: 0.001
-            )
-        }
-    }
-
-    func testWidthIsCappedByTheTitleMaximum() {
-        let long = String(repeating: "very-long-window-title-", count: 20)
-        let scale: CGFloat = 1
-        let expected = (2 * 10 + 22 + 6) * scale + ceil(WindowTitleTextMetrics.maximumWidth(for: scale))
-        XCTAssertEqual(ChipPillMetrics.width(title: long, scale: scale), expected, accuracy: 0.001)
-    }
-
-    // MARK: - 安静档悬停放大：按卡宽收敛
-
-    /// **主锁**：图标卡的观感一个像素不变。
-    ///
-    /// 封顶规则在 40pt 卡上算出 1.15，被 `quietHoverScale` 上限截回 1.10 ——
-    /// 收敛只该咬到宽到会挤的卡。四种图标卡（窗口卡 / kept / 消息区 / 中转格）都是这个宽度。
-    func testIconCardKeepsTheAcceptedFullScale() {
-        for tier in sampleDockHeights {
-            let width = ChipPillMetrics.cardWidth * tier.scale
-            XCTAssertEqual(
-                ChipPillMetrics.quietHoverScale(forCardWidth: width, scale: tier.scale),
-                ChipPillMetrics.quietHoverScale,
-                accuracy: 0.0001,
-                "档位 \(tier) 的图标卡必须仍是 1.10"
-            )
-        }
-    }
-
-    /// 任何卡宽下，每侧向外长出的量都不超预算——这才是「不再挤」的直接判据。
-    /// （倍数本身是多少无所谓，用户看见的是边缘位移。）
-    func testNoCardGrowsBeyondTheEdgeBudget() {
-        for tier in sampleDockHeights {
-            let budget = ChipPillMetrics.quietHoverEdgeBudget * tier.scale
-            for base in [40, 60, 96, 140, 168.5, 196, 400] as [CGFloat] {
-                let width = base * tier.scale
-                let s = ChipPillMetrics.quietHoverScale(forCardWidth: width, scale: tier.scale)
-                let growthPerSide = width * (s - 1) / 2
-                XCTAssertLessThanOrEqual(
-                    growthPerSide,
-                    budget + 0.0001,
-                    "卡宽 \(base) 档位 \(tier) 每侧外扩 \(growthPerSide) 超预算"
+    func testBubbleRemeasuresInTheSameTurnWhenTheTitleChanges() {
+        for scheme in [ColorScheme.light, .dark] {
+            func bubble(_ title: String) -> AnyView {
+                AnyView(
+                    WindowTitleTooltipView(title: title, style: .native)
+                        .environment(\.colorScheme, scheme)
                 )
+            }
+            let host = NSHostingView(rootView: bubble("Notes"))
+            let short = host.fittingSize
+            host.rootView = bubble("Adobe Illustrator 2026")
+            let long = host.fittingSize
+            let fresh = NSHostingView(rootView: bubble("Adobe Illustrator 2026")).fittingSize
+            XCTAssertEqual(long.width, fresh.width, accuracy: 0.5, "\(scheme): stale width after a title change")
+            XCTAssertGreaterThan(long.width, short.width + 60, "\(scheme)")
+            XCTAssertEqual(long.height, short.height, accuracy: 0.5, "\(scheme)")
+            host.rootView = bubble(String(repeating: "Long window title ", count: 24))
+            XCTAssertGreaterThan(host.fittingSize.height, long.height * 2)
+
+        }
+    }
+
+    func testShapeExtendsADownwardTailAtTheHorizontalCentre() {
+        let style = WindowTitleTooltipStyle.native
+        let rect = CGRect(x: 0, y: 0, width: 85, height: style.height + style.tailHeight)
+        let box = WindowTitleTooltipShape(style: style).path(in: rect).boundingRect
+        XCTAssertEqual(box.maxY, rect.maxY, accuracy: 0.5, "尖端要顶到形状底边")
+        XCTAssertEqual(box.width, rect.width, accuracy: 0.5, "主体要占满整宽")
+
+        let tip = WindowTitleTooltipShape(style: style).path(in: rect)
+        let nearTip = tip.boundingRect
+        XCTAssertEqual(nearTip.midX, rect.midX, accuracy: 0.5)
+        XCTAssertFalse(
+            tip.contains(CGPoint(x: rect.minX + 2, y: rect.maxY - 1)),
+            "尖角两侧必须是空的，不能是一整条底边"
+        )
+        XCTAssertTrue(
+            tip.contains(CGPoint(x: rect.midX, y: rect.maxY - 1)),
+            "中心那一竖必须还在形状里"
+        )
+    }
+
+    func testHiddenAndTruncatedTitlesNeedAFullTitleTooltip() {
+        let title = "Notes"
+        for fontSize: CGFloat in [10, 12, 16] {
+            let font = WindowTitleTextMetrics.font(size: fontSize)
+            XCTAssertEqual(font, NSFont.systemFont(ofSize: fontSize, weight: .medium))
+            let measured = (title as NSString).size(withAttributes: [.font: font]).width
+            func needsTooltip(_ visibleTitle: String?, width: CGFloat) -> Bool {
+                WindowTitleTextMetrics.needsTooltip(
+                    visibleTitle: visibleTitle,
+                    fontSize: fontSize,
+                    availableWidth: width
+                )
+            }
+            XCTAssertTrue(needsTooltip(nil, width: 80))
+            XCTAssertTrue(needsTooltip(title, width: measured - 1))
+            XCTAssertFalse(needsTooltip(title, width: measured))
+            XCTAssertFalse(needsTooltip("", width: 80))
+        }
+    }
+
+    func testPreviewTargetFollowsRepresentativeTabWithoutChangingSlot() throws {
+        var first = previewRecord("first", cgWindowID: 11, status: .active)
+        var second = previewRecord("second", cgWindowID: 22, status: .minimized)
+        let before = StripItem(members: [first, second])
+        let target = try XCTUnwrap(WindowPreviewTarget(item: before))
+        XCTAssertEqual(target.slotID, "tabgrp-preview")
+        XCTAssertEqual(target.actionWindowID, "first")
+        XCTAssertEqual(target.cgWindowID, 11)
+        XCTAssertEqual(target.pid, 42)
+        XCTAssertTrue(target.isCurrent(in: previewSnapshot([first, second])))
+
+        first.status = .minimized
+        second.status = .active
+        let after = StripItem(members: [first, second])
+        let changed = try XCTUnwrap(WindowPreviewTarget(item: after))
+        XCTAssertEqual(changed.slotID, target.slotID)
+        XCTAssertEqual(changed.actionWindowID, "second")
+        XCTAssertEqual(changed.cgWindowID, 22)
+        XCTAssertFalse(target.isCurrent(in: previewSnapshot([first, second])))
+        XCTAssertTrue(changed.isCurrent(in: previewSnapshot([first, second])))
+    }
+
+    func testPreviewTargetRejectsRemovedReplacedAndInvalidWindows() throws {
+        let original = previewRecord("window", cgWindowID: 11)
+        let target = try XCTUnwrap(WindowPreviewTarget(item: StripItem(record: original)))
+        XCTAssertFalse(target.isCurrent(in: .empty))
+        XCTAssertFalse(target.isCurrent(in: previewSnapshot([previewRecord("window", cgWindowID: 12)])))
+        XCTAssertFalse(target.isCurrent(in: previewSnapshot([previewRecord("window", cgWindowID: 11, pid: 43)])))
+        XCTAssertFalse(
+            target.isCurrent(in: previewSnapshot([previewRecord("window", cgWindowID: 11, groupID: "new-slot")]))
+        )
+        for record in [
+            previewRecord("app-test", cgWindowID: nil, groupID: "app-test"),
+            previewRecord("app-test", cgWindowID: 11, groupID: "app-test"),
+            previewRecord("synthetic", cgWindowID: nil),
+            previewRecord("zero", cgWindowID: 0),
+        ] {
+            let target = WindowPreviewTarget(item: StripItem(record: record))
+            XCTAssertNotNil(target, record.id.rawValue)
+            XCTAssertNil(target?.cgWindowID, record.id.rawValue)
+        }
+        XCTAssertNil(WindowPreviewTarget(item: StripItem(record: previewRecord("no-process", pid: 0))))
+
+    }
+
+    func testPreviewTargetLookupMatchesFullProjectionAcrossTabStatesAndOrder() {
+        let statuses: [WindowStatus] = [.active, .inactive, .minimized, .hidden, .closedPending, .disappeared]
+        let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+        let unrelated = previewRecord("unrelated", cgWindowID: 99, groupID: "other-slot")
+        for firstStatus in statuses {
+            for secondStatus in statuses {
+                for thirdStatus in statuses {
+                    let records = [
+                        previewRecord("first", cgWindowID: 33, status: firstStatus),
+                        previewRecord("second", cgWindowID: 11, status: secondStatus),
+                        previewRecord("third", cgWindowID: 22, status: thirdStatus),
+                    ]
+                    let candidates = records.compactMap { WindowPreviewTarget(item: StripItem(record: $0)) }
+                    for order in orders {
+                        let snapshot = previewSnapshot([
+                            records[order[0]], unrelated, records[order[1]], records[order[2]],
+                        ])
+                        let previous = StripItem.items(from: snapshot).first { $0.id == "tabgrp-preview" }
+                        let expected = previous.flatMap { WindowPreviewTarget(item: $0) }
+                        XCTAssertEqual(
+                            StripItem.members(ofSlotID: "tabgrp-preview", in: snapshot).map(\.id.rawValue),
+                            previous?.memberWindowIDs
+                        )
+                        for candidate in candidates {
+                            XCTAssertEqual(candidate.isCurrent(in: snapshot), candidate == expected)
+                        }
+                    }
+                }
             }
         }
     }
 
-    /// 两张满宽标题卡相邻：放大之后仍要剩得下缝。
-    /// 静息可见缝 = `2 * titledCardInset + chipSpacing` = 10pt，预算 3pt → 至少剩 7pt。
-    func testTwoWidestTitledCardsStillLeaveAVisibleGap() {
-        let scale: CGFloat = 1
-        let longTitle = String(repeating: "very-long-window-title-", count: 20)
-        let cardWidth =
-            ChipPillMetrics.width(title: longTitle, scale: scale)
-            + 2 * ChipPillMetrics.titledCardInset * scale
-        let restingGap = 2 * ChipPillMetrics.titledCardInset * scale + 2  // Style.chipSpacing
-        let s = ChipPillMetrics.quietHoverScale(forCardWidth: cardWidth, scale: scale)
-        let remaining = restingGap - cardWidth * (s - 1) / 2
+    func testPreviewTargetLookupPreservesIndependentSlotsSparseOrderAndIDCollisions() {
+        let first = previewRecord("first", cgWindowID: 22, status: .minimized)
+        let second = previewRecord("second", cgWindowID: 11, status: .hidden)
+        let independent = previewRecord("independent", cgWindowID: nil)
+        let zero = previewRecord("zero", cgWindowID: 0)
+        let otherProcess = previewRecord("other-process", cgWindowID: 44, pid: 43)
+        let equalNumber = previewRecord("same-number", cgWindowID: 22, status: .minimized)
+        let invalidAction = previewRecord("app-window", cgWindowID: 55)
+        let invalidProcess = previewRecord("no-process", cgWindowID: 66, pid: 0)
+        let appSlot = previewRecord("app-fallback", cgWindowID: nil, groupID: "app-fallback")
+        let cases = [
+            [independent, first, second], [first, independent, second], [first, second, independent],
+            [zero, first, second], [first, zero, second], [first, otherProcess, second],
+            [first, equalNumber], [equalNumber, first], [invalidAction, first], [invalidProcess, first],
+            [appSlot, first, second], [first],
+        ]
+        var snapshots = cases.map { previewSnapshot($0) }
+        // 사전에만 있는 창은 제외하고, 누락 ID는 건너뛰며 순서 배열의 중복은 원래대로 보존.
+        var sparse = previewSnapshot([first, second])
+        let unlisted = previewRecord("unlisted", cgWindowID: 77)
+        sparse.windows[unlisted.id] = unlisted
+        sparse.orderedWindowIDs = [WindowID(rawValue: "missing"), second.id, first.id, second.id]
+        snapshots.append(sparse)
+        snapshots.append(DockSnapshot(windows: sparse.windows, orderedWindowIDs: []))
+        snapshots.append(.empty)
 
-        XCTAssertEqual(restingGap, 10, accuracy: 0.001, "静息缝的构成变了，这条判据要跟着重算")
-        XCTAssertGreaterThanOrEqual(
-            remaining,
-            7 - 0.001,
-            "放大后只剩 \(remaining)pt，宽卡又会挤到邻居"
+        for snapshot in snapshots {
+            let previous = StripItem.items(from: snapshot)
+            for slotID in ["tabgrp-preview", "app-fallback", "missing-slot"] {
+                let slot = previous.first { $0.id == slotID }
+                let expected = slot.flatMap { WindowPreviewTarget(item: $0) }
+                XCTAssertEqual(
+                    StripItem.members(ofSlotID: slotID, in: snapshot).map(\.id.rawValue),
+                    slot?.memberWindowIDs ?? []
+                )
+                let candidates = [first, second, otherProcess, equalNumber, unlisted].map { record in
+                    WindowPreviewTarget(
+                        slotID: slotID,
+                        actionWindowID: record.id.rawValue,
+                        cgWindowID: record.id.rawValue.hasPrefix("app-") ? nil : record.cgWindowID,
+                        pid: record.pid
+                    )
+                }
+                for candidate in candidates {
+                    XCTAssertEqual(candidate.isCurrent(in: snapshot), candidate == expected)
+                }
+            }
+        }
+    }
+
+    private func previewRecord(
+        _ id: String,
+        cgWindowID: CGWindowID? = 11,
+        pid: Int32 = 42,
+        groupID: String = "tabgrp-preview",
+        status: WindowStatus = .active
+    ) -> WindowRecord {
+        WindowRecord(
+            id: WindowID(rawValue: id),
+            appID: AppID(rawValue: "test.preview"),
+            pid: pid,
+            bundleIdentifier: "test.preview",
+            title: id,
+            bounds: nil,
+            status: status,
+            cgWindowID: cgWindowID,
+            groupID: groupID
         )
     }
 
-    /// 未读角标的尺寸：中档逐字等于历史字面值，其余档位整体跟着 `scale` 走。
-    ///
-    /// 改成缩放前这四个数是写死的，四个档位一样大——和悬停气泡是同一类漏网。
-    func testBadgeMetricsKeepDotsAndLongTextWithinTheIcon() {
-        XCTAssertEqual(ChipPillMetrics.badgeFontSize, 9)
-        XCTAssertEqual(ChipPillMetrics.badgeMinimumSize, 12)
-        XCTAssertEqual(ChipPillMetrics.badgeDotSize, 7)
-        XCTAssertEqual(ChipPillMetrics.badgeMaximumWidth, 20)
-        XCTAssertEqual(ChipPillMetrics.badgeHorizontalPadding, 2)
-        XCTAssertEqual(ChipPillMetrics.badgeTrailingOffset, 5)
-        XCTAssertEqual(ChipPillMetrics.badgeTopOffset, -3)
-    }
-
-    /// 宽度为 0（还没量到）不能算出 NaN / 无穷大。
-    func testZeroWidthFallsBackToTheCap() {
-        XCTAssertEqual(
-            ChipPillMetrics.quietHoverScale(forCardWidth: 0, scale: 1),
-            ChipPillMetrics.quietHoverScale
+    private func previewSnapshot(_ records: [WindowRecord]) -> DockSnapshot {
+        DockSnapshot(
+            windows: Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) }),
+            orderedWindowIDs: records.map(\.id)
         )
     }
 
-    /// 药丸在卡内水平居中 → midX 直接沿用卡片的；竖向全部来自常量。
-    func testPillRectIsHorizontallyCenteredOnTheCard() {
-        let card = CGRect(x: 100, y: 200, width: 180, height: 52)
-        let rect = ChipPillMetrics.pillRect(inCard: card, title: "psd-文件", scale: 1)
-        XCTAssertEqual(rect.midX, card.midX, accuracy: 0.001)
+    @MainActor
+    func testRenderedLabelKeepsItsAllocatedWidthAfterTitleChanges() {
+        func label(_ title: String) -> WindowChipTitleLabel {
+            WindowChipTitleLabel(title: title, fontSize: 12, width: 133, color: .primary)
+        }
+        let host = NSHostingView(rootView: label("A"))
+        XCTAssertEqual(host.fittingSize.width, 133)
+        host.rootView = label(String(repeating: "Long title ", count: 20))
+        XCTAssertEqual(host.fittingSize.width, 133)
     }
 
-    /// 屏幕坐标 y 向上：静息态药丸顶边 = 卡片顶边下方 `boxTopInset`。
-    func testRestPillRectSitsBoxTopInsetBelowTheCardTop() {
-        let card = CGRect(x: 0, y: 0, width: 180, height: ChipPillMetrics.chipHeight)
-        let rect = ChipPillMetrics.pillRect(inCard: card, title: "psd-文件", scale: 1)
-        XCTAssertEqual(rect.maxY, card.maxY - ChipPillMetrics.boxTopInset, accuracy: 0.001)
-        XCTAssertEqual(rect.height, 34, accuracy: 0.001)
+    @MainActor
+    func testHiddenAppTakesPrecedenceOverMinimizedWindow() throws {
+        let tracker = AppTracker()
+        let window = WindowEntry(
+            cgWindowID: 1,
+            token: "tabgrp-fixture",
+            title: "Notes",
+            bounds: nil,
+            isMinimized: true,
+            isFocused: false,
+            everSeenVisible: true
+        )
+        var app = AppEntry(
+            pid: 100,
+            bundleIdentifier: "test.notes",
+            appName: "Notes",
+            activationPolicy: .regular,
+            executablePath: nil,
+            windowsByID: [1: window],
+            windowOrder: [1],
+            isHidden: true
+        )
+        for (hidden, text) in [(true, "(Notes)"), (false, "[Notes]")] {
+            app.isHidden = hidden
+            tracker.installFixtureForTesting(app)
+            tracker.rebuildSnapshotForTesting()
+            let item = try XCTUnwrap(StripItem.items(from: tracker.snapshot).first)
+            let marked = TaskTitlePresentation(title: item.title, status: item.status, marksWindowState: true)
+            XCTAssertEqual(marked.text, text)
+            XCTAssertTrue(marked.isDimmed)
+        }
     }
 
+    func testVisibilityMarkersFollowTheEffectiveWindowStatus() {
+        for (status, expected, dimmed) in [
+            (WindowStatus.minimized, "[Notes]", true), (.hidden, "(Notes)", true),
+            (.inactive, "Notes", false), (.active, "Notes", false),
+        ] {
+            let marked = TaskTitlePresentation(title: "Notes", status: status.rawValue, marksWindowState: true)
+            XCTAssertEqual(marked.text, expected)
+            XCTAssertEqual(marked.isDimmed, dimmed)
+            let plain = TaskTitlePresentation(title: "Notes", status: status.rawValue, marksWindowState: false)
+            XCTAssertEqual(plain.text, "Notes")
+            XCTAssertFalse(plain.isDimmed)
+        }
+    }
 }
 
 final class ScreenRectReaderTests: XCTestCase {
@@ -328,6 +442,7 @@ final class ScreenRectReaderTests: XCTestCase {
         func forceRun() { action() }
     }
 
+    /// 좌표 전달 예약을 수동 실행해 콜백 교체와 분리 후 취소를 검증.
     private final class Scheduler: ScreenRectDeliveryScheduling {
         struct Scheduled {
             let delay: TimeInterval
@@ -345,7 +460,7 @@ final class ScreenRectReaderTests: XCTestCase {
         func runAll() {
             let tasks = scheduled
             scheduled.removeAll()
-            for task in tasks { task.task.run() }
+            for scheduled in tasks { scheduled.task.run() }
         }
     }
 
@@ -400,11 +515,6 @@ final class ScreenRectReaderTests: XCTestCase {
         XCTAssertTrue(reported.isEmpty, "detach 之后排队的投递必须作废")
     }
 
-    /// 窗口移动 / 换屏必须重新上报。
-    ///
-    /// `layout()` 只在视图树变化时触发，把面板搬到另一块屏或上下移动都不改视图树——
-    /// 于是每张卡缓存的屏幕矩形停在旧位置，气泡会弹到没有任务条的那块屏上
-    /// （owner 2026-08-17 报）。这条锁住"装了观察者、而且拆得掉"。
     func testWindowMovementTriggersAFreshReport() {
         let scheduler = Scheduler()
         var reported: [CGRect] = []
@@ -428,7 +538,6 @@ final class ScreenRectReaderTests: XCTestCase {
         scheduler.runAll()
         XCTAssertFalse(reported.isEmpty, "窗口移动后必须补一次上报")
 
-        // 拆掉之后不能再响，否则观察者会活过视图。
         view.removeFromSuperview()
         reported.removeAll()
         NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
@@ -436,97 +545,4 @@ final class ScreenRectReaderTests: XCTestCase {
         XCTAssertTrue(reported.isEmpty, "已 detach 的探针不该再上报")
     }
 
-    /// 气泡尺寸是 2026-08-17 从原生 macOS 26 Dock 的截图上逐像素量出来的，不是设计出来的。
-    /// 这条锁住那组数——要改先重新截图重新量，别凭手感调。
-    func testBubbleMetricsMatchTheMeasuredNativeDockLabel() {
-        let native = WindowTitleTooltipStyle.native
-        XCTAssertEqual(native.height, 26)
-        XCTAssertEqual(native.fontSize, 14)
-        XCTAssertEqual(native.horizontalPadding, 13)
-        XCTAssertEqual(native.tailWidth, 23)
-        XCTAssertEqual(native.tailHeight, 6.5)
-        XCTAssertEqual(native.tipGap, 6.5)
-        XCTAssertEqual(native.maximumWidth, 360)
-        // 中段直边的斜率（半宽/深度）实测 ≈1.17；圆头存在的证据就是它外推不到底。
-        let slope =
-            (native.tailShoulderHalfWidth - native.tailTipHalfWidth)
-            / (native.tailTipDepth - native.tailShoulderDepth)
-        XCTAssertEqual(slope, 1.17, accuracy: 0.05)
-        let extrapolated = native.tailTipDepth + native.tailTipHalfWidth / slope
-        XCTAssertGreaterThan(
-            extrapolated,
-            native.tailHeight,
-            "直边外推必须落在实际尖端之下——差的那截才是圆头"
-        )
-        // **胶囊，不是圆角矩形**：圆角必须正好是高的一半。
-        XCTAssertEqual(native.cornerRadius, native.height / 2)
-    }
-
-    /// The panel is sized from `fittingSize` in the same turn the title is swapped in. A label
-    /// whose width came from an AppKit view's intrinsic size was still reporting the previous
-    /// title there, and the bubble was cut to the old width (owner, 2026-10-02).
-    func testBubbleRemeasuresInTheSameTurnWhenTheTitleChanges() {
-        for scheme in [ColorScheme.light, .dark] {
-            func bubble(_ title: String) -> AnyView {
-                AnyView(
-                    WindowTitleTooltipView(title: title, style: .native, usesLiquidGlass: false)
-                        .environment(\.colorScheme, scheme)
-                )
-            }
-            let host = NSHostingView(rootView: bubble("Notes"))
-            let short = host.fittingSize
-            host.rootView = bubble("Adobe Illustrator 2026")
-            let long = host.fittingSize
-            let fresh = NSHostingView(rootView: bubble("Adobe Illustrator 2026")).fittingSize
-            XCTAssertEqual(long.width, fresh.width, accuracy: 0.5, "\(scheme): stale width after a title change")
-            XCTAssertGreaterThan(long.width, short.width + 60, "\(scheme)")
-            XCTAssertEqual(long.height, short.height, accuracy: 0.5, "\(scheme)")
-        }
-    }
-
-    /// 尖角必须画在同一条闭合路径里：叠一个三角形会在接缝处交叉出一条横线。
-    /// 这里验证形状确实向下伸出尖角，且尖端落在水平中心。
-    func testShapeExtendsADownwardTailAtTheHorizontalCentre() {
-        let style = WindowTitleTooltipStyle.native
-        let rect = CGRect(x: 0, y: 0, width: 85, height: style.height + style.tailHeight)
-        let box = WindowTitleTooltipShape(style: style).path(in: rect).boundingRect
-        XCTAssertEqual(box.maxY, rect.maxY, accuracy: 0.5, "尖端要顶到形状底边")
-        XCTAssertEqual(box.width, rect.width, accuracy: 0.5, "主体要占满整宽")
-
-        // 尖端所在那一行只剩很窄一条，且居中。
-        let tip = WindowTitleTooltipShape(style: style).path(in: rect)
-        let nearTip = tip.boundingRect
-        XCTAssertEqual(nearTip.midX, rect.midX, accuracy: 0.5)
-        XCTAssertFalse(
-            tip.contains(CGPoint(x: rect.minX + 2, y: rect.maxY - 1)),
-            "尖角两侧必须是空的，不能是一整条底边"
-        )
-        XCTAssertTrue(
-            tip.contains(CGPoint(x: rect.midX, y: rect.maxY - 1)),
-            "中心那一竖必须还在形状里"
-        )
-    }
-}
-
-/// 图标中心间距：原生实测的 42pt，而且和条内实际用的间距是同一个常量。
-///
-///（原来这里还有一整套 `WindowTitleTooltipOwnership` 的用例：谁有资格占用那唯一一块气泡面板、
-/// 跨缝时要不要留着。2026-08-17 把悬停改成「整条一块跟踪区 + 按位置反查」之后，
-/// 气泡只有一个发送方，抢占在结构上不可能发生，那套判定连同用例一起删了；
-/// 缝隙与边界现在锁在 `StripHoverResolutionTests` 里。）
-final class ChipIconPitchTests: XCTestCase {
-    func testIconPitchMatchesTheNativeDock() {
-        XCTAssertEqual(ChipPillMetrics.iconPitch, 42)
-        XCTAssertEqual(
-            ChipPillMetrics.iconPitch,
-            ChipPillMetrics.cardWidth + ChipPillMetrics.chipSpacing
-        )
-    }
-
-    /// The dropped-app grow-in anchors on the icon's visible bottom: the 40pt slot is centred in
-    /// the 54pt card (bottom at 47) and the artwork leaves 3.75pt of it transparent (43.25 / 54).
-    func testDroppedAppGrowAnchorIsTheVisibleIconBottom() {
-        XCTAssertEqual(ChipPillMetrics.visibleIconBottomFraction, 43.25 / 54, accuracy: 0.0001)
-        XCTAssertLessThan(ChipPillMetrics.visibleIconBottomFraction, 1)
-    }
 }

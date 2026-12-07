@@ -43,18 +43,6 @@ enum DebugSwitch: String, CaseIterable, Sendable {
     case handoffActivePrediction = "DOCK_HANDOFF_ACTIVE_PREDICTION"
     /// 动作规划里的「前台判断已过期」守卫
     case staleActiveGuard = "DOCK_STALE_ACTIVE_GUARD"
-    /// 拖动落定动画（DragLandingPlan）
-    case dragLanding = "DOCK_DRAG_LANDING"
-    /// macOS 26 Liquid Glass 底板；=0 退回毛玻璃
-    case liquidGlass = "DOCK_LIQUID_GLASS"
-    /// Fixed-scale background refraction on the taskbar and drawer capsule; =0 disables it.
-    case liquidGlassDockRefraction = "DOCK_LIQUID_GLASS_DOCK_REFRACTION"
-    /// Accepted diagonal system rim lighting; =0 restores the system's vertical light directions.
-    case liquidGlassDiagonalHighlight = "DOCK_LIQUID_GLASS_DIAGONAL_HIGHLIGHT"
-    /// Accepted stronger key/fill lights; =0 preserves the system's native light strength.
-    case liquidGlassHighlightBoost = "DOCK_LIQUID_GLASS_HIGHLIGHT_BOOST"
-    /// Balanced clearance around the strip's end icons; =0 restores the wider end insets.
-    case stripBalancedInsets = "DOCK_STRIP_BALANCED_INSETS"
     /// 桌面 / 全屏空间切换意图监听（session 事件 tap）
     case spaceIntent = "DOCK_SPACE_INTENT"
     /// 原生全屏进入前的预测让位
@@ -77,10 +65,6 @@ enum DebugSwitch: String, CaseIterable, Sendable {
     case menuHoverSuspend = "DOCK_MENU_HOVER_SUSPEND"
     /// 悬停监视精简模式
     case hoverMonitorLean = "DOCK_HOVER_MONITOR_LEAN"
-    /// 任务条整条一块的指针轮询
-    case stripHoverPoll = "DOCK_STRIP_HOVER_POLL"
-    /// 拖动调高时藏掉系统光标、自绘 ▲▼ 面板；=0 不藏也不画
-    case resizeCursor = "DOCK_RESIZE_CURSOR"
     /// Reset a cursor left by another window to the arrow when the pointer enters the bar
     case barArrowCursor = "DOCK_BAR_ARROW_CURSOR"
     /// 按下 chip 的即时按压反馈
@@ -105,8 +89,6 @@ enum DebugSwitch: String, CaseIterable, Sendable {
     case edgehoverTrace = "DOCK_EDGEHOVER_TRACE"
     /// 滚轮横向滚动打印
     case stripWheelTrace = "DOCK_STRIP_WHEEL_TRACE"
-    /// chip 动画 / 气泡追踪
-    case chipAnimTrace = "DOCK_CHIP_ANIM_TRACE"
     /// 只开标签宽度 / 面板宽度的逐帧探针与 relayout 行（不开 hover trace 的 8ms 卡顿采样与指针轮询）
     case labelProbe = "DOCK_LABEL_PROBE"
     /// 空间切换意图追踪
@@ -124,76 +106,24 @@ enum DebugSwitch: String, CaseIterable, Sendable {
     case reconcileAxTimeoutMs = "DOCK_RECONCILE_AX_TIMEOUT_MS"
     /// 启动 seed 探针 AX 超时毫秒（0 = 不限时）
     case seedAxTimeoutMs = "DOCK_SEED_AX_TIMEOUT_MS"
-    /// 拖动落定飞行时长毫秒
-    case dragFlightMs = "DOCK_DRAG_FLIGHT_MS"
-    /// 标签变长变短的布局曲线："ms,c1x,c1y,c2x,c2y"（两侧共用，见 `LabelWidthAnimation`）
-    case labelAnim = "DOCK_LABEL_ANIM"
     /// 窗口清单诊断日志：1 / 0 覆盖 UserDefaults InventoryLog
     case inventoryLog = "DOCK_INVENTORY_LOG"
     /// 实验：三块任务条面板的 NSWindow.Level 原始值
     case panelLevel = "DOCK_PANEL_LEVEL"
-    /// 实验：面板材质名
-    case panelMaterial = "DOCK_PANEL_MATERIAL"
-    /// 实验：面板饱和度
-    case panelSaturation = "DOCK_PANEL_SATURATION"
-    /// 实验：面板厚度档（=1 开）
-    case panelThickness = "DOCK_PANEL_THICKNESS"
-    /// 实验：chip 药丸填充
-    case chipPillFill = "DOCK_CHIP_PILL_FILL"
-    /// 实验：非活动标签颜色
-    case labelInactive = "DOCK_LABEL_INACTIVE"
-    /// 玻璃调参：清透度
-    case liquidGlassClearTint = "DOCK_LIQUID_GLASS_CLEAR_TINT"
-    /// 玻璃调参：白色覆盖
-    case liquidGlassWhiteOverlay = "DOCK_LIQUID_GLASS_WHITE_OVERLAY"
-    /// 玻璃调参：压暗
-    case liquidGlassDimming = "DOCK_LIQUID_GLASS_DIMMING"
-    /// 玻璃调参：描边峰值
-    case liquidGlassBorder = "DOCK_LIQUID_GLASS_BORDER"
-    /// 玻璃调参：描边边缘
-    case liquidGlassBorderEdge = "DOCK_LIQUID_GLASS_BORDER_EDGE"
-    /// 玻璃调参：描边角切
-    case liquidGlassBorderCut = "DOCK_LIQUID_GLASS_BORDER_CUT"
-    /// 玻璃调参：描边角扩散
-    case liquidGlassBorderSpread = "DOCK_LIQUID_GLASS_BORDER_SPREAD"
-    /// 玻璃调参：描边线宽
-    case liquidGlassBorderWidth = "DOCK_LIQUID_GLASS_BORDER_WIDTH"
-    /// 玻璃调参：内描边
-    case liquidGlassBorderInner = "DOCK_LIQUID_GLASS_BORDER_INNER"
-    /// 玻璃调参：背景材质不透明度
-    case liquidGlassBackgroundOpacity = "DOCK_LIQUID_GLASS_BACKGROUND_OPACITY"
-    /// 玻璃调参：窗口模糊半径
-    case liquidGlassWindowBlur = "DOCK_LIQUID_GLASS_WINDOW_BLUR"
-    /// 玻璃调参：内容内缩
-    case liquidGlassContentInset = "DOCK_LIQUID_GLASS_CONTENT_INSET"
-    /// Private `NSGlassEffectView` variant for the plate (default 3 = the Dock's own material); `off` = SwiftUI plate
-    case liquidGlassSystemVariant = "DOCK_LIQUID_GLASS_SYSTEM_VARIANT"
 
     var kind: Kind {
         switch self {
-        case .issueLog, .eventAxAsync, .reconcileSkip, .scanGate, .frontmostCache,
-            .cgSnapshotReuse, .axElementCache, .absentSeatRelease, .skylightFocus, .fastWindowHandle,
-            .badgeTargeted, .badgePause, .minimizeSettleGate, .handoffActiveGrace,
-            .handoffActivePrediction, .staleActiveGuard, .dragLanding, .liquidGlass, .liquidGlassDockRefraction,
-            .liquidGlassDiagonalHighlight, .liquidGlassHighlightBoost, .stripBalancedInsets,
-            .spaceIntent, .fullscreenIntent, .fullscreenSlsVerdict, .overlayWindowWatch, .spaceMembershipRepair,
-            .overlaySpace, .windowLift, .windowLiftAnim, .windowLiftTiles,
-            .menuHoverSuspend, .hoverMonitorLean, .stripHoverPoll, .resizeCursor, .barArrowCursor, .chipPressDown,
-            .titleSettle,
-            .finderReopenEvent:
+        case .issueLog, .eventAxAsync, .reconcileSkip, .scanGate, .frontmostCache, .cgSnapshotReuse, .axElementCache,
+            .absentSeatRelease, .skylightFocus, .fastWindowHandle, .badgeTargeted, .badgePause, .minimizeSettleGate,
+            .handoffActiveGrace, .handoffActivePrediction, .staleActiveGuard, .spaceIntent, .fullscreenIntent,
+            .fullscreenSlsVerdict, .overlayWindowWatch, .spaceMembershipRepair, .overlaySpace, .windowLift,
+            .windowLiftAnim, .windowLiftTiles, .menuHoverSuspend, .hoverMonitorLean, .barArrowCursor, .chipPressDown,
+            .titleSettle, .finderReopenEvent:
             return .killSwitch
-        case .displayTrace, .launchTrace, .chipProbe, .clickTrace,
-            .hoverTrace, .edgehoverTrace, .stripWheelTrace, .chipAnimTrace, .labelProbe,
-            .spaceIntentTrace, .windowLiftTrace, .minimizeAppFallback,
-            .simulateNoDestroy:
+        case .displayTrace, .launchTrace, .chipProbe, .clickTrace, .hoverTrace, .edgehoverTrace, .stripWheelTrace,
+            .labelProbe, .spaceIntentTrace, .windowLiftTrace, .minimizeAppFallback, .simulateNoDestroy:
             return .trace
-        case .reconcileAxTimeoutMs, .seedAxTimeoutMs, .dragFlightMs, .labelAnim, .inventoryLog,
-            .panelLevel, .panelMaterial, .panelSaturation, .panelThickness,
-            .chipPillFill, .labelInactive, .liquidGlassClearTint,
-            .liquidGlassWhiteOverlay, .liquidGlassDimming, .liquidGlassBorder, .liquidGlassBorderEdge,
-            .liquidGlassBorderCut, .liquidGlassBorderSpread, .liquidGlassBorderWidth, .liquidGlassBorderInner,
-            .liquidGlassBackgroundOpacity, .liquidGlassWindowBlur, .liquidGlassContentInset,
-            .liquidGlassSystemVariant:
+        case .reconcileAxTimeoutMs, .seedAxTimeoutMs, .inventoryLog, .panelLevel:
             return .value
         }
     }

@@ -39,10 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var runningApplicationStore = RunningApplicationStore(onActivation: { [badgeStore] bundleID in
         badgeStore.acknowledgeActivation(of: bundleID)
     })
-    private(set) lazy var appMembershipController = AppMembershipController(
-        keptAppStore: keptAppStore,
-        drawerStore: drawerStore
-    )
     private var panelCoordinator: TaskbarScreenOrchestrator?
     private var windowLiftAvoidanceController: WindowLiftAvoidanceController?
     private lazy var launchAtLoginService = LaunchAtLoginService()
@@ -330,8 +326,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         IssueLog.shared.flush()
-        SystemResizeCursor.shared.reset()  // never leave the ▲▼ or a hidden pointer behind us
-        SystemCursorHider.shared.show()
         edgeToggleHotKey?.stop()
         permissionCoordinator?.terminationRequested()
         windowLiftAvoidanceController?.stop()
@@ -537,7 +531,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startTaskbarRuntime() {
-        DiagnosticReport.armFirstActivationSnapshot()
         runningApplicationStore.start()
         startMenuHistorySubscription = settingsStore.$recentAppLimit
             .combineLatest(settingsStore.$recordsAppUsage)
@@ -580,7 +573,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsStore: settingsStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
-            appMembershipController: appMembershipController,
             displayTopologyStore: displayTopologyStore
         )
         panelCoordinator = coordinator

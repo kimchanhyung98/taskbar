@@ -1,128 +1,152 @@
-import AppKit
-import OSLog
-import SwiftUI
-import UniformTypeIdentifiers
+import Foundation
 
-/// One slot in the strip: a concrete window chip, an app-level leading entry,
-/// or a zone divider.
-enum StripEntry: Identifiable, Hashable {
-    case window(StripItem)
-    /// 「在程序坞中保留」的应用：运行时照常窗口卡片；退出后收敛成一个 app 图标留在原位。
-    /// id 恒为 "app-\(bid)"——与 AppTracker rebuildSnapshot() 的无窗口 fallback token 同串，
-    /// 是退出↔占位切换时 live 序连续的命门。
-    case keptApp(bundleID: String)
-    /// 영역 구분선. ID는 고유해야 함.
-    case divider(id: String)
-    /// 从访达拖应用进条时、悬停期让位让出来的那个**空档**（一张卡的宽度，不画任何东西）。
-    /// `key` only makes the id: the app's bundle id in the live zone.
-    ///
-    /// 纯渲染物：不进 `liveOrderIDs` / `appKeyByChipID`（顺序层记住幽灵 id 会为它留缺席锚点），
-    /// 不上报 `ChipFramePreferenceKey`（`chipFrames` 是落点判定 `StripBlockLanding` 自己的输入，
-    /// 空档进去就会自我锚定、指针一动就抖），也不上报悬停帧、
-    /// 不挂菜单和手势。注入点在 `makeProjection` 的顺序层与多屏过滤**之后**（同多屏过滤的规矩）。
-    ///
-    /// 不画半透明图标副本：系统拖放期间 macOS 自己已经在光标下画着那个应用的图标，
-    /// 再画一份就是两个图标；原生 Dock 同样是「系统拖影 + 空档」。
-    case externalDropGhost(key: String)
+/// 고정 앱이 많아도 작업 영역을 확보하고, 가운데 정렬에서는 실제 버튼이 차지하는 폭만 사용.
+struct StripAreaWidths {
+    let pinned: CGFloat
+    let tasks: CGFloat
+    let sideMargin: CGFloat
 
-    var id: String {
-        switch self {
-        case let .window(item): return item.id
-        case let .keptApp(bid): return "app-\(bid)"
-        case let .divider(id): return id
-        case let .externalDropGhost(key): return "extghost-\(key)"
-        }
+    init(
+        alignment: TaskbarAlignment,
+        overflowMode: TaskbarOverflowMode,
+        barWidth: CGFloat,
+        barHeight: CGFloat,
+        pinnedCount: Int,
+        taskCount: Int,
+        taskSlot: CGFloat
+    ) {
+        let available = max(0, barWidth - barHeight)
+        var reserved = taskCount > 0 ? taskSlot : 0
+        if overflowMode == .menu && taskCount > 1 { reserved += barHeight }
+        pinned = min(available - min(available / 2, reserved), CGFloat(pinnedCount) * barHeight)
+        let remaining = available - pinned
+        tasks = alignment == .center ? min(remaining, CGFloat(taskCount) * taskSlot) : remaining
+        sideMargin = (remaining - tasks) / 2
     }
 }
 
+/// 현재 화면과 데스크톱에 표시할 창만 결합. 저장된 창 순서와 고정 위치 유지.
+struct StripButtons {
+    let combines: Bool
+    let tasks: [StripItem]
+    let membersByApp: [String: [StripItem]]
+
+    init(projection: StripProjection, mode: TaskbarCombineMode, taskAreaWidth: CGFloat, taskSlot: CGFloat) {
+        switch mode {
+        case .always: combines = true
+        case .never: combines = false
+        case .whenFull: combines = CGFloat(projection.tasks.count) * taskSlot > taskAreaWidth
+        }
+        guard combines else {
+            tasks = projection.tasks
+            membersByApp = [:]
+            return
+        }
+        membersByApp = Dictionary(grouping: projection.tasks) { $0.bundleIdentifier ?? $0.appID }
+        var represented = Set(projection.pinnedBundleIDs)
+        tasks = projection.tasks.filter { represented.insert($0.bundleIdentifier ?? $0.appID).inserted }
+    }
+
+    func members(of item: StripItem) -> [StripItem] {
+        membersByApp[item.bundleIdentifier ?? item.appID] ?? []
+    }
+}
+
+struct StripOverflowLayout: Equatable {
+    let visibleCount: Int
+    let hiddenCount: Int
+
+    init(itemCount: Int, availableWidth: CGFloat, itemWidth: CGFloat, menuWidth: CGFloat) {
+        let count = max(0, itemCount)
+        let width = availableWidth.isFinite ? max(0, availableWidth) : 0
+        guard itemWidth.isFinite, itemWidth > 0 else {
+            visibleCount = 0
+            hiddenCount = count
+            return
+        }
+        if CGFloat(count) * itemWidth <= width {
+            visibleCount = count
+        } else {
+            let reserved = menuWidth.isFinite ? max(0, menuWidth) : width
+            let capacity = min(CGFloat(count), max(0, width - reserved) / itemWidth)
+            visibleCount = Int(capacity.rounded(.down))
+        }
+        hiddenCount = count - visibleCount
+    }
+}
+
+/// 화면별 작업을 걸러도 정렬 저장소에는 항상 모든 화면의 작업 순서를 전달.
 struct StripProjection {
-    var drawerBundleIDs: [String] = []
-    var otherDisplayIDs: Set<String> = []
+    let pinnedBundleIDs: [String]
     let snapshotItems: [StripItem]
-    let snapshotBundleIDs: Set<String>
-    let hiddenBundleIDs: Set<String>
-    let liveNatural: [StripEntry]
+    let tasks: [StripItem]
     let liveOrderIDs: [String]
     let appKeyByChipID: [String: String]
-    /// 每张窗口卡最终显示的标签（去掉应用名后缀 + 同组公共段，issue #41）。
-    /// 按**这条 bar 上实际显示的卡**算出来的，所以只能来自投影层，不能在 `StripItem` 里算。
+    let otherDisplayIDs: Set<String>
     let labelTitleByChipID: [String: String]
-    let entries: [StripEntry]
-    let layoutKeys: [StripLayoutKey]
-    let draggingID: String?
-    /// 每个 app 在常规区**最靠左**那张卡的 entry id——未读角标只画在这一张上
-    /// 같은 앱의 여러 창에 배지를 중복 표시하지 않음.
     let badgeEntryIDByBundle: [String: String]
-    /// Chips that draw the front-window bar this round (`FrontWindowIndicatorDecision`).
     let frontWindowChipIDs: Set<String>
 
-    func hasRealWindow(bundleID: String) -> Bool {
-        snapshotItems.contains {
-            $0.bundleIdentifier == bundleID && !$0.isAppLevelFallback
+    /// 전체 순서를 먼저 확정한 뒤 화면·데스크톱 필터와 표시용 제목·배지 대상 계산.
+    init(
+        snapshotItems: [StripItem],
+        pinnedBundleIDs: [String],
+        displayFilter: StripDisplayFilter,
+        noWindowHome: [String: String],
+        heldTitles: [String: String],
+        frontWindowChipIDs: Set<String>,
+        order: ([String], [String: String]) -> [String],
+        displayName: (String) -> String
+    ) {
+        self.snapshotItems = snapshotItems
+        self.pinnedBundleIDs = pinnedBundleIDs
+        self.frontWindowChipIDs = frontWindowChipIDs
+        let pinned = Set(pinnedBundleIDs)
+        var seen = Set<String>()
+        let live = snapshotItems.filter { item in
+            guard seen.insert(item.id).inserted else { return false }
+            return !item.isAppLevelFallback || !FinderTaskbarPolicy.isFinder(item.bundleIdentifier)
+                || FinderTaskbarPolicy.showsAppLevelEntry(isKept: pinned.contains(FinderTaskbarPolicy.bundleID))
         }
-    }
-
-    func item(forID id: String) -> StripItem? {
-        guard let entry = liveNatural.first(where: { $0.id == id }),
-            case let .window(item) = entry
-        else { return nil }
-        return item
-    }
-
-    func liveChipIDs(bundleID: String) -> [String] {
-        entries.compactMap { entry -> String? in
-            guard case let .window(item) = entry,
-                item.bundleIdentifier == bundleID,
-                !item.isAppLevelFallback
-            else { return nil }
-            return item.id
+        liveOrderIDs = live.map(\.id)
+        appKeyByChipID = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0.bundleIdentifier ?? $0.appID) })
+        let byID = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0) })
+        let ordered = order(liveOrderIDs, appKeyByChipID).compactMap { byID[$0] }
+        var otherDisplay: Set<String> = []
+        tasks = ordered.filter { item in
+            let home = item.bundleIdentifier.flatMap { noWindowHome[$0] } ?? item.displayUUID
+            guard
+                displayFilter.shows(
+                    item.isAppLevelFallback
+                        ? .runningWithoutWindow(displayUUID: home) : .window(displayUUID: item.displayUUID)
+                )
+            else {
+                otherDisplay.insert(item.id)
+                return false
+            }
+            return true
         }
-    }
+        otherDisplayIDs = otherDisplay
 
-    /// 该 app 在 live 区占了位置的**所有卡**，显示序，**不排除 app 级兜底卡与 `.keptApp` 占位**。
-    ///
-    /// 和 `liveChipIDs` 是两个口径，不要合并：那个回答「载体该画哪张窗口卡」，
-    /// 这个回答「条上哪张卡要让位」。兜底卡和占位卡画不成载体，但它们实实在在占着一格——
-    /// 早先两个问题共用前一个口径，`keepPlacement` 路径就永远不让位（双影，owner 2026-08-18）。
-    func liveEntryIDs(bundleID: String) -> [String] {
-        entries.compactMap { entry -> String? in
-            switch entry {
-            case let .window(item):
-                return item.bundleIdentifier == bundleID ? item.id : nil
-            case let .keptApp(bid):
-                return bid == bundleID ? entry.id : nil
-            default:
-                return nil
+        var groups: [String: [(id: String, title: String)]] = [:]
+        var badges: [String: String] = [:]
+        for item in tasks {
+            let name = item.bundleIdentifier.map(displayName) ?? item.appID
+            let raw = item.isAppLevelFallback ? name : heldTitles[item.id] ?? item.title
+            let title = WindowDisplayTitle.resolve(rawTitle: raw, fallbackName: name)
+            let label = WindowDisplayTitle.trimmingAppNameSuffix(title, appName: name)
+            groups[item.bundleIdentifier ?? item.appID, default: []].append((item.id, label))
+            // 고정 앱은 런처에, 나머지 앱은 첫 표시 작업에만 배지 배정.
+            if let id = item.bundleIdentifier, !pinned.contains(id), badges[id] == nil {
+                badges[id] = item.id
             }
         }
-    }
-}
-
-// MARK: - Layout Animation Key
-
-struct StripLayoutKey: Equatable {
-    let id: String
-    let form: Form
-
-    enum Form: Equatable { case zero, single, multi, launcher }
-
-    init(_ entry: StripEntry) {
-        id = entry.id
-        switch entry {
-        case let .window(item):
-            if item.isAppLevelFallback {
-                form = .zero
-            } else if item.showsTitle {
-                form = .multi
-            } else {
-                form = .single
-            }
-        case .keptApp:
-            form = .launcher  // fixed-size kept-app icon chip
-        case .divider:
-            form = .launcher  // fixed-size separator, no animation form change
-        case .externalDropGhost:
-            form = .launcher  // 一张卡的宽度，和保留占位同形
+        var labels: [String: String] = [:]
+        for group in groups.values {
+            let trimmed = StripSharedAffixTrim.trimmingSharedAffixes(group.map(\.title))
+            for (item, label) in zip(group, trimmed) { labels[item.id] = label }
         }
+        labelTitleByChipID = labels
+        badgeEntryIDByBundle = badges
     }
 }

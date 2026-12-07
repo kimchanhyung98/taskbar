@@ -41,6 +41,7 @@ struct SettingsWindowContent: View {
 
     @State private var presentedAlert: SettingsAlert?
     @State private var confirmsHistoryDeletion = false
+    @State private var heightToken: UInt64?
 
     var body: some View {
         Group {
@@ -100,8 +101,6 @@ struct SettingsWindowContent: View {
                     // Headers as `Text`: Scripts/check_localization.py scans `Text(` literals,
                     // not `Section(`.
                     Section {
-                        frontWindowBarToggle
-                            .toggleStyle(.switch)
                         showsBadgesToggle
                             .toggleStyle(.switch)
                         badgeAttentionToggle
@@ -150,15 +149,6 @@ struct SettingsWindowContent: View {
                 }
                 settingsSection("Taskbar") {
                     settingsGroup {
-                        groupRow {
-                            Text("Mark the active window with a bar")
-                        } control: {
-                            frontWindowBarToggle
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                                .labelsHidden()
-                        }
-                        Divider().opacity(0.5)
                         showsBadgesToggle
                             .toggleStyle(.switch)
                             .controlSize(.small)
@@ -243,9 +233,7 @@ struct SettingsWindowContent: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Section {
-                    fixedWindowLabelWidthToggle
-                        .toggleStyle(.switch)
-                    windowLabelWidthControls
+                    taskbarControls
                 } header: {
                     Text("Customization")
                 }
@@ -261,16 +249,7 @@ struct SettingsWindowContent: View {
                 }
                 settingsSection("Customization") {
                     settingsGroup {
-                        groupRow {
-                            Text("Fixed window label width")
-                        } control: {
-                            fixedWindowLabelWidthToggle
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                                .labelsHidden()
-                        }
-                        Divider().opacity(0.5)
-                        windowLabelWidthControls
+                        taskbarControls
                             .padding(.vertical, 11)
                     }
                 }
@@ -306,20 +285,100 @@ struct SettingsWindowContent: View {
         )
     }
 
-    private var fixedWindowLabelWidthToggle: some View {
-        Toggle(
-            "Fixed window label width",
-            isOn: binding(
-                get: { store.fixedWindowLabelWidth },
-                set: coordinator.setFixedWindowLabelWidth
+    @ViewBuilder
+    private var taskbarControls: some View {
+        Group {
+            Picker(
+                "Taskbar alignment",
+                selection: binding(get: { store.taskbarAlignment }, set: store.setTaskbarAlignment)
+            ) {
+                Text("Left").tag(TaskbarAlignment.left)
+                Text("Center").tag(TaskbarAlignment.center)
+            }
+            HStack {
+                Text("Taskbar Size")
+                Spacer()
+                Slider(
+                    value: Binding(
+                        get: { Double(store.dockPanelHeight.points) },
+                        set: { coordinator.setTaskbarHeight(DockPanelHeight(clamping: $0), token: heightToken) }
+                    ),
+                    in: Double(DockPanelHeight.minimum)...Double(DockPanelHeight.maximum),
+                    step: 1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            heightToken = coordinator.beginTaskbarHeightEditing()
+                        } else {
+                            coordinator.endTaskbarHeightEditing(token: heightToken)
+                            heightToken = nil
+                        }
+                    }
+                ).frame(width: 130).accessibilityLabel(Text("Taskbar Size"))
+                Text(verbatim: "\(Int(store.dockPanelHeight.points)) pt").monospacedDigit()
+            }
+            IntegerSettingRow(
+                title: String(localized: "Taskbar transparency"),
+                value: store.taskbarTransparency,
+                bounds: 0...100,
+                unit: "%",
+                set: store.setTaskbarTransparency
             )
-        )
+            Toggle(
+                "Use glass backgrounds",
+                isOn: binding(get: { store.usesGlassBackground }, set: store.setUsesGlassBackground)
+            )
+            Picker(
+                "Combine taskbar buttons",
+                selection: binding(get: { store.taskbarCombineMode }, set: store.setTaskbarCombineMode)
+            ) {
+                Text("Always combine").tag(TaskbarCombineMode.always)
+                Text("When the taskbar is full").tag(TaskbarCombineMode.whenFull)
+                Text("Never combine").tag(TaskbarCombineMode.never)
+            }
+            Toggle(
+                "Keep windows from the same app together",
+                isOn: binding(get: { store.groupTasksByApp }, set: store.setGroupTasksByApp)
+            )
+            .disabled(store.taskbarCombineMode == .always)
+            Toggle(
+                "Show task titles",
+                isOn: binding(
+                    get: { store.taskbarCombineMode != .always && store.showsTaskTitles },
+                    set: store.setShowsTaskTitles
+                )
+            )
+            .disabled(store.taskbarCombineMode == .always)
+            windowLabelWidthControls
+                .disabled(store.taskbarCombineMode == .always || !store.showsTaskTitles)
+            IntegerSettingRow(
+                title: String(localized: "Title font size"),
+                value: store.titleFontSize,
+                bounds: 10...16,
+                unit: "pt",
+                set: store.setTitleFontSize
+            )
+            .disabled(store.taskbarCombineMode == .always || !store.showsTaskTitles)
+            Toggle(
+                "Mark minimized and hidden windows",
+                isOn: binding(get: { store.marksWindowState }, set: store.setMarksWindowState)
+            )
+        }
+        Picker(
+            "When tasks don’t fit",
+            selection: binding(get: { store.taskbarOverflowMode }, set: store.setTaskbarOverflowMode)
+        ) {
+            ForEach(TaskbarOverflowMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+        }
+        .onDisappear {
+            coordinator.endTaskbarHeightEditing(token: heightToken)
+            heightToken = nil
+        }
     }
 
     private var windowLabelWidthControls: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Window label width")
+                Text("Task width")
                 Spacer(minLength: 8)
                 Button("Reset") { coordinator.setWindowLabelWidth(.default) }
                     .controlSize(.small)
@@ -643,13 +702,6 @@ struct SettingsWindowContent: View {
         )
     }
 
-    private var frontWindowBarToggle: some View {
-        Toggle(
-            "Mark the active window with a bar",
-            isOn: binding(get: { store.frontWindowBar }, set: store.setFrontWindowBar)
-        )
-    }
-
     /// 重开首次引导（那扇写系统 Dock 推荐设置的窗）。2026-09-01 从状态栏菜单搬来
     /// （owner 拍板）：它是"打开另一个界面"的入口，不是随手切的开关。
     /// 放「通用」页分组框下面——框里是设置，它是入口。
@@ -917,9 +969,6 @@ private struct SettingsAlert: Identifiable {
 // App-only half of `DiagnosticReport`: the pure struct is also compiled into the test target,
 // which has neither the glass bridge nor the panels.
 extension DiagnosticReport {
-    /// Variants read back for the report; the Dock's own material has been seen at 2 and at 3.
-    static let reportedVariants = 0...6
-
     /// Main thread, from a user action only — the variant read-back builds throwaway windows,
     /// which must not happen inside a SwiftUI update.
     static func collect(appVersion: String?) -> DiagnosticReport {
@@ -936,118 +985,13 @@ extension DiagnosticReport {
             displays: NSScreen.screens.map {
                 "\(Int($0.frame.width))x\(Int($0.frame.height))@\(Int($0.backingScaleFactor))x"
             },
-            glassPath: glassPath(),
-            glassComposite: glassComposite(),
-            glassRefresh: TEDockGlassSupportsWindowStateRefresh()
-                ? "supported" : "unsupported (no _windowChangedKeyState)",
-            glassTint: UserDefaults.standard.object(forKey: "NSGlassTintAmount").map { "\($0)" },
-            glassVariants: glassVariantReadings(),
-            glassPanels: livePanelReadings(),
-            glassPanelsAtFirstActivation: panelsAtFirstActivation
+            glassPath: "standard visual effect",
+            glassComposite: "single panel",
+            glassRefresh: "not used",
+            glassTint: nil,
+            glassVariants: [],
+            glassPanels: []
         )
-    }
-
-    /// Hidden panels stay listed: an auto-hidden bar reads "none" otherwise, which looks like
-    /// "no glass" — the very thing this line exists to tell apart.
-    private static func livePanelReadings() -> [GlassReading] {
-        NSApp.windows
-            .filter { $0 is DockLiquidGlassPanel }
-            .map { window in
-                GlassReading(
-                    label: "\(Int(window.frame.width))x\(Int(window.frame.height))"
-                        + (window.isVisible ? "" : " hidden"),
-                    reading: window.contentView?.layer.flatMap { TEDockGlassDescribeLayer($0) },
-                    state: glassState(of: window)
-                )
-            }
-    }
-
-    private static var panelsAtFirstActivation: [GlassReading]?
-    private static var firstActivationObserver: NSObjectProtocol?
-
-    /// Records the live panels the first time the app becomes active with the bar up. AppKit posts
-    /// `willBecomeActive` before it re-samples the window state into the glass (on 27.0 the
-    /// re-sample lands after `didBecomeActive`; `scratch/order_probe.swift`), so this is a reading
-    /// the activation has not touched yet. One shot, for those panels only — later faults and
-    /// panels rebuilt after a display change are not covered. An activation before the bar
-    /// exists (permission onboarding) is skipped, not consumed.
-    static func armFirstActivationSnapshot() {
-        guard firstActivationObserver == nil, panelsAtFirstActivation == nil else { return }
-        firstActivationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            let panels = livePanelReadings()
-            guard !panels.isEmpty else { return }
-            panelsAtFirstActivation = panels
-            if let observer = firstActivationObserver { NotificationCenter.default.removeObserver(observer) }
-            firstActivationObserver = nil
-        }
-    }
-
-    /// The window state baked into a system-variant plate, told apart by two never-shown windows
-    /// of the plate's own size: a plain `NSWindow` (inactive) and a `DockLiquidGlassPanel` (its
-    /// predicates answer active). Nil for panels on another material.
-    private static func glassState(of window: NSWindow) -> GlassState? {
-        guard let variant = DockGlassPresentation.activeSystemVariant,
-            let plate = DockGlassPresentation.systemVariantGlassViews(in: window).first,
-            let reading = plate.layer.flatMap({ TEDockGlassDescribeLayer($0) })
-        else { return nil }
-        let size = plate.bounds.size
-        return classify(
-            reading: reading,
-            inactive: referenceReading(variant: variant, size: size, activePredicates: false),
-            active: referenceReading(variant: variant, size: size, activePredicates: true)
-        )
-    }
-
-    /// `TEDockGlassDescribeVariant` at a chosen size and window class. Main thread, from a user
-    /// action only: it builds a throwaway window.
-    private static func referenceReading(variant: Int, size: NSSize, activePredicates: Bool) -> String? {
-        guard #available(macOS 26.0, *), size.width > 0, size.height > 0 else { return nil }
-        let frame = NSRect(origin: .zero, size: size)
-        let window: NSWindow =
-            activePredicates
-            ? DockLiquidGlassPanel(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-            : NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let glass = NSGlassEffectView(frame: frame)
-        glass.contentView = NSView(frame: frame)
-        guard TEDockGlassSetSystemVariant(glass, variant) else { return nil }
-        window.contentView = NSView(frame: frame)
-        window.contentView?.addSubview(glass)
-        window.contentView?.layoutSubtreeIfNeeded()
-        window.displayIfNeeded()
-        // The live plate re-samples once after attach (`DockSystemGlassEffectView`); mirror it so
-        // the reference is what that plate would read, not what a plain view reads.
-        _ = TEDockGlassRefreshWindowState(glass)
-        return glass.layer.flatMap { TEDockGlassDescribeLayer($0) }
-    }
-
-    /// `glassPath` is the configuration; this is what the running bar actually got. The glass
-    /// composite exists exactly when its background panel does (`PanelCoordinator.usesLiquidGlass`),
-    /// and that panel keeps its view for the bar's whole life, so counting those windows is the
-    /// same answer every unit would give.
-    private static func glassComposite() -> String {
-        guard DockGlassPresentation.shouldAttemptTaskbarComposite else { return "off (frosted path)" }
-        let backgrounds = NSApp.windows.filter { $0.contentView is DockTaskbarLiquidGlassBackgroundView }.count
-        guard backgrounds > 0 else { return "down (bar on the frosted fallback)" }
-        return "up (\(backgrounds) background panel\(backgrounds == 1 ? "" : "s"))"
-    }
-
-    private static func glassPath() -> String {
-        guard DockGlassPresentation.shouldAttemptTaskbarComposite else { return "frosted" }
-        if let variant = DockGlassPresentation.activeSystemVariant { return "variant \(variant)" }
-        return DockGlassPresentation.configuration.systemVariant == nil
-            ? "swiftui clear (variant switched off)"
-            : "swiftui clear (no variant selector)"
-    }
-
-    private static func glassVariantReadings() -> [GlassReading] {
-        guard TEDockGlassSupportsSystemVariant() else { return [] }
-        return reportedVariants.map { GlassReading(label: "\($0)", reading: TEDockGlassDescribeVariant($0)) }
     }
 
     private static func hardwareModel() -> String? {
@@ -1082,5 +1026,30 @@ private struct DiagnosticsReportTextView: NSViewRepresentable {
         guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
         textView.string = text
         textView.scrollToBeginningOfDocument(nil)
+    }
+}
+
+struct IntegerSettingRow: View {
+    let title: String
+    let value: Int
+    let bounds: ClosedRange<Int>
+    var unit = ""
+    let set: (Int) -> Void
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Slider(
+                value: Binding(get: { Double(value) }, set: { set(Int($0.rounded())) }),
+                in: Double(bounds.lowerBound)...Double(bounds.upperBound),
+                step: 1
+            )
+            .frame(width: 130)
+            .accessibilityLabel(Text(title))
+            Text(verbatim: unit.isEmpty ? "\(value)" : "\(value) \(unit)")
+                .monospacedDigit()
+                .frame(minWidth: 56, alignment: .trailing)
+        }
     }
 }

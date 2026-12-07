@@ -2,11 +2,9 @@ import XCTest
 
 @testable import Taskbar
 
-/// 抽屉整块拖进任务条的落点判定。改造前用的是整帧 `contains`，实测（2026-08-18 拖拽日志）
-/// 首次落点 100% 退化成「落到末尾」——因为转正判定框故意伸到条上沿之外 16pt，
-/// 而在条外整帧命中永远失败。这里钉的就是「**只看 x、永远给得出答案**」。
+/// 막대 밖 16pt 허용 영역과 항목 사이 간격에서도 x 좌표로 삽입 위치 결정.
 final class StripBlockLandingTests: XCTestCase {
-    /// live 区三张原生间距的卡：宽 40、间距 2，中心在 20 / 62 / 104。
+    /// 너비 40pt·간격 2pt인 항목 세 개. 중심 x 좌표는 20·62·104.
     private let live: [String: CGRect] = [
         "a": CGRect(x: 0, y: 0, width: 40, height: 54),
         "b": CGRect(x: 42, y: 0, width: 40, height: 54),
@@ -25,61 +23,111 @@ final class StripBlockLandingTests: XCTestCase {
         XCTAssertEqual(hit(70), "b>")
     }
 
-    /// **本轮的核心**：条上沿之外、卡与卡之间的 2pt 缝、消息区/文件夹区上方——
-    /// 这些位置以前一律"没有目标"，整块就原地不动或落到末尾。现在都要给出最近的插入位。
+    /// 항목 사이 2pt 간격과 영역 바깥에서도 가장 가까운 삽입 위치 반환.
     func testEveryPointerPositionResolvesToASlot() {
         for x in stride(from: CGFloat(-200), through: 400, by: 1) {
             XCTAssertNotEqual(hit(x), "nil", "x=\(x) 必须能落位")
         }
     }
 
-    /// 缝里按到卡中心的距离取近：缝正中偏左归左卡的右边、偏右归右卡的左边——
-    /// 两者其实是**同一个插入位**，所以缝里怎么判都不会跳格。
+    /// 간격 양쪽의 판정이 왼쪽 항목 뒤·오른쪽 항목 앞인 같은 삽입 위치를 가리킴.
     func testTheGapResolvesToTheSameInsertionSlotFromEitherSide() {
         XCTAssertEqual(hit(40.9), "a>")
         XCTAssertEqual(hit(43.1), "b<")
     }
 
-    /// 光标远在 live 区左边（压在消息区/文件夹区上）→ 插到最左那张卡**之前**，
-    /// 不是末尾。缝要开在看得见、且贴近手指那一侧。
+    /// 항목 영역 왼쪽에서는 첫 항목 앞에 삽입.
     func testFarLeftInsertsBeforeTheFirstCard() {
         XCTAssertEqual(hit(-500), "a<")
     }
 
-    /// 远在右边 → 最右那张卡之后。
+    /// 항목 영역 오른쪽에서는 마지막 항목 뒤에 삽입.
     func testFarRightInsertsAfterTheLastCard() {
         XCTAssertEqual(hit(9999), "c>")
     }
 
-    /// y 完全不参与：判定发生在条上沿之上 16pt 的容差带里也必须有答案。
-    /// （用一组 y 落在条外的帧来表达——只要 x 对得上就该命中。）
+    /// 막대 위 16pt 허용 영역에서도 삽입 가능하도록 y 좌표 영향 배제.
     func testVerticalPositionIsIrrelevantByConstruction() {
-        // target 的签名里根本没有 y，这条用「同样的 x 得到同样的结果」把它固化下来。
+        // 세로 위치만 바꾼 프레임에도 동일한 x 좌표의 삽입 결과 유지.
         let shifted = live.mapValues { $0.offsetBy(dx: 0, dy: 500) }
         for x in stride(from: CGFloat(-50), through: 200, by: 7) {
             XCTAssertEqual(hit(x, shifted), hit(x), "x=\(x) 的落位不该受纵向位置影响")
         }
     }
 
-    /// 还没量到的帧不参与，否则原点附近会凭空多一个落位。
+    /// 측정되지 않은 프레임은 원점 부근의 가짜 삽입 위치를 만들지 않음.
     func testUnmeasuredFramesAreIgnored() {
         XCTAssertEqual(hit(500, ["ghost": .zero]), "nil")
         XCTAssertEqual(hit(50, ["a": live["a"]!, "ghost": .zero]), "a>")
     }
 
-    /// live 区真的空了才返回 nil（那时调用方本来也无处可插）。
+    /// 삽입할 항목이 없으면 nil 반환.
     func testEmptyLiveZone() {
         XCTAssertEqual(hit(50, [:]), "nil")
     }
 
-    /// 距离相同时结果必须确定——字典遍历顺序不定，不定序就会两帧之间来回跳。
+    /// 거리 동률이면 딕셔너리 순회 순서와 무관한 결과 유지.
     func testTiesAreResolvedDeterministically() {
         let symmetric: [String: CGRect] = [
             "z": CGRect(x: 0, y: 0, width: 40, height: 54),
             "a": CGRect(x: 60, y: 0, width: 40, height: 54),
         ]
-        // x = 40 到两心距离都是 20。
-        let first = hit(40, symmetric)
-        for _ in 0..<50 { XCTAssertEqual(hit(40, symmetric), first) }
+        // x=50은 중심 20과 80에서 각각 30pt 거리.
+        let first = hit(50, symmetric)
+        XCTAssertEqual(first, "a<")
+        for _ in 0..<50 { XCTAssertEqual(hit(50, symmetric), first) }
+    }
+
+    func testDifferentAppDropUsesWholeVisibleGroupBoundary() {
+        let frames = [
+            "a1": CGRect(x: 0, y: 0, width: 40, height: 40),
+            "a2": CGRect(x: 40, y: 0, width: 40, height: 40),
+            "b": CGRect(x: 80, y: 0, width: 40, height: 40),
+        ]
+        let keys = ["a1": "A", "a2": "A", "b": "B"]
+        let before = StripBlockLanding.target(
+            pointerX: 30,
+            frames: frames,
+            draggedID: "b",
+            appKeyOf: keys,
+            groupTasksByApp: true
+        )
+        let after = StripBlockLanding.target(
+            pointerX: 50,
+            frames: frames,
+            draggedID: "b",
+            appKeyOf: keys,
+            groupTasksByApp: true
+        )
+        XCTAssertEqual(before?.id, "a1")
+        XCTAssertEqual(before?.after, false)
+        XCTAssertEqual(after?.id, "a2")
+        XCTAssertEqual(after?.after, true)
+    }
+
+    func testSameAppDropAndUngroupedDropKeepIndividualWindowBoundary() {
+        let frames = [
+            "a1": CGRect(x: 0, y: 0, width: 40, height: 40),
+            "a2": CGRect(x: 40, y: 0, width: 40, height: 40),
+        ]
+        let keys = ["a1": "A", "a2": "A", "b": "B"]
+        let sameApp = StripBlockLanding.target(
+            pointerX: 30,
+            frames: frames,
+            draggedID: "a2",
+            appKeyOf: keys,
+            groupTasksByApp: true
+        )
+        let ungrouped = StripBlockLanding.target(
+            pointerX: 30,
+            frames: frames,
+            draggedID: "b",
+            appKeyOf: keys,
+            groupTasksByApp: false
+        )
+        XCTAssertEqual(sameApp?.id, "a1")
+        XCTAssertEqual(sameApp?.after, true)
+        XCTAssertEqual(ungrouped?.id, "a1")
+        XCTAssertEqual(ungrouped?.after, true)
     }
 }

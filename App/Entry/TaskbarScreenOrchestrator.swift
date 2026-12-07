@@ -35,7 +35,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let settingsStore: AppSettingsStore
     private let keptAppStore: KeptAppStore
     private let runningApplicationStore: RunningApplicationStore
-    private let appMembershipController: AppMembershipController
     private let displayTopologyStore: DisplayTopologyStore
     private let topologySnapshotProvider: @MainActor () -> ScreenTopologySnapshot
     private let seedRetryScheduler: TaskbarPerDisplaySeedController.ScheduleAfter
@@ -53,7 +52,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private var perDisplaySeedController: TaskbarPerDisplaySeedController?
     let layoutSession = TaskbarLayoutSession()
     private weak var layoutWakeUnit: PanelCoordinator?
-    private weak var heightResizeOrigin: PanelCoordinator?
 
     // MARK: 鼠标移动监视器（从 PanelCoordinator 抬上来，逐字保留语义）
     private var hoverLocalMouseMonitor: Any?
@@ -83,7 +81,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         settingsStore: AppSettingsStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
-        appMembershipController: AppMembershipController,
         displayTopologyStore: DisplayTopologyStore,
         topologySnapshotProvider: @escaping @MainActor () -> ScreenTopologySnapshot = {
             DisplayIdentity.topologySnapshot()
@@ -103,23 +100,14 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         self.settingsStore = settingsStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
-        self.appMembershipController = appMembershipController
         self.displayTopologyStore = displayTopologyStore
         self.topologySnapshotProvider = topologySnapshotProvider
         self.seedRetryScheduler = seedRetryScheduler
-        self.dragController = DragController(
-            drawerStore: drawerStore,
-            membershipController: appMembershipController,
-            dropZonesProvider: { _ in [] },
-            // 一块屏一套载体面板（`DragController.CarrierSurface`），按指针所在屏切换——
-            // 「显示器具有单独的空间」下一个窗口只属于一块屏，铺并集反而在另一块屏上画不出来。
-            screensProvider: { NSScreen.screens },
-            // 松在胶囊上收纳时图标吸进这里（鼠标所在屏那个单元的胶囊可视帧）。
-            stashTargetProvider: { [weak dragHost] in dragHost?.stashTargetFrame }
-        )
+        self.dragController = DragController()
         super.init()
-        dragHost.owner = self
-        wireDragController()
+        dragController.onCrossStripDrop = { [runtime] payload, displayUUID in
+            runtime.handleCrossStripDrop(payload: payload, toDisplayUUID: displayUUID)
+        }
         layoutSession.prepare = { [weak self] kind in
             for unit in self?.units ?? [] { unit.coordinator.beginLayoutChange(kind) }
         }
@@ -134,9 +122,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             )
             self.layoutWakeUnit = nil
             for unit in self.units { unit.coordinator.endLayoutChange() }
-            let origin = self.heightResizeOrigin
-            self.heightResizeOrigin = nil
-            origin?.cancelInteractiveResize()
         }
         settingsStore.layoutChangeHandler = { [weak self] kind, mutation in
             guard let self, !self.isSuspended else {
@@ -158,19 +143,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         NotificationCenter.default.removeObserver(self)
     }
 
-    /// `DragController` 在 `super.init()` 之前创建，闭包不能捕获 self——借一个小代理转发。
-    @MainActor
-    private final class DragHost {
-        weak var owner: TaskbarScreenOrchestrator?
-        var stashTargetFrame: CGRect? {
-            guard let owner else { return nil }
-            return (owner.unitContainingMouse() ?? owner.units.first)?.coordinator.capsuleVisibleFrame
-        }
-    }
-    private let dragHost = DragHost()
-
-    // MARK: - 生命周期
-
     func start() {
         guard !started else { return }
         started = true
@@ -178,12 +150,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         perDisplaySeedController = seedController
         let snapshot = seedController.prepareForTopologyChange()
         rebuildUnits(reason: "start", snapshot: snapshot)
-        // 载体面板提前建好，别让用户的第一次拖动付那 20ms + 一次 39ms 主线程卡顿
-        // （理由与实测见 `DragController.prewarmCarrier`）。**排到下一轮 run loop**：
-        // 启动是一整笔首帧事务，不能往里塞额外的 SwiftUI 布局。
-        DispatchQueue.main.async { [weak dragController] in
-            dragController?.prewarmCarrier()
-        }
         observeMenuTracking()
         reconcileHoverMouseMonitors()
         reconcileFullscreenIntentMonitor()
@@ -218,7 +184,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         endLayoutSession()
         // 先回滚未提交的跨面板拖拽事务，再拆监视器；常驻的载体面板也要显式收掉。
         dragController.cancelDrag()
-        dragController.closeCarrierSurfaces()
         removeHoverMouseMonitors()
         stopMenuTrackingPoll()
         fullscreenIntentMonitor?.stop()
@@ -282,12 +247,11 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             drawerStore: drawerStore,
             badgeStore: badgeStore,
             stripOrderStore: stripOrderStore,
-            startMenuCatalog: startMenuCatalog,
-            recentAppStore: recentAppStore,
             settingsStore: settingsStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
-            appMembershipController: appMembershipController,
+            startMenuCatalog: startMenuCatalog,
+            recentAppStore: recentAppStore,
             displayTopologyStore: displayTopologyStore
         )
         coordinator.onRequestTaskbarMenu = onRequestTaskbarMenu
@@ -297,35 +261,23 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         coordinator.onAccessoryWillOpen = { [weak self] unit, kind in
             self?.closeAccessories(exceptFor: unit, opening: kind)
         }
-        coordinator.onInteractiveHeightResizeBegin = { [weak self, weak coordinator] in
-            guard let self else { return 0 }
-            let token = self.beginLayoutSession(.height, origin: coordinator)
-            self.heightResizeOrigin = coordinator
-            return token
-        }
-        coordinator.onInteractiveHeightResizeEnd = { [weak self] token in self?.endLayoutSession(token: token) }
-        coordinator.onLayoutSessionEnd = { [weak self] in self?.endLayoutSession() }
         coordinator.start()
         coordinator.setFullscreenIntentRouting(enabled: fullscreenIntentMonitor != nil)
-        coordinator.onInteractiveHeightResizeUpdate = { [weak self] token, height in
-            guard let self, self.layoutSession.accepts(token, kind: .height) else { return }
-            self.settingsStore.setDockPanelHeight(height)
-        }
         return Unit(key: key, coordinator: coordinator)
     }
 
     // MARK: - Shared layout sessions
 
     @discardableResult
-    func beginLayoutSession(_ kind: TaskbarLayoutKind, origin: PanelCoordinator? = nil) -> UInt64 {
+    func beginLayoutSession(_ kind: TaskbarLayoutKind) -> UInt64 {
         let token = layoutSession.begin(kind)
-        let settingsScreen = kind == .labelWidth ? NSApp.keyWindow?.screen : nil
+        let settingsScreen = NSApp.keyWindow?.screen
         let index = TaskbarLayoutSession.wakeUnitIndex(
             screenFrames: units.map { $0.coordinator.currentScreen?.frame },
             settingsScreen: settingsScreen?.frame,
             pointer: NSEvent.mouseLocation
         )
-        let wakeUnit = origin ?? index.map { units[$0].coordinator }
+        let wakeUnit = index.map { units[$0].coordinator }
         layoutWakeUnit = wakeUnit
         wakeUnit?.setAutoHideInhibitor(kind == .height ? .interactiveResize : .interactiveLabelWidth, active: true)
         return token
@@ -425,19 +377,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     }
 
     // MARK: - 拖动控制器接线（store 级副作用）
-
-    private func wireDragController() {
-        // 跨屏投放（③④）：卡松在另一块屏的任务条上 → 窗口搬到那块屏（只搬不置前）/ 无窗口图标改住那块屏。
-        // 载体面板每屏一块、常驻最上层；任务条钉进私有空间后桌面空间的窗口不论 level 都被压在它下面，
-        // 载体也得钉进同一空间（理由见 `DragController.pinCarrierWindows`）。
-        dragController.pinCarrierWindows = { [weak self] numbers in
-            guard let host = self?.overlaySpaceHost else { return }
-            _ = host.pin(windowNumbers: numbers)
-        }
-        dragController.onCrossStripDrop = { [runtime] payload, displayUUID in
-            runtime.handleCrossStripDrop(payload: payload, toDisplayUUID: displayUUID)
-        }
-    }
 
     // MARK: - 全屏意图 tap（全进程唯一）
 

@@ -1,20 +1,15 @@
 import AppKit
-import ApplicationServices
-import Combine
 import QuartzCore
 import SwiftUI
-import os
 
-// PanelCoordinator · 窗口标题气泡：专属面板的展示 / 宽限 / 看门狗 / 鼠标监视。
-// 2026-09-05 从 PanelCoordinator.swift 按 extension 拆出，只搬不改。
 extension PanelCoordinator {
+    /// 표시 가능한 작업 위에서만 제목을 열고 다른 항목에서 늦게 도착한 이탈 이벤트는 무시.
     func handleWindowTitleTooltipEvent(_ event: WindowTitleTooltipEvent) {
         switch event {
         case let .update(request):
-            // 这里**不再做归属判定**。请求现在只有一个来源：任务条整条那块跟踪区按指针位置
-            // 算出来的（`StripHoverResolution`），发出来时指针必定压在那张卡上。
-            // 以前每张卡各自发请求才需要守卫（卡住的 `isHovering` 会抢面板），
-            // 理由留在 `WindowTitleTooltipRequest` 的注释里。
+            guard !isSuspendedForPermissionLoss, panelsAreVisible, !startMenu.isOpen,
+                dragController.draggingPayload == nil
+            else { return }
             if windowTitleTooltipSuppressedChipID == request.chipID { return }
             windowTitleTooltipSuppressedChipID = nil
             cancelWindowTitleTooltipLinger()
@@ -22,8 +17,11 @@ extension PanelCoordinator {
             HoverTrace.hover(chipID: request.chipID, entered: true)
             windowTitleTooltipRequest = request
             installWindowTitleTooltipMouseMonitors()
-            // 立刻换文字换位置：不去抖、不淡入（见上面那条常量的注释）。
             presentWindowTitleTooltip(request)
+
+        case let .removed(chipID):
+            if windowTitleTooltipSuppressedChipID == chipID { windowTitleTooltipSuppressedChipID = nil }
+            if windowTitleTooltipRequest?.chipID == chipID { dismissWindowTitleTooltip() }
 
         case let .exit(chipID):
             HoverTrace.hover(chipID: chipID, entered: false)
@@ -31,12 +29,7 @@ extension PanelCoordinator {
                 windowTitleTooltipSuppressedChipID = nil
             }
             guard windowTitleTooltipRequest?.chipID == chipID else { return }
-            // `.exit` 现在的含义很干脆：**指针没压在任何一张卡上**——分区分隔线那道宽缝、
-            // 条两端的留白，或者已经离开任务条。卡与卡之间那 2pt 窄缝不会走到这里：
-            // 归属判定把它桥接掉了（`StripHoverResolution`），所以「A → 空 → B」在源头上没了。
-            //
-            // 还留一个 90ms 宽限：横穿分隔线时别闪一下，隔壁一发 `.update` 就接管。
-            // 指针已经不在任务条上就立刻收，不挂一颗过期气泡。
+            // 인접 작업으로 이동하면 이미 표시한 패널을 짧게 유지해 깜박임 방지.
             if isPointInsideTaskbarPanels(NSEvent.mouseLocation) {
                 scheduleWindowTitleTooltipLinger()
             } else {
@@ -45,11 +38,11 @@ extension PanelCoordinator {
         }
     }
 
-    /// 延后收气泡；宽限内有别的 chip `.update` 进来就直接接管这块面板（见 `windowTitleTooltipLingerDelay`）。
+    /// 같은 바의 인접 항목으로 이동할 때 깜박이지 않도록 닫기를 90ms 유예.
     private func scheduleWindowTitleTooltipLinger() {
         cancelWindowTitleTooltipLinger()
-        let timer = Timer(timeInterval: Self.windowTitleTooltipLingerDelay, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in
+        let timer = Timer(timeInterval: 0.09, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
                 guard let self else { return }
                 self.windowTitleTooltipLingerTimer = nil
                 self.dismissWindowTitleTooltip()
@@ -64,32 +57,22 @@ extension PanelCoordinator {
         windowTitleTooltipLingerTimer = nil
     }
 
-    /// 气泡在屏上时的看门狗：指针离开了会弹气泡的那些面板就收掉。
-    ///
-    /// 改造之后它只剩**兜底**这一个身份：条上谁拥有气泡由整条那块跟踪区实时算
-    /// （`StripHoverResolution`），它自己的 `mouseExited` 才是正常的收气泡路径。
-    /// 但面板被 `orderOut`（贴边隐藏、进全屏）、或 chip 从指针底下被抽走时，
-    /// 跟踪区不保证补一次 exit，那时就靠这条 10Hz 复核，免得气泡永远挂着
-    /// （owner 报过「有时候鼠标移走气泡还在」）。
-    ///
-    /// **判定用整块面板，不用锚点矩形**：条内的归属交给跟踪区，这里再按锚点判一次
-    /// 只会和它打架——指针停在分隔线或窄缝上时两边结论不同，气泡会被抢着收掉。
-    ///
-    /// 刻意用**只在气泡可见期间存活**的定时器，而不是常驻的 `.mouseMoved` 全局监视器：
-    /// 后者是事件 tap，我们自己的菜单弹起时会把鼠标事件拖慢（AGENTS《Menus, Panels, And Screens》
-    /// 那条 100ms 粘滞就是这么来的），为一颗 tooltip 不值得再开一个。
+    /// 마우스 이탈 알림을 놓쳐도 포인터가 바나 원래 작업 영역 밖이면 툴팁을 닫음.
     func startWindowTitleTooltipWatchdog() {
         guard windowTitleTooltipWatchdog == nil else { return }
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard self.windowTitleTooltipPanel?.isVisible == true,
-                    self.windowTitleTooltipRequest != nil
+                    let request = self.windowTitleTooltipRequest
                 else {
                     self.stopWindowTitleTooltipWatchdog()
                     return
                 }
-                guard !self.isPointInsideTaskbarPanels(NSEvent.mouseLocation) else { return }
+                let point = NSEvent.mouseLocation
+                guard !self.isPointInsideTaskbarPanels(point) || !request.anchorVisibleRect.contains(point) else {
+                    return
+                }
                 self.dismissWindowTitleTooltip()
             }
         }
@@ -97,17 +80,8 @@ extension PanelCoordinator {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    /// 指针是否还落在「会弹气泡的那些面板」上（任务条本体 + 胶囊 + 打开着的抽屉）。
-    /// 用整窗 frame 就够：多算进去的只有 20pt 透明阴影边，宽限到点自然会收。
     private func isPointInsideTaskbarPanels(_ point: CGPoint) -> Bool {
-        if let dock = dockPanel, dock.frame.contains(point) { return true }
-        if let capsule = capsulePanel, capsule.frame.contains(point) { return true }
-        if startMenu.isOpen, let drawer = startMenu.panel,
-            drawer.frame.contains(point)
-        {
-            return true
-        }
-        return false
+        dockPanel?.frame.contains(point) == true
     }
 
     private func stopWindowTitleTooltipWatchdog() {
@@ -115,8 +89,15 @@ extension PanelCoordinator {
         windowTitleTooltipWatchdog = nil
     }
 
-    private func presentWindowTitleTooltip(_ request: WindowTitleTooltipRequest) {
-        guard request.anchorVisibleRect != .zero else { return }
+    /// 포인터가 여전히 작업 위에 있으면 패널과 호스팅 뷰를 재사용해 내용과 위치 갱신.
+    func presentWindowTitleTooltip(_ request: WindowTitleTooltipRequest) {
+        let point = NSEvent.mouseLocation
+        guard let screen = currentScreen, request.anchorVisibleRect.contains(point),
+            self.isPointInsideTaskbarPanels(point)
+        else {
+            dismissWindowTitleTooltip()
+            return
+        }
         onAccessoryWillOpen?(self, .tooltip)
         let traceStart = CACurrentMediaTime()
         let traceCold = windowTitleTooltipPanel?.isVisible != true
@@ -131,53 +112,32 @@ extension PanelCoordinator {
         if let existing = windowTitleTooltipPanel {
             panel = existing
         } else {
-            let created = makeFloatingPanel(contentRect: .zero, usesLiquidGlass: usesLiquidGlass)
+            let created = makeFloatingPanel(contentRect: .zero)
             configurePanel(created, backgroundColor: .clear, appliesLevelOverride: false)
+            created.isReleasedWhenClosed = false
             created.ignoresMouseEvents = true
             windowTitleTooltipPanel = created
             panel = created
         }
 
-        // The bubble keeps the native size at every bar height, as the native Dock's label does.
         let style = WindowTitleTooltipStyle.native
         let contentHost: ManualPanelHost
         if let hosting = windowTitleTooltipHosting, let existingHost = windowTitleTooltipHost {
-            hosting.rootView = WindowTitleTooltipView(
-                title: request.title,
-                style: style,
-                usesLiquidGlass: usesLiquidGlass
-            )
+            hosting.rootView = WindowTitleTooltipView(title: request.title, style: style)
             contentHost = existingHost
         } else {
-            let hosting = NSHostingView(
-                rootView: WindowTitleTooltipView(
-                    title: request.title,
-                    style: style,
-                    usesLiquidGlass: usesLiquidGlass
-                )
-            )
+            let hosting = NSHostingView(rootView: WindowTitleTooltipView(title: request.title, style: style))
             hosting.wantsLayer = true
             hosting.layer?.backgroundColor = NSColor.clear.cgColor
             contentHost = ManualPanelHost(contentView: hosting, in: panel)
             windowTitleTooltipHosting = hosting
             windowTitleTooltipHost = contentHost
         }
+        contentHost.layoutContent()
         panel.layoutIfNeeded()
         let size = contentHost.fittingSize
         guard size.width > 0, size.height > 0 else { return }
 
-        let anchorPoint = CGPoint(x: request.anchorVisibleRect.midX, y: request.anchorVisibleRect.midY)
-        // **锚点必须落在任务条所在的那块屏上。** 弹气泡的 chip 全都住在任务条 / 抽屉里，
-        // 两者永远同屏；锚点跑到别的屏上只可能是那张卡缓存的屏幕矩形过期了（面板换过屏）。
-        // 此时宁可这一帧不弹——`ScreenRectReader` 现在会在窗口移动时补一次上报，
-        // 下一帧就正确。真弹出去就是 owner 报的「气泡跑到没有任务条的那块屏上」。
-        let dockScreen = dockPanel.map { panelCurrentScreen(panel: $0) }
-        if let dockScreen, !dockScreen.frame.contains(anchorPoint) { return }
-        let screen =
-            NSScreen.screens.first(where: { $0.frame.contains(anchorPoint) })
-            ?? dockScreen
-            ?? NSScreen.main
-            ?? NSScreen.screens[0]
         let target = PanelGeometry.windowTitleTooltipTargetFrame(
             anchorVisibleRect: request.anchorVisibleRect,
             size: size,
@@ -186,19 +146,14 @@ extension PanelCoordinator {
         )
         panel.setFrame(target, display: true)
 
-        // **不淡入。** 实测输入 → 气泡上屏只要 2.9–9.5ms，链路本来就是即时的；
-        // owner 说的「没有原生那么干脆」是这 0.1s 淡入带来的**软**，不是慢
-        // （原生 Dock 的应用名是直接出现的）。同理离开也是直接收，见 `.exit` 分支。
         panel.alphaValue = 1
-        // A bar card's bubble can overlap the open drawer's bottom row: never under a raised one.
-        let level = startMenu.isOpen ? max(startMenu.panel?.level ?? .floating, .floating) : .floating
-        if panel.level != level { panel.level = level }
+        panel.level = max(.floating, dockPanel?.level ?? .floating)
         if !panel.isVisible { panel.orderFrontRegardless() }
         pinOverlappingPanelIfNeeded(panel)
         startWindowTitleTooltipWatchdog()
     }
 
-    /// **幂等**：每次 `.update` 都会调它（换 chip 不再先 dismiss 后重装），重复装会漏掉旧监视器。
+    /// 다른 창·앱에서 클릭해도 제목을 닫을 수 있도록 로컬·전역 이벤트를 함께 관찰.
     private func installWindowTitleTooltipMouseMonitors() {
         guard windowTitleTooltipLocalMonitor == nil, windowTitleTooltipGlobalMonitor == nil else { return }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
@@ -211,6 +166,7 @@ extension PanelCoordinator {
         }
     }
 
+    /// 클릭으로 닫힌 작업은 포인터가 나갔다 돌아오기 전까지 툴팁 재표시를 억제.
     func dismissWindowTitleTooltip(suppressCurrentUntilExit: Bool = false) {
         if suppressCurrentUntilExit, let request = windowTitleTooltipRequest {
             windowTitleTooltipSuppressedChipID = request.chipID
@@ -229,4 +185,5 @@ extension PanelCoordinator {
         windowTitleTooltipPanel?.alphaValue = 0
         windowTitleTooltipPanel?.orderOut(nil)
     }
+
 }

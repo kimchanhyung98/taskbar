@@ -1,20 +1,14 @@
 import Foundation
 import os
 
-/// 「在程序坞中保留」的 app 列表。运行时照常显示窗口卡片；退出后收敛成一个 app 图标留在原位。
-///
-/// 访达自 2026-08-20 起也由此 store 管（`FinderTaskbarPolicy`），默认勾上、可取消。
-/// 顺序由 `StripOrderStore` 统一管，此 store 只负责成员身份与持久化。
+/// 작업표시줄에 고정한 앱과 사용자가 지정한 표시 순서.
 @MainActor
 final class KeptAppStore: ObservableObject {
-    /// V3 lets a messaging app also be kept (kept alone now decides post-exit
-    /// visibility). Key existence is the migration marker, including an explicitly
-    /// persisted empty array on a fresh install. Older kept keys stay frozen
-    /// read-only so a code rollback still reads the exact pre-upgrade list.
+    /// 종료 후에도 표시할 앱을 저장하는 V3 키. 빈 배열도 이전 완료로 취급.
+    /// 이전 버전으로 되돌려도 원래 목록을 읽을 수 있도록 구버전 키는 읽기 전용으로 유지.
     static let defaultsKey = "keptAppBundleIDsV3"
     static let previousDefaultsKey = "keptAppBundleIDsV2"
-    /// 访达一次性播种标记。**不能复用 V3 键**——V3 键存在本身已经是迁移标记，
-    /// 老用户的 V3 早就写好了，只有一个独立的键能表达「访达那一次补勾做过没有」。
+    private static let pinOrderMigrated = "taskbarPinOrderMigratedV1"
     static let finderSeedKey = "keptAppFinderSeededV1"
     private static let v1Key = "keptAppBundleIDs"
     private static let legacyKey = "pinnedAppBundleIDs"
@@ -27,43 +21,52 @@ final class KeptAppStore: ObservableObject {
     private let defaults: UserDefaults
     private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "kept-app-store")
 
+    /// 기존 고정 목록을 우선 복원하고 필요한 경우에만 목록·순서의 일회성 이전 수행.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
-        // Already on V3.
+        // 빈 V3 목록도 사용자의 선택이므로 이전 목록으로 다시 채우지 않음.
         if defaults.object(forKey: Self.defaultsKey) != nil {
             let stored = defaults.stringArray(forKey: Self.defaultsKey) ?? []
-            bundleIDs = Self.cleaned(stored)
+            let kept = Self.cleaned(stored)
+            if defaults.bool(forKey: Self.pinOrderMigrated) {
+                bundleIDs = kept
+            } else {
+                // 기존 V3 목록에 있는 앱만 대상으로 이전 메시지 영역·작업 순서를 고정 아이콘 순서로 이전.
+                let members = Set(kept)
+                let previousOrder =
+                    Self.authoritativeMessagingNames(defaults)
+                    + (defaults.stringArray(forKey: "stripKeptAppOrderV1") ?? [])
+                bundleIDs = Self.cleaned(previousOrder.filter(members.contains) + kept)
+            }
             if bundleIDs != stored { persist() }
+            defaults.set(true, forKey: Self.pinOrderMigrated)
             seedFinderOnce()
             return
         }
 
-        // First migration to V3. Messaging apps now join kept so they stay visible
-        // after exit under the unified model. Frozen legacy keys (V2 / V1 / pinned)
-        // are left untouched for a clean code rollback.
+        // V3 최초 이전에는 종료한 메시지 앱도 남도록 합치고 V2·V1·고정 키 원본 보존.
         let messaging = Self.authoritativeMessagingNames(defaults)
         let seed: [String]
         if defaults.object(forKey: Self.previousDefaultsKey) != nil {
-            // Kept V2 exists: keep its order first, messaging appended.
+            // V2 순서를 먼저 유지하고 메시지 앱은 끝에 추가.
             let v2 = defaults.stringArray(forKey: Self.previousDefaultsKey) ?? []
             seed = v2 + messaging
         } else {
-            // No kept V2 (upgrading straight past it): fold V1 + pinned + drawer + messaging.
+            // V2를 거치지 않았으면 V1·고정·서랍·메시지 앱 순서로 통합.
             let v1 = defaults.stringArray(forKey: Self.v1Key) ?? []
             let legacy = defaults.stringArray(forKey: Self.legacyKey) ?? []
             let drawer = defaults.stringArray(forKey: Self.drawerKey) ?? []
             seed = v1 + legacy + drawer + messaging
         }
         bundleIDs = Self.cleaned(seed)
-        persist()  // Empty is intentional: V3 key existence is the migration marker.
+        defaults.set(true, forKey: Self.pinOrderMigrated)
+        persist()  // 빈 목록도 저장해 V3 이전 완료 표시.
         seedFinderOnce()
         logger.info("initialized keptAppBundleIDsV3 with \(self.bundleIDs.count) entries")
     }
 
-    /// 访达默认勾上，只补一次（owner 2026-08-20）。老用户升级后观感完全不变；
-    /// 之后用户自己取消勾选，标记已为真，不会被下次启动重新打开。
-    /// 追加到**尾部**：既有 kept 顺序与 `StripOrderStore` 的跨机器重启排名都不受扰动。
+    /// 최초 한 번만 기본 고정. 사용자가 해제한 Finder는 다시 추가하지 않음.
     private func seedFinderOnce() {
         guard !defaults.bool(forKey: Self.finderSeedKey) else { return }
         defaults.set(true, forKey: Self.finderSeedKey)
@@ -72,15 +75,12 @@ final class KeptAppStore: ObservableObject {
         logger.info("seeded Finder into keptAppBundleIDsV3 (one-shot)")
     }
 
-    /// The native Dock's all-apps entry on macOS 26+ (Apps, a Spotlight panel). Launchpad
-    /// (macOS 12-15, `com.apple.launchpad.launcher`) is deliberately not seeded: it is a
-    /// full-screen page that covers the taskbar and brings the native Dock back, and its icons
-    /// cannot be dragged onto the taskbar — do not add it back as a fallback.
+    /// macOS 26 이상의 Apps 패널. 작업표시줄을 덮고 Dock을 다시 표시하는 이전 Launchpad는 기본 고정에서 제외.
+    /// macOS 12~15의 com.apple.launchpad.launcher는 아이콘을 작업표시줄로 끌어올 수 없어 대체값으로 사용하지 않음.
     static let systemAppLauncherBundleID = "com.apple.apps.launcher"
 
-    /// A fresh install keeps the system's all-apps entry right after Finder, as the native Dock
-    /// does. Fresh is decided by `InstallLineage` only (AGENTS.md): upgraders never get it, so
-    /// unlike Finder there is no seed marker — an un-check is simply never undone.
+    /// InstallLineage가 신규 설치로 판정한 경우에만 Finder 뒤에 시스템 Apps 추가.
+    /// 업그레이드에는 적용하지 않으므로 별도 표시 키 없이 사용자의 고정 해제 선택 유지.
     func seedSystemAppLauncherForFreshInstall(lineage: InstallLineage, isInstalled: (String) -> Bool) {
         guard lineage == .pristine, isInstalled(Self.systemAppLauncherBundleID) else { return }
         add(Self.systemAppLauncherBundleID)
@@ -89,9 +89,8 @@ final class KeptAppStore: ObservableObject {
         )
     }
 
-    /// Authoritative messaging names for the kept-V3 seed, independent of store
-    /// init order: if the messaging V2 key exists (even an explicit empty array)
-    /// read only it; otherwise fall back to the legacy messaging key. Never union.
+    /// 메시지 V2 키가 있으면 빈 배열도 우선하며, 없을 때만 V1 목록 사용.
+    /// 저장소 초기화 순서와 무관하게 사용자가 비운 목록을 복원하지 않도록 두 버전을 합치지 않음.
     private static func authoritativeMessagingNames(_ defaults: UserDefaults) -> [String] {
         if defaults.object(forKey: messagingV2Key) != nil {
             return defaults.stringArray(forKey: messagingV2Key) ?? []
@@ -99,7 +98,6 @@ final class KeptAppStore: ObservableObject {
         return defaults.stringArray(forKey: messagingV1Key) ?? []
     }
 
-    /// 只剩非空判定：访达 2026-08-20 起也允许 kept，此处不再有例外名单。
     static func canKeep(_ bundleID: String) -> Bool {
         normalized(bundleID) != nil
     }
@@ -113,6 +111,7 @@ final class KeptAppStore: ObservableObject {
         return bundleIDs.contains(normalized)
     }
 
+    /// 앞뒤 공백을 제거한 유효한 새 앱만 현재 순서의 끝에 추가.
     func add(_ bundleID: String) {
         guard Self.canKeep(bundleID),
             let normalized = Self.normalized(bundleID),
@@ -122,6 +121,7 @@ final class KeptAppStore: ObservableObject {
         persist()
     }
 
+    /// 정규화한 앱 ID를 제거하고 실제 목록 변경이 있을 때만 저장.
     func remove(_ bundleID: String) {
         guard let normalized = Self.normalized(bundleID) else { return }
         let previousCount = bundleIDs.count
@@ -131,6 +131,21 @@ final class KeptAppStore: ObservableObject {
         }
     }
 
+    /// 현재 고정 여부에 따라 동일한 정규화 규칙으로 추가 또는 제거.
+    func toggle(_ bundleID: String) {
+        if contains(bundleID) { remove(bundleID) } else { add(bundleID) }
+    }
+
+    /// 현재 고정된 두 앱 사이에서만 순서를 변경하고 목록에 속한 앱은 유지.
+    func reorder(draggedID: String, relativeTo targetID: String, after: Bool) {
+        guard draggedID != targetID, contains(draggedID), contains(targetID) else { return }
+        let next = StripOrdering.reordering(bundleIDs, move: draggedID, relativeTo: targetID, after: after)
+        guard next != bundleIDs else { return }
+        bundleIDs = next
+        persist()
+    }
+
+    /// 원래 순서를 유지하면서 공백 ID와 정규화 후의 중복 제거.
     private static func cleaned(_ bundleIDs: [String]) -> [String] {
         var seen = Set<String>()
         var result: [String] = []

@@ -50,8 +50,8 @@ enum DiagnosticSnapshotCollector {
         }
         let settingLines = [
             "placement=\(placement) autoHide=\(store.edgeAutoHideEnabled) wakeDelay=\(store.edgeAutoHideDelay)",
-            "height=\(store.dockPanelHeight) hover=\(store.hoverStyle)",
-            "windowLift=\(store.windowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled) frontWindow=\(store.frontWindowBar)",
+            "height=\(store.dockPanelHeight)",
+            "windowLift=\(store.windowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled)",
             "language=\(DiagnosticText.clean(Bundle.main.preferredLocalizations.first ?? "en")) selection=\(DiagnosticText.clean((CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesCurrentApplication) as? [String])?.joined(separator: ",") ?? "system"))",
             "kept=\(kept.bundleIDs.count) drawer=\(drawer.bundleIDs.count)",
         ]
@@ -95,40 +95,26 @@ enum DiagnosticSnapshotCollector {
                 var duplicatesByPID: [pid_t: Set<UInt32>] = [:]
                 for (surface, record) in projections.sorted(by: { $0.key < $1.key }) {
                     extras.append("unit=\(surface) display=\(record.displayUUID ?? "?")")
-                    var positionsByID: [String: Int] = [:]
-                    for (position, entry) in record.projection.entries.enumerated() {
-                        let prefix = "unit=\(surface) position=\(String(format: "%04d", position))"
-                        let item: StripItem?
-                        let kind: String
-                        let bid: String?
-                        switch entry {
-                        case .window(let window):
-                            item = window
-                            kind = "window"
-                            bid = window.bundleIdentifier
-                        case .keptApp(let bundleID):
-                            item = nil
-                            kind = "keptApp"
-                            bid = bundleID
-                        case .divider, .externalDropGhost: continue
-                        }
-                        let pid = item?.pid ?? capturedApps.first(where: { $0.bundleIdentifier == bid })?.pid
+                    for (position, bundleID) in record.projection.pinnedBundleIDs.enumerated() {
                         let line =
-                            "\(prefix) kind=\(kind) bundle=\(DiagnosticText.clean(bid ?? "?")) token=\(item?.id ?? "?") cgID=\(item?.cgWindowID.map(String.init) ?? "?") min=\(item.map { DiagnosticText.flag($0.status == WindowStatus.minimized.rawValue) } ?? "?")"
-                        if let pid {
+                            "unit=\(surface) position=\(position) kind=pinnedApp bundle=\(DiagnosticText.clean(bundleID))"
+                        if let pid = capturedApps.first(where: { $0.bundleIdentifier == bundleID })?.pid {
                             entriesByPID[pid, default: []].append(line)
-                            if let item {
-                                representedByPID[pid, default: [:]][item.id, default: []].append(
-                                    "\(surface):\(position)"
-                                )
-                                if let id = item.cgWindowID {
-                                    let key = "\(pid):\(id)"
-                                    if positionsByID[key] != nil { duplicatesByPID[pid, default: []].insert(id) }
-                                    positionsByID[key] = position
-                                }
-                            }
                         } else {
                             extras.append(line)
+                        }
+                    }
+                    var windowIDsByPID: [pid_t: Set<UInt32>] = [:]
+                    let positions = record.taskPositions()
+                    for item in record.projection.tasks {
+                        guard let position = positions[item.id] else { continue }
+                        let bundleID = DiagnosticText.clean(item.bundleIdentifier ?? "?")
+                        let line =
+                            "unit=\(surface) position=\(position) kind=task bundle=\(bundleID) token=\(item.id) cgID=\(item.cgWindowID.map(String.init) ?? "?") min=\(DiagnosticText.flag(item.status == WindowStatus.minimized.rawValue))"
+                        entriesByPID[item.pid, default: []].append(line)
+                        representedByPID[item.pid, default: [:]][item.id, default: []].append("\(surface):\(position)")
+                        if let id = item.cgWindowID, !windowIDsByPID[item.pid, default: []].insert(id).inserted {
+                            duplicatesByPID[item.pid, default: []].insert(id)
                         }
                     }
                 }
