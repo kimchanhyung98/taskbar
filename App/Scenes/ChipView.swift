@@ -45,15 +45,24 @@ struct ChipView: View {
         let fontSize = CGFloat(settings.titleFontSize)
         let showsTitle = groupMembers.isEmpty && settings.showsTaskTitles
         let tooltipTitle = badgeText.map { "\(fullTitle) · \($0)" } ?? fullTitle
-        let request: WindowTitleTooltipRequest? =
-            isHovered && !tooltipAnchor.isEmpty
-                && (badgeText != nil
-                    || WindowTitleTextMetrics.needsTooltip(
-                        visibleTitle: showsTitle ? title.text : nil,
-                        fontSize: fontSize,
-                        availableWidth: labelWidth
-                    ))
-            ? WindowTitleTooltipRequest(chipID: item.id, title: tooltipTitle, anchorVisibleRect: tooltipAnchor) : nil
+        let candidate = WindowTitleTooltipRequest.candidate(
+            item: item,
+            title: tooltipTitle,
+            previewTitle: fullTitle,
+            anchorVisibleRect: tooltipAnchor,
+            isHovered: isHovered,
+            previewsEnabled: settings.windowPreviewsEnabled,
+            groupMembers: groupMembers,
+            appName: appName
+        ) {
+            badgeText != nil
+                || WindowTitleTextMetrics.needsTooltip(
+                    visibleTitle: showsTitle ? title.text : nil,
+                    fontSize: fontSize,
+                    availableWidth: labelWidth
+                )
+        }
+        let request = isHovered ? candidate : nil
 
         HStack(spacing: ChipPillMetrics.iconSpacing * scale) {
             appIcon
@@ -97,6 +106,10 @@ struct ChipView: View {
             } else {
                 onWindowTitleTooltipEvent(.exit(chipID: item.id))
             }
+        }
+        .onChange(of: candidate) { updated in
+            guard !isHovered, let updated, updated.previewTarget != nil else { return }
+            onWindowTitleTooltipEvent(.refreshPreview(updated))
         }
         .onChange(of: tooltipAnchor.isEmpty) { isEmpty in
             if isEmpty { onWindowTitleTooltipEvent(.removed(chipID: item.id)) }

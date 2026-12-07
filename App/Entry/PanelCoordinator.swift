@@ -10,6 +10,9 @@ final class PanelCoordinator: NSObject {
     }
 
     let startMenu = StartMenuPanelController()
+    let previewSession: WindowPreviewSession
+    weak var windowPreviewPanel: WindowPreviewPanel?
+    var windowPreviewSnapshotObservation: AnyCancellable?
     let dragController: DragController
     let runtime: AppRuntime
     let drawerStore: DrawerStore
@@ -104,6 +107,7 @@ final class PanelCoordinator: NSObject {
 
     init(
         placement: TaskbarUnitPlacement,
+        previewSession: WindowPreviewSession,
         dragController: DragController,
         overlaySpaceHost: OverlaySpaceHost?,
         runtime: AppRuntime,
@@ -118,6 +122,7 @@ final class PanelCoordinator: NSObject {
         displayTopologyStore: DisplayTopologyStore
     ) {
         self.unitPlacement = placement
+        self.previewSession = previewSession
         self.dragController = dragController
         self.overlaySpaceHost = overlaySpaceHost
         self.runtime = runtime

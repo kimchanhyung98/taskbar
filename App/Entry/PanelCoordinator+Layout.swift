@@ -4,6 +4,28 @@ import Combine
 extension PanelCoordinator {
     /// 모드·높이·시작 메뉴 배율과 드래그 상태를 구독해 해당 패널의 배치와 숨김을 갱신.
     func subscribeSettings() {
+        let surfaceChanges = settingsStore.$usesGlassBackground.removeDuplicates()
+            .dropFirst().map { _ in () }
+        surfaceChanges.merge(
+            with: NSWorkspace.shared.notificationCenter.publisher(
+                for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
+            )
+            .map { _ in () }
+        )
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] in
+            guard let self else { return }
+            self.windowPreviewPanel?.updateSurface(
+                theme: .default,
+                usesGlass: self.settingsStore.usesGlassBackground
+            )
+        }.store(in: &subscriptions)
+        settingsStore.$windowPreviewsEnabled.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] enabled in
+                guard let self, !enabled, self.previewSession.isActive(surfaceID: self.stripSurfaceID) else { return }
+                self.dismissWindowTitleTooltip()
+            }.store(in: &subscriptions)
         settingsStore.$edgeAutoHideDelay.removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in

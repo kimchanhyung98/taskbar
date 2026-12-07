@@ -201,6 +201,7 @@ enum AllSpacesMembership {
 enum EdgeAutoHideInhibitor: Hashable {
     case dragging
     case startMenu
+    case windowPreview
     /// Taskbar菜单（状态栏图标或任务条右键弹出的那一个）正开着。
     /// 不挡的话，自动隐藏档位下空闲计时照跑，任务条会从菜单底下缩掉。
     case taskbarMenuOpen

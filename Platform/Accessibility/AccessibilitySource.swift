@@ -249,6 +249,94 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
+    private func matchesPreviewWindow(
+        _ handle: WindowHandle,
+        cgWindowID: CGWindowID,
+        retryTimeout: TimeInterval = 0
+    ) -> Bool {
+        AXUIElementSetMessagingTimeout(handle.element, 0.05)
+        let deadline = ProcessInfo.processInfo.systemUptime + retryTimeout
+        repeat {
+            var pid: pid_t = 0
+            guard AXUIElementGetPid(handle.element, &pid) == .success, pid == handle.pid else { return false }
+            if let actual = reader.cgWindowID(for: handle.element, maxAttempts: 1) { return actual == cgWindowID }
+            // 복원·포커스 전환 직후 창 번호 조회만 일시 실패할 수 있음. 다른 번호가 읽히면 재시도하지 않음.
+            guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
+            usleep(10_000)
+        } while true
+    }
+
+    /// 제목·프레임 재탐색 없이 현재 대표 창의 요소를 복원하고 그 창에만 포커스 요청.
+    func activatePreviewWindow(
+        _ handle: WindowHandle,
+        cgWindowID: CGWindowID,
+        knownMinimized: Bool,
+        isCurrent: () -> Bool
+    ) -> Bool {
+        func valid() -> Bool {
+            isCurrent() && matchesPreviewWindow(handle, cgWindowID: cgWindowID, retryTimeout: 0.6) && isCurrent()
+        }
+        guard valid(), let app = NSRunningApplication(processIdentifier: handle.pid), !app.isTerminated else {
+            return false
+        }
+        if app.isHidden {
+            _ = app.unhide()
+            // 요청 반환값과 실제 숨김 해제 시점이 다를 수 있어 확인된 상태로 다음 동작 허용.
+            let deadline = ProcessInfo.processInfo.systemUptime + 0.3
+            while NSRunningApplication(processIdentifier: handle.pid)?.isHidden == true {
+                guard isCurrent(), ProcessInfo.processInfo.systemUptime < deadline else { return false }
+                usleep(10_000)
+            }
+            guard valid() else { return false }
+        }
+        if knownMinimized || reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element) == true {
+            guard valid(), setMinimized(false, for: handle) else { return false }
+            // 다른 Space의 복원 창은 현재 화면에 나타나지 않아도 정확한 ID로 포커스 전환을 계속 시도.
+            _ = waitForWindowOnScreen(cgWindowID)
+        }
+        guard valid() else { return false }
+        _ = AXUIElementSetAttributeValue(handle.element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        guard valid() else { return false }
+        let focused = postSkyLightWindowFocus(pid: handle.pid, windowID: cgWindowID)
+        guard valid() else { return false }
+        let raised = AXUIElementPerformAction(handle.element, kAXRaiseAction as CFString) == .success
+        guard focused || raised else { return false }
+
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.3
+        let appElement = AXUIElementCreateApplication(handle.pid)
+        AXUIElementSetMessagingTimeout(appElement, 0.05)
+        repeat {
+            guard valid() else { return false }
+            if NSRunningApplication(processIdentifier: handle.pid)?.isActive == true,
+                let focusedWindow = reader.elementAttribute(
+                    kAXFocusedWindowAttribute as CFString,
+                    from: appElement,
+                    maxAttempts: 1
+                ),
+                CFEqual(focusedWindow, handle.element)
+            {
+                return true
+            }
+            usleep(20_000)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        return false
+    }
+
+    /// 닫기 버튼을 읽은 뒤 대상을 다시 검증하고 한 번만 누름. 응답 지연에도 다른 탭에 재전송하지 않음.
+    func closePreviewWindow(_ handle: WindowHandle, cgWindowID: CGWindowID, isCurrent: () -> Bool) -> Bool {
+        func valid() -> Bool { isCurrent() && matchesPreviewWindow(handle, cgWindowID: cgWindowID) }
+        guard valid(),
+            let button = reader.elementAttribute(
+                kAXCloseButtonAttribute as CFString,
+                from: handle.element,
+                maxAttempts: 1
+            )
+        else { return false }
+        AXUIElementSetMessagingTimeout(button, 0.1)
+        guard valid() else { return false }
+        return AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
+    }
+
     static func fastHandle(from handle: AXWindowHandle, target: WindowTarget) -> WindowHandle {
         return WindowHandle(
             pid: target.pid,
@@ -923,6 +1011,36 @@ struct ActionExecutionSwitches: Equatable {
     }
 }
 
+enum WindowPreviewAction: Equatable, Sendable {
+    case activate
+    case close
+}
+
+enum WindowPreviewActionPlan {
+    static func containsWindow(pid: pid_t, cgWindowID: CGWindowID, in windows: [[String: Any]]) -> Bool {
+        guard pid > 0, cgWindowID != 0 else { return false }
+        return windows.contains {
+            ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == cgWindowID
+                && ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid
+        }
+    }
+
+    /// 조회 전후에 대상이 그대로일 때만 지정한 동작 수행. 다른 창·앱 동작으로 대체하는 경로는 없음.
+    static func execute<Handle>(
+        action: WindowPreviewAction,
+        isCurrent: () -> Bool,
+        capture: () -> Handle?,
+        activate: (Handle) -> Bool,
+        close: (Handle) -> Bool
+    ) -> Bool {
+        guard isCurrent(), let handle = capture(), isCurrent() else { return false }
+        switch action {
+        case .activate: return activate(handle)
+        case .close: return close(handle)
+        }
+    }
+}
+
 enum WindowHandleCapturePlan {
     /// 三档，从快到慢：**缓存元素（零枚举）→ 按 cgWindowID 现问（100ms）→ 全量标题/几何链（500ms）**。
     ///
@@ -1013,6 +1131,66 @@ struct PlatformActionExecutor {
         windowExecutor.activateAppWithWindowRecovery(app)
     }
 
+    func quitWindowlessPreviewApp(pid: pid_t, actionID: String, processStart: timeval, isCurrent: () -> Bool) -> Bool {
+        guard AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid),
+            app.activationPolicy == .regular, pid != ProcessInfo.processInfo.processIdentifier,
+            actionID == "app-" + (app.bundleIdentifier ?? "unbundled-\(pid)"),
+            !FinderTaskbarPolicy.isFinder(app.bundleIdentifier),
+            app.bundleIdentifier.map(TaskbarIdentity.isAppBundleID) != true
+        else { return false }
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, 0.2)
+        var count: CFIndex = 0
+        guard AXUIElementGetAttributeValueCount(element, kAXWindowsAttribute as CFString, &count) == .success,
+            count == 0, isCurrent(), !app.isTerminated, let start = ProcessLiveness.startTime(pid: pid),
+            start.tv_sec == processStart.tv_sec, start.tv_usec == processStart.tv_usec
+        else { return false }
+        return app.terminate()
+    }
+
+    /// 미리보기에서 누른 실제 창만 처리. AX 창 번호 탐색 실패 시 앱 활성화나 제목 검색으로 대체하지 않음.
+    func executePreviewAction(
+        _ action: WindowPreviewAction,
+        pid: pid_t,
+        cgWindowID: CGWindowID,
+        processStart: timeval,
+        knownMinimized: Bool,
+        isCurrent: () -> Bool
+    ) -> Bool {
+        guard pid > 0, cgWindowID != 0, AXIsProcessTrusted() else { return false }
+        func current() -> Bool {
+            guard isCurrent(), let start = ProcessLiveness.startTime(pid: pid),
+                start.tv_sec == processStart.tv_sec, start.tv_usec == processStart.tv_usec,
+                // 단일 창 옵션은 최소화·숨김 창을 누락할 수 있어 전체 목록에서 같은 PID와 창 번호 대조.
+                let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]]
+            else { return false }
+            return WindowPreviewActionPlan.containsWindow(pid: pid, cgWindowID: cgWindowID, in: windows)
+        }
+        return WindowPreviewActionPlan.execute(
+            action: action,
+            isCurrent: current,
+            capture: {
+                if switches.axElementCacheEnabled,
+                    let handle = windowExecutor.captureHandleFromCache(cgWindowID, pid: pid, title: nil, bounds: nil)
+                {
+                    return handle
+                }
+                guard switches.fastWindowHandleEnabled else { return nil }
+                return windowExecutor.captureHandleByCGWindowID(cgWindowID, pid: pid, title: nil, bounds: nil)
+            },
+            activate: {
+                windowExecutor.activatePreviewWindow(
+                    $0,
+                    cgWindowID: cgWindowID,
+                    knownMinimized: knownMinimized,
+                    isCurrent: current
+                )
+            },
+            close: { windowExecutor.closePreviewWindow($0, cgWindowID: cgWindowID, isCurrent: current) }
+        )
+    }
+
+    /// 요청 스냅샷에서 해당 창을 찾고 창 단위 또는 앱 단위 동작 수행.
     @discardableResult
     func execute(
         _ request: PlatformActionRequest,

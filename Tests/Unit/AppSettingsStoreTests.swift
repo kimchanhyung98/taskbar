@@ -1873,6 +1873,22 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: key), "futureMode")
     }
 
+    func testExistingProfileWithoutPreviewPreferenceKeepsItOffUntilChanged() {
+        let defaults = makeDefaults()
+        let key = TaskbarIdentity.releaseID + ".windowPreviewsEnabled"
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(store.windowPreviewsEnabled)
+        XCTAssertNil(defaults.object(forKey: key))
+
+        store.setWindowPreviewsEnabled(true)
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).windowPreviewsEnabled)
+        XCTAssertEqual(defaults.object(forKey: key) as? Bool, true)
+
+        store.setWindowPreviewsEnabled(false)
+        XCTAssertFalse(AppSettingsStore(defaults: defaults).windowPreviewsEnabled)
+        XCTAssertEqual(defaults.object(forKey: key) as? Bool, false)
+    }
+
     func testOptionalGroupingAndGeneralWindowAdjustmentDefaultOffAndPersistIndependently() {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)

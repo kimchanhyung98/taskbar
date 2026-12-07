@@ -60,6 +60,28 @@ struct WindowPreviewTarget: Hashable, Sendable {
     let cgWindowID: CGWindowID?
     let pid: Int32
 
+    enum CloseAction {
+        case closeWindow
+        case quitApp
+
+        var label: String {
+            switch self {
+            case .closeWindow: return String(localized: "Close Window")
+            case .quitApp: return String(localized: "Quit App")
+            }
+        }
+    }
+
+    /// 실제 창은 닫기, 창 없는 앱 카드는 앱 종료. Finder와 Taskbar에는 종료 버튼 숨김.
+    var closeAction: CloseAction? {
+        guard actionWindowID.hasPrefix("app-") else { return .closeWindow }
+        let identifier = String(actionWindowID.dropFirst("app-".count))
+        guard actionWindowID == slotID, cgWindowID == nil, pid > 0,
+            !identifier.isEmpty, !FinderTaskbarPolicy.isFinder(identifier),
+            !TaskbarIdentity.isAppBundleID(identifier), pid != ProcessInfo.processInfo.processIdentifier
+        else { return nil }
+        return .quitApp
+    }
 }
 
 extension WindowPreviewTarget {
@@ -90,14 +112,74 @@ extension WindowPreviewTarget {
     }
 }
 
+struct WindowPreviewMember: Equatable {
+    let target: WindowPreviewTarget
+    let title: String
+}
+
 struct WindowTitleTooltipRequest: Equatable {
     let chipID: String
     let title: String
     let anchorVisibleRect: CGRect
+    var previewTarget: WindowPreviewTarget? = nil
+    var previewTitle: String? = nil
+    var groupMembers: [WindowPreviewMember] = []
+
+    func selecting(_ target: WindowPreviewTarget?) -> Self? {
+        guard let target, let member = groupMembers.first(where: { $0.target == target }) else { return nil }
+        var request = self
+        request.previewTarget = target
+        request.previewTitle = member.title
+        return request
+    }
+
+    func retainingSelection(from previous: Self?) -> Self {
+        guard let previous, previous.chipID == chipID else { return self }
+        return selecting(previous.previewTarget) ?? self
+    }
+
+    /// 열린 미리보기의 제목·위치는 계속 전달하고, 텍스트 말풍선이 필요한 카드에 포인터가 있을 때만 글자 폭을 측정.
+    static func candidate(
+        item: StripItem,
+        title: String,
+        previewTitle: String,
+        anchorVisibleRect: CGRect,
+        isHovered: Bool,
+        previewsEnabled: Bool,
+        groupMembers: [StripItem] = [],
+        appName: String? = nil,
+        needsTextTooltip: () -> Bool
+    ) -> Self? {
+        guard !anchorVisibleRect.isEmpty else { return nil }
+        let target = previewsEnabled ? WindowPreviewTarget(item: item) : nil
+        guard target != nil || (isHovered && needsTextTooltip()) else { return nil }
+        let members: [WindowPreviewMember] =
+            target == nil || groupMembers.count < 2
+            ? []
+            : groupMembers.compactMap {
+                guard let member = WindowPreviewTarget(item: $0) else { return nil }
+                return WindowPreviewMember(
+                    target: member,
+                    title: WindowDisplayTitle.resolve(
+                        rawTitle: $0.isAppLevelFallback ? nil : $0.title,
+                        fallbackName: appName ?? $0.bundleIdentifier ?? $0.appID
+                    )
+                )
+            }
+        return Self(
+            chipID: item.id,
+            title: title,
+            anchorVisibleRect: anchorVisibleRect,
+            previewTarget: target,
+            previewTitle: target == nil ? nil : previewTitle,
+            groupMembers: members
+        )
+    }
 }
 
 enum WindowTitleTooltipEvent: Equatable {
     case update(WindowTitleTooltipRequest)
+    case refreshPreview(WindowTitleTooltipRequest)
     case exit(chipID: String)
     case removed(chipID: String)
 }

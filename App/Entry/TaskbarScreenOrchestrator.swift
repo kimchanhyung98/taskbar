@@ -3,6 +3,8 @@ import Combine
 import Foundation
 import os
 
+extension WindowPreviewCapture.Source: WindowPreviewSource {}
+
 /// 多屏任务条编排层（多屏路线 ③④，2026-09-02）。
 ///
 /// **一个 `PanelCoordinator` = 一块屏上的一整套任务条**（条 / 底板 / 胶囊 / 抽屉 / 弹窗 / 气泡、
@@ -33,6 +35,39 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let startMenuCatalog: StartMenuCatalog
     private let recentAppStore: RecentAppStore
     private let settingsStore: AppSettingsStore
+    private lazy var previewPanel = WindowPreviewPanel()
+    private lazy var previewSession = WindowPreviewSession(
+        isEnabled: { [weak self] in self?.settingsStore.windowPreviewsEnabled == true },
+        isPermitted: { await WindowPreviewCapture.hasPermission() },
+        isCurrent: { [weak self] request in
+            self?.previewUnit(request.surfaceID)?.isWindowPreviewCurrent(request.tooltip) == true
+        },
+        makeSource: { request in
+            guard let target = request.tooltip.previewTarget, let windowID = target.cgWindowID else { return nil }
+            return WindowPreviewCapture.Source(
+                ownerPID: target.pid,
+                windowID: windowID,
+                scale: request.scale
+            )
+        },
+        onPresent: { [weak self] request, image, validation in
+            guard let self, let unit = self.previewUnit(request.surfaceID) else { return }
+            unit.presentWindowPreview(
+                request.tooltip,
+                image: image,
+                panel: self.previewPanel,
+                validation: validation
+            )
+        },
+        onDismiss: { [weak self] surfaceID in self?.previewUnit(surfaceID)?.clearWindowPreviewPresentation() },
+        onHoldChanged: { [weak self] surfaceID, active in
+            self?.previewUnit(surfaceID)?.setAutoHideInhibitor(.windowPreview, active: active)
+        }
+    )
+
+    private func previewUnit(_ surfaceID: String) -> PanelCoordinator? {
+        units.first { $0.coordinator.stripSurfaceID == surfaceID }?.coordinator
+    }
     private let keptAppStore: KeptAppStore
     private let runningApplicationStore: RunningApplicationStore
     private let displayTopologyStore: DisplayTopologyStore
@@ -241,6 +276,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         let placement: TaskbarUnitPlacement = key.map { .fixed(displayUUID: $0) } ?? .followSettings
         let coordinator = PanelCoordinator(
             placement: placement,
+            previewSession: previewSession,
             dragController: dragController,
             overlaySpaceHost: overlaySpaceHost,
             runtime: runtime,

@@ -51,6 +51,7 @@ enum DiagnosticSnapshotCollector {
         let settingLines = [
             "placement=\(placement) autoHide=\(store.edgeAutoHideEnabled) wakeDelay=\(store.edgeAutoHideDelay)",
             "height=\(store.dockPanelHeight)",
+            "windowPreviews=\(store.windowPreviewsEnabled)",
             "windowLift=\(store.windowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled)",
             "language=\(DiagnosticText.clean(Bundle.main.preferredLocalizations.first ?? "en")) selection=\(DiagnosticText.clean((CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesCurrentApplication) as? [String])?.joined(separator: ",") ?? "system"))",
             "kept=\(kept.bundleIDs.count) drawer=\(drawer.bundleIDs.count)",

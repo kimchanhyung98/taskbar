@@ -113,6 +113,7 @@ final class AppSettingsStore: ObservableObject {
     /// 播种走 `seedWindowLiftEnabledForFreshInstall()`，见那里的注释。
     @Published private(set) var windowLiftEnabled: Bool
     @Published private(set) var generalWindowLiftEnabled: Bool
+    @Published private(set) var windowPreviewsEnabled: Bool
     /// 标准绿灯 / Control-Command-F 输入投递前预测隐藏任务条，默认开启。
     @Published private(set) var fullscreenIntentEnabled: Bool
     /// 自定义显隐任务条快捷键；nil = 默认 ⌥⇧⌘D。**只由 `SettingsCoordinator.applyEdgeToggleShortcut`
@@ -202,6 +203,7 @@ final class AppSettingsStore: ObservableObject {
         // 会改写别人应用的窗口尺寸，不能靠一次升级静默生效。
         windowLiftEnabled = defaults.bool(forKey: Keys.windowLiftEnabled)
         generalWindowLiftEnabled = defaults.bool(forKey: Keys.generalWindowLiftEnabled)
+        windowPreviewsEnabled = defaults.bool(forKey: Keys.windowPreviewsEnabled)
         // 등록 기본값 없이, 키가 없으면 아직 안내를 보지 않은 상태.
         hasSeenWelcome = defaults.bool(forKey: Keys.hasSeenWelcome)
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
@@ -548,6 +550,12 @@ final class AppSettingsStore: ObservableObject {
         setWindowLiftEnabled(true)
     }
 
+    func setWindowPreviewsEnabled(_ value: Bool) {
+        guard windowPreviewsEnabled != value else { return }
+        windowPreviewsEnabled = value
+        defaults.set(value, forKey: Keys.windowPreviewsEnabled)
+    }
+
     func setGeneralWindowLiftEnabled(_ value: Bool) {
         guard generalWindowLiftEnabled != value else { return }
         generalWindowLiftEnabled = value
@@ -740,6 +748,7 @@ private enum Keys {
     /// written or removed — a choice made for that older look is not carried over.
     static let appearance = "io.github.kimchanhyung98.taskbar.appearance"
     static let windowLiftEnabled = "io.github.kimchanhyung98.taskbar.windowLiftEnabled"
+    static let windowPreviewsEnabled = "io.github.kimchanhyung98.taskbar.windowPreviewsEnabled"
     static let generalWindowLiftEnabled = "io.github.kimchanhyung98.taskbar.generalWindowLiftEnabled"
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
     /// 自定义显隐快捷键（字典：keyCode / modifiers / glyphs）。缺键 = 默认 ⌥⇧⌘D。

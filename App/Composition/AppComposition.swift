@@ -240,6 +240,87 @@ final class AppRuntime: ObservableObject {
     func quit(windowID: String) { trigger(.quit(WindowID(rawValue: windowID))) }
     func newWindow(windowID: String) { trigger(.newWindow(WindowID(rawValue: windowID))) }
 
+    /// 표시 당시 슬롯과 현재 앱 또는 대표 창이 일치하는 미리보기 대상만 유지.
+    func isPreviewTargetCurrent(_ target: WindowPreviewTarget) -> Bool {
+        guard isRunning, isAccessibilityTrusted(), !hiddenDesktopWindowIDs.contains(target.slotID),
+            let record = tracker.snapshot.windows[WindowID(rawValue: target.actionWindowID)],
+            record.status != .closedPending, record.status != .disappeared
+        else { return false }
+        return target.isCurrent(in: tracker.snapshot)
+    }
+
+    /// 미리보기의 실제 창과 창 없는 앱 카드를 구분해 표시했던 대상에만 동작을 전달.
+    @discardableResult
+    func performPreviewAction(_ action: WindowPreviewAction, target: WindowPreviewTarget) async -> Bool {
+        guard isPreviewTargetCurrent(target), let processStart = ProcessLiveness.startTime(pid: target.pid) else {
+            return false
+        }
+        let id = WindowID(rawValue: target.actionWindowID)
+        let intent: UserIntent
+        let kind: PlatformActionRequest.ActionKind
+        switch (action, target.closeAction) {
+        case (.activate, _): (intent, kind) = (.activate(id), .activateWindow)
+        case (.close, .quitApp): (intent, kind) = (.quit(id), .quitApp)
+        case (.close, .closeWindow): (intent, kind) = (.close(id), .closeWindow)
+        case (.close, nil): return false
+        }
+        if target.cgWindowID == nil && kind != .quitApp {
+            trigger(intent)
+            return true
+        }
+        guard acceptIntent(intent) else { return false }
+        intentPipeline.cancelPendingPlan()
+        let request = PlatformActionRequest(kind: kind, windowID: id)
+        let knownMinimized =
+            tracker.snapshot.windows[id]?.status == .minimized
+            || MinimizeSettleGate.dispatchPrior(
+                minimizeDispatchedAt: recentMinimizeDispatchAtByWindowID[target.actionWindowID],
+                now: Date()
+            )
+        let requestID = intentPipeline.registerPending(intent: intent, request: request)
+        publishFeedbackEntries()
+        updateFeedbackTimer()
+
+        let executor = actionExecutor
+        let isCurrent: @Sendable () -> Bool = { [weak self] in
+            guard let self else { return false }
+            return DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    self.intentPipeline.feedbackState.isExecuting(requestID) && self.isPreviewTargetCurrent(target)
+                }
+            }
+        }
+        let success = await withCheckedContinuation { continuation in
+            Self.actionQueue.async {
+                if let cgWindowID = target.cgWindowID {
+                    continuation.resume(
+                        returning: executor.executePreviewAction(
+                            action,
+                            pid: target.pid,
+                            cgWindowID: cgWindowID,
+                            processStart: processStart,
+                            knownMinimized: knownMinimized,
+                            isCurrent: isCurrent
+                        )
+                    )
+                } else {
+                    continuation.resume(
+                        returning: executor.quitWindowlessPreviewApp(
+                            pid: target.pid,
+                            actionID: target.actionWindowID,
+                            processStart: processStart,
+                            isCurrent: isCurrent
+                        )
+                    )
+                }
+            }
+        }
+        intentPipeline.registerExecutionResult(requestID, success: success)
+        publishFeedbackEntries()
+        updateFeedbackTimer()
+        return success
+    }
+
     /// Activates the window `find` picks as soon as the inventory shows it — for a window another app
     /// opens on request without activating itself, since activating that app would also raise its
     /// last-used window. If none shows up within `timeout` the request is simply dropped — never an

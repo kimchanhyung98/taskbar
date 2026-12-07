@@ -288,6 +288,7 @@ struct SettingsWindowContent: View {
     @ViewBuilder
     private var taskbarControls: some View {
         Group {
+            WindowPreviewSettingsRow(store: store)
             Picker(
                 "Taskbar alignment",
                 selection: binding(get: { store.taskbarAlignment }, set: store.setTaskbarAlignment)
@@ -1057,5 +1058,84 @@ struct IntegerSettingRow: View {
                 .monospacedDigit()
                 .frame(minWidth: 56, alignment: .trailing)
         }
+    }
+}
+
+private struct WindowPreviewSettingsRow: View {
+    @ObservedObject var store: AppSettingsStore
+    @State private var hasScreenRecordingAccess = false
+    @State private var hasRequestedAccess = false
+    @State private var showsSettingsInstructions = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(
+                "Show window previews",
+                isOn: Binding(get: { store.windowPreviewsEnabled }, set: store.setWindowPreviewsEnabled)
+            )
+            .help(previewHelp)
+            if #available(macOS 14.0, *), store.windowPreviewsEnabled {
+                if hasScreenRecordingAccess {
+                    Label("Screen recording access is allowed.", systemImage: "checkmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Allow screen recording to show window thumbnails.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        if !hasRequestedAccess {
+                            Button("Allow Screen Recording…", action: requestScreenRecordingAccess)
+                        }
+                        Button("Open System Settings", action: openScreenRecordingSettings)
+                    }
+                    if hasRequestedAccess {
+                        Text("Enable Taskbar in System Settings to use window previews.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("After allowing access, quit and reopen Taskbar if previews are still unavailable.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if showsSettingsInstructions {
+                        Text("Open System Settings and go to Privacy & Security > Screen Recording.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .onAppear(perform: refreshScreenRecordingAccess)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshScreenRecordingAccess()
+        }
+    }
+
+    private var previewHelp: String {
+        if #available(macOS 14.0, *) {
+            return String(localized: "Show a preview when you hover over a window’s taskbar button.")
+        }
+        return String(
+            localized:
+                "Thumbnails require macOS 14 or later. This Mac shows the app icon, title, and close button instead."
+        )
+    }
+
+    private func refreshScreenRecordingAccess() {
+        guard #available(macOS 14.0, *) else { return }
+        hasScreenRecordingAccess = WindowPreviewCapture.isPermitted
+    }
+
+    /// 권한 요청은 이 버튼에서만 실행하며 토글·화면 진입·호버에서는 요청하지 않음.
+    private func requestScreenRecordingAccess() {
+        hasRequestedAccess = true
+        if !WindowPreviewCapture.isPermitted { _ = CGRequestScreenCaptureAccess() }
+        refreshScreenRecordingAccess()
+    }
+
+    private func openScreenRecordingSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        else { return }
+        showsSettingsInstructions = !NSWorkspace.shared.open(url)
     }
 }
