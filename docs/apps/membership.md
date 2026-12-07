@@ -154,7 +154,7 @@ Option을 누른 종료 대체 명령은 같은 일반 프로세스들에 `force
 
 1. 실행 중 인스턴스의 비어 있지 않은 `localizedName`.
 2. 번들 캐시와 디스크의 기본 정보·현지화 이름에 차이가 없으면 Spotlight `kMDItemDisplayName`.
-3. 사용자 언어와 개발 언어에 맞는 `InfoPlist.strings`를 디스크에서 읽고 `CFBundleDisplayName`, `CFBundleName` 순서.
+3. 사용자 언어와 개발 언어에 맞는 `InfoPlist.strings`를 디스크에서 읽고 `CFBundleDisplayName`, `CFBundleName` 순서. 해당 번역 파일이 없으면 Resources 바로 아래의 `InfoPlist.strings`를 조회.
 4. 해당 strings를 읽지 못하고 `InfoPlist.loctable`이 있으면 기존 Bundle 현지화 정보에서 같은 두 키 순서.
 5. 디스크에서 읽은 앱 번들의 기본 정보에서 같은 두 키 순서.
 6. 앱 URL의 확장자를 제외한 마지막 경로 이름.

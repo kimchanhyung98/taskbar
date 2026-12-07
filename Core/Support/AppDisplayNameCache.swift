@@ -72,8 +72,10 @@ final class AppDisplayNameCache {
             from: localizations,
             forPreferences: Locale.preferredLanguages + development
         )
-        for localization in preferred {
-            let strings = resources.appendingPathComponent(localization + ".lproj/InfoPlist.strings")
+        let candidates =
+            preferred.map { resources.appendingPathComponent($0 + ".lproj/InfoPlist.strings") }
+            + [resources.appendingPathComponent("InfoPlist.strings")]
+        for strings in candidates {
             guard let data = try? Data(contentsOf: strings),
                 let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
             else { continue }

@@ -83,6 +83,30 @@ final class AppDisplayNameCacheTests: XCTestCase {
         XCTAssertEqual(displayNameWithoutSpotlight(at: url), "Table Name")
     }
 
+    func testInstalledDisplayNameReadsResourceRootStringsFromDisk() throws {
+        let url = try makeBundle(name: "Base")
+        let strings = url.appendingPathComponent("Contents/Resources/InfoPlist.strings")
+        try writePlist(["CFBundleName": "Resource Name"], to: strings)
+        XCTAssertEqual(Bundle(url: url)?.localizedInfoDictionary?["CFBundleName"] as? String, "Resource Name")
+        XCTAssertEqual(displayNameWithoutSpotlight(at: url), "Resource Name")
+
+        try writePlist(["CFBundleName": "Updated Resource Name"], to: strings)
+
+        XCTAssertEqual(AppDisplayNameCache.installedDisplayName(at: url), "Updated Resource Name")
+        try FileManager.default.removeItem(at: strings)
+        XCTAssertEqual(AppDisplayNameCache.installedDisplayName(at: url), "Base")
+    }
+
+    func testInstalledDisplayNamePrefersLocalizedDirectoryOverResourceRoot() throws {
+        let url = try makeBundle(name: "Base", localized: "Localized Name")
+        try writePlist(
+            ["CFBundleName": "Resource Name"],
+            to: url.appendingPathComponent("Contents/Resources/InfoPlist.strings")
+        )
+
+        XCTAssertEqual(displayNameWithoutSpotlight(at: url), "Localized Name")
+    }
+
     func testInstalledDisplayNameKeepsSpotlightPriorityForUnchangedMetadata() throws {
         let url = try makeBundle(name: "Base", localized: "Local")
         XCTAssertEqual(Bundle(url: url)?.localizedInfoDictionary?["CFBundleName"] as? String, "Local")
