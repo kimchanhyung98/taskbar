@@ -96,6 +96,39 @@ final class BadgeStoreTests: XCTestCase {
         XCTAssertTrue(store.attentionByBundleID.isEmpty)
     }
 
+    func testZeroCountCanIncreaseButDoesNotCreateAttentionByItself() async {
+        let reader = StubBadgeReader()
+        reader.setDockBadges([mail: "0"], tileIDs: [mail])
+        let store = BadgeStore(reader: reader, targetedEnabled: true, uptimeProvider: { 100 })
+        show([mail], in: store)
+        store.setAttentionEnabled(true)
+        store.setReduceMotion(true)
+        await readOnce(store)
+        XCTAssertTrue(store.attentionByBundleID.isEmpty)
+
+        await sample([mail: "1"], with: reader, in: store)
+        XCTAssertEqual(store.attentionByBundleID[mail], .held)
+        await sample([:], with: reader, in: store)
+        await sample([mail: "0"], with: reader, in: store)
+        XCTAssertTrue(store.attentionByBundleID.isEmpty)
+    }
+
+    func testNewNonCountBadgeHighlightsAfterAnEmptyBaseline() async {
+        for label in ["paused", "99+", "•"] {
+            let reader = StubBadgeReader()
+            reader.setDockBadges([:], tileIDs: [mail])
+            let store = BadgeStore(reader: reader, targetedEnabled: true, uptimeProvider: { 100 })
+            show([mail], in: store)
+            store.setAttentionEnabled(true)
+            store.setReduceMotion(true)
+            await readOnce(store)
+
+            await sample([mail: label], with: reader, in: store)
+            XCTAssertEqual(store.attentionByBundleID[mail], .held, label)
+            XCTAssertEqual(store.badgesByBundleID[mail], label)
+        }
+    }
+
     func testAttentionRebaselinesAfterMissingTileAndReadFailure() async {
         let reader = StubBadgeReader()
         let uptime = BadgeUptimeBox(value: 100)

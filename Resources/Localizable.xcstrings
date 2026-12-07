@@ -4156,7 +4156,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "알림 시 깜박임"
+            "value": "배지가 생기거나 개수가 늘면 앱 강조"
           }
         }
       }

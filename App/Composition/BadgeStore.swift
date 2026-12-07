@@ -335,16 +335,16 @@ final class BadgeStore: ObservableObject {
     }
 
     private static func isNewActivity(previous: String?, current: String) -> Bool {
-        if current == "•" { return previous == nil }
-        func positiveCount(_ value: String) -> UInt? {
-            guard value.utf8.allSatisfy({ (48...57).contains($0) }), let count = UInt(value), count > 0 else {
+        func decimalCount(_ value: String) -> UInt? {
+            guard value.utf8.allSatisfy({ (48...57).contains($0) }), let count = UInt(value) else {
                 return nil
             }
             return count
         }
-        guard let next = positiveCount(current) else { return false }
+        guard let next = decimalCount(current) else { return previous == nil }
+        guard next > 0 else { return false }
         guard let previous else { return true }
-        guard let old = positiveCount(previous) else { return false }
+        guard let old = decimalCount(previous) else { return false }
         return next > old
     }
 

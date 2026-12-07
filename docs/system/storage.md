@@ -162,7 +162,7 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 |---|---|
 | `keptAppBundleIDsV3` | 종료 후에도 유지할 고정 앱 |
 | `keptAppFinderSeededV1` | Finder의 한 번만 수행하는 기본 고정 표시 |
-| `messagingBundleIDsV2` | 기존 메신저 목록. 고정 앱 이관·배지 분류에 읽기만 사용 |
+| `messagingBundleIDsV2` | 기존 메신저 목록. 고정 앱 이관에 읽기만 사용 |
 | `messagingOptOutBundleIDsV2` | 사용하지 않는 기존 제외 목록. 변경하지 않음 |
 | `drawerBundleIDs` | 서랍에 배치한 앱 |
 | `drawerDisplayOrder` | 전체 서랍 소속의 표시 순서 |
@@ -175,11 +175,9 @@ V3·V2가 모두 없으면 `keptAppBundleIDs`, `pinnedAppBundleIDs`, `drawerBund
 빈 결과도 V3 키를 저장해 이전 목록의 반복 합치기 방지.
 고정 앱의 이전 키는 되돌리기 호환성을 위해 읽기 전용으로 유지.[^memberships]
 
-배지 분류는 `messagingBundleIDsV2`가 있으면 해당 값, 없으면 `messagingBundleIDs` 사용.
-V2가 있으면 빈 배열이나 잘못된 타입이어도 이전 목록과 다시 합치지 않음.
-읽은 목록은 집합으로 변환하며, 소속·순서·자동 등록 제외 값을 쓰지 않음.
-기존 제외 키는 읽거나 삭제하지 않음.
-메신저 분류와 배지 표시 의미는 [메신저 배지](/docs/apps/messaging.md) 참조.[^memberships]
+배지 조회 대상은 보이는 작업표시줄의 표시 앱과 실행 앱의 교집합이며, 기존 메신저 목록과 관계없음.
+이전 목록은 고정 앱 이관에만 사용하고, 기존 제외 키는 읽거나 삭제하지 않음.
+조회·표시 조건은 [앱 배지와 알림 강조](/docs/apps/messaging.md) 참조.[^memberships]
 
 Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 true로 기록한 후 Finder 추가.
 한 번 seed가 끝난 뒤 수동으로 제거한 Finder는 다시 추가하지 않음.

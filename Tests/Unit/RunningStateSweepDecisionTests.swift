@@ -85,13 +85,18 @@ final class RunningStateSweepDecisionTests: XCTestCase {
 
 @MainActor
 final class RunningApplicationStoreSweepTests: XCTestCase {
+    private final class TestWorkspace: NSWorkspace {
+        private let notifications = NotificationCenter()
+        override var notificationCenter: NotificationCenter { notifications }
+    }
+
     private final class Box {
         var observations: [RunningStateSweepDecision.Observation] = []
         var generations: [pid_t: RunningStateSweepDecision.Generation] = [:]
     }
 
     func testActivationCallbackSeedsCurrentAppAndStopsWithTheStore() async {
-        let workspace = NSWorkspace.shared
+        let workspace = TestWorkspace()
         var activations: [String?] = []
         let store = RunningApplicationStore(
             workspace: workspace,
