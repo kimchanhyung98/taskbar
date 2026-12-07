@@ -53,6 +53,27 @@ extension PanelCoordinator {
         fullscreenReconcileTimer?.tolerance = 0.5
     }
 
+    /// 화면이 바뀌면 이전 조회·예측을 취소하고 새 화면의 전체 화면 여부를 확인.
+    func refreshFullscreenForPanelDisplay() {
+        let screen = currentScreen
+        let number = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        guard fullscreenDisplay.move(to: number?.uint32Value, frame: screen.map(Self.toCGRect)) else { return }
+        fullscreenProbeGeneration &+= 1
+        endOverlayWindowWatch()
+        if let hold = fullscreenSpaceHold { finishFullscreenSpaceHold(generation: hold.generation) }
+        if let generation = fullscreenSpaceIntentGeneration {
+            cancelFullscreenSpaceArrowIntent(generation: generation, reason: "panel-screen-changed")
+        }
+        if let transaction = fullscreenIntentTransaction {
+            cancelFullscreenIntent(generation: transaction.generation, reason: "panel-screen-changed")
+        }
+        guard screen != nil else { return }
+        let fullscreen =
+            checkFullscreenViaCGSync() || (Self.slsVerdictEnabled && fullscreenVerdictFromSpaceLayout() == true)
+        applyFullscreenVisibility(fullscreen, source: "panel-screen")
+        triggerAsyncFullscreenCheck(source: "panel-screen-ax")
+    }
+
     /// 编排层接通 / 断开全屏意图路由。断开时取消在飞的预测（设置关掉、权限挂起、拆单元）。
     func setFullscreenIntentRouting(enabled: Bool) {
         fullscreenIntentRoutingEnabled = enabled && !isSuspendedForPermissionLoss
@@ -66,6 +87,7 @@ extension PanelCoordinator {
     }
 
     private func handleSpaceChange() {
+        dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         let spaceHoldGeneration = beginFullscreenSpaceHold(
             pid: lastActiveApplicationPID,
             confirmationDelay: FullscreenSpaceHoldDecision.postSpaceConfirmationDelay
@@ -146,7 +168,9 @@ extension PanelCoordinator {
             let probe = Self.detectFullscreenViaAX(pid: frontPID, screenCGFrame: screenCGFrame)
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                guard probeGeneration == self.fullscreenProbeGeneration else {
+                guard probeGeneration == self.fullscreenProbeGeneration,
+                    !self.isSuspendedForPermissionLoss, self.currentPanelScreenCGFrame() == screenCGFrame
+                else {
                     return
                 }
                 let verdict = probe.verdict
@@ -374,6 +398,7 @@ extension PanelCoordinator {
         else {
             return
         }
+        if fullscreenSpaceIntentGeneration != nil { clearFullscreenSpaceArrowIntent() }
         fullscreenIntentGeneration &+= 1
         let generation = fullscreenIntentGeneration
         fullscreenProbeGeneration &+= 1
@@ -387,10 +412,6 @@ extension PanelCoordinator {
         visibilityState.beginFullscreenTransition(generation: generation)
 
         diagnosticFullscreenSource = request.source.rawValue + "-prediction"
-
-        edgeIdleHideTimer?.invalidate()
-        edgeIdleHideTimer = nil
-        cancelEdgeWake()
 
         orderOutPanelsForFullscreenPrediction()
         fullscreenIntentLogger.notice(
@@ -484,15 +505,17 @@ extension PanelCoordinator {
             },
             completionHandler: { [weak self] in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    // 淡出期间预测可能已被取消（超时/终审否决），那时条不该藏——恢复 alpha 即可。
-                    guard self.fullscreenSpaceIntentGeneration == generation else {
+                    guard let self, !self.isSuspendedForPermissionLoss,
+                        self.fullscreenIntentGeneration == generation
+                    else { return }
+                    // 페이드 중 전체 화면 전환이 확정되면 대기 세대가 해제돼도 패널 숨김.
+                    if self.visibilityState.isHiddenForFullscreen {
+                        self.orderOutPanelsForFullscreenPrediction()
+                    } else if self.visibilityState.isVisible {
                         for panel in fadingPanels { panel.alphaValue = 1 }
-                        return
+                    } else {
+                        self.orderOutTaskbarPanels()
                     }
-                    self.orderOutPanelsForFullscreenPrediction()
-                    // 藏好后 alpha 归位：下一次显示（无论哪条路径）不带残值。
-                    for panel in fadingPanels { panel.alphaValue = 1 }
                 }
             }
         )

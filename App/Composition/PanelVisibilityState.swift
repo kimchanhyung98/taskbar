@@ -103,6 +103,19 @@ final class DiagnosticVisibilityRecorder {
     }
 }
 
+struct FullscreenPanelDisplayTracker {
+    private var number: UInt32?
+    private var frame: CGRect?
+
+    /// 화면 번호나 Quartz 프레임이 바뀌면 이전 전체 화면 조회를 다시 수행할 대상으로 구분.
+    mutating func move(to number: UInt32?, frame: CGRect?) -> Bool {
+        guard self.number != number || self.frame != frame else { return false }
+        self.number = number
+        self.frame = frame
+        return true
+    }
+}
+
 enum FullscreenSpaceHoldDisposition: Equatable {
     case apply
     case hold
@@ -266,6 +279,17 @@ struct PanelVisibilityState: Equatable {
 @MainActor
 enum EdgeAutoHideRuntimeRules {
     static let fixedIdleHideDelay: Double = 0.2
+
+    static func shouldScheduleWake(
+        onPanelScreen: Bool,
+        existingRequiresHotZone: Bool?,
+        requiresHotZone: Bool
+    ) -> Bool {
+        guard onPanelScreen else { return false }
+        guard let existingRequiresHotZone else { return true }
+        // 화면 전환 후 작업표시줄이 나타나는 동안 포인터가 가장자리를 벗어날 수 있다.
+        return existingRequiresHotZone && !requiresHotZone
+    }
 
     static func canArmWake(state: PanelVisibilityState, delay: Double) -> Bool {
         state.hideReasons.contains(.edgeAutoHide)

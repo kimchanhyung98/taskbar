@@ -50,6 +50,7 @@ final class PanelCoordinator: NSObject {
     var fullscreenIntentGeneration: UInt64 = 0
     var fullscreenIntentTransaction: FullscreenIntentTransaction?
     var fullscreenProbeGeneration: UInt64 = 0
+    var fullscreenDisplay = FullscreenPanelDisplayTracker()
     var fullscreenSpaceHoldGeneration: UInt64 = 0
     var fullscreenSpaceHold: FullscreenSpaceHold?
     var fullscreenSpaceHoldTimer: Timer?
@@ -137,6 +138,7 @@ final class PanelCoordinator: NSObject {
         setupDockPanel()
         subscribeSettings()
         setupFullscreenMonitor()
+        refreshFullscreenForPanelDisplay()
         if visibilityState.isVisible { dockPanel?.orderFrontRegardless() }
         pinResidentPanelsIfNeeded()
         if Self.hoverVerboseLogging { logScreenMap() }
