@@ -277,17 +277,25 @@ final class WindowPreviewPanelTests: XCTestCase {
                     )
                 )
             }
+            let down = try event(.leftMouseDown)
             let up = try event(.leftMouseUp)
+            XCTAssertGreaterThanOrEqual(up.timestamp, down.timestamp, "Release must not predate the press")
+            XCTAssertTrue(down.window === panel)
+            let parent = try XCTUnwrap(content.superview)
+            XCTAssertTrue(content.hitTest(parent.convert(point, from: nil)) === button)
+            var released = false
             let release: @MainActor @Sendable () -> Void = {
                 update()
+                released = true
                 app.postEvent(up, atStart: true)
             }
             let timer = Timer(timeInterval: 0.01, repeats: false) { _ in
                 MainActor.assumeIsolated { release() }
             }
             RunLoop.main.add(timer, forMode: .eventTracking)
-            button.mouseDown(with: try event(.leftMouseDown))
+            button.mouseDown(with: down)
             timer.invalidate()
+            XCTAssertTrue(released, "Mouse tracking must receive the scheduled release")
         }
 
         try clickDuringUpdate(body) { present(first, title: "A updated", image: replacementImage) }
