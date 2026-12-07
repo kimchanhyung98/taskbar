@@ -161,7 +161,9 @@ Finder에는 폴더 이동·서버 연결 명령 제공.
 지원 앱과 메뉴 탐색·권한·실패 조건은 [브라우저 메뉴 명령](/docs/windows/accessibility.md#브라우저-메뉴-명령) 참조.
 보통 종료 항목은 `Quit App`이며 메뉴가 열린 상태에서 Option을 누르면 `Force Quit`으로 대체.[^chip-menu]
 번들 ID가 없거나 Taskbar 자신의 번들 ID이면 강제 종료 대체 항목 없음.[^chip-menu]
-작업 카드의 강제 종료 기본 경로는 같은 번들 ID로 찾은 첫 실행 프로세스에 직접 `forceTerminate` 요청.[^chip-menu]
+작업 카드의 강제 종료는 선택한 카드의 PID와 번들 ID가 일치할 때만 제공.[^chip-menu]
+메뉴를 열 때 저장한 프로세스 시작 시각을 선택 시 다시 확인하고, 이미 종료됐거나 PID가 재사용됐으면 요청하지 않음.
+고정 앱 아이콘은 기존처럼 해당 앱의 실행 인스턴스 전체에 강제 종료 요청.[^chip-menu]
 이 강제 종료는 창별 `IntentPipeline` 대기·피드백 경로를 거치지 않음.[^chip-menu]
 
 ## 앱 아이콘의 창 목록
