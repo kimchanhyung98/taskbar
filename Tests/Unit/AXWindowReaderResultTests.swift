@@ -922,9 +922,12 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         await waitUntil { reader.readCount == 1 }
         tracker.minimizeForTesting(pid: pid, cgWindowID: cgWindowID)
         reader.releaseOne()
-        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
-
+        // 이전 조회의 폐기 후 후속 조회가 시작되었지만, 그 결과는 아직 반영되지 않은 상태에서 확인.
+        await waitUntil { reader.readCount == 2 }
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindowID]?.isMinimized, true)
+
+        reader.releaseOne()
+        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
     }
 
     func testDestroyMutationRejectsOlderAsyncRead() async {
@@ -942,9 +945,12 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
         await waitUntil { reader.readCount == 1 }
         tracker.destroyForTesting(pid: pid, cgWindowID: cgWindowID)
         reader.releaseOne()
-        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
-
+        // 이전 조회의 폐기 후 후속 조회가 시작되었지만, 그 결과는 아직 반영되지 않은 상태에서 확인.
+        await waitUntil { reader.readCount == 2 }
         XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindowID])
+
+        reader.releaseOne()
+        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
     }
 
     func testPIDReuseRejectsOlderAsyncRead() async {
@@ -1086,12 +1092,15 @@ final class AppTrackerReadSemanticsTests: XCTestCase {
 
     private func waitUntil(
         timeoutNanoseconds: UInt64 = 1_000_000_000,
+        file: StaticString = #filePath,
+        line: UInt = #line,
         _ condition: @escaping @MainActor () -> Bool
     ) async {
         let start = DispatchTime.now().uptimeNanoseconds
         while !condition(), DispatchTime.now().uptimeNanoseconds - start < timeoutNanoseconds {
             try? await Task.sleep(nanoseconds: 1_000_000)
         }
+        XCTAssertTrue(condition(), "비동기 조건 대기 시간 초과", file: file, line: line)
     }
 }
 

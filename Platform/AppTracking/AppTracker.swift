@@ -127,6 +127,7 @@ final class AppTracker: ObservableObject {
     private var reconcileTimer: Timer?
     private var frontmostPollTimer: Timer?
     private var isScanningCandidates = false
+    private var lifecycleGeneration: UInt64 = 0
     /// Per-pid retry task asking whether a freshly seatless process is still `.regular`
     /// (`scheduleNonRegularEviction`). Ice flips back to `.accessory` right after its settings
     /// window closes, sometimes after our destroy handler has already landed, hence the retries.
@@ -221,14 +222,7 @@ final class AppTracker: ObservableObject {
     /// 事件读路径的 CG 全表复用门控（DOCK_CG_SNAPSHOT_REUSE=0 关闭）。决策与顺序硬规则见
     /// `CGSnapshotReuseDecision`；缓存只被事件读路径的**现拍**刷新（复用轮不刷新年龄，否则
     /// 年龄上限失效），5s reconcile 的批量路径不读不写它。
-    private let cgSnapshotReuseEnabled: Bool
-    /// 全局事件代数：任何 AX/workspace 事件（markReconcileGateDirty、app 增删）都递增。
-    /// 缓存记录拍摄时的代数，代数变了 → 下一次事件读现拍。全局而非 per-pid 是刻意保守。
-    private var cgEventGeneration: UInt64 = 0
-    private var cachedCGSnapshot: AppTrackerCGWindowSnapshot?
-    private var cachedCGProbeIDs: Set<CGWindowID>?
-    private var cachedCGAtUptime: TimeInterval = -.infinity
-    private var cachedCGGeneration: UInt64 = 0
+    private var cgSnapshotCache: CGWindowSnapshotCache
 
     /// 补扫探测门控（DOCK_SCAN_GATE=0 关闭）状态。memo 只记「无合格窗口」的结论；
     /// dirty 由 workspace 启动通知置位；慢速全扫每 60s 兜一次门控漏洞。
@@ -270,6 +264,15 @@ final class AppTracker: ObservableObject {
         return NSWorkspace.shared.runningApplications
     }
 
+    private func runningApplication(pid: pid_t) -> NSRunningApplication? {
+        #if DEBUG
+        if let admissionAppsForTesting {
+            return admissionAppsForTesting.first { $0.processIdentifier == pid }
+        }
+        #endif
+        return NSRunningApplication(processIdentifier: pid)
+    }
+
     init(
         inventoryLog: WindowInventoryAnomalyLog = WindowInventoryAnomalyLog(),
         issueLog: IssueLog = .shared,
@@ -309,7 +312,7 @@ final class AppTracker: ObservableObject {
         self.reconcileSkipEnabled = reconcileSkipEnabled
         self.scanGateEnabled = scanGateEnabled
         self.frontmostCacheEnabled = frontmostCacheEnabled
-        self.cgSnapshotReuseEnabled = cgSnapshotReuseEnabled
+        self.cgSnapshotCache = CGWindowSnapshotCache(reuseEnabled: cgSnapshotReuseEnabled)
         self.absentSeatReleaseEnabled = absentSeatReleaseEnabled && eventAXAsyncEnabled
         self.absentSeatProber = absentSeatProber
         self.uptimeProvider = uptimeProvider
@@ -317,6 +320,7 @@ final class AppTracker: ObservableObject {
 
     func start() {
         guard workspaceObservers.isEmpty else { return }
+        let generation = lifecycleGeneration
         let info = Bundle.main.infoDictionary
         inventoryLog.record(
             .sessionStart(
@@ -337,7 +341,10 @@ final class AppTracker: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.handleScreenParametersChanged() }
+            Task { @MainActor [weak self] in
+                guard let self, self.lifecycleGeneration == generation else { return }
+                self.handleScreenParametersChanged()
+            }
         }
         displayTable = displayTableProvider()
         seedRunningApps()
@@ -347,12 +354,23 @@ final class AppTracker: ObservableObject {
         for delay in [0.5, 1.0, 2.0, 4.0] {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                self?.scanNonAdmittedApps()
+                guard let self, self.lifecycleGeneration == generation else { return }
+                self.scanNonAdmittedApps()
             }
         }
     }
 
     func stop() {
+        lifecycleGeneration &+= 1
+        isScanningCandidates = false
+        for task in nonRegularEvictionTasks.values { task.cancel() }
+        nonRegularEvictionTasks.removeAll()
+        for item in absenceProbeTimers.values { item.cancel() }
+        absenceProbeTimers.removeAll()
+        retryCandidates.removeAll()
+        retryFlushScheduled = false
+        cgSnapshotCache.clear()
+        lastOnScreenCGIDs.removeAll()
         reconcileTimer?.invalidate()
         reconcileTimer = nil
         frontmostPollTimer?.invalidate()
@@ -385,7 +403,6 @@ final class AppTracker: ObservableObject {
         lastFullScanUptime = nil
         scanCandidateCache = nil
         cachedFrontmostPID = nil
-        lastOnScreenCGIDs.removeAll()
         snapshot = .empty
         inventoryLog.flush()
     }
@@ -441,9 +458,10 @@ final class AppTracker: ObservableObject {
         cgSnapshot: AppTrackerCGWindowSnapshot,
         now: Date,
         source: InventoryReconcileSource,
-        preloadedEligible: [AXWindowSnapshot]? = nil,
-        preloadedReadOutcome: InventoryAXReadOutcome? = nil,
-        preloadedReadMode: InventoryReconcileReadMode? = nil,
+        eligible: [AXWindowSnapshot],
+        axReadOutcome: InventoryAXReadOutcome,
+        readMode: InventoryReconcileReadMode,
+        usedPreloadedAX: Bool = true,
         rawAXCgIDs: Set<CGWindowID>? = nil,
         absenceEvidence: [CGWindowID: AbsentSeatProbeEvidence] = [:]
     ) -> Bool {
@@ -453,30 +471,9 @@ final class AppTracker: ObservableObject {
         let cgPidIDs = cgSnapshot.windowIDsByPID[pid] ?? []
         // 影子标签池按【上一轮】的快照判定：最小化爆发瞬间所有标签涌进 AX，本轮现算池子会是空的。
         let shadowPool = app.shadowTabCgIDs
-        let eligible: [AXWindowSnapshot]
-        let axReadOutcome: InventoryAXReadOutcome
-        if let preloaded = preloadedEligible {
-            eligible = preloaded
-            axReadOutcome = preloadedReadOutcome ?? .success(count: preloaded.count)
-        } else {
-            switch reader.windowReadResult(forPID: pid) {
-            case .success(let windows):
-                axReadOutcome = .success(count: windows.count)
-                eligible = windows.filter {
-                    isEligible(
-                        $0,
-                        application: eligibilityApplication(for: app),
-                        cgSnapshot: cgSnapshot
-                    )
-                }
-            case .unread(let error):
-                axReadOutcome = .unread(errorCode: error.rawValue)
-                eligible = []
-            }
-        }
         let unreadIssue = issueUnreadStreaks[pid, default: IssueUnreadStreak()].read(
             source: source,
-            timed: preloadedReadMode == .timed,
+            timed: readMode == .timed,
             unread: axReadOutcome.kind == .unread
         )
         issueLog.record(unreadIssue, bundleID: app.bundleIdentifier, at: now)
@@ -489,8 +486,8 @@ final class AppTracker: ObservableObject {
                         pid: pid,
                         bundleID: app.bundleIdentifier,
                         source: source,
-                        readMode: preloadedReadMode ?? .untimed,
-                        usedPreloadedAX: preloadedEligible != nil,
+                        readMode: readMode,
+                        usedPreloadedAX: usedPreloadedAX,
                         errorCode: axReadOutcome.errorCode ?? AXError.failure.rawValue
                     )
                 )
@@ -504,7 +501,7 @@ final class AppTracker: ObservableObject {
                 pid: pid,
                 source: source,
                 now: now,
-                usedPreloadedAX: preloadedEligible != nil,
+                usedPreloadedAX: usedPreloadedAX,
                 axReadOutcome: axReadOutcome
             )
             : nil
@@ -1591,122 +1588,22 @@ final class AppTracker: ObservableObject {
     // MARK: - Seed
 
     private func seedRunningApps() {
-        let seedStart = Date()
-        // 环境变量 DOCK_SEED_AX_TIMEOUT_MS：0 = 回退旧无超时读；其他值覆盖毫秒数；缺省 100ms。
-        let timeoutMS = DebugSwitch.seedAxTimeoutMs.value(in: ProcessInfo.processInfo.environment)
-        let useTimeout: Bool
-        var messagingTimeout: TimeInterval = 0.1
-        if let ms = timeoutMS, let val = Int(ms) {
-            if val == 0 {
-                useTimeout = false
-            } else {
-                useTimeout = true
-                messagingTimeout = TimeInterval(val) / 1000.0
-            }
-        } else {
-            useTimeout = true
+        let milliseconds =
+            DebugSwitch.seedAxTimeoutMs.value(in: ProcessInfo.processInfo.environment).flatMap(Int.init) ?? 100
+        let timeout: TimeInterval? = milliseconds == 0 ? nil : TimeInterval(milliseconds) / 1_000
+        let candidates = runningApplications.compactMap { app -> ScanAdmissionDecision.ProcessIdentity? in
+            guard isRegularNonSelf(app), !app.isTerminated else { return nil }
+            return processIdentity(pid: app.processIdentifier, bundleID: app.bundleIdentifier)
         }
-
-        var admittedCount = 0
-        var unreadList: [String] = []
-        let cgSnapshot = cgSnapshotProvider()
-
-        for app in runningApplications {
-            guard isRegularNonSelf(app) else { continue }
-            let pid = app.processIdentifier
-            let bid = app.bundleIdentifier
-            let eligibilityApplication = eligibilityApplication(for: app)
-            let probeIdentity = inventoryLog.isEnabled ? processIdentity(pid: pid, bundleID: bid) : nil
-
-            // 限时探测：挂死 app 第一条 AX 消息即超时 → .unread → 跳过，交给补扫。
-            let result: AXWindowReadResult
-            if useTimeout {
-                result = reader.inventoryWindows(forPID: pid, messagingTimeout: messagingTimeout)
-            } else {
-                // Keep legacy untimed/two-attempt behavior while preserving `.unread` for diagnostics.
-                result = reader.windowReadResult(forPID: pid)
-            }
-
-            let probedEligible: [AXWindowSnapshot]
-            let inventoryReadOutcome: InventoryAXReadOutcome
-            switch result {
-            case .success(let snaps):
-                probedEligible = snaps.filter {
-                    isEligible($0, application: eligibilityApplication, cgSnapshot: cgSnapshot)
-                }
-                inventoryReadOutcome = .success(count: snaps.count)
-            case .unread(let error):
-                probedEligible = []
-                inventoryReadOutcome = .unread(errorCode: error.rawValue)
-                unreadList.append(app.localizedName ?? bid ?? "\(pid)")
-            }
-
-            let seedVerdict: InventoryAdmissionProbeVerdict
-            if FinderWindowRules.isFinder(bundleIdentifier: bid) {
-                seedVerdict = .admitFinderPersistent
-            } else if case .unread = result {
-                seedVerdict = .skipUnread
-            } else if probedEligible.isEmpty {
-                seedVerdict = .skipNoEligible
-            } else {
-                seedVerdict = .admit
-            }
-            noteAdmissionVerdict(pid: pid, verdict: seedVerdict.rawValue, source: "seed")
-            if let probeIdentity {
-                recordAdmissionProbe(
-                    source: .seed,
-                    identity: probeIdentity,
-                    readMode: useTimeout ? .timed : .untimed,
-                    messagingTimeoutMs: useTimeout ? Int((messagingTimeout * 1_000).rounded()) : nil,
-                    maxAttempts: useTimeout ? 1 : 2,
-                    result: result,
-                    eligibleWindowCount: result.isSuccess ? probedEligible.count : nil,
-                    verdict: seedVerdict
-                )
-            }
-
-            if FinderWindowRules.isFinder(bundleIdentifier: bid) {
-                // Finder 始终占坑：unread 就先空窗口占位（槽位常驻，通知/reconcile 随后补）。
-                addApp(app, enumerateImmediately: false)
-                reconcileSeats(
-                    pid: pid,
-                    cgSnapshot: cgSnapshot,
-                    now: Date(),
-                    source: .seed,
-                    preloadedEligible: probedEligible,
-                    preloadedReadOutcome: inventoryReadOutcome,
-                    preloadedReadMode: useTimeout ? .timed : .untimed
-                )
-                admittedCount += 1
-                continue
-            }
-
-            if !probedEligible.isEmpty {
-                addApp(app, enumerateImmediately: false)
-                reconcileSeats(
-                    pid: pid,
-                    cgSnapshot: cgSnapshot,
-                    now: Date(),
-                    source: .seed,
-                    preloadedEligible: probedEligible,
-                    preloadedReadOutcome: inventoryReadOutcome,
-                    preloadedReadMode: useTimeout ? .timed : .untimed
-                )
-                admittedCount += 1
-            }
-        }
-
-        rebuildSnapshot(after: cgSnapshot)
-
-        let elapsed = Date().timeIntervalSince(seedStart)
-        logger.info(
-            "seed done: \(admittedCount) admitted, \(unreadList.count) unread [\(unreadList.joined(separator: ", "))], elapsed=\(String(format: "%.2f", elapsed))s"
-        )
+        guard !candidates.isEmpty else { return }
+        isScanningCandidates = true
+        probeAdmissions(candidates, source: .seed, messagingTimeout: timeout)
     }
 
     // MARK: - Workspace Notifications
 
     private func subscribeWorkspaceNotifications() {
+        let generation = lifecycleGeneration
         let nc = NSWorkspace.shared.notificationCenter
 
         workspaceObservers.append(
@@ -1717,7 +1614,10 @@ final class AppTracker: ObservableObject {
             ) { [weak self] notification in
                 guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 else { return }
-                Task { @MainActor [weak self] in self?.handleAppLaunched(app) }
+                Task { @MainActor [weak self] in
+                    guard let self, self.lifecycleGeneration == generation else { return }
+                    self.handleAppLaunched(app)
+                }
             }
         )
 
@@ -1730,7 +1630,10 @@ final class AppTracker: ObservableObject {
                 guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 else { return }
                 let pid = app.processIdentifier
-                Task { @MainActor [weak self] in self?.handleAppTerminated(pid: pid) }
+                Task { @MainActor [weak self] in
+                    guard let self, self.lifecycleGeneration == generation else { return }
+                    self.handleAppTerminated(pid: pid)
+                }
             }
         )
 
@@ -1743,7 +1646,10 @@ final class AppTracker: ObservableObject {
                 guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 else { return }
                 let pid = app.processIdentifier
-                Task { @MainActor [weak self] in self?.handleAppHidden(pid: pid) }
+                Task { @MainActor [weak self] in
+                    guard let self, self.lifecycleGeneration == generation else { return }
+                    self.handleAppHidden(pid: pid)
+                }
             }
         )
 
@@ -1756,7 +1662,10 @@ final class AppTracker: ObservableObject {
                 guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 else { return }
                 let pid = app.processIdentifier
-                Task { @MainActor [weak self] in self?.handleAppUnhidden(pid: pid) }
+                Task { @MainActor [weak self] in
+                    guard let self, self.lifecycleGeneration == generation else { return }
+                    self.handleAppUnhidden(pid: pid)
+                }
             }
         )
 
@@ -1770,10 +1679,10 @@ final class AppTracker: ObservableObject {
                 else { return }
                 let pid = app.processIdentifier
                 Task { @MainActor [weak self] in
-                    // 前台缓存对所有激活生效（accessory/自身也占前台）；handleAppActivated 里
-                    // 的 regular 过滤只管准入，不管前台事实。
-                    self?.cachedFrontmostPID = pid
-                    self?.handleAppActivated(app)
+                    // 전면 캐시는 accessory·현재 앱도 반영. regular 필터는 앱 등록에만 적용.
+                    guard let self, self.lifecycleGeneration == generation else { return }
+                    self.cachedFrontmostPID = pid
+                    self.handleAppActivated(app)
                 }
             }
         )
@@ -1798,10 +1707,11 @@ final class AppTracker: ObservableObject {
                 clearInventoryDiagnostics(pid: stalePID)
                 gateStates.removeValue(forKey: stalePID)
                 cancelAbsenceProbeTimer(pid: stalePID)
-                invalidateEventReads(pid: stalePID)
+                discardEventReads(pid: stalePID)
                 elementCache.removeAll(pid: stalePID)
             }
-            addApp(app, enumerateImmediately: true)
+            addApp(app)
+            scheduleEventRead(pid: app.processIdentifier, source: .initialEnumeration)
             rebuildSnapshot()
             return
         }
@@ -1815,13 +1725,14 @@ final class AppTracker: ObservableObject {
             rebuildSnapshot()  // frontmost changed → active highlight update
             return
         }
-        addApp(app, enumerateImmediately: true)
+        addApp(app)
+        scheduleEventRead(pid: app.processIdentifier, source: .initialEnumeration)
         rebuildSnapshot()
     }
 
     private func handleAppTerminated(pid: pid_t) {
-        cgEventGeneration &+= 1
-        invalidateEventReads(pid: pid)
+        cgSnapshotCache.invalidate()
+        discardEventReads(pid: pid)
         observers[pid]?.stop()
         observers.removeValue(forKey: pid)
         if let app = apps[pid] { recordProcessGoneSeats(app: app) }
@@ -1865,14 +1776,10 @@ final class AppTracker: ObservableObject {
 
     // MARK: - App Management
 
-    private func addApp(
-        _ app: NSRunningApplication,
-        enumerateImmediately: Bool,
-        source: InventoryReconcileSource = .initialEnumeration
-    ) {
+    private func addApp(_ app: NSRunningApplication) {
         let pid = app.processIdentifier
         guard apps[pid] == nil else { return }
-        cgEventGeneration &+= 1
+        cgSnapshotCache.invalidate()
 
         apps[pid] = AppEntry(
             pid: pid,
@@ -1906,50 +1813,26 @@ final class AppTracker: ObservableObject {
             obs.start()
             observers[pid] = obs
         }
-
-        if enumerateImmediately {
-            enumerateWindows(for: pid, source: source)
-        }
     }
 
     private func scheduleRetryAdmission(app: NSRunningApplication, delays: [TimeInterval]) {
+        let generation = lifecycleGeneration
         let pid = app.processIdentifier
+        let identity = processIdentity(pid: pid, bundleID: app.bundleIdentifier)
         for delay in delays {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                guard let self else { return }
-                if self.apps[pid] != nil {
-                    self.enumerateWindows(for: pid, source: .initialEnumeration)
-                    return
-                }
-                guard self.processProvider.isAlive(pid: pid) else { return }
-                let identity = self.processIdentity(pid: pid, bundleID: app.bundleIdentifier)
-                let reader = self.reader
-                let result: AXWindowReadResult = await withCheckedContinuation { continuation in
-                    DispatchQueue.global(qos: .utility).async {
-                        continuation.resume(returning: reader.windowReadResult(forPID: pid))
-                    }
-                }
-                guard self.processProvider.isAlive(pid: pid),
+                guard let self, self.lifecycleGeneration == generation, !app.isTerminated,
+                    self.processProvider.isAlive(pid: pid),
                     ScanAdmissionDecision.ProcessIdentity.matches(
                         probed: identity,
                         current: self.processIdentity(pid: pid, bundleID: app.bundleIdentifier)
                     )
                 else { return }
-                let windows = result.windowsOrEmpty
-                let cgSnapshot = self.cgSnapshotProvider()
-                let eligibilityApplication = self.eligibilityApplication(for: app)
-                let hasEligible = windows.contains {
-                    self.isEligible($0, application: eligibilityApplication, cgSnapshot: cgSnapshot)
-                }
-                self.noteAdmissionVerdict(
-                    pid: pid,
-                    verdict: !result.isSuccess ? "skipUnread" : (hasEligible ? "admit" : "skipNoEligible"),
-                    source: "launchRetry"
-                )
-                if hasEligible {
-                    self.addApp(app, enumerateImmediately: true)
-                    self.rebuildSnapshot()
+                if self.apps[pid] != nil {
+                    self.scheduleEventRead(pid: pid, source: .initialEnumeration)
+                } else {
+                    self.probeAdmissions([identity], source: .launchRetry)
                 }
             }
         }
@@ -2005,8 +1888,8 @@ final class AppTracker: ObservableObject {
         logger.info(
             "evict: pid=\(pid) \(app.appName, privacy: .public) left .regular with no seats, dropping the app-level fallback"
         )
-        cgEventGeneration &+= 1
-        invalidateEventReads(pid: pid)
+        cgSnapshotCache.invalidate()
+        discardEventReads(pid: pid)
         observers[pid]?.stop()
         observers.removeValue(forKey: pid)
         clearInventoryDiagnostics(pid: pid)
@@ -2032,9 +1915,54 @@ final class AppTracker: ObservableObject {
     private func enumerateWindows(for pid: pid_t, source: InventoryReconcileSource) {
         guard apps[pid] != nil else { return }
         let cgSnapshot = cgSnapshotProvider()
-        if reconcileSeats(pid: pid, cgSnapshot: cgSnapshot, now: Date(), source: source) {
+        if readAndReconcileSynchronously(pid: pid, cgSnapshot: cgSnapshot, now: Date(), source: source) {
             rebuildSnapshot(after: cgSnapshot)
         }
+    }
+
+    private func readAndReconcileSynchronously(
+        pid: pid_t,
+        cgSnapshot: AppTrackerCGWindowSnapshot,
+        now: Date,
+        source: InventoryReconcileSource
+    ) -> Bool {
+        guard let app = apps[pid] else { return false }
+        let observation = prepareWindowRead(
+            reader.windowReadResult(forPID: pid),
+            application: eligibilityApplication(for: app),
+            cgSnapshot: cgSnapshot
+        )
+        return reconcileSeats(
+            pid: pid,
+            cgSnapshot: cgSnapshot,
+            now: now,
+            source: source,
+            eligible: observation.windows.eligible,
+            axReadOutcome: observation.outcome,
+            readMode: .untimed,
+            usedPreloadedAX: false
+        )
+    }
+
+    private func prepareWindowRead(
+        _ result: AXWindowReadResult,
+        application: AppTrackerWindowEligibility.Application,
+        cgSnapshot: AppTrackerCGWindowSnapshot
+    ) -> (windows: ScanAdmissionDecision.Prepared<AXWindowSnapshot>, outcome: InventoryAXReadOutcome) {
+        let rawWindows: [AXWindowSnapshot]?
+        let outcome: InventoryAXReadOutcome
+        switch result {
+        case .success(let windows):
+            rawWindows = windows
+            outcome = .success(count: windows.count)
+        case .unread(let error):
+            rawWindows = nil
+            outcome = .unread(errorCode: error.rawValue)
+        }
+        let prepared = ScanAdmissionDecision.prepare(rawWindows: rawWindows) {
+            isEligible($0, application: application, cgSnapshot: cgSnapshot)
+        }
+        return (prepared, outcome)
     }
 
     private func isEligible(
@@ -2067,16 +1995,6 @@ final class AppTracker: ObservableObject {
     }
 
     private func eligibilityApplication(for app: NSRunningApplication) -> AppTrackerWindowEligibility.Application {
-        #if DEBUG
-        if admissionAppsForTesting?.contains(where: { $0.processIdentifier == app.processIdentifier }) == true {
-            return .init(
-                bundleIdentifier: "test.diagnostics",
-                appName: "Diagnostics",
-                activationPolicy: .regular,
-                executablePath: nil
-            )
-        }
-        #endif
         return AppTrackerWindowEligibility.Application(
             bundleIdentifier: app.bundleIdentifier,
             appName: app.localizedName ?? app.bundleIdentifier ?? "\(app.processIdentifier)",
@@ -2106,10 +2024,15 @@ final class AppTracker: ObservableObject {
             retryCandidates.append(candidate)
             guard !retryFlushScheduled else { return }
             retryFlushScheduled = true
+            // 이벤트·일괄 조회·검색·초기 등록의 전체 결과 반영 후 함께 도착한 PID의 재시도 후보 선택.
+            let generation = lifecycleGeneration
             // Runs after the whole landing (single event read, periodic batch, scan or seed), so the
             // pick sees every pid that landed together.
             DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { self?.flushRetryCandidates() }
+                MainActor.assumeIsolated {
+                    guard let self, self.lifecycleGeneration == generation else { return }
+                    self.flushRetryCandidates()
+                }
             }
         }
     }
@@ -2243,10 +2166,11 @@ final class AppTracker: ObservableObject {
 
     private func markReconcileGateDirty(pid: pid_t) {
         gateStates[pid]?.dirty = true
-        cgEventGeneration &+= 1
+        cgSnapshotCache.invalidate()
     }
 
     private func invalidateEventReads(pid: pid_t) {
+        guard apps[pid] != nil else { return }
         mutationGenerations[pid, default: 0] &+= 1
         // The in-flight read now lands as `.skipped`, so whatever it was fetching must be fetched
         // again. Dropping it lost a destroy's follow-up read whenever a minimize of another window
@@ -2257,9 +2181,15 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    private func discardEventReads(pid: pid_t) {
+        pendingEventReads.removeValue(forKey: pid)
+        trailingEventSources.removeValue(forKey: pid)
+        mutationGenerations.removeValue(forKey: pid)
+    }
+
     private func scheduleEventRead(pid: pid_t, source: InventoryReconcileSource) {
         guard apps[pid] != nil else { return }
-        guard eventAXAsyncEnabled else {
+        guard eventAXAsyncEnabled || source == .initialEnumeration else {
             enumerateWindows(for: pid, source: source)
             return
         }
@@ -2283,7 +2213,14 @@ final class AppTracker: ObservableObject {
         let cgSnapshotProvider = self.cgSnapshotProvider
         let probeProvider = self.onScreenWindowIDsProvider
         let prober = self.absentSeatProber
-        let ticket = makeCGSnapshotReuseTicket(pid: pid)
+        let app = apps[pid]
+        let ticket = cgSnapshotCache.ticket(
+            at: uptimeProvider(),
+            requiresAbsenceProbe: !request.absenceProbes.isEmpty,
+            hasAbsenceClock: app?.windowOrder.contains { app?.windowsByID[$0]?.minAbsentSince != nil } ?? false,
+            hasPhantomCandidate: app?.windowOrder.contains { app?.windowsByID[$0]?.everSeenVisible == false } ?? false,
+            observerActive: observerActive(pid: pid)
+        )
 
         Task.detached { [weak self] in
             let result = reader.inventoryWindows(forPID: pid, messagingTimeout: 0.1)
@@ -2293,68 +2230,16 @@ final class AppTracker: ObservableObject {
             if !request.absenceProbes.isEmpty, case .success = result {
                 evidence = request.absenceProbes.map { prober.probe($0, messagingTimeout: 0.1) }
             }
-            // 顺序硬规则：先探针、后全拍（理由见 CGSnapshotReuseDecision 头注释）。
-            let acquisition: CGSnapshotAcquisition
-            switch request.absenceProbes.isEmpty
-                ? CGSnapshotReuseDecision.preVerdict(ticket.input) : .captureWithoutProbe
-            {
-            case .captureWithoutProbe:
-                acquisition = CGSnapshotAcquisition(
-                    snapshot: cgSnapshotProvider(),
-                    probeIDs: nil,
-                    fresh: true,
-                    ticket: ticket
-                )
-            case .captureAndPrime:
-                let probe = probeProvider()
-                acquisition = CGSnapshotAcquisition(
-                    snapshot: cgSnapshotProvider(),
-                    probeIDs: probe,
-                    fresh: true,
-                    ticket: ticket
-                )
-            case .probeThenCompare:
-                let probe = probeProvider()
-                switch CGSnapshotReuseDecision.probeVerdict(
-                    probe: probe,
-                    cachedProbe: ticket.cachedProbeIDs
-                ) {
-                case .reuse:
-                    if let cached = ticket.cachedSnapshot,
-                        !CGSnapshotReuseDecision.cachedLayerVetoApplies(
-                            axWindowIDs: Set(result.windowsOrEmpty.compactMap(\.cgWindowID)),
-                            cachedBelowNormalLayerIDs: cached.belowNormalLayerWindowIDs
-                        )
-                    {
-                        acquisition = CGSnapshotAcquisition(
-                            snapshot: cached,
-                            probeIDs: probe,
-                            fresh: false,
-                            ticket: ticket
-                        )
-                    } else {
-                        // No cache (preVerdict guarantees one; defensive), or the cached table
-                        // would veto a window AX just listed — that verdict needs a fresh layer.
-                        acquisition = CGSnapshotAcquisition(
-                            snapshot: cgSnapshotProvider(),
-                            probeIDs: probe,
-                            fresh: true,
-                            ticket: ticket
-                        )
-                    }
-                case .captureAndPrime:
-                    acquisition = CGSnapshotAcquisition(
-                        snapshot: cgSnapshotProvider(),
-                        probeIDs: probe,
-                        fresh: true,
-                        ticket: ticket
-                    )
-                }
-            }
+            let acquisition = ticket.acquire(
+                axWindowIDs: Set(result.windowsOrEmpty.compactMap(\.cgWindowID)),
+                probe: probeProvider,
+                capture: cgSnapshotProvider
+            )
             let landedEvidence = evidence
             await MainActor.run { [weak self] in
-                self?.noteCGSnapshotAcquisition(acquisition)
-                self?.completeEventRead(
+                guard let self, self.pendingEventReads[pid]?.token == request.token else { return }
+                self.cgSnapshotCache.store(acquisition)
+                self.completeEventRead(
                     pid: pid,
                     request: request,
                     result: result,
@@ -2363,62 +2248,6 @@ final class AppTracker: ObservableObject {
                 )
             }
         }
-    }
-
-    /// 后台事件读带回的 CG 表来源：现拍（含同轮探针，用于把缓存链接上）或复用缓存。
-    private struct CGSnapshotAcquisition: Sendable {
-        let snapshot: AppTrackerCGWindowSnapshot
-        let probeIDs: Set<CGWindowID>?
-        let fresh: Bool
-        let ticket: CGSnapshotReuseTicket
-    }
-
-    /// 主线程组票：静态判据在这里定格（年龄用组票时刻算，后台读的耗时余量已计入
-    /// `defaultMaxCacheAge`）。缓存快照/探针集随票带走，后台任务不回头读主线程状态。
-    private struct CGSnapshotReuseTicket: Sendable {
-        let input: CGSnapshotReuseDecision.Input
-        let cachedSnapshot: AppTrackerCGWindowSnapshot?
-        let cachedProbeIDs: Set<CGWindowID>?
-        let uptime: TimeInterval
-        let generation: UInt64
-    }
-
-    private func makeCGSnapshotReuseTicket(pid: pid_t) -> CGSnapshotReuseTicket {
-        let now = uptimeProvider()
-        let app = apps[pid]
-        let input = CGSnapshotReuseDecision.Input(
-            reuseEnabled: cgSnapshotReuseEnabled,
-            hasCache: cachedCGSnapshot != nil && cachedCGProbeIDs != nil,
-            cachedCaptureFailed: cachedCGSnapshot?.captureFailed ?? true,
-            cacheAge: now - cachedCGAtUptime,
-            generationMatches: cachedCGGeneration == cgEventGeneration,
-            hasAbsenceClock: app?.windowOrder.contains {
-                app?.windowsByID[$0]?.minAbsentSince != nil
-            } ?? false,
-            hasPhantomCandidate: app?.windowOrder.contains {
-                app?.windowsByID[$0]?.everSeenVisible == false
-            } ?? false,
-            observerActive: observerActive(pid: pid)
-        )
-        return CGSnapshotReuseTicket(
-            input: input,
-            cachedSnapshot: cachedCGSnapshot,
-            cachedProbeIDs: cachedCGProbeIDs,
-            uptime: now,
-            generation: cgEventGeneration
-        )
-    }
-
-    /// 只有**现拍**刷新缓存（复用轮不刷新——刷了年龄上限就失效）。乱序落地用组票时刻挡：
-    /// 旧票的现拍不覆盖新缓存。代数记组票时刻的值：期间来了事件则缓存代数落后 → 下轮现拍，保守。
-    private func noteCGSnapshotAcquisition(_ acquisition: CGSnapshotAcquisition) {
-        guard cgSnapshotReuseEnabled, acquisition.fresh,
-            acquisition.ticket.uptime >= cachedCGAtUptime
-        else { return }
-        cachedCGSnapshot = acquisition.snapshot
-        cachedCGProbeIDs = acquisition.probeIDs
-        cachedCGAtUptime = acquisition.ticket.uptime
-        cachedCGGeneration = acquisition.ticket.generation
     }
 
     private enum EventReadLanding {
@@ -2450,21 +2279,12 @@ final class AppTracker: ObservableObject {
             let app = apps[pid]
         else { return .skipped }
 
-        let readOutcome: InventoryAXReadOutcome
-        let eligible: [AXWindowSnapshot]
-        var rawAXCgIDs: Set<CGWindowID>?
-        switch result {
-        case .success(let windows):
-            readOutcome = .success(count: windows.count)
-            rawAXCgIDs = Set(windows.compactMap(\.cgWindowID))
-            let application = eligibilityApplication(for: app)
-            eligible = windows.filter {
-                isEligible($0, application: application, cgSnapshot: cgSnapshot)
-            }
-        case .unread(let error):
-            readOutcome = .unread(errorCode: error.rawValue)
-            eligible = []
-        }
+        let observation = prepareWindowRead(
+            result,
+            application: eligibilityApplication(for: app),
+            cgSnapshot: cgSnapshot
+        )
+        let rawAXCgIDs = result.isSuccess ? Set(result.windowsOrEmpty.compactMap(\.cgWindowID)) : nil
         var evidenceByCgID: [CGWindowID: AbsentSeatProbeEvidence] = [:]
         for item in absenceEvidence { evidenceByCgID[item.request.cgWindowID] = item }
         let seatsChanged = reconcileSeats(
@@ -2472,9 +2292,9 @@ final class AppTracker: ObservableObject {
             cgSnapshot: cgSnapshot,
             now: Date(),
             source: request.source,
-            preloadedEligible: eligible,
-            preloadedReadOutcome: readOutcome,
-            preloadedReadMode: .timed,
+            eligible: observation.windows.eligible,
+            axReadOutcome: observation.outcome,
+            readMode: .timed,
             rawAXCgIDs: rawAXCgIDs,
             absenceEvidence: evidenceByCgID
         )
@@ -2538,8 +2358,12 @@ final class AppTracker: ObservableObject {
     // MARK: - Reconcile
 
     private func startReconcileTimer() {
+        let generation = lifecycleGeneration
         reconcileTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.reconcile() }
+            Task { @MainActor [weak self] in
+                guard let self, self.lifecycleGeneration == generation else { return }
+                self.reconcile()
+            }
         }
         reconcileTimer?.tolerance = 0.5
     }
@@ -2550,8 +2374,12 @@ final class AppTracker: ObservableObject {
     // app 时整个 tick 直接退出（无人值守测量因此可能整段失活——每臂必须记录并固定前台 app）。
     // 安静 tick 的 CG 全表由 CGSnapshotReuseDecision 门控复用，AX 读照常。
     private func startFrontmostPollTimer() {
+        let generation = lifecycleGeneration
         frontmostPollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.pollFrontmostApp() }
+            Task { @MainActor [weak self] in
+                guard let self, self.lifecycleGeneration == generation else { return }
+                self.pollFrontmostApp()
+            }
         }
         frontmostPollTimer?.tolerance = 0.05
     }
@@ -2594,7 +2422,12 @@ final class AppTracker: ObservableObject {
         // 单座位模型下：标签窗口切标签 = 座位 activeCgID 被顶替，reconcileSeats 即时收敛。
         // 前台 app 每 0.5s 跑一次,切标签/最小化/拽出都能秒级反映(不再依赖 AX 事件可靠性)。
         let cgSnapshot = cgSnapshotProvider()
-        var changed = reconcileSeats(pid: pid, cgSnapshot: cgSnapshot, now: Date(), source: .frontmostPoll)
+        var changed = readAndReconcileSynchronously(
+            pid: pid,
+            cgSnapshot: cgSnapshot,
+            now: Date(),
+            source: .frontmostPoll
+        )
         // on-screen 变了(切了标签)也强制刷新一次,兜住座位指纹没变但可见标签换了的边角。
         if !cgSnapshot.captureFailed, cgSnapshot.onScreenWindowIDs != lastOnScreenCGIDs { changed = true }
         if changed { rebuildSnapshot(after: cgSnapshot) }
@@ -2633,14 +2466,14 @@ final class AppTracker: ObservableObject {
             clearInventoryDiagnostics(pid: pid)
             gateStates.removeValue(forKey: pid)
             cancelAbsenceProbeTimer(pid: pid)
-            invalidateEventReads(pid: pid)
+            discardEventReads(pid: pid)
             elementCache.removeAll(pid: pid)
             changed = true
         }
 
         // Snapshot CG window state once for the entire reconcile pass.
         let cgSnapshot = cgSnapshotProvider()
-        // 多屏 ④：所有可见座位按本轮 CG bounds 换屏（跳读的 pid 也覆盖到）。
+        // AX 조회를 생략한 PID까지 포함하여 모든 가시 좌석의 화면 귀속 갱신.
         if !cgSnapshot.captureFailed, refreshDisplayAttributionFromCG(cgSnapshot) { changed = true }
 
         if let timeout = periodicReconcileTimeout, eventAXAsyncEnabled {
@@ -2654,7 +2487,8 @@ final class AppTracker: ObservableObject {
         } else {
             // 旧路径（DOCK_RECONCILE_AX_TIMEOUT_MS=0 或 DOCK_EVENT_AX_ASYNC=0）：主线程逐 pid 不限时同步读。
             for pid in appOrder {
-                if reconcileSeats(pid: pid, cgSnapshot: cgSnapshot, now: now, source: .periodicReconcile) {
+                if readAndReconcileSynchronously(pid: pid, cgSnapshot: cgSnapshot, now: now, source: .periodicReconcile)
+                {
                     changed = true
                 }
             }
@@ -2790,8 +2624,8 @@ final class AppTracker: ObservableObject {
                 sweepNonRegularZeroSeatEntries()
             }
         }
-        // 候选连同**探测时刻的进程代际**一起带走：后台探测期间 pid 可能被复用，回调必须能认出换人。
-        let candidates: [(pid: pid_t, identity: ScanAdmissionDecision.ProcessIdentity)]
+        // 백그라운드 조회 중 PID가 재사용될 수 있어 탐색 당시 프로세스 세대도 함께 보관.
+        let candidates: [ScanAdmissionDecision.ProcessIdentity]
         if let cgSnapshot, scanGateEnabled {
             // 门控路径：候选名单走缓存（见 scanCandidateCache 注释），失效或慢扫到期才重新
             // 枚举 NSWorkspace。缓存里的过期项（已收编 / 已死）逐 tick 廉价过滤掉。
@@ -2813,7 +2647,7 @@ final class AppTracker: ObservableObject {
                 )
                 guard case .probe = verdict else { return nil }
                 scanDirtyPIDs.remove(entry.pid)
-                return (entry.pid, identity)
+                return identity
             }
         } else {
             // 旁路（启动补扫轮 / DOCK_SCAN_GATE=0）：与改造前逐位一致，现场全量枚举。
@@ -2821,37 +2655,13 @@ final class AppTracker: ObservableObject {
                 let pid = app.processIdentifier
                 guard isRegularNonSelf(app), !app.isTerminated, apps[pid] == nil else { return nil }
                 scanDirtyPIDs.remove(pid)
-                return (pid, processIdentity(pid: pid, bundleID: app.bundleIdentifier))
+                return processIdentity(pid: pid, bundleID: app.bundleIdentifier)
             }
         }
         guard !candidates.isEmpty else { return }
 
         isScanningCandidates = true
-        let reader = self.reader
-
-        Task.detached { [weak self] in
-            // 后台只做 AX 读（限时 100ms，挂死 App 不拖主线程）。eligible 过滤放主线程：它依赖
-            // 实例属性 eligibilityPolicy，且只是对已读字段的纯计算，零 AX 往返。
-            let probeStart = DispatchTime.now().uptimeNanoseconds
-            var probed: [(pid: pid_t, identity: ScanAdmissionDecision.ProcessIdentity, result: AXWindowReadResult)] = []
-            for candidate in candidates {
-                probed.append(
-                    (
-                        candidate.pid,
-                        candidate.identity,
-                        reader.inventoryWindows(forPID: candidate.pid, messagingTimeout: 0.1)
-                    )
-                )
-            }
-            let results = probed
-            let probeElapsed = TimeInterval(DispatchTime.now().uptimeNanoseconds - probeStart) / 1_000_000_000
-
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.isScanningCandidates = false
-                self.admitScannedApps(results, tickSnapshot: cgSnapshot, probeElapsed: probeElapsed)
-            }
-        }
+        probeAdmissions(candidates, source: .scan, tickSnapshot: cgSnapshot)
     }
 
     /// 一次真实的 NSWorkspace 枚举（每 app 属性访问都是同步 LS XPC，别在安静 tick 调它）。
@@ -2863,37 +2673,60 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    /// 补扫收编。三条硬规则（都在 `ScanAdmissionDecision` 里被单测锁住）：
-    /// 准入看 **eligible 过滤后**的集合（原始 AX 列表非空 ≠ 有可上任务栏的窗口，误收会留下永久
-    /// `app-*` 卡）；探测结果**必须复用**（禁止再来一次无超时 AX 读，那正是 100ms 限时探测要
-    /// 避开的主线程阻塞）；进程态与进程代际在主线程回调里**重查**（pid 可能已被复用）。
-    private func admitScannedApps(
-        _ probed: [(pid: pid_t, identity: ScanAdmissionDecision.ProcessIdentity, result: AXWindowReadResult)],
-        tickSnapshot: AppTrackerCGWindowSnapshot? = nil,
-        probeElapsed: TimeInterval = .infinity
+    private func probeAdmissions(
+        _ candidates: [ScanAdmissionDecision.ProcessIdentity],
+        source: InventoryAdmissionProbeSource,
+        messagingTimeout: TimeInterval? = 0.1,
+        tickSnapshot: AppTrackerCGWindowSnapshot? = nil
     ) {
-        guard !probed.isEmpty else { return }
-        // 复用 reconcile tick 的 CG 捕获（省掉每 5 秒的第二张全表）。探测拖太久（>1s，挂死 app
-        // 排队超时）或没带快照（启动补扫轮）时现拍一张；代际重查（ScanAdmissionDecision.verdict）
-        // 继续兜「快照瞬间陈旧」的正确性——与 seed 用同一张快照探测+收编是同一个既有先例。
-        let cgSnapshot: AppTrackerCGWindowSnapshot
-        if let tickSnapshot, probeElapsed <= 1.0 {
-            cgSnapshot = tickSnapshot
-        } else {
-            cgSnapshot = cgSnapshotProvider()
+        let generation = lifecycleGeneration
+        let reader = self.reader
+        let cgSnapshotProvider = self.cgSnapshotProvider
+        Task.detached { [weak self] in
+            let start = DispatchTime.now().uptimeNanoseconds
+            let results = candidates.map { identity in
+                let result =
+                    messagingTimeout.map { reader.inventoryWindows(forPID: identity.pid, messagingTimeout: $0) }
+                    ?? reader.windowReadResult(forPID: identity.pid)
+                return (identity, result)
+            }
+            let elapsed = TimeInterval(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000
+            let snapshot = elapsed <= 1.0 ? tickSnapshot ?? cgSnapshotProvider() : cgSnapshotProvider()
+            await MainActor.run { [weak self] in
+                guard let self, self.lifecycleGeneration == generation else { return }
+                if source != .launchRetry { self.isScanningCandidates = false }
+                self.applyAdmissions(
+                    results,
+                    source: source,
+                    messagingTimeout: messagingTimeout,
+                    cgSnapshot: snapshot,
+                    probeStart: start
+                )
+            }
         }
-        var admitted = false
+    }
+
+    private func applyAdmissions(
+        _ probed: [(identity: ScanAdmissionDecision.ProcessIdentity, result: AXWindowReadResult)],
+        source: InventoryAdmissionProbeSource,
+        messagingTimeout: TimeInterval?,
+        cgSnapshot: AppTrackerCGWindowSnapshot,
+        probeStart: UInt64
+    ) {
+        var admitted = 0
+        var unreadSeeds: [String] = []
 
         for entry in probed {
-            guard let app = NSRunningApplication(processIdentifier: entry.pid) else {
-                scanMemos.removeValue(forKey: entry.pid)
-                noteAdmissionVerdict(pid: entry.pid, verdict: "skipProcessUnavailable", source: "scan")
+            let pid = entry.identity.pid
+            guard processProvider.isAlive(pid: pid), let app = runningApplication(pid: pid) else {
+                scanMemos.removeValue(forKey: pid)
+                noteAdmissionVerdict(pid: pid, verdict: "skipProcessUnavailable", source: source.rawValue)
                 recordAdmissionProbe(
-                    source: .scan,
+                    source: source,
                     identity: entry.identity,
-                    readMode: .timed,
-                    messagingTimeoutMs: 100,
-                    maxAttempts: 1,
+                    readMode: messagingTimeout == nil ? .untimed : .timed,
+                    messagingTimeoutMs: messagingTimeout.map { Int(($0 * 1_000).rounded()) },
+                    maxAttempts: messagingTimeout == nil ? 2 : 1,
                     result: entry.result,
                     eligibleWindowCount: nil,
                     verdict: .skipProcessUnavailable
@@ -2901,81 +2734,71 @@ final class AppTracker: ObservableObject {
                 continue
             }
             let bundleID = app.bundleIdentifier
-            let eligibilityApplication = eligibilityApplication(for: app)
-
-            let rawWindows: [AXWindowSnapshot]?
-            let readOutcome: InventoryAXReadOutcome
-            switch entry.result {
-            case .success(let snaps):
-                rawWindows = snaps
-                readOutcome = .success(count: snaps.count)
-            case .unread(let error):
-                rawWindows = nil
-                readOutcome = .unread(errorCode: error.rawValue)
+            if source == .seed && !entry.result.isSuccess {
+                unreadSeeds.append(app.localizedName ?? bundleID ?? "\(pid)")
             }
-
-            let prepared = ScanAdmissionDecision.prepare(rawWindows: rawWindows) {
-                isEligible($0, application: eligibilityApplication, cgSnapshot: cgSnapshot)
-            }
+            let (prepared, readOutcome) = prepareWindowRead(
+                entry.result,
+                application: eligibilityApplication(for: app),
+                cgSnapshot: cgSnapshot
+            )
             let verdict = ScanAdmissionDecision.verdict(
                 prepared,
                 probedIdentity: entry.identity,
-                currentIdentity: processIdentity(pid: entry.pid, bundleID: bundleID),
+                currentIdentity: processIdentity(pid: pid, bundleID: bundleID),
                 isRegularNonSelf: isRegularNonSelf(app),
                 isTerminated: app.isTerminated,
-                alreadyTracked: apps[entry.pid] != nil
+                alreadyTracked: apps[pid] != nil
             )
-            noteAdmissionVerdict(pid: entry.pid, verdict: inventoryAdmissionVerdict(verdict).rawValue, source: "scan")
+            let keepFinder =
+                source == .seed && FinderWindowRules.isFinder(bundleIdentifier: bundleID)
+                && [.admit, .skipUnread, .skipNoEligible].contains(verdict)
+            let admissionVerdict = keepFinder ? .admitFinderPersistent : inventoryAdmissionVerdict(verdict)
+            noteAdmissionVerdict(pid: pid, verdict: admissionVerdict.rawValue, source: source.rawValue)
             recordAdmissionProbe(
-                source: .scan,
+                source: source,
                 identity: entry.identity,
-                readMode: .timed,
-                messagingTimeoutMs: 100,
-                maxAttempts: 1,
+                readMode: messagingTimeout == nil ? .untimed : .timed,
+                messagingTimeoutMs: messagingTimeout.map { Int(($0 * 1_000).rounded()) },
+                maxAttempts: messagingTimeout == nil ? 2 : 1,
                 result: entry.result,
                 eligibleWindowCount: prepared.readFailed ? nil : prepared.eligible.count,
-                verdict: inventoryAdmissionVerdict(verdict)
+                verdict: admissionVerdict
             )
-            // 记忆只收「确认无合格窗口」的结论（.unread 永不记忆，挂死 app 保持 5s 重试）；
-            // 其它结论一律清掉旧记忆。
-            if verdict == .skipNoEligible {
-                scanMemos[entry.pid] = ScanProbeGateDecision.Memo(
+            // 합격 창이 없다는 확정 결과만 기억. unread는 기억하지 않아 5초 재시도 유지.
+            if source == .scan && verdict == .skipNoEligible && !cgSnapshot.captureFailed {
+                scanMemos[pid] = ScanProbeGateDecision.Memo(
                     identity: entry.identity,
-                    lastCGIDs: cgSnapshot.windowIDsByPID[entry.pid] ?? [],
+                    lastCGIDs: cgSnapshot.windowIDsByPID[pid] ?? [],
                     verdictWasNoEligible: true
                 )
-            } else {
-                scanMemos.removeValue(forKey: entry.pid)
+            } else if source == .scan {
+                scanMemos.removeValue(forKey: pid)
             }
-            guard verdict == .admit else { continue }
-
-            admit(app: app, prepared: prepared, readOutcome: readOutcome, cgSnapshot: cgSnapshot)
-            admitted = true
+            guard verdict == .admit || keepFinder else { continue }
+            addApp(app)
+            reconcileSeats(
+                pid: pid,
+                cgSnapshot: cgSnapshot,
+                now: Date(),
+                source: source == .seed ? .seed : .initialEnumeration,
+                eligible: prepared.eligible,
+                axReadOutcome: readOutcome,
+                readMode: messagingTimeout == nil ? .untimed : .timed
+            )
+            if source != .seed {
+                logger.info("\(source.rawValue): admitted pid=\(pid) (\(app.localizedName ?? bundleID ?? "?"))")
+            }
+            admitted += 1
         }
 
-        if admitted { rebuildSnapshot(after: cgSnapshot) }
-    }
-
-    /// 落地一次补扫收编。只接受 `Prepared`——原始 AX 列表不进入这个作用域，从作用域上杜绝
-    /// 把未过滤的数组喂给 `reconcileSeats`。
-    private func admit(
-        app: NSRunningApplication,
-        prepared: ScanAdmissionDecision.Prepared<AXWindowSnapshot>,
-        readOutcome: InventoryAXReadOutcome,
-        cgSnapshot: AppTrackerCGWindowSnapshot
-    ) {
-        let pid = app.processIdentifier
-        addApp(app, enumerateImmediately: false)
-        reconcileSeats(
-            pid: pid,
-            cgSnapshot: cgSnapshot,
-            now: Date(),
-            source: .initialEnumeration,
-            preloadedEligible: prepared.eligible,
-            preloadedReadOutcome: readOutcome,
-            preloadedReadMode: .timed
-        )
-        logger.info("scan: admitted pid=\(pid) (\(app.localizedName ?? app.bundleIdentifier ?? "?"))")
+        if admitted > 0 { rebuildSnapshot(after: cgSnapshot) }
+        if source == .seed {
+            let elapsed = TimeInterval(DispatchTime.now().uptimeNanoseconds - probeStart) / 1_000_000_000
+            logger.info(
+                "seed done: \(admitted) admitted, \(unreadSeeds.count) unread [\(unreadSeeds.joined(separator: ", "))], elapsed=\(String(format: "%.2f", elapsed))s"
+            )
+        }
     }
 
     private func processIdentity(pid: pid_t, bundleID: String?) -> ScanAdmissionDecision.ProcessIdentity {
@@ -3148,21 +2971,17 @@ final class AppTracker: ObservableObject {
     }
 
     private func isRegularNonSelf(_ app: NSRunningApplication) -> Bool {
-        #if DEBUG
-        if admissionAppsForTesting?.contains(where: { $0.processIdentifier == app.processIdentifier }) == true {
-            return true
-        }
-        #endif
         return app.activationPolicy == .regular
             && app.bundleIdentifier != DockWindowEligibilityPolicy.selfBundleIdentifier
     }
 
     #if DEBUG
-    func runAdmissionForTesting(source: String, app: NSRunningApplication = .current) {
+    func runAdmissionForTesting(source: String, app: NSRunningApplication) {
         admissionAppsForTesting = [app]
         switch source {
         case "seed": seedRunningApps()
         case "scan": scanNonAdmittedApps()
+        case "activate": handleAppActivated(app)
         case "launchRetry": scheduleRetryAdmission(app: app, delays: [0])
         default: preconditionFailure("Unknown admission fixture source")
         }
@@ -3196,9 +3015,9 @@ final class AppTracker: ObservableObject {
             cgSnapshot: cgSnapshot,
             now: now,
             source: .periodicReconcile,
-            preloadedEligible: eligible,
-            preloadedReadOutcome: readOutcome,
-            preloadedReadMode: readMode,
+            eligible: eligible,
+            axReadOutcome: readOutcome,
+            readMode: readMode,
             rawAXCgIDs: rawAXCgIDs,
             absenceEvidence: absenceEvidence
         )
@@ -3255,18 +3074,25 @@ final class AppTracker: ObservableObject {
         pendingEventReads[pid] != nil || trailingEventSources[pid] != nil
     }
 
+    func terminateForTesting(pid: pid_t) {
+        handleAppTerminated(pid: pid)
+    }
+
+    var eventReadStatePIDsForTesting: Set<pid_t> {
+        Set(mutationGenerations.keys).union(pendingEventReads.keys).union(trailingEventSources.keys)
+    }
+
     func setFrontmostPIDForTesting(_ pid: pid_t?) {
         cachedFrontmostPID = pid
     }
 
     /// CG 复用门控的缓存状态（fresh 落地后非 nil）。
     func cgSnapshotCacheForTesting() -> (probeIDs: Set<CGWindowID>, atUptime: TimeInterval)? {
-        guard cachedCGSnapshot != nil, let probe = cachedCGProbeIDs else { return nil }
-        return (probe, cachedCGAtUptime)
+        cgSnapshotCache.lastProbeForTesting
     }
 
     func bumpCGEventGenerationForTesting() {
-        cgEventGeneration &+= 1
+        cgSnapshotCache.invalidate()
     }
 
     func setObserverActiveForTesting(pid: pid_t, active: Bool) {

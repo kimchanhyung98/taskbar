@@ -328,6 +328,7 @@ struct InventoryOrderChipPlacedPayload: Codable, Equatable {
 enum InventoryAdmissionProbeSource: String, Codable {
     case seed
     case scan
+    case launchRetry
 }
 
 enum InventoryAdmissionReadMode: String, Codable {

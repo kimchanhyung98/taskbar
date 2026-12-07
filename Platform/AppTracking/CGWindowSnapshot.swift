@@ -145,3 +145,103 @@ struct AppTrackerCGWindowSnapshot: Equatable {
         return CGWindowID(number)
     }
 }
+
+struct CGWindowSnapshotCache {
+    struct Acquisition: Sendable {
+        let snapshot: AppTrackerCGWindowSnapshot
+        fileprivate let probeIDs: Set<CGWindowID>?
+        fileprivate let uptime: TimeInterval
+        fileprivate let generation: UInt64
+        fileprivate let fresh: Bool
+    }
+
+    /// 요청 시점의 캐시·세대·판정을 고정하여 백그라운드 AX 조회가 끝난 뒤에도 같은 입력 사용.
+    struct Ticket: Sendable {
+        fileprivate let verdict: CGSnapshotReuseDecision.PreVerdict
+        fileprivate let cached: Acquisition?
+        fileprivate let uptime: TimeInterval
+        fileprivate let generation: UInt64
+
+        func acquire(
+            axWindowIDs: @autoclosure () -> Set<CGWindowID>,
+            probe: () -> Set<CGWindowID>?,
+            capture: () -> AppTrackerCGWindowSnapshot
+        ) -> Acquisition {
+            // 전체 목록보다 탐침을 먼저 읽어 두 조회 사이에 생긴 변경을 다음 이벤트에서 감지.
+            let probeIDs = verdict == .captureWithoutProbe ? nil : probe()
+            let reusableSnapshot: AppTrackerCGWindowSnapshot?
+            if verdict == .probeThenCompare, let cached,
+                CGSnapshotReuseDecision.probeVerdict(probe: probeIDs, cachedProbe: cached.probeIDs) == .reuse,
+                !CGSnapshotReuseDecision.cachedLayerVetoApplies(
+                    axWindowIDs: axWindowIDs(),
+                    cachedBelowNormalLayerIDs: cached.snapshot.belowNormalLayerWindowIDs
+                )
+            {
+                reusableSnapshot = cached.snapshot
+            } else {
+                reusableSnapshot = nil
+            }
+            return Acquisition(
+                snapshot: reusableSnapshot ?? capture(),
+                probeIDs: probeIDs,
+                uptime: uptime,
+                generation: generation,
+                fresh: reusableSnapshot == nil
+            )
+        }
+    }
+
+    private let reuseEnabled: Bool
+    private var generation: UInt64 = 0
+    private var cached: Acquisition?
+
+    init(reuseEnabled: Bool) {
+        self.reuseEnabled = reuseEnabled
+    }
+
+    mutating func invalidate() {
+        generation &+= 1
+    }
+
+    mutating func clear() {
+        cached = nil
+    }
+
+    func ticket(
+        at uptime: TimeInterval,
+        requiresAbsenceProbe: Bool,
+        hasAbsenceClock: Bool,
+        hasPhantomCandidate: Bool,
+        observerActive: Bool
+    ) -> Ticket {
+        let input = CGSnapshotReuseDecision.Input(
+            reuseEnabled: reuseEnabled,
+            hasCache: cached?.probeIDs != nil,
+            cachedCaptureFailed: cached?.snapshot.captureFailed ?? true,
+            cacheAge: uptime - (cached?.uptime ?? -.infinity),
+            generationMatches: cached?.generation == generation,
+            hasAbsenceClock: hasAbsenceClock,
+            hasPhantomCandidate: hasPhantomCandidate,
+            observerActive: observerActive
+        )
+        return Ticket(
+            verdict: requiresAbsenceProbe ? .captureWithoutProbe : CGSnapshotReuseDecision.preVerdict(input),
+            cached: cached,
+            uptime: uptime,
+            generation: generation
+        )
+    }
+
+    /// 새 촬영의 요청 시각만 캐시 나이에 반영. 조회 중 이벤트가 들어오면 다음 티켓에서 세대 불일치로 재촬영.
+    mutating func store(_ result: Acquisition) {
+        guard reuseEnabled, result.fresh, result.uptime >= (cached?.uptime ?? -.infinity) else { return }
+        cached = result
+    }
+
+    #if DEBUG
+    var lastProbeForTesting: (probeIDs: Set<CGWindowID>, atUptime: TimeInterval)? {
+        guard let cached, let probeIDs = cached.probeIDs else { return nil }
+        return (probeIDs, cached.uptime)
+    }
+    #endif
+}
