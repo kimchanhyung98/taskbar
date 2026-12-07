@@ -102,7 +102,7 @@ final class PanelCoordinator: NSObject {
     let drawerStore: DrawerStore
     let badgeStore: BadgeStore
     let stripOrderStore: StripOrderStore
-    let drawerOrderStore: DrawerOrderStore
+    let startMenuCatalog: StartMenuCatalog
     let settingsStore: AppSettingsStore
     let keptAppStore: KeptAppStore
     let runningApplicationStore: RunningApplicationStore
@@ -116,28 +116,12 @@ final class PanelCoordinator: NSObject {
     var dockGlassBackgroundView: DockTaskbarLiquidGlassBackgroundView?
     /// 主任务条的 SwiftUI 承载器。窗口 frame 归 PanelCoordinator，内容尺寸只从这里读取。
     var dockContentHost: ManualPanelHost?
-    var drawerPanel: NSPanel?
+    let startMenu = StartMenuPanelController()
     var capsulePanel: NSPanel?
     /// 胶囊的 SwiftUI 承载器。胶囊宽高固定（`capsuleWidth`），当前没人读它的 `fittingSize`——
     /// 但仍然**强持有**而不是 `_ =` 丢弃：丢弃后只靠视图层级间接留住容器，哪天给
     /// `ManualPanelHost` 加了 `deinit` 清理，胶囊会静默失效。
     var capsuleContentHost: ManualPanelHost?
-    /// 抽屉真正承载 SwiftUI 的 hosting view（抽屉 contentView 是普通 NSView 容器,故 fittingSize 要读这个）。
-    var drawerContentHost: NSView?
-    /// 同一个宿主的带类型引用，给「每次打开只换 rootView」用。**只建一次**（2026-09-04）：
-    /// 之前每次打开都现建一棵抽屉视图树 + 同步量尺寸 + 渲染首帧，主线程停顿 55～135ms，
-    /// 正压在 0.18s 淡入的开头——owner 报的「抽屉弹开掉帧」主因。关着时它和 ③④ 下
-    /// 关着那块屏的抽屉一样继续活着，拖拽回调都先问 `isDrawerOpen()`，不是新状态。
-    var drawerHosting: NSHostingView<DrawerRootView>?
-    /// 宿主里现在这份 rootView 用的可用高度；没变就连 rootView 都不换，打开时 SwiftUI 一次图更新都不做。
-    var drawerHostedLimits: StackGridLayout.Limits?
-    /// The drawer plate's arrow. One for the coordinator's lifetime: the drawer host is built once
-    /// and holds on to it. Written only by `syncDrawerArrow`.
-    let drawerArrow = StackPopupArrowModel()
-    /// The drawer's showings: the open plate holds its columns (`DrawerShowingModel`).
-    let drawerShowing = DrawerShowingModel()
-    /// Keeps the arrow on the capsule while the drawer's frame animates (`syncDrawerArrow`).
-    var drawerArrowFollowTimer: Timer?
     /// 跨面板拖动（拖卡进抽屉 路线 C）的唯一权威：载体面板 + 鼠标监视器 + 落点收尾都在它里面。
     /// 必须在 setupDockPanel/setupCapsulePanel 之前建好，因为要注入进这两个面板的 hosting。
     /// 跨面板拖动权威。**整个进程只有一个**，由编排层创建、注入给每个单元
@@ -146,10 +130,6 @@ final class PanelCoordinator: NSObject {
     /// 权限丢失后的挂起态。刻意**不**复用 `visibilityState.hideReasons`——
     /// 那套是给全屏和边缘自动隐藏用的，混进来会让底边唤醒把面板又拉回屏幕。
     var isSuspendedForPermissionLoss = false
-    var drawerLocalMonitor: Any?
-    var drawerGlobalMonitor: Any?
-    /// A plain left press on the bar while the drawer is open; closes it on release if still a tap.
-    var drawerBarPress = DrawerClickAway.Press()
     // MARK: 창 제목 툴팁
     var windowTitleTooltipPanel: NSPanel?
     var windowTitleTooltipRequest: WindowTitleTooltipRequest?
@@ -163,10 +143,8 @@ final class PanelCoordinator: NSObject {
     var windowTitleTooltipHosting: NSHostingView<WindowTitleTooltipView>?
     var windowTitleTooltipHost: ManualPanelHost?
     var snapshotWidthSubscription: AnyCancellable?
-    var drawerStoreWidthSubscription: AnyCancellable?
     var keptAppStoreSubscription: AnyCancellable?
     var runningApplicationStoreSubscription: AnyCancellable?
-    var dragSpringSubscription: AnyCancellable?
     var dragInhibitorSubscription: AnyCancellable?
     var edgeDelaySubscription: AnyCancellable?
     var taskbarScreenPlacementSubscription: AnyCancellable?
@@ -204,27 +182,6 @@ final class PanelCoordinator: NSObject {
     var resizeCursorReassertTimer: Timer?
     /// 抽屉拖回任务条·"松手才变长"：转正进行中冻结任务条宽度，转正态结束（松手落定 / 拖出还原）再 relayout。
     var stripSlotCollapseSubscription: AnyCancellable?
-    /// The drawer's two spring-load timer slots, shared by the bar's card drags (`updateSpringLoad`)
-    /// and drags from outside the app (`PanelCoordinator+ExternalDragSpring`): the two never run at
-    /// once (one needs the button down on a chip, the other on another app), and one pair of slots
-    /// keeps one drawer under one clock.
-    var springOpenTimer: Timer?
-    /// 离开抽屉+胶囊后**延迟收回**的定时器（owner 2026-06-22：要延迟,不要一蹭到任务条就关）。
-    var springCloseTimer: Timer?
-    /// Where the drag from outside is, and which timer it armed (`ExternalDragSpringLoad`).
-    var externalDragSpring = ExternalDragSpringLoad.State()
-    /// 本次拖动是否**从任务条发起**。任务条卡进抽屉体会被"转正"成 `.drawer` 来源（见 DragController），
-    /// 但弹簧（开/延迟收/重开）整段拖动都该生效,所以认这个、不认实时 source（owner 2026-06-22）。
-    var dragOriginatedFromStrip = false
-    /// 抽屉**逻辑**开关态（不看 isVisible——淡出动画期间面板还可见但逻辑上已关）。toggle/弹簧/可打断关都看它。
-    var drawerWantsOpen = false
-    /// 每次 openDrawer() 递增。closeDrawerAfterAction() 捕获当前值，触发时不匹配则丢弃，
-    /// 防止旧点击的延迟关闭在抽屉重新打开后误杀新抽屉。
-    var drawerActionCloseToken = 0
-    /// 这次抽屉是不是**弹簧**(拖动悬停)打开的。若是、且松手时这张卡没进抽屉(又拖回任务条) → 自动收回。
-    var drawerSpringOpened = false
-    /// 正在拖的 strip 卡 bundleID,松手时用它判断有没有收进抽屉。
-    var springDragBundleID: String?
     var lastDesiredWidth: CGFloat = 0
     /// 标签变长变短的「跟随窗」：条内标签盒按 `LabelWidthAnimation` 逐帧真实变宽（`LabelBoxWidthDriver`），
     /// 每帧把实时宽报进来（`labelBoxWidthDidTick`），面板在同一轮里无动画地把 frame 设过去，和那一帧的
@@ -242,14 +199,6 @@ final class PanelCoordinator: NSObject {
     /// 最近一次**带动画**的 `setFrames` 预计结束时刻：跟随窗的逐帧 setFrame 在此之前不抢（否则会把
     /// 卡增减那条 0.22s 的窗口动画打断成一步到位）。
     var animatedFramesUntil: CFTimeInterval = 0
-    var lastDrawerSize: CGSize = StackPopupMetrics.panelSize(
-        forPlate: StackPlateMetrics.drawer.plateSize(
-            columns: StackGridLayout.noteMinColumns,
-            rows: 1,
-            hasNote: false,
-            scrolls: false
-        )
-    )
     /// 目标 frame 驱动布局：每次 layoutPanels 算齐三个目标并存这里。drop zone 命中、开抽屉定位都读**目标**
     /// 而非 live frame——动画中 live frame 是中途值,会和视觉/逻辑短暂不一致（Codex 二审 P2）。
     /// `setFrames` 上一次真正提交过的目标 frame 序列。用来堵掉「目标没变还重启一遍动画」——
@@ -258,7 +207,6 @@ final class PanelCoordinator: NSObject {
     var lastCommittedFrames: [NSRect] = []
     var lastDockTargetFrame: NSRect = .zero
     var lastCapsuleTargetFrame: NSRect = .zero
-    var lastDrawerTargetFrame: NSRect = .zero
     /// 首帧布局强制瞬时（面板刚建好,别从初始/原点位置滑过来）。
     var didInitialLayout = false
     let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "dock-panel")
@@ -316,7 +264,7 @@ final class PanelCoordinator: NSObject {
     /// 本单元即将打开一个附属面板。编排层据此关掉其他单元的同类面板（同时只开一个抽屉 / 弹窗 / 气泡）。
     var onAccessoryWillOpen: ((PanelCoordinator, AccessoryKind) -> Void)?
 
-    enum AccessoryKind { case drawer, tooltip }
+    enum AccessoryKind { case startMenu, tooltip }
 
     /// 这个单元被安放在哪（见 `TaskbarUnitPlacement`）。③④ 下每屏一个 `.fixed` 单元。
     let unitPlacement: TaskbarUnitPlacement
@@ -340,7 +288,7 @@ final class PanelCoordinator: NSObject {
         drawerStore: DrawerStore,
         badgeStore: BadgeStore,
         stripOrderStore: StripOrderStore,
-        drawerOrderStore: DrawerOrderStore,
+        startMenuCatalog: StartMenuCatalog,
         settingsStore: AppSettingsStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
@@ -354,7 +302,7 @@ final class PanelCoordinator: NSObject {
         self.drawerStore = drawerStore
         self.badgeStore = badgeStore
         self.stripOrderStore = stripOrderStore
-        self.drawerOrderStore = drawerOrderStore
+        self.startMenuCatalog = startMenuCatalog
         self.settingsStore = settingsStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
@@ -368,12 +316,9 @@ final class PanelCoordinator: NSObject {
         setupCapsulePanel()
         presentInitialPanels()
         pinResidentPanelsIfNeeded()
-        prewarmDrawerHost()
         subscribeSnapshotWidth()
-        subscribeDrawerStoreWidth()
         subscribeKeptAppStore()
         subscribeRunningApplicationStore()
-        subscribeDragSpringLoad()
         subscribeDragInhibitor()
         subscribeStripSlotCollapse()
         subscribeSettings()
@@ -390,21 +335,16 @@ final class PanelCoordinator: NSObject {
         fullscreenSpaceIntentTimer?.invalidate()
         fullscreenSpaceIntentVerdictTimer?.invalidate()
         MainActor.assumeIsolated {
+            closeStartMenu()
             dismissWindowTitleTooltip()
             tearDownTaskbarGlassBackground()
         }
         hoverSwitchTimer?.invalidate()
         edgeIdleHideTimer?.invalidate()
         edgeWakeTimer?.invalidate()
-        springOpenTimer?.invalidate()
-        springCloseTimer?.invalidate()
         for token in workspaceObserverTokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
-    }
-
-    func toggleDrawer() {
-        if drawerWantsOpen { closeDrawer() } else { openDrawer() }
     }
 
     /// 权限丢失时把整套面板拆干净并交出所有权（调用方随后置空引用即可）。幂等。
@@ -443,7 +383,7 @@ final class PanelCoordinator: NSObject {
         endOverlayWindowWatch()
         clearFullscreenSpaceArrowIntent()
 
-        closeDrawer()
+        closeStartMenu()
         dismissWindowTitleTooltip()
         cancelHoverSwitch()
         cancelEdgeWake()
@@ -453,14 +393,10 @@ final class PanelCoordinator: NSObject {
         // 换掉 contentView 触发 SwiftUI 拆树；单独强持有的 host 要先置空。
         dockContentHost = nil
         capsuleContentHost = nil
-        drawerContentHost = nil
-        drawerHosting = nil
-        drawerHostedLimits = nil
-        stopDrawerArrowFollow()
         windowTitleTooltipHosting = nil
         windowTitleTooltipHost = nil
         tearDownTaskbarGlassBackground()
-        for panel in [dockPanel, capsulePanel, drawerPanel, windowTitleTooltipPanel] {
+        for panel in [dockPanel, capsulePanel, windowTitleTooltipPanel] {
             guard let panel else { continue }
             panel.contentView = NSView()
             panel.orderOut(nil)
@@ -468,7 +404,6 @@ final class PanelCoordinator: NSObject {
         }
         dockPanel = nil
         capsulePanel = nil
-        drawerPanel = nil
         windowTitleTooltipPanel = nil
         // 面板全拆了，「上次提交过的目标」随之作废——留着会让重建后的第一次布局被误判成
         // 「目标没变」而跳过，条就停在旧几何上。

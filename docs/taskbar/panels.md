@@ -23,11 +23,10 @@ sources:
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Visibility.swift
     title: 포인터 감시와 숨김·깨우기 실행
   - id: drawer
-    resource: taskbar 저장소의 App/Entry/PanelCoordinator+Drawer.swift
-    title: 서랍 표시·닫기·내부 드래그 수명
-  - id: external-spring
-    resource: taskbar 저장소의 App/Entry/PanelCoordinator+ExternalDragSpring.swift 및 Core/Support/ExternalDragSpringLoad.swift
-    title: 외부 앱 드래그의 서랍 자동 열기
+    resource: taskbar 저장소의 App/Entry/PanelCoordinator+StartMenu.swift
+    title: 시작 메뉴 표시·닫기·내부 드래그 수명
+
+
   - id: tooltip
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Tooltip.swift 및 App/Scenes/DockStripView+Hover.swift
     title: 툴팁 표시 자격과 종료
@@ -44,28 +43,28 @@ sources:
     resource: taskbar 저장소의 Core/Support/HoverPollThrottle.swift 및 Core/Support/DebugSwitch.swift
     title: 공용 포인터 감시의 호출 제한
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift 및 ManualPanelHostTests.swift 및 NonConstrainingPanelTests.swift 및 PanelGeometryTests.swift 및 ExternalDragSpringLoadTests.swift 및 HoverPollThrottleTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift 및 ManualPanelHostTests.swift 및 NonConstrainingPanelTests.swift 및 PanelGeometryTests.swift 및 StartMenuInteractionTests.swift 및 HoverPollThrottleTests.swift
     title: 상태·기하·호스트·드래그 회귀 테스트
 ---
 
 # 패널과 자동숨김
 
-작업표시줄 본체, 서랍 버튼, 서랍과 툴팁을 서로 다른 창으로 관리하는 수명 명세.[^coordinator]
-패널의 존재, 논리적 열림, 실제 화면 표시를 구분하며, 숨겨진 호스트는 재사용 가능.[^drawer][^tooltip]
+작업표시줄 본체, 시작 버튼, 시작 메뉴와 툴팁을 서로 다른 창으로 관리하는 수명 명세.[^coordinator]
+시작 메뉴의 열림은 패널 표시 상태로 판단하고, 툴팁의 숨겨진 호스트는 재사용.[^drawer][^tooltip]
 화면별 단위의 수와 귀속은 [화면 배치](/docs/windows/displays.md), 전체 화면 감지·전환·Space 복구는 [전체 화면](/docs/windows/fullscreen.md)에서 정의.
 
 ## 소유와 패널 종류
 
 `TaskbarScreenOrchestrator`가 화면별 `PanelCoordinator`를 소유.[^orchestrator]
-각 단위는 자체 패널, 숨김 이유, 서랍 상태과 지연 타이머를 소유.[^coordinator]
+각 단위는 자체 패널, 숨김 이유, 시작 메뉴 상태와 지연 타이머를 소유.[^coordinator]
 드래그 컨트롤러, 드래그 운반 패널, 포인터 감시, 메뉴 추적, 전체 화면 입력 감시와 overlay Space는 프로세스 단위로 공유.[^orchestrator]
 
 | 종류 | 소유와 수명 | 입력 계약 |
 |---|---|---|
 | 작업표시줄 본체 | 단위 시작 시 생성, 단위 해제 시 종료 | 카드·메뉴·크기 조절 입력 수신 |
 | 선택적 배경 패널 | 본체와 같은 표시 수명 | 마우스 입력 무시 |
-| 서랍 버튼 패널 | 본체와 함께 생성·표시 | 서랍 토글과 앱 드롭 수신 |
-| 서랍 패널 | 처음 준비한 호스트를 열기마다 재사용 | 앱 조작과 드롭 수신 |
+| 시작 버튼 패널 | 본체와 함께 생성·표시 | 시작 메뉴 토글과 작업표시줄 메뉴 |
+| 시작 메뉴 패널 | 열 때 생성하고 닫을 때 해제 | 검색·키보드·앱 선택·고정 순서 |
 | 툴팁 패널 | 최초 표시 때 생성, 닫은 뒤 재사용 | 마우스 입력 무시 |
 
 종류별 생성·재사용·입력 계약은 패널 설정과 각 표시 경로에서 적용.[^setup][^drawer][^tooltip]
@@ -74,7 +73,7 @@ sources:
 ## 활성화·레벨·Space
 
 일반 패널은 테두리 없는 `.nonactivatingPanel`로 생성.[^setup]
-패널 표시 자체는 앱 활성화를 요청하지 않으며 `orderFrontRegardless()`로 앞으로 배치.[^setup][^drawer]
+본체는 `orderFrontRegardless()`로 표시하고 시작 메뉴는 입력 가능한 키 패널로 표시.[^setup][^drawer]
 기본 레벨은 `.floating`이며, 앱 비활성화만으로 자동 숨김 처리하지 않음.[^setup]
 마우스로 패널 창 자체를 이동할 수 없으며 좌표는 조정자가 결정.[^setup]
 
@@ -82,15 +81,11 @@ sources:
 |---|---|
 | 본체 표시 | 배경을 본체 아래에 배치 |
 | 본체 숨김 | 본체를 먼저 내리고 배경 제거 |
-| 외부 앱 드래그가 열린 서랍 위에 있음 | 서랍을 `.statusBar`로 상승 |
-| 상승한 서랍을 닫음 | `.floating`으로 복귀 |
-| 드래그 운반 창 | 상승한 서랍보다 한 레벨 위 |
-| 툴팁 표시 | 열린 서랍 이상, 종료 중인 팝업과 겹치면 그보다 한 레벨 위 |
+| 드래그 운반 창 | 공통 패널 계약의 운반 레벨 사용 |
+| 툴팁 표시 | 열린 시작 메뉴 이상, 종료 중인 팝업과 겹치면 그보다 한 레벨 위 |
 
 본체·배경의 표시·숨김 순서는 공통 수명 계획 적용.[^setup]
-레벨 변경 뒤 보이는 서랍은 overlay Space에 다시 연결.[^external-spring]
-외부 드롭을 마쳐도 열린 서랍의 상승 레벨은 닫기까지 유지.[^external-spring]
-진단용 레벨 재정의는 본체·배경·서랍 버튼에만 적용.[^setup]
+진단용 레벨 재정의는 본체·배경·시작 버튼·시작 메뉴에 적용.[^setup]
 운반 창과 툴팁의 상대 레벨은 공통 패널 계약과 툴팁 표시 경로에서 적용.[^host][^tooltip]
 
 공통 Space 동작은 `.canJoinAllSpaces`, `.stationary`, `.ignoresCycle`, `.fullScreenAuxiliary` 조합.[^host]
@@ -99,17 +94,16 @@ sources:
 
 ## 초기 표시와 상호 배제
 
-단위 시작 시 본체와 서랍 버튼의 숨겨진 상태에서 콘텐츠를 배치하고 목표 프레임을 계산한 뒤 표시.[^setup]
-그다음 상주 패널 연결, 서랍 호스트 예열과 저장소·설정 구독 수행.[^coordinator]
-서랍 호스트는 시작 1초 뒤 아직 없을 때만 예열하며, 예열 자체로 서랍을 열지 않음.[^drawer]
+단위 시작 시 본체와 시작 버튼의 숨겨진 상태에서 콘텐츠를 배치하고 목표 프레임을 계산한 뒤 표시.[^setup]
+그다음 상주 패널 연결과 저장소·설정 구독 수행. 시작 메뉴는 실제 열기 때 생성.[^coordinator]
 
-서랍을 여는 단위는 다른 단위의 서랍·툴팁을 닫도록 요청.[^orchestrator]
+시작 메뉴를 여는 단위는 다른 단위의 시작 메뉴·툴팁을 닫도록 요청.[^orchestrator]
 툴팁을 여는 경우에는 다른 단위의 툴팁만 닫도록 요청.[^orchestrator]
 
 ## 표시 상태의 결정
 
 `PanelVisibilityState`는 숨김 이유 집합과 자동숨김 억제 집합을 별도로 유지.[^visibility-state]
-숨김 이유가 하나도 없을 때만 본체와 서랍 버튼을 논리적으로 표시.[^visibility-state]
+숨김 이유가 하나도 없을 때만 본체와 시작 버튼을 논리적으로 표시.[^visibility-state]
 
 | 숨김 이유 | 의미 | 해제 책임 |
 |---|---|---|
@@ -122,7 +116,7 @@ sources:
 같은 논리 표시 상태의 반복 적용은 창 순서 변경 없이 종료.[^visibility]
 표시 전환 시 본체·버튼을 앞으로 배치하고 필요한 Space 연결 복구.[^visibility]
 숨김 전환 시 툴팁을 닫고 본체·버튼 제거.[^visibility]
-전체 화면 숨김의 서랍 종료 및 즉시 정리 조건은 [전체 화면](/docs/windows/fullscreen.md) 참조.
+전체 화면 숨김의 시작 메뉴 종료 및 즉시 정리 조건은 [전체 화면](/docs/windows/fullscreen.md) 참조.
 단위 중 하나라도 논리적으로 표시 중이면 공용 배지 저장소에 작업표시줄 표시 상태 전달.[^orchestrator]
 
 ## 자동숨김 억제
@@ -130,12 +124,12 @@ sources:
 | 억제 이유 | 활성 조건 | 해제 조건 |
 |---|---|---|
 | `dragging` | 공용 내부 드래그 payload 존재 | payload 제거 |
-| `drawerOpen` | 해당 단위의 서랍이 논리적으로 열림 | 서랍 닫기 시작 |
+| `startMenu` | 해당 단위의 시작 메뉴가 논리적으로 열림 | 시작 메뉴 닫기 시작 |
 | `taskbarMenuOpen` | 작업표시줄 메뉴 또는 앱의 메뉴 추적 중 | 메뉴 추적 깊이가 0으로 복귀 |
 | `interactiveResize` | 높이 조절 세션의 대상 단위 | 마지막 배치 반영 뒤 세션 종료 |
 | `interactiveLabelWidth` | 제목 폭 조절 세션의 대상 단위 | 마지막 배치 반영 뒤 세션 종료 |
 
-억제 조건의 생산자는 서랍·드래그·메뉴·레이아웃 수명 담당자.[^drawer][^orchestrator]
+억제 조건의 생산자는 시작 메뉴·드래그·메뉴·레이아웃 수명 담당자.[^drawer][^orchestrator]
 억제가 하나라도 있으면 `edgeAutoHide`를 제거하고 숨김·깨우기 타이머 억제.[^visibility-state][^visibility]
 이미 자동으로 숨긴 상태에서 상태 메뉴를 열어도 억제가 작업표시줄을 다시 표시.[^visibility-state][^tests]
 전체 화면 숨김과 전환 대기는 억제 여부와 무관하게 유지.[^visibility-state]
@@ -153,7 +147,7 @@ sources:
 | 유한 지연값 | 조건 충족 뒤 0.2초 대기 | 설정한 시간 대기 |
 | `999` | 조건 충족 뒤 0.2초 대기 | 포인터로 깨우지 않음 |
 
-`999`는 억제에 의한 표시까지 차단하는 값이 아니며, 메뉴·서랍 등의 억제는 계속 적용.[^visibility-state]
+`999`는 억제에 의한 표시까지 차단하는 값이 아니며, 메뉴·시작 메뉴 등의 억제는 계속 적용.[^visibility-state]
 표시 중이며 다른 숨김 이유와 억제가 없고 포인터가 상호작용 영역 밖일 때 숨김 타이머 시작.[^visibility]
 대기 중 포인터가 영역 안으로 돌아오면 숨김 타이머 취소.[^visibility]
 타이머가 끝나면 같은 조건을 다시 확인한 뒤 `edgeAutoHide` 추가.[^visibility]
@@ -163,8 +157,8 @@ sources:
 깨우기 완료는 `edgeAutoHide`만 제거한 뒤 전체 표시 상태 재평가.[^visibility]
 숨김·깨우기 타이머는 `.common` 모드로 등록하여 메뉴·드래그 추적 중에도 실행 가능.[^visibility]
 
-상호작용 영역은 본체·서랍 버튼의 전체 창 프레임과 열린 서랍의 표시 영역.[^visibility]
-서랍의 투명 바깥 여백은 표시 영역에 포함하지 않음.[^geometry]
+상호작용 영역은 본체·시작 버튼의 전체 창 프레임과 열린 시작 메뉴의 표시 영역.[^visibility]
+시작 메뉴 상호작용 영역은 전체 패널 프레임 사용.[^visibility]
 유한 깨우기 설정에서는 현재 단위 화면의 하단 영역도 숨김 억제 영역으로 취급.[^visibility-state][^visibility]
 따라서 깨운 뒤 포인터가 하단에 남아 있으면 0.2초 숨김과 반복 충돌하지 않음.[^tests]
 `999`에서는 하단 영역만으로 숨김을 막지 않음.[^visibility-state]
@@ -189,51 +183,19 @@ sources:
 고정 화면 단위는 다른 화면 포인터로 자신의 깨우기 타이머를 시작하지 않음.[^visibility]
 화면 선택·해제·재연결 규칙은 [화면 배치](/docs/windows/displays.md) 참조.
 
-## 드래그 중 깨우기와 서랍 자동 열기
+## 드래그 중 깨우기와 시작 메뉴 수명
 
-외부 드래그도 공용 dragged 이벤트 감시를 통해 하단 깨우기 조건 재평가.[^orchestrator][^visibility]
-외부 드래그 자체는 내부 `dragging` 억제로 등록하지 않으며, 하단 깨우기에는 설정 지연과 전체 화면 조건 적용.[^drawer][^external-spring][^visibility]
-서랍 버튼·서랍의 외부 드롭 수신기가 유효 앱 번들을 감지하면 별도 자동 열기 상태기계 사용.[^external-spring]
-등록 가능한 앱과 삽입 위치는 [서랍](/docs/apps/drawer.md) 참조.
+외부 드래그는 공용 dragged 이벤트 감시를 통해 하단 깨우기 조건 재평가.
+이전 서랍의 드래그 자동 열기·영역 간 변환은 연결하지 않음.[^orchestrator][^visibility]
 
-| 외부 드래그 상황 | 처리 |
-|---|---|
-| 닫힌 서랍 버튼 위에 진입 | 0.4초 열기 대기 |
-| 열기 전 버튼 이탈 | 열기 취소 |
-| 열린 서랍이나 버튼 위에 있음 | 닫기 취소, 서랍 유지 |
-| 두 영역을 모두 이탈 | 0.35초 닫기 대기 |
-| 닫기 전 어느 영역으로든 복귀 | 닫기 취소 |
-| 드롭 수락 | 두 타이머와 hover 상태 초기화, 현재 열림 상태 유지 |
+시작 메뉴는 열 때 새 검색 상태·키 패널·호스팅 뷰를 만들고 `makeKeyAndOrderFront`로 표시.
+검색 필드는 같은 키 창에 연결된 경우에만 비동기로 첫 응답자 설정.
+열기 전에 해당 단위의 자동숨김을 억제하고 다른 화면의 메뉴·툴팁 종료 요청.[^drawer]
 
-반복 hover 통지는 타이머를 새로 만들지 않으며, 취소 뒤 도착한 타이머도 현재 armed 상태로 차단.[^external-spring]
-타이머 완료 시 현재 영역과 논리 열림 상태를 다시 확인.[^external-spring]
-내부 payload가 존재하면 외부 hover 경로는 처리하지 않음.[^external-spring]
-두 드래그 경로는 같은 열기·닫기 타이머 슬롯을 사용.[^drawer][^external-spring]
-
-내부 자동 열기는 작업 영역에서 시작한 드래그에 적용.[^drawer]
-서랍에서 시작한 드래그는 해당 자동 열기의 시작 조건에 포함하지 않음.[^drawer]
-내부 드래그도 버튼 체류 0.4초, 두 영역 이탈 0.35초를 사용하며 완료 시 현재 포인터를 재검사.[^drawer]
-내부 드래그 종료 시 자동으로 열었던 서랍에 해당 앱이 들어 있지 않으면 서랍 닫기.[^drawer]
-해당 앱이 서랍에 들어 있으면 열린 상태 유지.[^drawer]
-
-## 서랍의 열림과 닫기 수명
-
-서랍 열기는 논리 상태를 먼저 설정하고 자동숨김 억제 적용.[^drawer]
-호스트는 재사용하며, 화면의 격자 수용 한도가 바뀐 경우 루트 뷰 교체.[^drawer]
-첫 표시 전에 콘텐츠를 측정하고 목표 프레임 확정.[^drawer]
-측정값이 아직 유효하지 않으면 마지막 유효 크기를 사용하고, 표시 뒤 비동기 재측정.[^drawer]
-위치는 애니메이션 중인 서랍 버튼의 현재 프레임 대신 확정한 목표 프레임 기준.[^drawer]
-
-앱 기본 동작의 닫기 요청은 0.05초 뒤 실행.[^drawer]
-요청 당시 토큰이 같고 서랍이 여전히 열려 있으며 내부 드래그가 없을 때만 닫기.[^drawer]
-기본 동작별 닫기 여부와 바깥 클릭 판정은 [서랍](/docs/apps/drawer.md) 참조.
-내부 드래그가 진행 중이면 일반 바깥 클릭 처리로 서랍을 닫지 않음.[^drawer]
-작업표시줄의 투명 영역을 통과한 전역 누름에는 로컬 놓기 이벤트가 없으므로 바 클릭 대기를 시작하지 않음.[^drawer]
-
-닫기 시작 시 논리 상태·억제·마우스 감시·누름 대기를 즉시 해제.[^drawer]
-실제 창 제거는 닫기 효과 완료 뒤 수행하며, 그 사이 재개방했으면 이전 완료 콜백의 창 제거 차단.[^drawer]
-정상 닫기 완료 후 다음 열기는 격자의 위쪽부터 시작.[^drawer]
-즉시 닫기는 같은 상태 정리 뒤 효과 대기 없이 창 제거.[^drawer]
+메뉴 내부와 시작 버튼의 일반 클릭 외에는 바깥 누름으로 닫기.
+닫을 때 클릭 관찰자를 제거하고 콘텐츠를 분리한 뒤 패널을 닫고 자동숨김 억제 해제.
+앱 실행 수락·Escape·전체 화면·레이아웃 변경·권한 상실도 같은 종료 경로 사용.
+세부 키보드·IME·닫기 계약은 [시작 메뉴](/docs/apps/drawer.md) 참조.[^drawer]
 
 ## 툴팁의 표시와 종료
 
@@ -248,7 +210,7 @@ sources:
 기준 좌표의 중심이 현재 작업표시줄 화면 밖이면 오래된 좌표로 보고 해당 표시 중단.[^tooltip]
 호스트와 창은 재사용하고 이름이 바뀔 때 콘텐츠와 크기를 다시 계산.[^tooltip]
 다른 항목으로 이동하면 새 요청으로 교체하며, 좁은 카드 사이 간격은 hover 해석에 따라 연결.[^tooltip]
-항목 이탈 후 포인터가 본체·버튼·열린 서랍 안에 남으면 0.09초 유예 후 닫기.[^coordinator][^tooltip]
+항목 이탈 후 포인터가 본체·버튼·열린 시작 메뉴 안에 남으면 0.09초 유예 후 닫기.[^coordinator][^tooltip]
 해당 영역 밖으로 나가면 즉시 닫기.[^tooltip]
 표시 중에만 0.1초 간격 감시를 가동하여 놓친 이탈을 정리.[^tooltip]
 
@@ -259,8 +221,7 @@ sources:
 
 본체와 버튼의 하단 기준은 화면 전체 `frame`이며 macOS Dock으로 줄어든 `visibleFrame`을 사용하지 않음.[^geometry]
 따라서 macOS Dock 위치·표시 변화만으로 본체 하단 기준이 이동하지 않음.[^geometry][^tests]
-서랍은 기준 카드 위로 확장하고, 위쪽 수용량은 메뉴 막대와 safe area 중 더 낮은 경계 기준.[^geometry]
-서랍은 실제 표시 영역을 화면에 맞추며 투명 여백은 화면 경계를 넘을 수 있음.[^geometry]
+시작 메뉴는 작업표시줄 위에 최대 640×650pt로 배치하고 현재 화면 `visibleFrame` 안으로 제한.[^drawer]
 툴팁도 기준 카드 위에 배치하되 화면 좌우와 위쪽 사용 가능 영역에 맞춰 조정.[^geometry]
 
 `NonConstrainingPanel`은 AppKit의 추가 화면 제약 없이 요청한 프레임을 사용.[^host]
@@ -276,7 +237,7 @@ sources:
 높이 조절은 시작한 단위, 제목 폭 조절은 설정 창 화면 우선으로 깨울 단위 선택.[^orchestrator]
 대상이 없으면 포인터 화면, 그다음 첫 단위 사용.[^host]
 
-레이아웃 변경 시작 시 내부 드래그 취소, 툴팁 종료와 서랍 닫기 수행.[^layout]
+레이아웃 변경 시작 시 내부 드래그 취소, 툴팁 종료와 시작 메뉴 닫기 수행.[^layout]
 진행 중 프레임 효과를 끝내고 이후 변경은 콘텐츠를 동기 측정하여 애니메이션 없이 반영.[^layout]
 세션 이전에 대기열에 들어온 배치 통지는 세대가 다르면 폐기.[^host]
 세션 중 변경을 종료 뒤 일반 설정 변경으로 다시 재생하지 않음.[^host][^tests]
@@ -288,7 +249,7 @@ sources:
 화면 구성이 바뀌면 공용 드래그와 레이아웃 세션을 종료하고 필요한 화면 단위만 유지·생성.[^orchestrator]
 남은 단위는 이전 팝업·툴팁 좌표를 폐기하고 화면 기준으로 다시 배치.[^layout]
 권한 상실 시 공용 감시와 운반 창을 먼저 정리하고 모든 단위 해제.[^orchestrator]
-단위 해제는 중복 호출 가능하며, 진행 중 조절·전체 화면 의도·서랍·팝업·툴팁과 지연을 정리.[^coordinator]
+단위 해제는 중복 호출 가능하며, 진행 중 조절·전체 화면 의도·시작 메뉴·팝업·툴팁과 지연을 정리.[^coordinator]
 콘텐츠 뷰를 분리한 뒤 패널을 닫아 뷰가 소유한 입력 감시도 해제.[^coordinator]
 권한 복구는 같은 조정자를 재개하는 경로가 아닌 [권한 복구](/docs/system/permissions.md)의 프로세스 재시작 경로 사용.[^coordinator]
 
@@ -297,7 +258,7 @@ sources:
 | 여러 숨김 이유 중 하나만 해제해도 나머지가 있으면 숨김 유지 | `AppSettingsStoreTests` |
 | 메뉴 억제가 이미 숨긴 본체를 깨우고 유한 지연만 하단 체류로 숨김 억제 | `AppSettingsStoreTests` |
 | 첫 포인터 이벤트 즉시 처리, 연속 이벤트 후속 호출은 하나만 예약 | `HoverPollThrottleTests` |
-| 외부 드래그 이탈·복귀·드롭이 오래된 열기·닫기 실행을 차단 | `ExternalDragSpringLoadTests` |
+| 시작 버튼·메뉴 안팎 클릭, IME·키보드·화면 경계 | `StartMenuInteractionTests` |
 | 콘텐츠 크기 변경만으로 패널이 커지지 않으며 콘텐츠 분리 시 창 연결 해제 | `ManualPanelHostTests` |
 | 이전 레이아웃 토큰·대기 통지가 새 세션에 영향을 주지 않음 | `ManualPanelHostTests` |
 | 외부 AX 위치·크기 쓰기와 화면 자동 제약이 목표 프레임을 변경하지 않음 | `NonConstrainingPanelTests` |
@@ -312,11 +273,10 @@ sources:
 [^spaces]: [PanelCoordinator+Spaces.swift](/App/Entry/PanelCoordinator+Spaces.swift).
 [^visibility-state]: [PanelVisibilityState.swift](/App/Composition/PanelVisibilityState.swift), [AppSettingsStore.swift](/App/Composition/AppSettingsStore.swift).
 [^visibility]: [PanelCoordinator+Visibility.swift](/App/Entry/PanelCoordinator+Visibility.swift).
-[^drawer]: [PanelCoordinator+Drawer.swift](/App/Entry/PanelCoordinator+Drawer.swift).
-[^external-spring]: [PanelCoordinator+ExternalDragSpring.swift](/App/Entry/PanelCoordinator+ExternalDragSpring.swift), [ExternalDragSpringLoad.swift](/Core/Support/ExternalDragSpringLoad.swift).
+[^drawer]: [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift).
 [^tooltip]: [PanelCoordinator+Tooltip.swift](/App/Entry/PanelCoordinator+Tooltip.swift), [DockStripView+Hover.swift](/App/Scenes/DockStripView+Hover.swift).
 [^layout]: [PanelCoordinator+Layout.swift](/App/Entry/PanelCoordinator+Layout.swift).
 [^host]: [NonConstrainingPanel.swift](/App/Entry/NonConstrainingPanel.swift).
 [^geometry]: [PanelGeometry.swift](/App/Composition/PanelGeometry.swift).
 [^hover-throttle]: [HoverPollThrottle.swift](/Core/Support/HoverPollThrottle.swift), [DebugSwitch.swift](/Core/Support/DebugSwitch.swift).
-[^tests]: [AppSettingsStoreTests.swift](/Tests/Unit/AppSettingsStoreTests.swift), [ManualPanelHostTests.swift](/Tests/Unit/ManualPanelHostTests.swift), [NonConstrainingPanelTests.swift](/Tests/Unit/NonConstrainingPanelTests.swift), [PanelGeometryTests.swift](/Tests/Unit/PanelGeometryTests.swift), [ExternalDragSpringLoadTests.swift](/Tests/Unit/ExternalDragSpringLoadTests.swift), [HoverPollThrottleTests.swift](/Tests/Unit/HoverPollThrottleTests.swift).
+[^tests]: [AppSettingsStoreTests.swift](/Tests/Unit/AppSettingsStoreTests.swift), [ManualPanelHostTests.swift](/Tests/Unit/ManualPanelHostTests.swift), [NonConstrainingPanelTests.swift](/Tests/Unit/NonConstrainingPanelTests.swift), [PanelGeometryTests.swift](/Tests/Unit/PanelGeometryTests.swift), [StartMenuInteractionTests.swift](/Tests/Unit/StartMenuInteractionTests.swift), [HoverPollThrottleTests.swift](/Tests/Unit/HoverPollThrottleTests.swift).

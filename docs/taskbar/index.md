@@ -4,7 +4,7 @@
 
 * [작업표시줄 구성](/docs/taskbar/overview.md) - 작업 영역과 카드의 표시 단위, 상태 표현 및 창 제목 처리 규칙.
 * [작업 카드 상호작용](/docs/taskbar/interaction.md) - 창 카드의 클릭·메뉴·연속 입력·스크롤과 동작 결과 반영 조건.
-* [작업 순서와 드래그](/docs/taskbar/ordering.md) - 작업 카드의 배치 우선순위, 순서 저장과 서랍 사이 드래그의 적용 경계.
+* [작업 순서와 드래그](/docs/taskbar/ordering.md) - 작업 카드의 배치 우선순위, 순서 저장과 시작 메뉴 고정의 독립성.
 * [패널과 자동숨김](/docs/taskbar/panels.md) - 화면별 패널의 소유·표시·닫기, 자동숨김과 드래그 깨우기 및 레이아웃 수명 계약.
 
 [전체 문서](/docs/README.md)로 이동.

@@ -102,9 +102,8 @@ extension PanelCoordinator {
     private func isPointInsideTaskbarPanels(_ point: CGPoint) -> Bool {
         if let dock = dockPanel, dock.frame.contains(point) { return true }
         if let capsule = capsulePanel, capsule.frame.contains(point) { return true }
-        // The drawer's window carries 40pt of transparent border: its plate is what counts.
-        if drawerWantsOpen, let drawer = drawerPanel,
-            PanelGeometry.folderPopupPlateFrame(panelFrame: drawer.frame).contains(point)
+        if startMenu.isOpen, let drawer = startMenu.panel,
+            drawer.frame.contains(point)
         {
             return true
         }
@@ -192,7 +191,7 @@ extension PanelCoordinator {
         // （原生 Dock 的应用名是直接出现的）。同理离开也是直接收，见 `.exit` 分支。
         panel.alphaValue = 1
         // A bar card's bubble can overlap the open drawer's bottom row: never under a raised one.
-        let level = drawerWantsOpen ? max(drawerPanel?.level ?? .floating, .floating) : .floating
+        let level = startMenu.isOpen ? max(startMenu.panel?.level ?? .floating, .floating) : .floating
         if panel.level != level { panel.level = level }
         if !panel.isVisible { panel.orderFrontRegardless() }
         pinOverlappingPanelIfNeeded(panel)

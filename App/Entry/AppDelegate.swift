@@ -24,15 +24,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displayTableProvider: { [displayTopologyStore] in displayTopologyStore.table },
         isAccessibilityTrusted: { [weak self] in self?.cachedAccessibilityTrusted ?? false }
     )
+    // Dock 목록을 시작 메뉴로 가져오기 전에 기존 작업표시줄 고정 이관을 완료.
+    let keptAppStore = KeptAppStore()
     let drawerStore = DrawerStore()
     let badgeStore = BadgeStore()
-    let keptAppStore = KeptAppStore()
     lazy var stripOrderStore = StripOrderStore(
         keptIDsProvider: { [keptAppStore] in Set(keptAppStore.bundleIDs) },
         stableKeptOrderProvider: { [keptAppStore] in keptAppStore.bundleIDs },
         inventoryLog: inventoryLog
     )
-    let drawerOrderStore = DrawerOrderStore()
+    let startMenuCatalog = StartMenuCatalog()
     let settingsStore = AppSettingsStore()
     lazy var runningApplicationStore = RunningApplicationStore(onActivation: { [badgeStore] bundleID in
         badgeStore.acknowledgeActivation(of: bundleID)
@@ -333,6 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowLiftAvoidanceController?.stop()
         // 私有空间进程一死 WindowServer 自会回收，这里只是不留垃圾空间。
         panelCoordinator?.overlaySpaceHost?.tearDown()
+        startMenuCatalog.stop()
         runtime.stop()
     }
 
@@ -532,6 +534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startTaskbarRuntime() {
         DiagnosticReport.armFirstActivationSnapshot()
         runningApplicationStore.start()
+        startMenuCatalog.start()
         runtime.start()
 
         runningApplicationStore.$runningBundleIDs
@@ -560,7 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             drawerStore: drawerStore,
             badgeStore: badgeStore,
             stripOrderStore: stripOrderStore,
-            drawerOrderStore: drawerOrderStore,
+            startMenuCatalog: startMenuCatalog,
             settingsStore: settingsStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
@@ -568,7 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             displayTopologyStore: displayTopologyStore
         )
         panelCoordinator = coordinator
-        runtime.onToggleDrawer = { [weak coordinator] in coordinator?.toggleDrawer() }
+        runtime.onToggleStartMenu = { [weak coordinator] in coordinator?.toggleStartMenu() }
         // Menu height slider ↔ every bar's grip-drag transaction. Weak: the orchestrator is
         // dropped on permission loss.
         settingsCoordinator.layoutSessionBeginHandler = { [weak coordinator] kind in
@@ -769,10 +772,11 @@ extension AppDelegate: PermissionEffectHandler {
         // 欢迎引导同理，而且更刺眼：任务条已经没了，屏幕上还留着一扇教你怎么配置它的窗。
         closeWelcomeWindow()
         badgeSubscriptions.removeAll()
-        runtime.onToggleDrawer = nil
+        runtime.onToggleStartMenu = nil
         panelCoordinator?.suspendAndRelease()
         panelCoordinator = nil
         badgeStore.stop()
+        startMenuCatalog.stop()
         runtime.stop()
         runningApplicationStore.stop()
     }

@@ -7,7 +7,7 @@ import XCTest
 final class AppMembershipInvariantTests: XCTestCase {
     private static let liveKeys: Set<String> = [
         "keptAppBundleIDsV3", "keptAppFinderSeededV1",
-        "drawerBundleIDs",
+        "drawerBundleIDs", "drawerDisplayOrder",
     ]
     private static let frozenSeed: [String: [String]] = [
         "keptAppBundleIDsV2": ["com.legacy.v2"],
@@ -32,7 +32,7 @@ final class AppMembershipInvariantTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         for (key, value) in Self.frozenSeed { defaults.set(value, forKey: key) }
         kept = KeptAppStore(defaults: defaults)
-        drawer = DrawerStore(defaults: defaults)
+        drawer = DrawerStore(defaults: defaults) { [] }
         controller = AppMembershipController(keptAppStore: kept, drawerStore: drawer)
     }
 

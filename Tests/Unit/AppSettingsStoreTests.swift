@@ -754,7 +754,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertFalse(EdgeAutoHideRuntimeRules.canArmWake(state: state, delay: AppSettingsStore.neverWakeDelay))
         XCTAssertFalse(EdgeAutoHideRuntimeRules.canArmWake(state: state, delay: AppSettingsStore.neverHideDelay))
 
-        state.setInhibitor(.drawerOpen, active: true)
+        state.setInhibitor(.startMenu, active: true)
         XCTAssertFalse(EdgeAutoHideRuntimeRules.canArmWake(state: state, delay: 0.9))
     }
 

@@ -325,7 +325,7 @@ extension PanelCoordinator {
             if fadeIn { for panel in fadingPanels { panel.alphaValue = 0 } }
             orderDockSurfaceFront()
             capsulePanel?.orderFrontRegardless()
-            if drawerWantsOpen { drawerPanel?.orderFrontRegardless() }
+            if startMenu.isOpen { startMenu.panel?.orderFrontRegardless() }
             // 实测 orderOut/orderFront 不掉私有空间成员资格，这里只是一次读回；掉了才真的补。
             pinResidentPanelsIfNeeded()
             if fadeIn {
@@ -342,7 +342,7 @@ extension PanelCoordinator {
             repairAllSpacesMembershipIfNeeded()
         } else {
             lastHideWasForFullscreen = visibilityState.hideReasons.contains(.fullscreen)
-            if lastHideWasForFullscreen { closeDrawer() }
+            if lastHideWasForFullscreen { closeStartMenu() }
             dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
             orderDockSurfaceOut()
             capsulePanel?.orderOut(nil)
@@ -400,8 +400,8 @@ extension PanelCoordinator {
         let mouse = NSEvent.mouseLocation
         if let dock = dockPanel, dock.frame.contains(mouse) { return false }
         if let capsule = capsulePanel, capsule.frame.contains(mouse) { return false }
-        if drawerWantsOpen, let drawer = drawerPanel,
-            PanelGeometry.folderPopupPlateFrame(panelFrame: drawer.frame).contains(mouse)
+        if startMenu.isOpen, let drawer = startMenu.panel,
+            drawer.frame.contains(mouse)
         {
             return false
         }

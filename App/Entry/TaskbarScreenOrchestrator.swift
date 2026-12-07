@@ -30,7 +30,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let drawerStore: DrawerStore
     private let badgeStore: BadgeStore
     private let stripOrderStore: StripOrderStore
-    private let drawerOrderStore: DrawerOrderStore
+    private let startMenuCatalog: StartMenuCatalog
     private let settingsStore: AppSettingsStore
     private let keptAppStore: KeptAppStore
     private let runningApplicationStore: RunningApplicationStore
@@ -77,7 +77,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         drawerStore: DrawerStore,
         badgeStore: BadgeStore,
         stripOrderStore: StripOrderStore,
-        drawerOrderStore: DrawerOrderStore,
+        startMenuCatalog: StartMenuCatalog,
         settingsStore: AppSettingsStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
@@ -96,7 +96,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         self.drawerStore = drawerStore
         self.badgeStore = badgeStore
         self.stripOrderStore = stripOrderStore
-        self.drawerOrderStore = drawerOrderStore
+        self.startMenuCatalog = startMenuCatalog
         self.settingsStore = settingsStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
@@ -107,7 +107,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         self.dragController = DragController(
             drawerStore: drawerStore,
             membershipController: appMembershipController,
-            dropZonesProvider: { [weak dragHost] source in dragHost?.dragDropZones(for: source) ?? [] },
+            dropZonesProvider: { _ in [] },
             // 一块屏一套载体面板（`DragController.CarrierSurface`），按指针所在屏切换——
             // 「显示器具有单独的空间」下一个窗口只属于一块屏，铺并集反而在另一块屏上画不出来。
             screensProvider: { NSScreen.screens },
@@ -159,9 +159,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     @MainActor
     private final class DragHost {
         weak var owner: TaskbarScreenOrchestrator?
-        func dragDropZones(for source: DragSource) -> [CGRect] {
-            owner?.units.flatMap { $0.coordinator.dragDropZones(for: source) } ?? []
-        }
         var stashTargetFrame: CGRect? {
             guard let owner else { return nil }
             return (owner.unitContainingMouse() ?? owner.units.first)?.coordinator.capsuleVisibleFrame
@@ -235,8 +232,8 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         NotificationCenter.default.removeObserver(self)
     }
 
-    func toggleDrawer() {
-        (unitContainingMouse() ?? units.first)?.coordinator.toggleDrawer()
+    func toggleStartMenu() {
+        (unitContainingMouse() ?? units.first)?.coordinator.toggleStartMenu()
     }
 
     func setTaskbarMenuOpen(_ open: Bool) {
@@ -282,7 +279,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             drawerStore: drawerStore,
             badgeStore: badgeStore,
             stripOrderStore: stripOrderStore,
-            drawerOrderStore: drawerOrderStore,
+            startMenuCatalog: startMenuCatalog,
             settingsStore: settingsStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
@@ -400,8 +397,8 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private func closeAccessories(exceptFor unit: PanelCoordinator, opening kind: PanelCoordinator.AccessoryKind) {
         for other in units where other.coordinator !== unit {
             switch kind {
-            case .drawer:
-                other.coordinator.closeDrawer()
+            case .startMenu:
+                other.coordinator.closeStartMenu()
                 other.coordinator.dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
             case .tooltip:
                 other.coordinator.dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
@@ -426,21 +423,6 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     // MARK: - 拖动控制器接线（store 级副作用）
 
     private func wireDragController() {
-        // 抽屉拖回任务条·精确落点：成功松手落定时清顺序层的外部块暂存追踪（boundIDs 已是正常成员、留任务条）。
-        dragController.onDrawerToStripCommitted = { [stripOrderStore] _ in
-            stripOrderStore.commitExternalBlock()
-        }
-        // 抽屉拖回任务条·异常取消（cancelDrag）：回滚顺序层的外部块暂存（删 boundIDs + 清 absentSince + 清暂存）。
-        dragController.onDrawerToStripCancelled = { [stripOrderStore] in
-            stripOrderStore.cancelExternalBlock()
-        }
-        // 抽屉图标落进任务条（精确落点 + 降级路径都触发）→ 关闭抽屉（关着的单元是空操作）。
-        dragController.onDrawerToStripCompleted = { [weak self] _ in
-            for unit in self?.units ?? [] { unit.coordinator.closeDrawerAfterAction() }
-        }
-        dragController.onCapsuleStashWillAdd = { [drawerOrderStore] bundleID in
-            drawerOrderStore.moveToFront([bundleID])
-        }
         // 跨屏投放（③④）：卡松在另一块屏的任务条上 → 窗口搬到那块屏（只搬不置前）/ 无窗口图标改住那块屏。
         // 载体面板每屏一块、常驻最上层；任务条钉进私有空间后桌面空间的窗口不论 level 都被压在它下面，
         // 载体也得钉进同一空间（理由见 `DragController.pinCarrierWindows`）。

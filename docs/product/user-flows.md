@@ -38,7 +38,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift 및 Resources/Info.plist
     title: 업데이트 실행 조건
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/WelcomeGuideDecisionTests.swift, LaunchGateDecisionTests.swift, DrawerAppDropTests.swift, StripDisplayFilterTests.swift 및 SettingsCoordinatorTests.swift
+    resource: taskbar 저장소의 Tests/Unit/WelcomeGuideDecisionTests.swift, LaunchGateDecisionTests.swift, StartMenuInteractionTests.swift, StripDisplayFilterTests.swift 및 SettingsCoordinatorTests.swift
     title: 사용자 흐름의 분기·상태·실패 계약 테스트
 ---
 
@@ -117,39 +117,34 @@ flowchart TD
 앱 단위 항목에는 실제 창이 있을 때 창 목록 제공.[^clicks]
 창 목록에서 선택한 행은 해당 대표 창의 활성화 요청으로 연결.[^clicks]
 
-서랍의 실행 중 앱을 선택하면 전면 앱은 숨기고 서랍은 유지.[^clicks]
-전면이 아닌 실행 앱은 숨김 해제 후 다시 열기를 요청하며 서랍 닫기 동작 수행.[^clicks]
-Finder는 숨기지 않으며 실제 창이 없으면 Finder 새 창 열기 경로 사용.[^clicks]
+시작 메뉴 앱 선택은 선택 경로의 실행 프로세스와 창을 열며 전면 앱을 숨기지 않음.
+숨긴 앱·창 없는 앱은 숨김 해제·다시 열기, 미실행 앱은 해당 설치 경로 실행 요청.
+수락 시 메뉴를 닫고 거부 시 유지. [시작 메뉴](/docs/apps/drawer.md)의 경로·PID 선택 계약 적용.
 
 실행 아이콘의 새 실행 요청은 bundle ID별 실행 세션으로 관리.[^launch]
 이미 실행 대기 중이면 같은 아이콘의 중복 클릭과 중복 세션 시작 거부.[^clicks][^launch]
-앱 경로를 찾지 못하면 요청 거부 후 서랍 유지.[^clicks][^launch]
-요청이 수락되면 서랍을 닫을 수 있지만 새 창 표시를 확인한 결과는 아님.[^clicks][^launch]
+앱 경로를 찾지 못하면 요청 거부 후 시작 메뉴 유지.[^clicks][^launch]
+요청이 수락되면 시작 메뉴를 닫을 수 있지만 새 창 표시를 확인한 결과는 아님.[^clicks][^launch]
 새 실제 창, 실행 오류, 프로세스 종료, 창 없는 앱 판정, 20초 시간 초과 중 해당 조건으로 대기 해제.[^launch]
 창 없는 앱 판정은 실행 완료와 최소 1.5초 경과 조건을 함께 사용.[^launch]
 이미 실행 완료된 메뉴 막대·백그라운드 앱의 재열기는 별도 실행 대기 세션 없이 전달 가능.[^launch]
 
-## 자주 쓰는 앱과 덜 쓰는 앱 정리
+## 작업표시줄과 시작 메뉴 고정
 
 | 사용자 의도 | 동작 | 설정 결과 |
 |---|---|---|
-| 종료 후에도 앱에 접근 | 앱 보존 켜기 | 실행 아이콘 유지 |
-| 작업 영역에서 앱 치우기 | 서랍으로 드래그 | 서랍 배치와 앱 보존 활성화 |
-| 서랍 앱을 작업 영역에 두기 | 허용된 작업 영역으로 드래그 완료 | 서랍 배치 해제, 보존 선택 유지 |
+| 종료 후 작업표시줄에서 접근 | 작업표시줄 고정 켜기 | 실행 아이콘 유지 |
+| 시작 메뉴에서 빠르게 접근 | 시작 메뉴에 고정 | 실행·설치 여부와 무관하게 자리 유지 |
+| 시작 메뉴 고정 순서 변경 | 고정 앱끼리 드래그 | 고정 순서만 갱신 |
 
-앱 위치와 보존은 별개 상태.
-서랍으로 이동시키는 내부 API 자체가 보존을 켜는 것은 아니며, 사용자 드래그 완료 규칙에서 보존 활성화.[^membership]
-드래그 미리보기·취소에서는 앱 보존을 변경하지 않음.[^membership]
-임의의 바깥 위치에 놓는 동작을 서랍 해제와 동일하게 처리하지 않음.[^membership]
-구체적인 메뉴 노출·드래그 취소·순서 유지 조건은 [앱 보존과 배치](/docs/apps/membership.md), [서랍](/docs/apps/drawer.md) 참조.
+시작 메뉴 고정은 작업표시줄 창을 숨기지 않고 작업 카드 재정렬은 시작 메뉴 고정을 변경하지 않음.
+세부 규칙은 [앱 구성](/docs/apps/membership.md), [시작 메뉴](/docs/apps/drawer.md) 참조.
 
 ### Finder에서 앱을 가져오기
 
 | 앱 번들을 놓는 위치 | 결과 |
 |---|---|
-| 작업표시줄의 앱 착지 위치 | 앱 보존 활성화, 기존 서랍 소속 해제, 해당 위치에 앱 묶음 배치 |
-| 서랍 버튼 | 보존·서랍 활성화, 서랍 앞부분에 등록 |
-| 열린 서랍 | 보존·서랍 활성화, 선택한 위치에 등록 |
+| 작업표시줄의 앱 착지 위치 | 앱 보존 활성화, 시작 메뉴 고정 유지, 해당 위치에 앱 묶음 배치 |
 
 앱 등록 드롭은 앱 실행이나 앱 번들 이동을 수행하지 않음.[^files]
 앱과 일반 파일을 함께 놓으면 앱만 등록하고 일반 파일은 무시.[^files]
@@ -249,7 +244,7 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 |---|---|
 | `WelcomeGuideDecisionTests` | 표시·영구 생략·이번만 생략, 선택한 Dock 변경만 전달 |
 | `LaunchGateDecisionTests` | 실행 대기 해제 우선순위, 중복 시작과 오래된 콜백 거부 |
-| `DrawerAppDropTests` | 외부 앱의 서랍 착지·순서와 미리보기 순서 |
+| `StartMenuInteractionTests` | 시작 메뉴 클릭·키보드·IME·배치 |
 | `StripDisplayFilterTests` | 화면 귀속, 연결 해제, 기본 화면 부재 |
 | `SettingsCoordinatorTests` | 로그인·단축키 실패 시 저장 방지, Dock 설정 결과 회독 |
 
@@ -262,10 +257,10 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 [^welcome]: [안내 표시 판단](/Core/Support/WelcomeGuideDecision.swift), [권장 설정 선택](/Core/Support/WelcomeGuideSelection.swift).
 [^launch]: [앱 실행과 동작 조정](/App/Composition/AppComposition.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
 [^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift), [드래그 전환 규칙](/Core/Support/DragConversionPlan.swift).
-[^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [서랍 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
+[^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [시작 메뉴 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).
 [^visibility]: [작업표시줄 표시·숨김](/App/Entry/PanelCoordinator+Visibility.swift), [전체 화면 처리](/App/Entry/PanelCoordinator+Fullscreen.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [업데이트 초기 설정](/Resources/Info.plist).
-[^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [서랍 앱 드롭 테스트](/Tests/Unit/DrawerAppDropTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [시작 메뉴 앱 드롭 테스트](/Tests/Unit/StartMenuInteractionTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).

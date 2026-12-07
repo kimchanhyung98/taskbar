@@ -290,7 +290,7 @@ extension PanelCoordinator {
                 fullscreenIntentLogger.notice(
                     "space-confirmed source=\(source, privacy: .public) generation=\(spaceGeneration, privacy: .public)"
                 )
-                closeDrawer()
+                closeStartMenu()
                 dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
                 diagnosticFullscreenSource = source
                 diagnosticFullscreenVerdict = true
@@ -342,7 +342,7 @@ extension PanelCoordinator {
             } else {
                 visibilityState.setFullscreen(true)
             }
-            closeDrawer()
+            closeStartMenu()
             dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
         } else {
             if fullscreenIntentTransaction != nil { return }
@@ -444,7 +444,7 @@ extension PanelCoordinator {
         cancelEdgeWake()
 
         dragController.cancelDrag()
-        closeDrawerImmediately()
+        closeStartMenu()
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
 
         noteVisibilityChange(visible: false, source: diagnosticFullscreenSource)
@@ -454,7 +454,7 @@ extension PanelCoordinator {
         onLogicalVisibilityChanged?(false)
         orderDockSurfaceOut()
         capsulePanel?.orderOut(nil)
-        drawerPanel?.orderOut(nil)
+        startMenu.panel?.orderOut(nil)
         windowTitleTooltipPanel?.orderOut(nil)
     }
 

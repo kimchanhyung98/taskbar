@@ -14,10 +14,10 @@ sources:
     resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
     title: 앱 소속 저장
   - id: ordering
-    resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerOrderStore.swift
-    title: 작업표시줄과 서랍 순서 복원
+    resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerStore.swift
+    title: 작업표시줄과 시작 메뉴 순서 복원
   - id: storage-tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerStoreMigrationTests.swift
     title: 저장·복원 경계 테스트
 ---
 
@@ -31,10 +31,10 @@ sources:
 | 정보 | 저장 단위 | 재실행·재부팅 시 동작 |
 |---|---|---|
 | 앱 표시·숨김·단축키 설정 | 앱 환경설정 키 | 저장값 복원 |
-| 고정·서랍 소속 | 번들 ID 배열 | 앱 종료 후에도 소속 유지 |
+| 작업표시줄·시작 메뉴 고정 | 번들 ID 배열 | 앱 종료 후에도 소속 유지 |
 | 실시간 작업 순서 | 카드 ID와 부팅 시각 | 같은 부팅 안에서만 정확한 순서 복원 |
 | 고정 앱 순위 | 번들 ID 배열 | 컴퓨터 재부팅 후에도 순위 사용 |
-| 서랍 순서 | 번들 ID 배열 | 현재 보이지 않는 소속 앱도 순서 유지 |
+| 시작 메뉴 순서 | 번들 ID 배열 | 현재 보이지 않는 소속 앱도 순서 유지 |
 
 소속, 표시 상태, 순서는 별도 데이터.
 앱이 현재 화면에서 사라졌다는 이유만으로 소속을 제거하지 않음.[^memberships][^ordering]
@@ -159,8 +159,8 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 | `keptAppFinderSeededV1` | Finder의 한 번만 수행하는 기본 고정 표시 |
 | `messagingBundleIDsV2` | 기존 메신저 목록. 고정 앱 이관에 읽기만 사용 |
 | `messagingOptOutBundleIDsV2` | 사용하지 않는 기존 제외 목록. 변경하지 않음 |
-| `drawerBundleIDs` | 서랍에 배치한 앱 |
-| `drawerDisplayOrder` | 전체 서랍 소속의 표시 순서 |
+| `drawerBundleIDs` | 시작 메뉴에 고정한 앱 |
+| `drawerDisplayOrder` | 전체 시작 메뉴 고정 순서 |
 
 고정 앱 V3가 있으면 그 값을 우선하며 이전 목록을 다시 합치지 않음.
 V3가 없고 V2가 있으면 `keptAppBundleIDsV2`와 메신저 목록만 합침.
@@ -178,9 +178,10 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 한 번 seed가 끝난 뒤 수동으로 제거한 Finder는 다시 추가하지 않음.
 시스템 앱 런처 `com.apple.apps.launcher`는 새 설치이고 실제 설치된 경우에만 추가.[^memberships]
 
-`drawerBundleIDs`는 순서 있는 String 배열.
-초기화 시 `launchFavoriteBundleIDs`가 String 배열이면 현재 서랍 뒤에 비어 있지 않은 미포함 값을 추가하고 이전 키 제거.
-현재 서랍 배열 자체의 공백 정리·전면 중복 제거는 하지 않음.[^memberships]
+`drawerBundleIDs`는 시작 메뉴의 고정 ID 배열이며 `drawerDisplayOrder`를 적용해 표시 순서 복원.
+기존 목록과 이전 즐겨찾기를 합칠 때 빈 ID·중복을 제거하고 이전 즐겨찾기 키 제거.
+두 목록이 모두 없을 때만 macOS Dock 앱 목록을 한 번 가져옴. 읽기 실패는 다음 실행에서 재시도하고, 저장한 빈 목록은 유지.
+상세 이관·추가·제거·이동 계약은 [시작 메뉴](/docs/apps/drawer.md#고정-목록-저장) 참조.[^memberships]
 
 ## 순서의 수명
 
@@ -190,7 +191,7 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 실시간 저장 대상은 `tabgrp-*`와 고정 앱의 `app-*`이며 임시 앱 fallback은 제외.
 부팅 시각이 일치하지 않으면 저장된 카드 ID 순서를 사용하지 않음.[^ordering]
 `stripKeptAppOrderV1`은 `[String]` 고정 앱 번들 ID 순위.
-실제 대상은 stableKeptOrderProvider가 제공하며 현재 숨은 서랍 소속의 고정 앱도 포함 가능.
+실제 대상은 stableKeptOrderProvider가 제공하며 현재 화면에서 보이지 않는 고정 앱도 포함 가능.
 키가 없으면 저장된 liveOrder의 `app-` 접두사를 제거한 ID와 현재 대상 순서를 합침.
 대상 밖 ID·중복을 제거하고 최초 등장 순서 보존.
 키가 있으면 대상에 남은 ID를 보존하고 빠진 현재 대상만 뒤에 추가.
@@ -201,9 +202,9 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 해당 작업을 화면에 계속 그린다는 의미는 아님.
 표시 결과는 현재 작업만 사용하며 순위 기억은 다시 나타날 때 위치 결정에 사용.[^ordering]
 
-서랍은 창 ID 대신 번들 ID로 순서 저장.
+시작 메뉴는 창 ID 대신 번들 ID로 순서 저장.
 실행 중이 아닌 앱도 소속에 남아 있으면 상대 순서 유지.
-소속에서 제거한 앱은 순서 동기화 때 제거.[^ordering]
+고정에서 제거한 앱은 목록과 순서에서 함께 제거.[^ordering]
 
 ## 이전 문서 사용 기록
 
@@ -216,7 +217,7 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 |---|---|
 | `AppSettingsStoreTests` | 키별 기본값·타입 보정·delay 및 높이 마이그레이션·화면 seed 소비 |
 | `InstallLineageTests` | 빈 도메인과 기존 키 구분, 번들 ID 부재의 보수적 판정 |
-| `KeptAppStoreTests`·`DrawerOrderStoreTests` | 소속 저장·이전 값 해석·숨은 소속 순서 유지 |
+| `KeptAppStoreTests`·`DrawerStoreMigrationTests` | 소속 저장·이전 값 해석·숨은 소속 순서 유지 |
 | `KeptAppPositionTests` | 같은 부팅의 정확한 순서, 새 부팅의 앱 단위 순위, 늦게 나타난 창 배치 |
 
 위 계약은 코드와 해당 단위 테스트에서 확인 가능한 저장 의미.[^storage-tests]
@@ -225,7 +226,7 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
-[^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
-[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift).
+[^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
+[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerStoreMigrationTests](/Tests/Unit/DrawerStoreMigrationTests.swift).
 
 [^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).

@@ -1249,7 +1249,6 @@ final class DragController: ObservableObject {
         let external = isOverDropZone
         let converted = isConvertedToStrip
         let convertedBid = convertedDrawerBundleID
-        let origin = originSource ?? p.source  // 必须赶在 teardown() 清 conversion 之前取
         let action = DragConversionPlan.endAction(
             source: p.source,
             isConvertedToStrip: converted,
@@ -1293,12 +1292,6 @@ final class DragController: ObservableObject {
             }
         }
 
-        // 收纳落定 → 打开「在程序坞中保留」（owner 2026-08-06）。放在 switch **之后**：
-        // 此刻 drawerStore 已是最终成员关系，任务条卡进入抽屉体或胶囊的两条路径
-        // 共用一个判据，也天然排除了抽屉内重排、转正进任务条、降级移出这些不该开启的情形。
-        // 语义（只进不出、每次拖入都重新打开）见 DragConversionPlan.enablesKeptOnDrop；
-        // 执行点在 AppMembershipController.applyDragLanding（kept 的单一变更边界）。
-        membershipController.applyDragLanding(bundleID: p.bundleID, originSource: origin)
     }
 
     /// Capsule release lands at the front of the drawer, as a Finder drop does (`Docs/27`).

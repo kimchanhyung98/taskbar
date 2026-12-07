@@ -47,7 +47,7 @@ SwiftUI 앱 초기화 전에 언어 설정을 반영해 선택 표시와 실제 
 |---|---|---|
 | `App/Entry/` | 앱 시작, 상태 메뉴, 설정 창, 패널 수명 | `AppDelegate`, `TaskbarScreenOrchestrator`, `PanelCoordinator` |
 | `App/Composition/` | 서비스 연결, 저장 상태, 동작 실행 조정 | `AppRuntime`, `AppSettingsStore`, `AppMembershipController` |
-| `App/Scenes/` | SwiftUI 화면과 표시용 데이터 구성 | `DockStripView`, `DrawerView`, `SettingsWindowView`, `StripProjection` |
+| `App/Scenes/` | SwiftUI 화면과 표시용 데이터 구성 | `DockStripView`, `StartMenuView`, `SettingsWindowView`, `StripProjection` |
 | `UI/ReadModel/` | 창 기록을 카드 단위로 변환 | `StripItem` |
 | `Platform/AppTracking/` | 앱·창 관찰과 창 목록 발행 | `AppTracker`, `AppWindowObserver` |
 | `Platform/Accessibility/` | AX 창 읽기·탐색·제어, Dock 배지 조회 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor` |
@@ -73,7 +73,7 @@ flowchart TD
     Snapshot --> Runtime[AppRuntime]
     Runtime --> Items[StripItem]
     Items --> Projection[StripProjection]
-    Stores[고정 앱 · 서랍 · 순서 · 설정 스토어] --> Projection
+    Stores[고정 앱 · 시작 메뉴 · 순서 · 설정 스토어] --> Projection
     Projection --> Strip[DockStripView]
     Orchestrator[TaskbarScreenOrchestrator] --> Panel[화면별 PanelCoordinator]
     Panel --> Strip
@@ -81,7 +81,7 @@ flowchart TD
 
 `DockSnapshot`은 `WindowID`별 기록과 표시 순서의 공통 스냅샷.[^observation]
 `AppRuntime.start()`가 `AppTracker.snapshot`을 직접 구독.[^composition]
-`StripItem`은 같은 탭 그룹을 카드 단위로 묶고, `StripProjection`은 고정 앱·서랍·화면 조건을 반영.[^projection]
+`StripItem`은 같은 탭 그룹을 카드 단위로 묶고, `StripProjection`은 고정 앱·화면 조건을 반영.[^projection]
 표시를 위한 분류·필터는 원본 창 목록과 구분.
 
 ## 사용자 동작에서 OS 실행까지
@@ -97,11 +97,11 @@ flowchart TD
 ## 화면·공유 상태
 
 `TaskbarScreenOrchestrator`가 설정에 맞춰 하나 또는 화면별 `PanelCoordinator` 생성.
-각 `PanelCoordinator`는 해당 작업표시줄·서랍·팝업·툴팁·표시 상태 관리.
+각 `PanelCoordinator`는 해당 작업표시줄·시작 메뉴·팝업·툴팁·표시 상태 관리.
 전역 입력 감지와 드래그 조정은 오케스트레이터에서 공유.[^panels]
 화면 연결 변경과 전체 화면 조건은 [화면 배치](/docs/windows/displays.md) 참조.
 
-`AppMembershipController`는 고정 앱·서랍 스토어의 변경을 연결.
+`AppMembershipController`는 기존 작업표시줄 보존 메뉴를 연결. 시작 메뉴는 고정 스토어에 직접 명령을 전달하며 두 고정 목록은 독립.
 설정·순서 등은 각각의 스토어에서 관리.[^composition]
 저장 대상은 [로컬 저장과 복원](/docs/system/storage.md), 통신 경로는 [외부 연동](/docs/system/integrations.md) 참조.
 
@@ -121,7 +121,7 @@ flowchart TD
 | 실행·숨김 앱 집합 | `RunningApplicationStore` | 창 없는 고정 앱의 표시에도 사용 |
 | 사용자 동작의 예상 상태 | `AppRuntime` | 동작 요청 시 기록, 관찰 결과와 조정 |
 | 동작 대기·결과 | `IntentPipeline` | 중복 요청 판단과 표시 피드백 |
-| 보존·서랍 | 각 스토어 | 공통 사용자 명령은 `AppMembershipController`에서 연결 |
+| 보존·시작 메뉴 | 각 스토어 | 시작 메뉴 고정은 `DrawerStore`, 작업표시줄 보존은 `KeptAppStore`로 전달 |
 | 화면별 표시 목록 | `StripProjection` | 공통 창 목록과 앱 설정의 표시용 계산 |
 | 패널 인스턴스·표시 상태 | `TaskbarScreenOrchestrator`, `PanelCoordinator` | 디스플레이 구성과 표시 수명 관리 |
 
@@ -174,9 +174,9 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 1. 최초 활성화 진단 준비.
 2. `RunningApplicationStore` 시작.
 3. `AppRuntime` 시작.
-4. 서랍·실행 앱 집합과 기존 메신저 분류로 배지 대상 구독 연결.
+4. 보이는 작업표시줄의 앱과 실행 앱 집합으로 배지 대상 구독 연결.
 5. 공통 저장소를 주입한 `TaskbarScreenOrchestrator` 생성.
-6. 서랍 토글·크기 조절 세션·문맥 메뉴 콜백 연결.
+6. 시작 메뉴 토글·크기 조절 세션·문맥 메뉴 콜백 연결.
 7. 오케스트레이터의 화면별 패널 시작.
 8. 창 피하기 컨트롤러 구성 및 설정 구독 연결.
 9. 배지 감시 시작.
@@ -192,7 +192,7 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 
 | 경계 | 정리·복원 순서 |
 |---|---|
-| 권한 상실 중단 | 설정·환영 창 → 배지 구독 → 서랍 콜백 → 패널 → 배지 → 창 런타임 → 실행 앱 감시 정리, 시스템 Dock 복원 시작 |
+| 권한 상실 중단 | 설정·환영 창 → 배지 구독 → 시작 메뉴 콜백 → 패널 → 배지 → 설치 카탈로그 → 창 런타임 → 실행 앱 감시 정리, 시스템 Dock 복원 시작 |
 | 권한 복귀 | 보존한 창 피하기 정보를 이용한 복원 시도 후 컨트롤러 해제, 같은 번들의 새 인스턴스 실행 요청 |
 | 종료 요청 | 시작 권한 조회 취소, 단축키 입력 중단, 권한 복구 작업 취소, Dock 복원과 비동기 권한 재확인 후 가능한 창 복원 대기 |
 | 최종 종료 | 문제 로그 flush, 커서 복원, 입력 감시 중단, 피하기 컨트롤러 중단, 별도 Space 해제, 창 런타임 중단 |
@@ -214,7 +214,7 @@ OS 프레임 복원 성공까지 보장하는 의미는 아니며 실제 AX 결�
 | 창 포함·식별·소멸 판단 | `AppTracker`, AX/CG 조회와 순수 판단 타입 | [창 추적](/docs/windows/tracking.md) |
 | 클릭·연속 입력 | `LifecycleActionPlanner`, `AppRuntime`, 실행기 | [작업 실행](/docs/taskbar/interaction.md) |
 | 카드 순서·드래그 | 표시 구성, 순서 스토어, 드래그 조정 | [순서와 드래그](/docs/taskbar/ordering.md) |
-| 앱 고정·서랍 소속 | `AppMembershipController`와 각 스토어 | [앱 보존과 배치](/docs/apps/membership.md) |
+| 앱 고정·시작 메뉴 소속 | `AppMembershipController`와 각 스토어 | [앱 보존과 배치](/docs/apps/membership.md) |
 | 화면 구성·전체 화면 | 오케스트레이터와 화면별 조정 객체 | [화면 배치](/docs/windows/displays.md), [전체 화면](/docs/windows/fullscreen.md) |
 | 설정·권한·외부 요청 | 설정 조정 객체, 권한 상태 전이, 전송 서비스 | [시스템 문서](/docs/system/index.md) |
 

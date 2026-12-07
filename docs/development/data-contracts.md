@@ -175,7 +175,7 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 
 | 필드 | 타입 | 역할 |
 |---|---|---|
-| `drawerBundleIDs` | `[String]` | `drawerStore.bundleIDs`의 원본 서랍 소속 |
+| `drawerBundleIDs` | `[String]` | 이전 서랍 필드. 현재 제품 투영은 빈 배열 전달 |
 | `otherDisplayIDs` | `Set<String>` | 다른 화면으로 분류한 카드 |
 | `snapshotItems` | `[StripItem]` | 표시 분류 이전 카드 |
 | `snapshotBundleIDs`, `hiddenBundleIDs` | `Set<String>` | 스냅샷 앱·숨긴 앱 집합 |
@@ -191,7 +191,7 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 
 앞의 세 필드는 빈 컨테이너가 기본값.
 나머지는 투영 계산 때 제공하는 값.[^read-model]
-실제 서랍 표시 집합은 보존 또는 실행 중인 앱으로 별도 계산.
+시작 메뉴 고정은 별도의 카탈로그·고정 목록으로 표시하며 작업표시줄 투영에서 제외하지 않음.
 `hasRealWindow`는 필터 이전 `snapshotItems` 확인.
 `liveChipIDs`는 최종 슬롯의 실제 창만 반환.
 `liveEntryIDs`는 최종 슬롯의 앱 대체 카드·종료 아이콘도 포함.[^read-model]
