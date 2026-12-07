@@ -204,6 +204,8 @@ final class WindowPreviewPanelTests: XCTestCase {
 
     func testFrameUpdatesKeepButtonsAndTargetChangesCancelTheClick() throws {
         let app = NSApplication.shared
+        // 창 생성 전에 기본 이벤트 루프를 준비하고 대기 중인 이벤트는 보존.
+        _ = app.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: false)
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let context = try XCTUnwrap(
             CGContext(
@@ -284,11 +286,8 @@ final class WindowPreviewPanelTests: XCTestCase {
             var released = false
             let release: @MainActor @Sendable () -> Void = {
                 update()
-                // 해제 이벤트를 넣는 시점에 생성하여 초기 창 좌표가 남지 않게 함.
+                // 갱신 후 현재 시각으로 해제 이벤트 생성.
                 let up = try! event(.leftMouseUp)
-                print(
-                    "[DEBUG-preview41] post pid=\(ProcessInfo.processInfo.processIdentifier) window=\(up.windowNumber) point=\(up.locationInWindow) time=\(up.timestamp) panel=\(panel.frame)"
-                )
                 XCTAssertGreaterThanOrEqual(up.timestamp, down.timestamp, "Release must not predate the press")
                 released = true
                 app.postEvent(up, atStart: true)
@@ -302,7 +301,7 @@ final class WindowPreviewPanelTests: XCTestCase {
             XCTAssertTrue(released, "Mouse tracking must receive the scheduled release")
         }
 
-        // 첫 합성 클릭 전에 초기 표시를 끝내 이벤트의 창 좌표를 준비.
+        // 첫 합성 클릭 전에 필요한 표시 처리 완료.
         panel.displayIfNeeded()
         try clickDuringUpdate(body) { present(first, title: "A updated", image: replacementImage) }
         XCTAssertEqual(opened, [first])
