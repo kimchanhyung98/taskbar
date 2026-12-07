@@ -249,6 +249,9 @@ Dock 설정 열기는 deep link 우선, 실패 시 `/System/Library/PreferencePa
 
 작업표시줄의 항상 표시·숨김 전환 기본 단축키는 `⌥⇧⌘D`.
 General에서 변경 가능하며 새 조합 등록 실패 시 저장값 유지와 이전 조합 재등록 시도.[^settings-store][^system-settings]
+시작 메뉴 단축키도 General → Keyboard Shortcuts에서 지정하며 기본값은 미설정.
+두 동작에 같은 조합을 지정할 수 없고, 시작 메뉴 단축키를 해제하면 등록과 저장값 제거.
+기록 중에는 두 전역 단축키를 잠시 해제하고 종료 시 복원 시도.
 이전 조합의 재등록 성공까지 보장하지 않음.
 등록 세대·반복 입력·조합 검증은 [입력과 초기 안내](/docs/system/input.md) 참조.
 시스템 Dock의 `⌥⌘D`는 macOS 단축키.[^status-menu]

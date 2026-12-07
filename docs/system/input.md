@@ -29,7 +29,7 @@ sources:
 
 # 입력과 초기 안내
 
-전역 단축키는 작업표시줄 숨김 모드 전환 담당.
+전역 단축키는 작업표시줄 숨김 모드 전환과 시작 메뉴 열기·닫기 담당.
 앱 실행 환경과 초기 안내의 선택값은 별도 규칙으로 해석.[^hotkey-monitor][^process-environment][^welcome-input]
 전체 화면 입력의 후보 판정·전환 보류는 [전체 화면](/docs/windows/fullscreen.md) 참조.
 아래 내용은 현재 구현 계약이며 향후 입력·개인정보 운영 정책의 확정이 아님.
@@ -38,7 +38,7 @@ sources:
 
 기본 조합은 `⌥⇧⌘D`, 물리 keyCode는 `kVK_ANSI_D`.
 Carbon modifiers는 optionKey·shiftKey·cmdKey의 비트 OR.
-HotKeyID는 signature `0x54674567`, id `1`.
+HotKeyID는 signature `0x54734272`, 숨김 전환 id `1`, 시작 메뉴 id `2`.
 사용자 조합으로 바꿔도 signature와 id 유지.[^hotkey-monitor]
 
 정상 설치 위치에서 권한 안내보다 먼저 등록.
@@ -46,20 +46,24 @@ Carbon 단축키 등록은 AX 권한 부여를 기다리지 않음.
 임시 실행 위치에서는 모니터를 만들지 않음.
 등록 실패 시 경고 로그를 남기고 메뉴 제목에서 단축키 안내 생략.[^input-lifecycle]
 
-단축키는 현재 delay가 -1이면 마지막 숨김 지연으로 복원하고 그 외에는 -1로 변경.
+숨김 전환 단축키는 현재 delay가 -1이면 마지막 숨김 지연으로 복원하고 그 외에는 -1로 변경.
 숨김 모드 전환이 즉시 패널 숨김을 뜻하지 않으며 기존 idle·마우스 조건 적용.
 지연 저장과 remembered 규칙은 [로컬 저장](/docs/system/storage.md) 참조.[^settings-apply]
 
+시작 메뉴 단축키는 기본으로 등록하지 않음. 저장된 조합이 있을 때만 시작 시 등록.
+같은 조합을 다시 누르면 메뉴를 닫으며, 해제하면 모니터와 저장 키 제거.[^settings-apply][^input-lifecycle]
+
 ## 단축키 녹화
 
-1. General의 녹화 영역을 클릭해 first responder 획득.
+1. General → Keyboard Shortcuts의 녹화 영역을 클릭해 first responder 획득. 두 전역 단축키 임시 해제.
 2. modifiers를 누르면 현재 modifier 문자열 표시.
 3. 주 키를 누르면 표시 문자열 생성.
-4. 녹화 종료 후 조합 검증·등록 요청.
+4. 녹화 종료 후 기존 조합을 복원하고 새 조합 검증·등록 요청.
 5. 등록 성공 시 사용자 조합 저장.[^hotkey-input][^settings-apply]
 
 녹화 영역은 키보드 tab 이동의 기본 후보가 아님.
-다시 클릭·Esc·first responder 상실·설정 창 비활성화 시 취소.
+다시 클릭·Esc·first responder 상실·설정 창 비활성화·컨트롤 제거 시 취소.
+권한 복구나 앱 종료로 단축키를 해제한 상태에서는 녹화 종료가 재등록하지 않음.
 녹화 중 key equivalent도 처리하여 `⌘Q`·`⌘W`가 먼저 앱 명령으로 실행되지 않도록 소비.
 녹화 외의 일반 키 입력을 전역으로 수집하는 방식은 아님.[^hotkey-input][^input-lifecycle]
 
@@ -80,6 +84,7 @@ Carbon 단축키 등록은 AX 권한 부여를 기다리지 않음.
 | 5 | 정확히 Option+Command와 D | reservedBySystem |
 
 모든 조건을 통과한 조합만 등록 시도.
+시작 메뉴와 숨김 전환은 keyCode·modifiers가 같은 조합을 양방향으로 거절. 숨김 전환의 기본값 복원도 같은 검사 적용.
 Control+Option+Command는 위 예약 조합 조건에 걸리지 않음.
 기본 조합 복원은 저장 사전 nil 요청으로 처리하며 기본 조합 등록 성공 후 키 제거.
 현재 저장 사전 형식 검사와 사용자 입력 조합 검사는 서로 다른 단계.[^hotkey-input][^settings-apply]
