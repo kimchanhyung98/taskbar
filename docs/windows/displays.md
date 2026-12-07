@@ -19,6 +19,9 @@ sources:
   - id: move
     resource: taskbar 저장소의 App/Composition/AppComposition.swift 및 Core/Support/WindowDisplayMove.swift
     title: 화면 간 창 이동
+  - id: desktop-filter
+    resource: taskbar 저장소의 Core/Support/StripDisplayFilter.swift, App/Composition/AppComposition.swift 및 Platform/CoreGraphics/FullscreenIntentMonitor.swift
+    title: 데스크톱 필터와 Space 소속 조회
   - id: topology
     resource: taskbar 저장소의 App/Composition/DisplayTopologyStore.swift, Core/Support/TaskbarDisplaySet.swift 및 Platform/CoreGraphics/DisplayIdentity.swift
     title: 공유 화면 표와 화면별 패널 구성
@@ -172,9 +175,18 @@ AX·CG 프레임으로 새 UUID를 얻지 못하면 기존 귀속 유지.[^attri
 화면별 필터는 공통 순서를 계산한 다음 적용.
 다른 화면에서 보이지 않는 항목도 공유 순서 정보에 유지.[^attribution]
 
-필터 기준은 모니터이며 Space가 아님.
-같은 모니터의 다른 Space에 속한 창도 목록 대상.
-최소화·앱 숨김 여부와 현재 Space에 보이는지 여부는 구분.[^attribution]
+기본값은 모든 데스크톱의 창 표시. **현재 데스크톱만** 선택하면 화면 필터 뒤에 Space 필터 적용.
+소속 화면과 Space를 모두 확인한 창 중 해당 화면의 현재 Space에 없는 창만 숨김.
+Space 조회 실패·빈 소속 목록·화면 정보 미상은 숨김 근거로 사용하지 않음.
+고정 앱과 창 없는 앱에는 Space 필터를 적용하지 않으며 공유 순서도 유지.[^desktop-filter]
+
+최소화·앱 숨김 상태인 창은 같은 화면에서 마지막으로 확인한 Space 유지.
+이 상태로 다른 화면에 드롭하면 대상 화면의 드롭 당시 Space를 임시 기록.
+창이 복원되거나 사라지면 임시 이동 기록 제거. 대상 Space를 읽지 못한 이동은 창을 숨기지 않음.
+모든 데스크톱 표시로 전환한 동안에도 계속 최소화·숨김 상태인 창의 소속 기록은 보존.[^desktop-filter]
+
+필터는 창 목록·설정·화면 구성·활성 Space·추적 창의 CG 가시성 변화에 반응.
+Space 조회는 직렬 백그라운드 큐에서 수행하고 결과가 달라질 때만 표시 목록 갱신.[^desktop-filter]
 
 ## 화면 사이의 드래그
 
@@ -386,6 +398,7 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 | `TaskbarScreenPlacementTests` | 고정 화면 재연결, 주 화면 대체, 모드별 메뉴 표시 |
 | `TaskbarPerDisplaySeedControllerTests` | UUID 확인 재시도 두 번, 이전 세대 폐기, 사용자 선택 보호 |
 | `StripDisplayFilterTests` | 창 없는 앱·알 수 없는 화면·실행 항목의 표시 위치 |
+| `TaskbarDesktopFilterTests` | 현재 Space 필터, 소속 미상·최소화·숨김·화면 드롭의 처리 |
 | `AppTrackerDisplayAttributionTests` | 최소화·숨김 시 화면 유지, CG 갱신, 이동 중 이전 읽기 무시 |
 | `WindowDisplayMoveTests` | 상대 위치·축소·대상 화면 도착 판정 |
 | `WindowLiftAvoidanceTests` | 최대화·분할·일반 창 구분, 아래 경계 조정, 부분 복원·외부 변경·마우스 해제 대기 |
@@ -403,6 +416,7 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 [^orchestration]: [TaskbarScreenOrchestrator](/App/Entry/TaskbarScreenOrchestrator.swift).
 [^attribution]: [StripDisplayFilter](/Core/Support/StripDisplayFilter.swift), [작업표시줄 표시 구성](/App/Scenes/DockStripView+Projection.swift), [AppTracker](/Platform/AppTracking/AppTracker.swift).
 [^move]: [AppComposition](/App/Composition/AppComposition.swift), [WindowDisplayMove](/Core/Support/WindowDisplayMove.swift).
+[^desktop-filter]: [TaskbarDesktopFilter](/Core/Support/StripDisplayFilter.swift), [AppComposition](/App/Composition/AppComposition.swift), [Space 소속 조회](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^avoidance]: [WindowLiftCGWindowProbe](/Platform/CoreGraphics/WindowLiftCGWindowProbe.swift), [WindowLiftFrameWriter](/Platform/Accessibility/WindowLiftFrameWriter.swift), [WindowLiftAvoidance](/Core/Support/WindowLiftAvoidance.swift), [WindowLiftAvoidanceController](/App/Composition/WindowLiftAvoidanceController.swift), [PanelCoordinator](/App/Entry/PanelCoordinator.swift).
 [^topology]: [DisplayTopologyStore](/App/Composition/DisplayTopologyStore.swift), [TaskbarDisplaySet](/Core/Support/TaskbarDisplaySet.swift), [DisplayIdentity](/Platform/CoreGraphics/DisplayIdentity.swift).
 [^panel]: [PanelCoordinator+Visibility](/App/Entry/PanelCoordinator+Visibility.swift), [PanelCoordinator](/App/Entry/PanelCoordinator.swift).
