@@ -149,7 +149,7 @@ final class StartMenuInteractionTests: XCTestCase {
 
     func testSearchFieldEditorClickClearsSelectionAndFollowsTheFieldsWindow() throws {
         let app = NSApplication.shared
-        func window() -> NSWindow {
+        func window() -> StartMenuClickTestWindow {
             StartMenuClickTestWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 500, height: 200),
                 styleMask: [.titled],
@@ -179,25 +179,20 @@ final class StartMenuInteractionTests: XCTestCase {
         }
 
         func click(_ window: NSWindow, at point: NSPoint) throws {
-            func event(_ type: NSEvent.EventType) throws -> NSEvent {
-                try XCTUnwrap(
-                    NSEvent.mouseEvent(
-                        with: type,
-                        location: point,
-                        modifierFlags: [],
-                        timestamp: ProcessInfo.processInfo.systemUptime,
-                        windowNumber: window.windowNumber,
-                        context: nil,
-                        eventNumber: 1,
-                        clickCount: 1,
-                        pressure: type == .leftMouseUp ? 0 : 1
-                    )
+            let event = try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: .leftMouseDown,
+                    location: point,
+                    modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    eventNumber: 1,
+                    clickCount: 1,
+                    pressure: 1
                 )
-            }
-            if window.contentView?.hitTest(point) is NSTextView {
-                app.postEvent(try event(.leftMouseUp), atStart: true)
-            }
-            app.sendEvent(try event(.leftMouseDown))
+            )
+            app.sendEvent(event)
         }
 
         try click(second, at: point)
@@ -208,7 +203,7 @@ final class StartMenuInteractionTests: XCTestCase {
         try click(first, at: point)
         XCTAssertNil(selection)
         XCTAssertEqual(focusCalls, 1)
-        XCTAssertEqual(editor.selectedRange().length, 0)
+        XCTAssertEqual(first.editorMouseDownCount, 1)
         XCTAssertEqual(field.stringValue, "hello")
 
         first.makeFirstResponder(nil)
@@ -224,6 +219,7 @@ final class StartMenuInteractionTests: XCTestCase {
         try click(second, at: point)
         XCTAssertNil(selection)
         XCTAssertEqual(focusCalls, 2)
+        XCTAssertEqual(second.editorMouseDownCount, 1)
     }
 
     func testSearchFieldLeavesMarkedTextNavigationAndSubmissionToIME() {
@@ -355,12 +351,14 @@ private final class MarkedStartMenuTextView: NSTextView {
     override func hasMarkedText() -> Bool { isMarked }
 }
 
-/// 창을 화면에 띄우지 않고 실제 필드 편집기에 클릭을 전달.
+/// 실제 커서 위치에 의존하는 AppKit 텍스트 선택 대신 편집기에 도착한 클릭을 확인.
 private final class StartMenuClickTestWindow: NSWindow {
+    private(set) var editorMouseDownCount = 0
+
     override func sendEvent(_ event: NSEvent) {
         guard event.type == .leftMouseDown, let contentView,
-            let editor = contentView.hitTest(contentView.convert(event.locationInWindow, from: nil)) as? NSTextView
+            contentView.hitTest(contentView.convert(event.locationInWindow, from: nil)) is NSTextView
         else { return }
-        editor.mouseDown(with: event)
+        editorMouseDownCount += 1
     }
 }
