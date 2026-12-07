@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 Core/Model/WindowModels.swift 및 App/Composition/RunningApplicationStore.swift
     title: 창·실행·예상 상태의 분리
   - id: membership
-    resource: taskbar 저장소의 App/Composition/AppMembershipController.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
     title: 앱 소속의 공통 변경 경계
   - id: feedback-tests
     resource: taskbar 저장소의 Tests/Unit/FeedbackTickPolicyTests.swift
@@ -46,7 +46,7 @@ SwiftUI 앱 초기화 전에 언어 설정을 반영해 선택 표시와 실제 
 | 경로 | 책임 | 대표 구성 요소 |
 |---|---|---|
 | `App/Entry/` | 앱 시작, 상태 메뉴, 설정 창, 패널 수명 | `AppDelegate`, `TaskbarScreenOrchestrator`, `PanelCoordinator` |
-| `App/Composition/` | 서비스 연결, 저장 상태, 동작 실행 조정 | `AppRuntime`, `AppSettingsStore`, `AppMembershipController` |
+| `App/Composition/` | 서비스 연결, 저장 상태, 동작 실행 조정 | `AppRuntime`, `AppSettingsStore`, `KeptAppStore` |
 | `App/Scenes/` | SwiftUI 화면과 표시용 데이터 구성 | `DockStripView`, `StartMenuView`, `SettingsWindowView`, `StripProjection` |
 | `UI/ReadModel/` | 창 기록을 카드 단위로 변환 | `StripItem` |
 | `Platform/AppTracking/` | 앱·창 관찰과 창 목록 발행 | `AppTracker`, `AppWindowObserver` |
@@ -101,7 +101,7 @@ flowchart TD
 전역 입력 감지와 드래그 조정은 오케스트레이터에서 공유.[^panels]
 화면 연결 변경과 전체 화면 조건은 [화면 배치](/docs/windows/displays.md) 참조.
 
-`AppMembershipController`는 기존 작업표시줄 보존 메뉴를 연결. 시작 메뉴는 고정 스토어에 직접 명령을 전달하며 두 고정 목록은 독립.
+`KeptAppStore`는 기존 작업표시줄 보존 메뉴를 연결. 시작 메뉴는 고정 스토어에 직접 명령을 전달하며 두 고정 목록은 독립.
 설정·순서 등은 각각의 스토어에서 관리.[^composition]
 저장 대상은 [로컬 저장과 복원](/docs/system/storage.md), 통신 경로는 [외부 연동](/docs/system/integrations.md) 참조.
 
@@ -171,7 +171,6 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 
 권한 조정 객체가 런타임 시작을 허용한 뒤 아래 순서 적용.[^composition]
 
-1. 최초 활성화 진단 준비.
 2. `RunningApplicationStore` 시작.
 3. 최근 앱 표시 개수·기록 여부 설정을 공유 `RecentAppStore`에 연결한 뒤 실행·활성화 감시 시작.
 4. 설치 앱 카탈로그 감시 시작.
@@ -216,7 +215,7 @@ OS 프레임 복원 성공까지 보장하는 의미는 아니며 실제 AX 결�
 | 창 포함·식별·소멸 판단 | `AppTracker`, AX/CG 조회와 순수 판단 타입 | [창 추적](/docs/windows/tracking.md) |
 | 클릭·연속 입력 | `LifecycleActionPlanner`, `AppRuntime`, 실행기 | [작업 실행](/docs/taskbar/interaction.md) |
 | 카드 순서·드래그 | 표시 구성, 순서 스토어, 드래그 조정 | [순서와 드래그](/docs/taskbar/ordering.md) |
-| 앱 고정·시작 메뉴 소속 | `AppMembershipController`와 각 스토어 | [앱 보존과 배치](/docs/apps/membership.md) |
+| 앱 고정·시작 메뉴 소속 | `KeptAppStore`와 각 스토어 | [앱 보존과 배치](/docs/apps/membership.md) |
 | 화면 구성·전체 화면 | 오케스트레이터와 화면별 조정 객체 | [화면 배치](/docs/windows/displays.md), [전체 화면](/docs/windows/fullscreen.md) |
 | 설정·권한·외부 요청 | 설정 조정 객체, 권한 상태 전이, 전송 서비스 | [시스템 문서](/docs/system/index.md) |
 
@@ -236,5 +235,5 @@ WindowLab 전용 엔진 수정으로 실제 앱의 같은 이름 동작이 자�
 [^actions]: [IntentPipeline](/App/Composition/IntentPipeline/IntentPipeline.swift), [동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [OS 실행](/Platform/Accessibility/AccessibilitySource.swift).
 [^lab]: [WindowLab 관찰 파이프라인](/Tools/WindowLab/Pipeline/ObservationPipeline.swift).
 [^state-contracts]: [창 상태 모델](/Core/Model/WindowModels.swift), [실행 앱 상태](/App/Composition/RunningApplicationStore.swift).
-[^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift).
+[^membership]: [앱 소속 조정](/App/Composition/KeptAppStore.swift).
 [^feedback-tests]: [피드백·타이머 수명 테스트](/Tests/Unit/FeedbackTickPolicyTests.swift).

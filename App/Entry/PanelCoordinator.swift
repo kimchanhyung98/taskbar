@@ -1,215 +1,42 @@
 import AppKit
-import ApplicationServices
 import Combine
-import QuartzCore
 import SwiftUI
 import os
 
-/// 抽屉相关动画的共享时长，AppKit（面板 frame / alpha）和 SwiftUI（内容 scale/网格重排）都用它，
-/// 让"面板尺寸滑动"和"内容内部动画"同时长、不错拍（Codex：v1 选面板为主 + 内容同参数）。
-enum DrawerAnimation {
-    static let duration: TimeInterval = 0.22
-}
-
-/// 弹窗/抽屉「面板开合 + 内容入场」动效（快出缓停，贴原生 Stacks 手感，owner 2026-07-06）。
-/// 任务条宽度/面板 frame 布局动画仍用 DrawerAnimation.duration=0.22，两组时长不得合并（AGENTS）。
-enum PopoverAnimation {
-    static let openDuration: TimeInterval = 0.18
-    static let closeDuration: TimeInterval = 0.13
-    /// 强 ease-out：起步快、收尾缓，原生弹出手感。
-    static func curve() -> CAMediaTimingFunction {
-        CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1.0)
-    }
-
-    /// Native stack open / close, measured: grid and fan both take 0.25s. Change only against a
-    /// new native reading.
-    static let stackDuration: TimeInterval = 0.25
-    /// The grid's curve is Core Animation's default (the native animator sets none).
-    static func gridCurve() -> CAMediaTimingFunction {
-        CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1)
-    }
-    /// The fan's item positions fly on ease-in-ease-out (fit error 0.010 against the recording).
-    static func fanCurve() -> CAMediaTimingFunction {
-        CAMediaTimingFunction(name: .easeInEaseOut)
-    }
-}
-
-/// Runs once when Core Animation reports the animation started, i.e. the render server has
-/// taken the transaction that carried it.
-final class AnimationStartSignal: NSObject, CAAnimationDelegate {
-    private var onStart: (() -> Void)?
-
-    init(_ onStart: @escaping () -> Void) { self.onStart = onStart }
-
-    func animationDidStart(_ anim: CAAnimation) {
-        onStart?()
-        onStart = nil
-    }
-}
-
 @MainActor
 final class PanelCoordinator: NSObject {
-    /// Panel geometry follows the user's bar height, so these are **instance** properties that
-    /// read the store; only `shadowPadding` stays static (fixed 20, referenced by the drawer
-    /// and both popups).
-    var layoutMetrics: PanelLayoutMetrics { settingsStore.dockPanelHeight.metrics }
-    var panelHeight: CGFloat { layoutMetrics.panelHeight }
-    var windowHeight: CGFloat { layoutMetrics.windowHeight }
-    var capsuleWidth: CGFloat { layoutMetrics.capsuleWidth }
-    /// 玻璃背景窗口的圆角。必须与 SwiftUI 侧任务条底板用同一个值，否则窗口模糊会在
-    /// 玻璃的圆角外露出方角。两边共同的来源是 `DockShape.panelCornerRadius`。
-    /// 五个悬浮面板走不走原生 Liquid Glass —— **单一来源**。
-    ///
-    /// 判据就是「任务条的玻璃合成建成功了没有」：背景窗口在 `setupDockPanel` 里建，
-    /// 抽屉 / 两个弹窗都是按需懒建的，创建时这个值早已确定。五个面板共用同一个判断，
-    /// 才不会出现「条是玻璃、紧挨着的胶囊还是毛玻璃」。
-    var usesLiquidGlass: Bool { dockGlassBackgroundPanel != nil }
-
-    /// 建一块悬浮面板。**玻璃开着时必须用 `DockLiquidGlassPanel`，五块面板一个都不能漏。**
-    ///
-    /// Liquid Glass 的「活跃」外观是按**窗口**的 key / main / active 状态判的，而我们所有面板
-    /// 都是 `.nonactivatingPanel`、永远不会成为 key —— 用普通 `NonConstrainingPanel` 时玻璃
-    /// 退到「非活跃」那一档，渲染成一块几乎不透光的奶白板。`DockLiquidGlassPanel` 覆写那五个
-    /// 私有的外观判定，把窗口一直报成活跃。
-    ///
-    /// 2026-08-17 之前**只有任务条**用了这个子类，于是抽屉 / 胶囊 / 两个弹窗 / 气泡跟它不是
-    /// 一种材质（owner 报「抽屉区好像也不是液态玻璃」）。黑 / 白靶窗实测的透光量：
-    ///
-    /// | | 任务条 | 胶囊 | 抽屉 |
-    /// |---|---|---|---|
-    /// | 修复前 | 145 | **172** | **170** |
-    /// | 修复后 | 145 | 149 | 148 |
-    ///
-    /// 差 25–27 级 → 收敛到 4 级以内。**别用「同一块背景上看着差不多」当验证**：
-    /// 黑白条纹靶上两者都读中灰，我就是这么误判过一次「胶囊和任务条一致」。
-    /// 判据必须是**透光量**（同一块面板在纯黑与纯白背景上的读数之差）。
-    ///
-    /// SwiftUI 侧那两句 `.materialActiveAppearance(.active)` / `.environment(\.appearsActive,)`
-    /// **顶不掉这一层**——它们管的是视图环境，窗口状态得在窗口上解决。
-    /// 实验开关：`DOCK_PANEL_LEVEL=<raw>` 覆盖三块任务条面板的窗口层级（默认 .floating=3）。
-    /// 用途：验证「层级足够高的窗口（系统 Dock=20、菜单栏更高）是否免于被 WindowServer
-    /// 烤进桌面滑动的过渡快照」——2026-08-30 连拍实锤了灰罩 = 条被烤进两侧快照后叠加滑动。
-    static let panelLevelOverride: NSWindow.Level? = DebugSwitch.panelLevel.value().flatMap(Int.init).map {
+    static let panelLevelOverride = DebugSwitch.panelLevel.value().flatMap(Int.init).map {
         NSWindow.Level(rawValue: $0)
     }
 
-    var taskbarPlateCornerRadius: CGFloat {
-        DockShape.panelCornerRadius * settingsStore.dockPanelHeight.scale
-    }
-    static let shadowPadding: CGFloat = PanelLayoutMetrics.shadowPadding
-
+    let startMenu = StartMenuPanelController()
+    let dragController: DragController
     let runtime: AppRuntime
     let drawerStore: DrawerStore
     let badgeStore: BadgeStore
     let stripOrderStore: StripOrderStore
-    let startMenuCatalog: StartMenuCatalog
-    let recentAppStore: RecentAppStore
     let settingsStore: AppSettingsStore
     let keptAppStore: KeptAppStore
     let runningApplicationStore: RunningApplicationStore
-    let appMembershipController: AppMembershipController
-    /// 右键任务条 / 胶囊时弹出Taskbar菜单。菜单归 `StatusMenuController` 持有，这里只转发事件——
-    /// 正常运行时应用是 `.accessory`（没有菜单栏，也就没有 ⌘,），状态栏图标一旦被挤掉或被刘海挡住，
-    /// 这就是打开设置的唯一后路。
+    let startMenuCatalog: StartMenuCatalog
+    let recentAppStore: RecentAppStore
+
     var onRequestTaskbarMenu: ((NSEvent, NSView) -> Void)?
     var dockPanel: NSPanel?
-    var dockGlassBackgroundPanel: NonConstrainingPanel?
-    var dockGlassBackgroundView: DockTaskbarLiquidGlassBackgroundView?
-    /// 主任务条的 SwiftUI 承载器。窗口 frame 归 PanelCoordinator，内容尺寸只从这里读取。
     var dockContentHost: ManualPanelHost?
-    let startMenu = StartMenuPanelController()
-    var capsulePanel: NSPanel?
-    /// 胶囊的 SwiftUI 承载器。胶囊宽高固定（`capsuleWidth`），当前没人读它的 `fittingSize`——
-    /// 但仍然**强持有**而不是 `_ =` 丢弃：丢弃后只靠视图层级间接留住容器，哪天给
-    /// `ManualPanelHost` 加了 `deinit` 清理，胶囊会静默失效。
-    var capsuleContentHost: ManualPanelHost?
-    /// 跨面板拖动（拖卡进抽屉 路线 C）的唯一权威：载体面板 + 鼠标监视器 + 落点收尾都在它里面。
-    /// 必须在 setupDockPanel/setupCapsulePanel 之前建好，因为要注入进这两个面板的 hosting。
-    /// 跨面板拖动权威。**整个进程只有一个**，由编排层创建、注入给每个单元
-    ///（③④ 下 N 条任务条共用：投放区是各单元的并集，载体面板本来就按屏一套）。
-    let dragController: DragController
-    /// 权限丢失后的挂起态。刻意**不**复用 `visibilityState.hideReasons`——
-    /// 那套是给全屏和边缘自动隐藏用的，混进来会让底边唤醒把面板又拉回屏幕。
     var isSuspendedForPermissionLoss = false
-    // MARK: 창 제목 툴팁
     var windowTitleTooltipPanel: NSPanel?
     var windowTitleTooltipRequest: WindowTitleTooltipRequest?
     var windowTitleTooltipSuppressedChipID: String?
     var windowTitleTooltipLingerTimer: Timer?
-    /// 只在气泡在屏上时跑的看门狗，见 `startWindowTitleTooltipWatchdog`。
     var windowTitleTooltipWatchdog: Timer?
     var windowTitleTooltipLocalMonitor: Any?
     var windowTitleTooltipGlobalMonitor: Any?
-    /// 复用同一棵托管视图：每次悬停新建 `NSHostingView` 会在换 chip 时闪一下，也白付一次构建成本。
     var windowTitleTooltipHosting: NSHostingView<WindowTitleTooltipView>?
     var windowTitleTooltipHost: ManualPanelHost?
-    var snapshotWidthSubscription: AnyCancellable?
-    var keptAppStoreSubscription: AnyCancellable?
-    var runningApplicationStoreSubscription: AnyCancellable?
-    var dragInhibitorSubscription: AnyCancellable?
-    var edgeDelaySubscription: AnyCancellable?
-    var taskbarScreenPlacementSubscription: AnyCancellable?
-    var displayButtonScopeSubscription: AnyCancellable?
-    var displayTopologySubscription: AnyCancellable?
-    var dockPanelHeightSubscription: AnyCancellable?
-    var labelSizingSubscription: AnyCancellable?
-    /// The drag session when **this** unit's grip is being dragged; nil on every other unit.
-    var interactiveResize: DockHeightDragSession?
-    /// True on **every** unit while any unit's grip is being dragged (orchestrator broadcast):
-    /// the height is shared, so every bar is mid-transaction. Gates animated layouts and the
-    /// label-width follow; see `setInteractiveHeightResizeActive`.
-    var interactiveHeightResizeActive: Bool { heightResizePresentation.kind == .height }
-    var layoutChangeActive: Bool { heightResizePresentation.isActive }
-    let heightResizePresentation = PanelHeightResizePresentation()
-    /// Bar height the window-lift context reports while a drag is active. Frozen at drag start
-    /// so the lift controller's context set stays equal tick to tick (a changed set restores
-    /// every lifted window and re-lifts ≤0.2s later — several times per second during a drag).
-    var liftContextPanelHeightOverride: CGFloat?
-    /// This unit's grip began (`true`) / ended (`false`) a drag. The orchestrator fans it out to
-    /// every unit and remembers the origin so a topology change can end the drag cleanly.
-    var interactiveResizeToken: UInt64?
-    var onInteractiveHeightResizeBegin: (() -> UInt64)?
-    var onInteractiveHeightResizeEnd: ((UInt64) -> Void)?
-    var onInteractiveHeightResizeUpdate: ((UInt64, DockPanelHeight) -> Void)?
-    var onLayoutSessionEnd: (() -> Void)?
-    /// Handle into the strip's grip view for `cancelInteractiveResize()`.
-    let resizeGripController = StripResizeGripController()
-    /// The ▲▼ glyph panel that stands in for the system cursor (`PanelCoordinator+ResizeCursor`).
-    var resizeCursorPanel: NSPanel?
-    var resizeCursorHost: ManualPanelHost?
-    /// Latest grip-zone hover report, kept so a menu opening or closing can put the ▲▼ back
-    /// without waiting for the pointer to move.
-    var gripHoverPointer: CGPoint?
-    var resizeCursorReassertTimer: Timer?
-    /// 抽屉拖回任务条·"松手才变长"：转正进行中冻结任务条宽度，转正态结束（松手落定 / 拖出还原）再 relayout。
-    var stripSlotCollapseSubscription: AnyCancellable?
-    var lastDesiredWidth: CGFloat = 0
-    /// 标签变长变短的「跟随窗」：条内标签盒按 `LabelWidthAnimation` 逐帧真实变宽（`LabelBoxWidthDriver`），
-    /// 每帧把实时宽报进来（`labelBoxWidthDidTick`），面板在同一轮里无动画地把 frame 设过去，和那一帧的
-    /// 内容一起提交。内容总宽 = 起步时量到的宽 + Σ(盒实时宽 − 盒起始宽)。**不能事后量**（量到上一帧、
-    /// 显示又晚一帧，底板稳定落后两帧），**也不能自己按曲线预测**（两套时钟对不齐，±1 帧抖动）——
-    /// 屏幕连拍 2026-09-13 两条路都量过。截止后再量一次终值兜底。
-    var labelFollowTimer: Timer?
-    var labelFollowRestWidth: CGFloat = 0
-    var labelBoxStart: [String: CGFloat] = [:]
-    var labelBoxLive: [String: CGFloat] = [:]
-    var labelFollowDeadline: CFTimeInterval = 0
-    /// 上一份快照的窗口 id 集合：集合变了（卡增减）就算跟随窗开着也走 0.22s 窗口动画；集合没变而跟随窗
-    /// 开着的快照则不量宽（量到的是中间值，会把面板往回拽）。
-    var lastSnapshotWindowIDs: Set<WindowID>?
-    /// 最近一次**带动画**的 `setFrames` 预计结束时刻：跟随窗的逐帧 setFrame 在此之前不抢（否则会把
-    /// 卡增减那条 0.22s 的窗口动画打断成一步到位）。
-    var animatedFramesUntil: CFTimeInterval = 0
-    /// 目标 frame 驱动布局：每次 layoutPanels 算齐三个目标并存这里。drop zone 命中、开抽屉定位都读**目标**
-    /// 而非 live frame——动画中 live frame 是中途值,会和视觉/逻辑短暂不一致（Codex 二审 P2）。
-    /// `setFrames` 上一次真正提交过的目标 frame 序列。用来堵掉「目标没变还重启一遍动画」——
-    /// 实测启动 7 秒内有 8 次这种空转，其中 6 次挤在 1.1ms 内，等于把同一组窗口尺寸动画
-    /// 连着重启六遍，而它的每一帧都要重画玻璃底板和描边。
-    var lastCommittedFrames: [NSRect] = []
-    var lastDockTargetFrame: NSRect = .zero
-    var lastCapsuleTargetFrame: NSRect = .zero
-    /// 首帧布局强制瞬时（面板刚建好,别从初始/原点位置滑过来）。
-    var didInitialLayout = false
+
+    var subscriptions = Set<AnyCancellable>()
+    var liftContextPanelHeightOverride: DockPanelHeight?
     let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "dock-panel")
     let fullscreenIntentLogger = Logger(
         subsystem: TaskbarIdentity.bundleID,
@@ -217,8 +44,7 @@ final class PanelCoordinator: NSObject {
     )
     var fullscreenReconcileTimer: Timer?
     var workspaceObserverTokens: [NSObjectProtocol] = []
-    /// 编排层持有唯一的 `FullscreenIntentMonitor`（session 事件 tap），把请求路由进来；
-    /// 这个标志 = 「路由已接通」，替代原来的 `fullscreenIntentMonitor != nil` 守卫。
+
     var fullscreenIntentRoutingEnabled = false
     var fullscreenIntentTimeoutTimer: Timer?
     var fullscreenIntentGeneration: UInt64 = 0
@@ -227,23 +53,19 @@ final class PanelCoordinator: NSObject {
     var fullscreenSpaceHoldGeneration: UInt64 = 0
     var fullscreenSpaceHold: FullscreenSpaceHold?
     var fullscreenSpaceHoldTimer: Timer?
-    /// Overlay-hide watch (`OverlayWindowWatch`): the CG window whose frame-fallback verdict hid the bar.
-    /// Kill switch `DOCK_OVERLAY_WINDOW_WATCH=0` (falls back to the 5s reconcile alone).
+    /// 화면 크기로 전체 화면을 판정한 창을 감시. DOCK_OVERLAY_WINDOW_WATCH=0이면 5초 재확인만 사용.
     static let overlayWindowWatchEnabled =
         DebugSwitch.overlayWindowWatch.isEnabled(in: ProcessInfo.processInfo.environment)
     var overlayWindowWatchTimer: Timer?
     var overlayWindowWatchID: CGWindowID?
-    /// Control+←/→ 预测隐藏。**默认开**，关掉用 `DOCK_SPACE_INTENT=0`
-    ///（判定在 `FullscreenIntentMonitor` 的 `spaceSwitchEnabled`）。与窗口级意图事务共用
-    /// `visibilityState` 的 `.fullscreenTransitionPending` 槽位，因此两者互斥、同时只能有一个。
+
+    // Space 전환과 개별 창의 전체 화면 요청은 같은 숨김 상태를 공유.
     var fullscreenSpaceIntentGeneration: UInt64?
     var fullscreenSpaceIntentTimer: Timer?
     var fullscreenSpaceIntentVerdictTimer: Timer?
-    /// 上一次隐藏是不是因为全屏。是 → 下次揭示走 0.18s 淡入（全屏回归的入场动画）；
-    /// 否 → 边缘自动隐藏的唤出保持即时。只在 applyPanelVisibility / 预测隐藏两处写。
+
     var lastHideWasForFullscreen = false
-    /// 「常驻所有桌面」成员资格修复（issue #19）。见 `AllSpacesMembership` 的机制说明。
-    /// 关掉用 `DOCK_SPACE_MEMBERSHIP_REPAIR=0`。
+
     static let spaceMembershipRepairEnabled =
         DebugSwitch.spaceMembershipRepair.isEnabled(in: ProcessInfo.processInfo.environment)
     var spaceMembershipRepairInFlight = false
@@ -256,26 +78,24 @@ final class PanelCoordinator: NSObject {
     var edgeWakeTimer: Timer?
     var edgeWakeTargetScreen: NSScreen?
     var edgeWakeRequiresHotZone = true
-    /// 编排层持有的鼠标监视器需要重估（边缘隐藏开关 / 显示位置 / 屏幕集合变了）。
+
     var onHoverMonitorsNeedReconcile: (() -> Void)?
-    /// 本单元的面板换了屏（或首次布局）。编排层据此把所有单元的屏集合喂给全屏意图 tap。
+
     var onPanelScreenChanged: (() -> Void)?
-    /// 本单元的逻辑显隐变了（含预测隐藏的快速路径）。编排层做角标门控的「任一可见」合并。
+
     var onLogicalVisibilityChanged: ((Bool) -> Void)?
-    /// 本单元即将打开一个附属面板。编排层据此关掉其他单元的同类面板（同时只开一个抽屉 / 弹窗 / 气泡）。
+
     var onAccessoryWillOpen: ((PanelCoordinator, AccessoryKind) -> Void)?
 
     enum AccessoryKind { case startMenu, tooltip }
 
-    /// 这个单元被安放在哪（见 `TaskbarUnitPlacement`）。③④ 下每屏一个 `.fixed` 单元。
     let unitPlacement: TaskbarUnitPlacement
-    /// 常驻面板的私有空间宿主（整个进程一个，编排层持有）。nil = 开关关 / 符号缺失，
-    /// 面板保持 `.canJoinAllSpaces` 老行为。见 `OverlaySpaceHost`。
+
     let overlaySpaceHost: OverlaySpaceHost?
-    /// 本单元那条 strip 在共享 `DragController` 里的表面身份（见 `DragController.activeStripSurfaceID`）。
+
     let stripSurfaceID = "strip-" + UUID().uuidString
     let displayTopologyStore: DisplayTopologyStore
-    /// ③④ 的固定单元知道自己是哪块屏；①② 的跟随单元为 nil（④ 下的按屏过滤对它不生效）。
+
     var fixedUnitDisplayUUID: String? {
         if case .fixed(let uuid) = unitPlacement { return uuid }
         return nil
@@ -289,12 +109,11 @@ final class PanelCoordinator: NSObject {
         drawerStore: DrawerStore,
         badgeStore: BadgeStore,
         stripOrderStore: StripOrderStore,
-        startMenuCatalog: StartMenuCatalog,
-        recentAppStore: RecentAppStore,
         settingsStore: AppSettingsStore,
         keptAppStore: KeptAppStore,
         runningApplicationStore: RunningApplicationStore,
-        appMembershipController: AppMembershipController,
+        startMenuCatalog: StartMenuCatalog,
+        recentAppStore: RecentAppStore,
         displayTopologyStore: DisplayTopologyStore
     ) {
         self.unitPlacement = placement
@@ -304,30 +123,23 @@ final class PanelCoordinator: NSObject {
         self.drawerStore = drawerStore
         self.badgeStore = badgeStore
         self.stripOrderStore = stripOrderStore
-        self.startMenuCatalog = startMenuCatalog
-        self.recentAppStore = recentAppStore
         self.settingsStore = settingsStore
         self.keptAppStore = keptAppStore
         self.runningApplicationStore = runningApplicationStore
-        self.appMembershipController = appMembershipController
+        self.startMenuCatalog = startMenuCatalog
+        self.recentAppStore = recentAppStore
         self.displayTopologyStore = displayTopologyStore
         super.init()
     }
 
+    /// 패널을 생성한 화면의 전체 화면 여부를 먼저 확인한 뒤 바를 표시.
     func start() {
         setupDockPanel()
-        setupCapsulePanel()
-        presentInitialPanels()
-        pinResidentPanelsIfNeeded()
-        subscribeSnapshotWidth()
-        subscribeKeptAppStore()
-        subscribeRunningApplicationStore()
-        subscribeDragInhibitor()
-        subscribeStripSlotCollapse()
         subscribeSettings()
         setupFullscreenMonitor()
+        if visibilityState.isVisible { dockPanel?.orderFrontRegardless() }
+        pinResidentPanelsIfNeeded()
         if Self.hoverVerboseLogging { logScreenMap() }
-        // 屏幕参数变化、鼠标监视器、全屏意图 tap 都由编排层统一持有并转发（③④ 多单元共用一份）。
     }
 
     deinit {
@@ -337,11 +149,7 @@ final class PanelCoordinator: NSObject {
         overlayWindowWatchTimer?.invalidate()
         fullscreenSpaceIntentTimer?.invalidate()
         fullscreenSpaceIntentVerdictTimer?.invalidate()
-        MainActor.assumeIsolated {
-            closeStartMenu()
-            dismissWindowTitleTooltip()
-            tearDownTaskbarGlassBackground()
-        }
+        MainActor.assumeIsolated { dismissWindowTitleTooltip() }
         hoverSwitchTimer?.invalidate()
         edgeIdleHideTimer?.invalidate()
         edgeWakeTimer?.invalidate()
@@ -350,101 +158,62 @@ final class PanelCoordinator: NSObject {
         NotificationCenter.default.removeObserver(self)
     }
 
-    /// 权限丢失时把整套面板拆干净并交出所有权（调用方随后置空引用即可）。幂等。
-    ///
-    /// 这里刻意**不**走「手工列一份摘监视器清单」的路子——漏项风险太高：
-    /// `DockStripView` 自己在 `NSViewRepresentable` 里装了力度点击 / 中键监视器，
-    /// 只有视图树真被拆掉才会触发 `dismantleNSView` 去摘；而 `deinit` 已经覆盖了
-    /// hover 监视器和一整排定时器，那份清单会随新增资源一起被维护。
-    /// 所以：拆视图树 → 关面板 → 让调用方释放本对象走 `deinit`。
-    ///
-    /// 不做对称的 resume：权限恢复后是整个进程重启，没有「恢复运行」这条路径。
-    ///
-    /// ③④ 下拔掉一块屏也走这里拆那块屏的单元（编排层调）。共享的拖动控制器 / 载体面板
-    /// **不在这里收**——那是全进程一份的，由编排层在真正挂起时收一次。
+    /// 권한 상실이나 화면 제거 시 구독·입력 예측·부속 창·호스팅 뷰를 순서대로 해제.
     func tearDown() {
-        onLayoutSessionEnd?()
-        if layoutChangeActive {
-            commitLayoutChange()
-            endLayoutChange()
-        }
-        DiagnosticVisibilityRecorder.shared.remove(unit: stripSurfaceID)
-        StripProjectionRegistry.shared.remove(surface: stripSurfaceID)
         guard !isSuspendedForPermissionLoss else { return }
         isSuspendedForPermissionLoss = true
-        cancelInteractiveResize()
-        tearDownResizeCursor()
+        subscriptions.removeAll()
+        DiagnosticVisibilityRecorder.shared.remove(unit: stripSurfaceID)
         fullscreenIntentRoutingEnabled = false
         if let transaction = fullscreenIntentTransaction {
             cancelFullscreenIntent(generation: transaction.generation, reason: "teardown")
         }
         fullscreenIntentTimeoutTimer?.invalidate()
-        fullscreenIntentTimeoutTimer = nil
         fullscreenSpaceHoldTimer?.invalidate()
-        fullscreenSpaceHoldTimer = nil
         fullscreenSpaceHold = nil
         endOverlayWindowWatch()
         clearFullscreenSpaceArrowIntent()
-
-        closeStartMenu()
-        dismissWindowTitleTooltip()
         cancelHoverSwitch()
         cancelEdgeWake()
         edgeIdleHideTimer?.invalidate()
-        edgeIdleHideTimer = nil
-
-        // 换掉 contentView 触发 SwiftUI 拆树；单独强持有的 host 要先置空。
-        dockContentHost = nil
-        capsuleContentHost = nil
+        closeStartMenu()
+        dismissWindowTitleTooltip()
         windowTitleTooltipHosting = nil
         windowTitleTooltipHost = nil
-        tearDownTaskbarGlassBackground()
-        for panel in [dockPanel, capsulePanel, windowTitleTooltipPanel] {
-            guard let panel else { continue }
-            panel.contentView = NSView()
-            panel.orderOut(nil)
-            panel.close()
-        }
-        dockPanel = nil
-        capsulePanel = nil
+        windowTitleTooltipPanel?.close()
         windowTitleTooltipPanel = nil
-        // 面板全拆了，「上次提交过的目标」随之作废——留着会让重建后的第一次布局被误判成
-        // 「目标没变」而跳过，条就停在旧几何上。
-        lastCommittedFrames = []
+        dockContentHost = nil
+        dockPanel?.contentView = nil
+        dockPanel?.orderOut(nil)
+        dockPanel?.close()
+        dockPanel = nil
     }
 
-    /// 本单元的任务条此刻落在哪块屏（从面板坐标反推）。面板未建时 nil。
     var currentScreen: NSScreen? {
-        dockPanel.map { panelCurrentScreen(panel: $0) }
+        dockPanel.flatMap { panelCurrentScreen(panel: $0) }
     }
 
-    /// 逻辑显隐（角标门控 / 编排层合并用）。
     var isLogicallyVisible: Bool { panelsAreVisible }
 
-    /// 最大化避让只在Taskbar常驻且真正可见时取得上下文；一次性返回完整几何，避免切屏时撕裂读取。
+    /// 상시 표시 상태의 바만 같은 화면에 있는 앱 창의 겹침 방지 대상으로 제공.
     func windowLiftAvoidanceContext() -> WindowLiftAvoidanceContext? {
         guard !settingsStore.edgeAutoHideEnabled,
             visibilityState.isVisible,
             panelsAreVisible,
-            let panel = dockPanel
+            let screen = currentScreen
         else {
             return nil
         }
 
-        let screen = panelCurrentScreen(panel: panel)
         let primaryScreenHeight = Self.quartzPrimaryScreenHeight
-        let dockFrame = (lastDockTargetFrame == .zero ? panel.frame : lastDockTargetFrame)
-            .insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding)
-        let visibleTaskbarFrame = capsuleVisibleFrame.map { dockFrame.union($0) } ?? dockFrame
         let geometry = WindowLiftAvoidance.Geometry(
             screenFrame: screen.frame,
             visibleFrame: screen.visibleFrame,
-            // Visibility guards above stay live (a hidden or unplugged bar leaves the set);
-            // only the height is frozen during a drag, see `liftContextPanelHeightOverride`.
-            taskbarTop: screen.frame.minY
-                + layoutMetrics.bottomGap
-                + (liftContextPanelHeightOverride ?? layoutMetrics.panelHeight),
-            taskbarHorizontalRange: visibleTaskbarFrame.minX...visibleTaskbarFrame.maxX
+            // 높이 슬라이더를 드래그하는 동안에는 편집 시작 높이를 유지해 반복적인 창 복원과 재조정 방지.
+            taskbarTop: PanelGeometry.dockTargetFrame(
+                on: Self.screenGeometry(screen),
+                height: liftContextPanelHeightOverride ?? settingsStore.dockPanelHeight
+            ).maxY
         )
         return WindowLiftAvoidanceContext(
             geometry: geometry,
@@ -457,61 +226,22 @@ final class PanelCoordinator: NSObject {
         )
     }
 
-    // MARK: - Drag Controller (拖卡进抽屉 路线 C)——控制器由编排层创建并注入，这里只提供几何
-
-    /// 投放候选区（屏幕坐标），按拖动来源分：
-    /// - `.strip`（任务条卡找收纳目标）= 胶囊可见内容区 + 8pt 容错（胶囊 frame 含
-    ///   shadowPadding=20 透明边，减 20 得 52×52 可见区，再外扩 8 容错，不能更宽——胶囊紧挨任务条，太宽会
-    ///   "拖到附近就被收走"）；抽屉打开时叠加抽屉可见内容区。任务条本身不是它们的投放区。
-    /// - `.drawer`（抽屉图标找移回目标）= 任务条 dock 面板可见内容区（减 shadowPadding）。
-    /// 胶囊的可视帧（屏幕坐标，目标帧优先）。给 `DragController` 的「吸进胶囊」飞行当终点。
-    var capsuleVisibleFrame: CGRect? {
-        let frame = lastCapsuleTargetFrame != .zero ? lastCapsuleTargetFrame : capsulePanel?.frame
-        return frame?.insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding)
-    }
-
-    // MARK: - Window title tooltip
-
-    /// 离开宽限：`.exit` 之后不立刻收，等这么久。**这条是「跟手」的关键。**
-    /// 横穿分区分隔线时指针短暂不在任何卡上，立刻 orderOut 就会闪一下；隔壁一发
-    /// `.update` 就接管，宽限自然作废。
-    ///
-    /// **配套的「冷启动延迟」已经删掉了，别再加回来。** 那里曾经留过 0.05s 去抖，
-    /// 想的是横扫一排时别每个都闪，实际是反效果：0.05s 正好撞上匀速扫过单个图标的停留时间
-    ///（中心间距 42pt，正常划手速度下每格只有几十毫秒），于是大多数格子在计时器到点前就已经
-    /// 离开了。原生 Dock 根本没有这个延迟。面板保活之后，换 chip 本来就不闪。
-    static let windowTitleTooltipLingerDelay: TimeInterval = 0.09
-
-    // MARK: - 目标 frame 驱动布局
-    //
-    // Codex 二审根因：动画后若"读上一个面板正在动画的 live frame 来定位下一个"，读到的是动画起点的旧值
-    // → 胶囊按旧任务条、抽屉按旧胶囊定位 → 任务条变宽后错位、抽屉与任务条重叠。修法：一次算齐三个**目标**
-    // frame（纯函数,互不读 live frame），三面板在**同一个动画组**里各自滑向目标。
-
-    static let layoutAnimationDuration: TimeInterval = DrawerAnimation.duration
-
-    // MARK: - 常驻所有桌面的成员资格修复（issue #19）
-
-    /// 必须在每个桌面上都在的面板。抽屉 / 文件夹弹窗 / 悬停气泡是瞬时面板——下次弹出时
-    /// `orderFrontRegardless` 自然落到当前桌面，用户永远不会在别的桌面上等它们，故不参与修复。
+    /// 모든 Space에 유지할 상주 창. 부속 패널은 열릴 때 등록.
     var allSpacesPanels: [NSPanel] {
-        [dockGlassBackgroundPanel, dockPanel, capsulePanel].compactMap { $0 }
+        [dockPanel].compactMap { $0 }
     }
 
-    func panelCurrentScreen(panel: NSPanel) -> NSScreen {
-        // Use the center of the visible content area (inset by shadowPadding) so the 12pt shadow
-        // bleed below screen.frame.minY doesn't cause first(where:intersects) to return the wrong
-        // adjacent screen in multi-monitor setups (e.g. vertically stacked 3-screen layouts).
-        let visualCenter = CGPoint(
-            x: panel.frame.midX,
-            y: panel.frame.minY + Self.shadowPadding + panelHeight / 2
+    /// 바의 중심·겹친 영역 순으로 연결 화면을 찾고 연결 화면이 없으면 nil 반환.
+    func panelCurrentScreen(panel: NSPanel) -> NSScreen? {
+        PanelGeometry.screen(
+            forPanel: panel.frame,
+            screens: NSScreen.screens,
+            activeScreen: NSScreen.main,
+            frame: \.frame
         )
-        return NSScreen.screens.first(where: { $0.frame.contains(visualCenter) })
-            ?? NSScreen.screens.first(where: { $0.frame.intersects(panel.frame) })
-            ?? NSScreen.main ?? NSScreen.screens[0]
     }
 
-    // AppKit frame (bottom-left origin) → CG/Quartz frame (top-left origin of primary screen)
+    // 왼쪽 아래 원점인 AppKit 화면 프레임을 주 화면 왼쪽 위가 원점인 Quartz 좌표로 변환.
     static func toCGRect(_ screen: NSScreen) -> CGRect {
         let f = screen.frame
         return CGRect(
@@ -522,44 +252,31 @@ final class PanelCoordinator: NSObject {
         )
     }
 
-    /// `NSScreen.main` follows the key window and may be a secondary display. Quartz global
-    /// coordinates are anchored to the menu-bar display, which is always the first screen.
+    /// Quartz 좌표의 기준 높이는 키 창을 따르는 NSScreen.main 대신 메뉴 막대가 있는 첫 번째 화면에서 계산.
     private static var quartzPrimaryScreenHeight: CGFloat {
         NSScreen.screens.first?.frame.maxY ?? NSScreen.main?.frame.maxY ?? 0
     }
 
-    /// `DOCK_FULLSCREEN_SLS_VERDICT=0` → `.notOnThisScreen` 按老口径当 `.windowed`。
     static let slsVerdictEnabled = DebugSwitch.fullscreenSlsVerdict.isEnabled(in: ProcessInfo.processInfo.environment)
 
-    // MARK: - HoverSwitch Diagnostics
+    // MARK: - 호버 전환 진단
 
     let hoverLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "HoverSwitch")
     static let hoverHotZone: CGFloat = 4.0
-    static let hoverSwitchDwell: TimeInterval = 0.35  // 光标驻留热区 ≥ 350ms 才切换，路过不算
+    static let hoverSwitchDwell: TimeInterval = 0.35
     static let hoverVerboseLogging = false
-    /// 底边唤醒/自动隐藏的复现诊断（owner 2026-07-16 issue #2 排查）。默认关闭；这里用纯 print()
-    /// 而不是 Logger/os_log——沙箱环境读不了 `log show`/`log stream`，只有落到重定向文件里的
-    /// print() 能直接读回。AppDelegate 已对 stdout 做行缓冲（`setvbuf(stdout, nil, _IOLBF, 0)`），
-    /// 这里不需要额外处理缓冲。
+
     static let edgeHoverTraceEnabled = DebugSwitch.edgehoverTrace.isEnabled(in: ProcessInfo.processInfo.environment)
     var hoverLastScreenIndex: Int? = nil
     var hoverLastInHotZone: Bool? = nil
     var hoverSwitchTimer: Timer?
     var hoverSwitchTargetScreen: NSScreen? = nil
 
-    /// 任务条显示位置：悬停切屏（底边停留搬 dock）只在「跟随鼠标」档生效。
-    /// 编排层指定了屏的单元（③④）恒不切屏——所有屏都有条，没有东西要搬。
     var hoverScreenSwitchingEnabled: Bool {
         switch unitPlacement {
         case .followSettings: return settingsStore.taskbarScreenPlacement.allowsHoverScreenSwitching
         case .fixed: return false
         }
     }
-
-    // MARK: - Frame Helpers
-
-    // 这两个不随档位缩放，保持静态常量。
-    private static let outerMargin: CGFloat = PanelLayoutMetrics.tungstenEdge.outerMargin
-    private static let capsuleGap: CGFloat = PanelLayoutMetrics.tungstenEdge.capsuleGap
 
 }

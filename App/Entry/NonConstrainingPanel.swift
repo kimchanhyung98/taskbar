@@ -2,9 +2,10 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// One owner for all layout inputs. Tokens survive cancellation so old event callbacks stay inert.
+/// 모든 레이아웃 입력은 한 세션을 공유하고, 종료된 드래그의 콜백은 토큰으로 구분.
 @MainActor
 final class TaskbarLayoutSession {
+    /// 설정 창이 있는 화면, 포인터 화면, 첫 패널 순으로 편집 중 깨울 바를 선택.
     static func wakeUnitIndex(screenFrames: [CGRect?], settingsScreen: CGRect?, pointer: CGPoint) -> Int? {
         if screenFrames.count == 1 { return 0 }
         if let settingsScreen, let index = screenFrames.firstIndex(where: { $0 == settingsScreen }) { return index }
@@ -23,6 +24,7 @@ final class TaskbarLayoutSession {
     var commit: () -> Void = {}
     var release: (TaskbarLayoutKind) -> Void = { _ in }
 
+    /// 이전 드래그를 끝내고 새 토큰을 발급한 뒤 애니메이션 없이 배치 준비.
     @discardableResult
     func begin(_ kind: TaskbarLayoutKind) -> UInt64 {
         end()
@@ -36,6 +38,7 @@ final class TaskbarLayoutSession {
         active == Session(token: token, kind: kind)
     }
 
+    /// 단일 설정 변경도 드래그와 같은 준비·적용·해제 경로를 사용.
     func change(_ kind: TaskbarLayoutKind, mutation: () -> Void) {
         let isShort = active?.kind != kind
         if isShort { begin(kind) }
@@ -46,6 +49,7 @@ final class TaskbarLayoutSession {
         if isShort { end() }
     }
 
+    /// 이전 드래그에서 늦게 도착한 종료 요청은 무시하고 마지막 위치를 적용한 뒤 억제 해제.
     func end(token: UInt64? = nil) {
         guard let session = active, token == nil || token == session.token else { return }
         withoutAnimations { commit() }
@@ -60,103 +64,12 @@ final class TaskbarLayoutSession {
     }
 }
 
-/// Shared by both hosting roots. Only height sessions freeze icon rendering and window lift.
-@MainActor
-final class PanelHeightResizePresentation: ObservableObject {
-    @Published var kind: TaskbarLayoutKind? {
-        didSet {
-            if kind != oldValue {
-                invalidateQueuedLayouts()
-                if kind != nil { animationResetToken &+= 1 }
-            }
-        }
-    }
-    @Published private(set) var animationResetToken: UInt64 = 0
-    private(set) var generation: UInt64 = 0
-    var isActive: Bool {
-        get { kind != nil }
-        set { kind = newValue ? .height : nil }
-    }
-
-    func invalidateQueuedLayouts() { generation &+= 1 }
-
-    func deferredChanges<P: Publisher>(from publisher: P) -> AnyPublisher<P.Output, Never>
-    where P.Failure == Never {
-        publisher
-            .filter { [weak self] _ in self?.isActive == false }
-            .map { [weak self] value in (value, self?.generation) }
-            .receive(on: DispatchQueue.main)
-            .filter { [weak self] _, generation in
-                guard let self else { return false }
-                return !self.isActive && generation == self.generation
-            }
-            .map(\.0)
-            .eraseToAnyPublisher()
-    }
-
-    func nonInteractiveHeightChanges(
-        from heights: Published<DockPanelHeight>.Publisher
-    ) -> AnyPublisher<DockPanelHeight, Never> {
-        deferredChanges(
-            from:
-                heights
-                .removeDuplicates()
-                .dropFirst()
-        )
-    }
-}
-
-private struct PanelHeightResizingKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-private struct TaskbarLayoutChangingKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-private struct LayoutAnimationResetTokenKey: EnvironmentKey {
-    static let defaultValue: UInt64 = 0
-}
-
-extension EnvironmentValues {
-    var layoutAnimationResetToken: UInt64 {
-        get { self[LayoutAnimationResetTokenKey.self] }
-        set { self[LayoutAnimationResetTokenKey.self] = newValue }
-    }
-    var isTaskbarLayoutChanging: Bool {
-        get { self[TaskbarLayoutChangingKey.self] }
-        set { self[TaskbarLayoutChangingKey.self] = newValue }
-    }
-    var isPanelHeightResizing: Bool {
-        get { self[PanelHeightResizingKey.self] }
-        set { self[PanelHeightResizingKey.self] = newValue }
-    }
-}
-
-struct PanelHeightResizeModifier: ViewModifier {
-    @ObservedObject var presentation: PanelHeightResizePresentation
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.isPanelHeightResizing, presentation.kind == .height)
-            .environment(\.isTaskbarLayoutChanging, presentation.isActive)
-            // A same-target update cannot cancel an already interpolating Animatable view.
-            .environment(\.layoutAnimationResetToken, presentation.animationResetToken)
-            .transaction { transaction in
-                if presentation.isActive {
-                    transaction.animation = nil
-                    transaction.disablesAnimations = true
-                }
-            }
-    }
-}
-
-/// Hosts manually sized panel content without letting the hosted view become the
-/// window's content view and participate in automatic window sizing.
+/// 콘텐츠를 별도 컨테이너에 넣어 호스팅 뷰가 패널의 크기를 자동 변경하지 않도록 처리.
 @MainActor
 final class ManualPanelHost {
     let contentView: NSView
 
+    /// 패널의 콘텐츠 크기에 맞춘 컨테이너 아래에 실제 뷰를 배치해 창 크기와 측정 분리.
     init(contentView: NSView, in panel: NSPanel) {
         self.contentView = contentView
 
@@ -173,74 +86,35 @@ final class ManualPanelHost {
 
     var fittingSize: NSSize { contentView.fittingSize }
 
-    /// ObservedObject invalidation alone does not refresh NSHostingView's fitting size in the
-    /// publishing call stack. Lay out explicitly before measuring and after resizing its panel.
+    /// 변경 알림 직후에는 호스팅 뷰의 fittingSize가 이전 값일 수 있어 실측 전에 배치 갱신.
     func layoutContent() {
         contentView.needsLayout = true
         contentView.layoutSubtreeIfNeeded()
     }
 }
 
-/// Window levels above `.floating`, the level every panel is created at.
-enum PanelLevel {
-    /// The drawer while a drag from outside has it open. The system Apps panel (Spotlight's app
-    /// list, a window of `Siri`) sits at 23 on macOS 27; at `.floating` the drawer opened under it.
-    static let raisedDrawer = NSWindow.Level.statusBar
-    /// The drag carrier: above every panel of ours, the raised drawer included — an app dropped
-    /// from outside lands on the carrier, into that drawer.
-    static let carrier = NSWindow.Level(rawValue: raisedDrawer.rawValue + 1)
-}
-
-/// 七扇悬浮面板共用的窗口行为集合。**必须只有这一处字面量**：
-/// issue #19 的修复要把这套值原样重新赋一遍来补回「常驻所有桌面」的成员资格，
-/// 复原的值和创建时的值一旦分叉，修复就会静默地把面板改成另一种行为。
+/// 패널 생성과 Space 복구가 같은 컬렉션 동작을 사용해야 함.
 enum PanelCollectionBehavior {
     static let standard: NSWindow.CollectionBehavior =
         [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
 }
 
-/// 关闭 AppKit 的窗口自动约束。系统默认会把靠近/跨越屏幕边缘的窗口挪回"当前屏"可用区内（避开菜单栏）。
-/// 多屏**共享边**场景下这会致命：把任务条放到上方屏底部时，窗口原点 y 落在下方屏那一侧，系统就拿下方屏
-/// 来约束，把整窗按到下方屏菜单栏正下方 → 任务条/胶囊跑到错误的屏（2026-06-23 三屏 bug 根因；实测 y=970
-/// 被按成 y=857 = 下方屏可用区顶 949 − 窗口高 92）。我们的面板永远手动精确定位、永不盖菜单栏，故直接
-/// 返回原 frame、不让系统二次约束。
+/// 화면 경계가 맞닿아도 AppKit이 인접 화면의 사용 영역으로 옮기지 않도록 함.
 class NonConstrainingPanel: NSPanel {
+    /// 위아래로 맞닿은 화면에서도 요청한 프레임을 그대로 반환.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         frameRect
     }
 
-    // `isMovable = false` only stops mouse drags: any process with Accessibility access can still
-    // relocate the window through `kAXPositionAttribute`, and `PanelCoordinator` never puts it
-    // back (`setFrames` compares targets, not live frames). A window manager reacting to the
-    // per-tick frame changes of a grip drag is exactly such a process. NSWindow serves AX
-    // position / size writes through the legacy attribute API below; disallowing
-    // `setAccessibilityFrame(_:)` via `isAccessibilitySelectorAllowed` does not block them.
+    /// 창 관리 도구가 작업표시줄의 위치·크기를 다시 쓰지 않도록 두 AX 속성을 읽기 전용으로 보고.
     override func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
         if attribute == .position || attribute == .size { return false }
         return super.accessibilityIsAttributeSettable(attribute)
     }
 
+    /// 쓰기 가능 여부를 조회하지 않고 바로 요청한 AX 위치·크기 변경도 차단.
     override func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
         if attribute == .position || attribute == .size { return }
         super.accessibilitySetValue(value, forAttribute: attribute)
     }
-}
-
-/// Liquid Glass is hosted in a non-key floating panel. These private AppKit appearance hooks are
-/// the same narrow override used by native-looking third-party docks to keep the material active.
-final class DockLiquidGlassPanel: NonConstrainingPanel {
-    @objc(_hasActiveAppearance)
-    func bestDockHasActiveAppearance() -> Bool { true }
-
-    @objc(_hasActiveAppearanceIgnoringKeyFocus)
-    func bestDockHasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
-
-    @objc(_hasKeyAppearance)
-    func bestDockHasKeyAppearance() -> Bool { true }
-
-    @objc(_hasMainAppearance)
-    func bestDockHasMainAppearance() -> Bool { true }
-
-    @objc(_hasActiveControls)
-    func bestDockHasActiveControls() -> Bool { true }
 }

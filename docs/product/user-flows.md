@@ -17,11 +17,11 @@ sources:
     resource: taskbar 저장소의 App/Composition/AppComposition.swift 및 Core/Support/LaunchGateDecision.swift
     title: 앱 실행 요청과 중복·시간 초과 처리
   - id: membership
-    resource: taskbar 저장소의 App/Composition/AppMembershipController.swift 및 Core/Support/DragConversionPlan.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 App/Composition/DragController.swift
     title: 앱 정리의 상태 변경
   - id: files
-    resource: taskbar 저장소의 Core/Support/StripDropRouting.swift, App/Scenes/DockStripView+ExternalDrop.swift 및 App/Entry/PanelCoordinator+PanelSetup.swift
-    title: 외부 앱 드롭과 등록
+    resource: taskbar 저장소의 App/Scenes/LauncherMembershipItem.swift 및 App/Composition/DragController.swift
+    title: 고정 명령과 내부 드래그
   - id: displays
     resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, Core/Support/StripDisplayFilter.swift 및 App/Scenes/DockStripView+Projection.swift
     title: 화면 선택과 표시 범위
@@ -142,16 +142,9 @@ flowchart TD
 
 ### Finder에서 앱을 가져오기
 
-| 앱 번들을 놓는 위치 | 결과 |
-|---|---|
-| 작업표시줄의 앱 착지 위치 | 앱 보존 활성화, 시작 메뉴 고정 유지, 해당 위치에 앱 묶음 배치 |
-
-앱 등록 드롭은 앱 실행이나 앱 번들 이동을 수행하지 않음.[^files]
-앱과 일반 파일을 함께 놓으면 앱만 등록하고 일반 파일은 무시.[^files]
-잘못된 앱 번들처럼 bundle ID를 읽지 못한 항목은 등록하지 않음.[^files]
-정상 등록된 앱만 실제 목록에 반영하므로 드롭 수락만으로 전체 항목 등록 성공을 보장하지 않음.[^files]
-
-휴지통 내부 항목을 작업표시줄에 다시 놓는 경로는 거부.[^files]
+외부 앱 파일을 바에 놓아 고정하는 경로는 제공하지 않음.
+시작 메뉴에서 앱을 찾아 작업표시줄 고정을 선택하거나 실행 중인 앱의 메뉴에서 고정.
+고정 뒤에는 고정 영역 내부 드래그로 표시 순서 변경. 창 작업과 시작 메뉴 고정 목록은 유지.[^files]
 
 ## 여러 화면에서 사용하기
 
@@ -256,8 +249,8 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 [^clicks]: [창 동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [창 카드 메뉴](/App/Scenes/ChipView.swift), [실행 아이콘](/App/Scenes/LauncherChip.swift).
 [^welcome]: [안내 표시 판단](/Core/Support/WelcomeGuideDecision.swift), [권장 설정 선택](/Core/Support/WelcomeGuideSelection.swift).
 [^launch]: [앱 실행과 동작 조정](/App/Composition/AppComposition.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
-[^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift), [드래그 전환 규칙](/Core/Support/DragConversionPlan.swift).
-[^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [시작 메뉴 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
+[^membership]: [앱 소속 조정](/App/Composition/KeptAppStore.swift), [드래그 전환 규칙](/App/Composition/DragController.swift).
+[^files]: [고정 명령](/App/Scenes/LauncherMembershipItem.swift), [내부 드래그](/App/Composition/DragController.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).

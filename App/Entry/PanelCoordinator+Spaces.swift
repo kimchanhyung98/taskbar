@@ -27,7 +27,8 @@ extension PanelCoordinator {
             return
         }
 
-        guard let uuid = DisplayIdentity.uuidString(for: panelCurrentScreen(panel: dock)),
+        guard let screen = panelCurrentScreen(panel: dock),
+            let uuid = DisplayIdentity.uuidString(for: screen),
             let layout = ManagedSpaceLayoutReader.layout(forDisplayUUID: uuid)
         else {
             spaceMembershipRepairInFlight = false

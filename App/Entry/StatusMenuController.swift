@@ -116,19 +116,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// `refreshTaskbarPreferenceStates`.
     private lazy var taskbarToggleTiles = MenuToggleTileRowView(specs: [
         MenuToggleTileSpec(
-            glyph: .hoverName,
-            shortTitle: String(localized: "Name on Hover"),
-            fullTitle: String(localized: "Show app name on hover")
-        ) { [weak self] in self?.toggleHoverName() },
-        MenuToggleTileSpec(
             glyph: .avoidTaskbar,
             shortTitle: String(localized: "Avoid Taskbar"),
             fullTitle: String(localized: "Keep maximized windows above the taskbar")
-        ) { [weak self] in self?.toggleWindowLift() },
+        ) { [weak self] in self?.toggleWindowLift() }
     ])
     private let nativeDockSliderView: PreferenceSliderMenuItemView
     private let edgeSliderView: PreferenceSliderMenuItemView
-    /// Hat and row of the taskbar height slider; the same value as the grip on the bar.
+    /// 작업표시줄 높이 설정 슬라이더와 구역 제목.
     private let taskbarSizeSectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let taskbarSizeSliderView = TaskbarSizeMenuItemView(accessibilityTitle: String(localized: "Taskbar Size"))
 
@@ -581,12 +576,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         refreshTaskbarPreferenceStates()
     }
 
-    /// The two taskbar tiles. Only flips tile state — no rows added, removed or hidden — so it is
+    /// The taskbar preference tile. Only flips tile state — no rows added, removed or hidden — so it is
     /// safe while the menu is tracking (not bound by `allowsLayoutChange`).
     private func refreshTaskbarPreferenceStates() {
         taskbarToggleTiles.setStates([
-            store.hoverStyle.isExpressive,
-            store.windowLiftEnabled,
+            store.windowLiftEnabled
         ])
     }
 
@@ -778,13 +772,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     // Tiles fire with the menu still open, so they refresh only their own state: the full
     // `refreshCheckmarks()` may show or hide rows, which must not happen while the menu tracks.
-    /// 悬停显示应用名 = `hoverStyle` 的两档（`.standard` 显示 / `.quiet` 不显示），
-    /// 不是独立的布尔字段——设置窗口那版也是这么读写的，别在这里另开一个镜像。
-    private func toggleHoverName() {
-        store.setHoverStyle(store.hoverStyle.isExpressive ? .quiet : .standard)
-        refreshTaskbarPreferenceStates()
-    }
-
     private func toggleWindowLift() {
         store.setWindowLiftEnabled(!store.windowLiftEnabled)
         refreshTaskbarPreferenceStates()

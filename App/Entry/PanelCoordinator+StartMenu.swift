@@ -2,47 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-struct StartMenuButton: View {
-    @ObservedObject var settings: AppSettingsStore
-    let usesLiquidGlass: Bool
-    let action: () -> Void
-    let menu: (NSEvent, NSView) -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let scale = settings.dockPanelHeight.scale
-        let theme = DockThemeTokens.resolved(for: colorScheme)
-        Button(action: action) {
-            ZStack {
-                DockPanelBackdrop(
-                    theme: theme,
-                    cornerRadius: DockShape.panelCornerRadius * scale,
-                    usesLiquidGlass: usesLiquidGlass,
-                    matchesDockRefraction: true
-                )
-                Image("MenuBarIcon").renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 24 * scale, height: 24 * scale)
-            }
-            .frame(
-                width: settings.dockPanelHeight.metrics.capsuleWidth,
-                height: settings.dockPanelHeight.metrics.capsuleWidth
-            )
-            .dockPanelRim(
-                cornerRadius: DockShape.panelCornerRadius * scale,
-                style: theme.panelRimStyle,
-                lineWidth: theme.panelRimLineWidth,
-                usesLiquidGlass: usesLiquidGlass
-            )
-            .padding(PanelCoordinator.shadowPadding)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(String(localized: "Start Menu"))
-        .accessibilityLabel(Text(String(localized: "Start Menu")))
-        .overlay(NativeMenuHost(popUpHandler: menu))
-    }
-}
-
 private final class StartMenuPanel: NonConstrainingPanel {
     override var canBecomeKey: Bool { true }
     var cancel: ((Bool) -> Void)?
@@ -55,7 +14,7 @@ private final class StartMenuPanel: NonConstrainingPanel {
 @MainActor
 final class StartMenuPanelController {
     private(set) var panel: NSPanel?
-    weak var startButtonPanel: NSPanel?
+    weak var startButtonView: MenuHostNSView?
     var isOpen: Bool { panel?.isVisible == true }
 
     private var localMonitor: Any?
@@ -65,6 +24,7 @@ final class StartMenuPanelController {
     func show(
         content: StartMenuView,
         frame: CGRect,
+        bar: NSPanel,
         configure: (NSPanel) -> Void,
         dismiss: @escaping () -> Void
     ) {
@@ -86,12 +46,13 @@ final class StartMenuPanelController {
         panel.makeKeyAndOrderFront(nil)
 
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self, weak panel] event in
-            guard let self, let panel else { return event }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self, weak panel, weak bar] event in
+            guard let self, let panel, let bar else { return event }
             // 시작 버튼의 기본 클릭은 버튼 자체가 토글하므로 같은 클릭으로 두 번 닫거나 열지 않도록 제외.
             if StartMenuInteraction.closesOnClick(
                 insideMenu: event.window === panel,
-                onStartButton: event.window === self.startButtonPanel,
+                onStartButton: event.window === bar
+                    && self.startButtonView?.containsWindowPoint(event.locationInWindow, in: bar) == true,
                 primaryClick: event.type == .leftMouseDown && !event.modifierFlags.contains(.control)
             ) {
                 dismiss()
@@ -137,10 +98,10 @@ extension PanelCoordinator {
             onOpen: { [weak self] in self?.openStartMenuApp($0) },
             onClose: dismiss
         )
-        startMenu.startButtonPanel = capsulePanel
         startMenu.show(
             content: root,
             frame: frame,
+            bar: bar,
             configure: {
                 configurePanel($0, backgroundColor: .clear, appliesLevelOverride: true)
             },
@@ -157,11 +118,11 @@ extension PanelCoordinator {
 
     /// 현재 작업표시줄 위의 화면 가용 영역에 시작 메뉴를 배치.
     private func startMenuFrame(_ bar: NSPanel) -> CGRect? {
-        let screen = panelCurrentScreen(panel: bar)
+        guard let screen = panelCurrentScreen(panel: bar) else { return nil }
         return StartMenuInteraction.frame(
-            bar: (lastDockTargetFrame == .zero ? bar.frame : lastDockTargetFrame)
-                .insetBy(dx: Self.shadowPadding, dy: Self.shadowPadding),
-            visibleScreen: screen.visibleFrame
+            bar: bar.frame,
+            visibleScreen: screen.visibleFrame,
+            alignment: settingsStore.taskbarAlignment
         )
     }
 
@@ -177,14 +138,4 @@ extension PanelCoordinator {
         setAutoHideInhibitor(.startMenu, active: false)
     }
 
-    func subscribeDragInhibitor() {
-        dragInhibitorSubscription = dragController.$draggingPayload
-            .map { $0 != nil }
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] dragging in
-                if dragging { self?.dismissWindowTitleTooltip(suppressCurrentUntilExit: true) }
-                self?.setAutoHideInhibitor(.dragging, active: dragging)
-            }
-    }
 }

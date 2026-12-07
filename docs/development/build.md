@@ -72,8 +72,7 @@ Launch·Analyze는 Debug, Profile·Archive는 Release 사용.[^project]
 현재 CI는 macOS 26에서 Xcode 26을 선택하며 macOS 26 API의 가용성 분기 검사 수행.[^commands]
 macOS 12 실제 실행 호환성은 컴파일 경고 검사만으로 확정 불가.
 
-앱의 Objective-C 브리지는 `App/TungstenEdge-Bridging-Header.h`.
-이 헤더에서 `Scenes/DockGlassRuntimeBridge.h`를 import.[^resources]
+작업표시줄은 Swift/AppKit의 시각 효과 배경을 사용하며 별도 Objective-C 브리지 헤더는 없음.[^resources]
 앱 런타임 라이브러리 검색 경로는 `@executable_path/../Frameworks`.
 검사 번들은 여기에 `@loader_path/../Frameworks` 추가.[^project]
 
@@ -215,7 +214,7 @@ taskbar의 릴리스 방식은 미정.
 
 [^project]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj), [앱 스킴](/Taskbar.xcodeproj/xcshareddata/xcschemes/Taskbar.xcscheme).
 [^package]: [SPM 잠금](/Taskbar.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved), [npm 명세](/package.json), [npm 잠금](/package-lock.json).
-[^resources]: [Info.plist](/Resources/Info.plist), [entitlement](/Resources/Taskbar.entitlements), [리소스](/Resources), [번역](/Resources/Localizable.xcstrings), [번들 번역](/Resources/InfoPlist.xcstrings), [브리지](/App/TungstenEdge-Bridging-Header.h), [macOS 26 타입 사용](/App/Scenes/DockGlassBackdrop.swift).
+[^resources]: [Info.plist](/Resources/Info.plist), [entitlement](/Resources/Taskbar.entitlements), [리소스](/Resources), [번역](/Resources/Localizable.xcstrings), [번들 번역](/Resources/InfoPlist.xcstrings), [브리지](/App/Scenes/DockGlassBackdrop.swift), [macOS 26 타입 사용](/App/Scenes/DockGlassBackdrop.swift).
 [^localization]: [현지화 검사](/Scripts/check_localization.py), [언어 선택](/Core/Support/AppLanguageOption.swift).
 [^commands]: [Makefile](/Makefile), [CI](/.github/workflows/ci.yml), [포맷 설정](/.swift-format).
 [^packaging]: [패키징](/Scripts/package_release.sh), [로컬 설치](/Scripts/install_local_release.sh), [배포 해시 검사](/Scripts/verify_release_hashes.sh), [바이너리 검사](/Scripts/lib/release_binary.sh).

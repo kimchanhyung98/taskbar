@@ -1,23 +1,18 @@
 import Foundation
 
-/// A native membership-menu descriptor shared by launcher and window chips.
+/// 네이티브 메뉴를 열 때 고정 여부를 읽어 체크 표시를 구성.
 struct LauncherMembershipItem {
     let label: String
-    /// nil = ordinary command; non-nil = native NSMenuItem check state.
     var isChecked: Bool? = nil
     let action: () -> Void
-}
 
-extension LauncherMembershipItem {
+    /// 고정 가능한 앱에 현재 체크 상태와 전환 동작 제공.
     @MainActor
-    static func items(
-        bundleID: String,
-        isKept: Bool,
-        controller: AppMembershipController
-    ) -> [LauncherMembershipItem] {
-        [
-            LauncherMembershipItem(label: String(localized: "Keep in Dock"), isChecked: isKept) {
-                controller.setKept(bundleID, enabled: !isKept)
+    static func items(bundleID: String, store: KeptAppStore) -> [LauncherMembershipItem] {
+        guard store.canKeep(bundleID) else { return [] }
+        return [
+            LauncherMembershipItem(label: String(localized: "Pin to Taskbar"), isChecked: store.contains(bundleID)) {
+                store.toggle(bundleID)
             }
         ]
     }

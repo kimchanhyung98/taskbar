@@ -1,233 +1,71 @@
 import AppKit
-import ApplicationServices
-import Combine
-import QuartzCore
 import SwiftUI
-import os
 
-// PanelCoordinator · 面板建立：任务条 / 玻璃底板 / 胶囊三块常驻面板的创建、配置与首帧呈现。
-// 2026-09-05 从 PanelCoordinator.swift 按 extension 拆出，只搬不改。
 extension PanelCoordinator {
+    /// 배치할 화면이 있을 때만 바를 만들고 창 크기는 패널이, 콘텐츠 배치는 호스팅 뷰가 관리.
     func setupDockPanel() {
-        let screen = resolvedPinnedScreen() ?? NSScreen.main ?? NSScreen.screens[0]
-        let s = screen.frame
-        let legacyInitialFrame = NSRect(
-            x: s.minX,
-            y: s.minY + layoutMetrics.bottomGap - Self.shadowPadding,
-            width: s.width,
-            height: windowHeight
+        guard let screen = resolvedPlacementScreen() ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        let frame = PanelGeometry.dockTargetFrame(
+            on: Self.screenGeometry(screen),
+            height: settingsStore.dockPanelHeight
         )
-
-        let glassBackground = makeTaskbarGlassBackground(contentPanelFrame: legacyInitialFrame)
-        let usesLiquidGlass = glassBackground != nil
-
-        // 内容窗口**始终**用含 20pt 阴影透明边的 frame，玻璃态也不例外：落地阴影住在那里，
-        // 而且投放区/弹簧区/「鼠标还在条上」这些判定全都按「窗口 frame 减 shadowPadding」
-        // 换算（`dragDropZones` / `springZone` / `isMouseOutsideInteractivePanels`）。
-        // 缩窗口会让这一整批坐标一起错位。
-        let panel = makeFloatingPanel(contentRect: legacyInitialFrame, usesLiquidGlass: usesLiquidGlass)
-        configurePanel(panel, backgroundColor: NSColor(white: 1.0, alpha: 0.0), appliesLevelOverride: true)
-
-        let hosting = NSHostingView(
-            rootView: DockStripView(
-                usesLiquidGlass: usesLiquidGlass,
-                stripSurfaceID: stripSurfaceID,
-                displayUUID: fixedUnitDisplayUUID,
-                onWindowTitleTooltipEvent: { [weak self] event in
-                    self?.handleWindowTitleTooltipEvent(event)
-                },
-                onRequestTaskbarMenu: { [weak self] event, view in
-                    self?.prepareResizeCursorForMenu()
-                    self?.onRequestTaskbarMenu?(event, view)
-                },
-                onInteractiveResize: { [weak self] event in
-                    switch event {
-                    case let .pointerEnteredBar(hitTest): self?.assertBarArrowCursor(hitTest: hitTest)
-                    case let .hover(pointer): self?.gripHoverChanged(pointer)
-                    case let .began(pointer): self?.beginInteractiveResize(pointer: pointer)
-                    case let .changed(pointer): self?.updateInteractiveResize(pointer: pointer)
-                    case .ended: self?.endInteractiveResize()
-                    }
-                },
-                resizeGripController: resizeGripController,
-                // 标签变长变短：开一段面板逐帧跟随内容宽度的窗口（见 `beginLabelWidthFollow`）。
-                onLabelWidthChange: { [weak self] starting in self?.beginLabelWidthFollow(starting: starting) },
-                onLabelBoxWidthTick: { [weak self] id, width in self?.labelBoxWidthDidTick(chipID: id, width: width) },
-                // Next main-loop turn: mid-update `fittingSize` reads 0 (`Docs/05`), as in `subscribeStripSlotCollapse`.
-                onAppGapPresenceChange: { [weak self] in
-                    DispatchQueue.main.async { self?.relayout(animated: true) }
-                }
-            ).environmentObject(runtime).environmentObject(drawerStore)
-                .environmentObject(badgeStore).environmentObject(stripOrderStore)
-                .environmentObject(dragController)
-                .environmentObject(keptAppStore).environmentObject(runningApplicationStore).environmentObject(
-                    appMembershipController
-                ).environmentObject(settingsStore).environmentObject(displayTopologyStore)
-                .modifier(PanelHeightResizeModifier(presentation: heightResizePresentation))
+        let panel = makeFloatingPanel(contentRect: frame)
+        configurePanel(panel, backgroundColor: .clear, appliesLevelOverride: true)
+        panel.isReleasedWhenClosed = false
+        let strip = DockStripView(
+            stripSurfaceID: stripSurfaceID,
+            displayUUID: fixedUnitDisplayUUID,
+            onToggleStartMenu: { [weak self] in self?.toggleStartMenu() },
+            onStartButtonCreated: { [weak self] in self?.startMenu.startButtonView = $0 },
+            onWindowTitleTooltipEvent: { [weak self] event in self?.handleWindowTitleTooltipEvent(event) },
+            onRequestTaskbarMenu: { [weak self] event, view in self?.onRequestTaskbarMenu?(event, view) }
         )
-        hosting.autoresizingMask = [.width, .height]
-        // Prevent NSHostingView from adding its own opaque background over the blur
-        hosting.wantsLayer = true
-        hosting.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.0).cgColor
-        dockContentHost = ManualPanelHost(contentView: hosting, in: panel)
+        .environmentObject(runtime)
+        .environmentObject(keptAppStore)
+        .environmentObject(stripOrderStore)
+        .environmentObject(badgeStore)
+        .environmentObject(runningApplicationStore)
+        .environmentObject(settingsStore)
+        .environmentObject(displayTopologyStore)
+        .environmentObject(dragController)
+        .onHover { [weak self] inside in
+            if inside { self?.restoreBarArrow() }
+        }
+        dockContentHost = ManualPanelHost(contentView: NSHostingView(rootView: strip), in: panel)
         dockPanel = panel
-
-        if let (backgroundPanel, backgroundView) = glassBackground {
-            dockGlassBackgroundPanel = backgroundPanel
-            dockGlassBackgroundView = backgroundView
+        if HoverTrace.widthProbesEnabled {
+            HoverTrace.width("panel:" + stripSurfaceID, panel.frame.width)
         }
     }
 
-    private func makeTaskbarGlassBackground(
-        contentPanelFrame: NSRect
-    ) -> (NonConstrainingPanel, DockTaskbarLiquidGlassBackgroundView)? {
-        guard DockGlassPresentation.shouldAttemptTaskbarComposite else { return nil }
-
-        let configuration = DockGlassPresentation.configuration
-        let backgroundFrame = DockLiquidGlassPanelGeometry.backgroundFrame(
-            for: contentPanelFrame,
-            shadowPadding: Self.shadowPadding
+    /// 맨 앞의 바 위에 있고 버튼 입력이나 드래그가 진행되지 않을 때만 화살표 커서 복원.
+    private func restoreBarArrow() {
+        guard DebugSwitch.barArrowCursor.isEnabled(in: ProcessInfo.processInfo.environment) else { return }
+        let point = NSEvent.mouseLocation
+        let decision = BarArrowCursorDecision.evaluate(
+            frontmostWindowNumber: NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0),
+            dockWindowNumber: dockPanel?.windowNumber,
+            panelVisible: dockPanel?.isVisible == true,
+            pointInContent: dockPanel?.frame.contains(point) == true,
+            pressedMouseButtons: NSEvent.pressedMouseButtons,
+            hasDraggingPayload: dragController.draggingPayload != nil,
+            isSuspendedForPermissionLoss: isSuspendedForPermissionLoss
         )
-        guard backgroundFrame.width > 0, backgroundFrame.height > 0 else { return nil }
+        HoverTrace.barArrowCursor(surface: stripSurfaceID, decision: decision.rawValue)
+        if decision == .allow { SystemArrowCursor.restore() }
+    }
 
-        let panel = NonConstrainingPanel(
-            contentRect: backgroundFrame,
+    /// 다른 앱의 포커스를 빼앗지 않는 테두리 없는 보조 패널 생성.
+    func makeFloatingPanel(contentRect: NSRect) -> NonConstrainingPanel {
+        NonConstrainingPanel(
+            contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        configurePanel(panel, backgroundColor: .clear, appliesLevelOverride: true)
-        panel.ignoresMouseEvents = true
-        // 下面的失败分支会 close() 一个从未 order in 过的窗口；NSWindow 默认 close 即释放，
-        // 而这里还持有着强引用。
-        panel.isReleasedWhenClosed = false
-
-        let backgroundView = DockTaskbarLiquidGlassBackgroundView(
-            frame: NSRect(origin: .zero, size: backgroundFrame.size),
-            cornerRadius: taskbarPlateCornerRadius,
-            configuration: configuration
-        )
-        backgroundView.autoresizingMask = [.width, .height]
-        panel.contentView = backgroundView
-
-        // The blur call is tuning only (default radius 0 = no call), and its failure must never
-        // decide the render path: this used to be a guard that dropped the whole composite, which
-        // is the suspected way macOS 26.x users lost the glass (why the call failed there is unknown).
-        if let blurRadius = configuration.requestedWindowBlurRadius,
-            !TEDockGlassSetWindowBackgroundBlurRadius(panel.windowNumber, blurRadius)
-        {
-            print("[glass] window blur radius \(blurRadius) rejected by WindowServer; continuing without it")
-        }
-        return (panel, backgroundView)
     }
 
-    func tearDownTaskbarGlassBackground() {
-        guard let background = dockGlassBackgroundPanel else { return }
-        if DockGlassPresentation.configuration.requestedWindowBlurRadius != nil {
-            _ = TEDockGlassSetWindowBackgroundBlurRadius(background.windowNumber, 0)
-        }
-        background.contentView = nil
-        background.orderOut(nil)
-        background.close()
-        dockGlassBackgroundView = nil
-        dockGlassBackgroundPanel = nil
-    }
-
-    func orderDockSurfaceFront() {
-        let ordering = DockLiquidGlassPanelLifecyclePlan.ordering(
-            isCompositeActive: dockGlassBackgroundPanel != nil,
-            shouldShow: true
-        )
-        for role in ordering {
-            switch role {
-            case .background:
-                dockGlassBackgroundPanel?.orderFrontRegardless()
-            case .content:
-                dockPanel?.orderFrontRegardless()
-            }
-        }
-        if let background = dockGlassBackgroundPanel, let dock = dockPanel {
-            background.order(.below, relativeTo: dock.windowNumber)
-        }
-    }
-
-    func orderDockSurfaceOut() {
-        let ordering = DockLiquidGlassPanelLifecyclePlan.ordering(
-            isCompositeActive: dockGlassBackgroundPanel != nil,
-            shouldShow: false
-        )
-        for role in ordering {
-            switch role {
-            case .background:
-                dockGlassBackgroundPanel?.orderOut(nil)
-            case .content:
-                dockPanel?.orderOut(nil)
-            }
-        }
-    }
-
-    func setupCapsulePanel() {
-        let panel = makeFloatingPanel(
-            contentRect: NSRect(
-                origin: .zero,
-                size: CGSize(
-                    width: capsuleWidth + Self.shadowPadding * 2,
-                    height: capsuleWidth + Self.shadowPadding * 2
-                )
-            ),
-            usesLiquidGlass: usesLiquidGlass
-        )
-        configurePanel(panel, backgroundColor: NSColor(white: 1.0, alpha: 0.0), appliesLevelOverride: true)
-        let hosting = NSHostingView(
-            rootView:
-                StartMenuButton(
-                    settings: settingsStore,
-                    usesLiquidGlass: usesLiquidGlass,
-                    action: { [weak self] in self?.toggleStartMenu() },
-                    menu: { [weak self] event, view in self?.onRequestTaskbarMenu?(event, view) }
-                )
-                .modifier(PanelHeightResizeModifier(presentation: heightResizePresentation))
-        )
-        hosting.wantsLayer = true
-        hosting.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.0).cgColor
-        capsuleContentHost = ManualPanelHost(contentView: hosting, in: panel)
-        capsulePanel = panel
-    }
-
-    /// 两个常驻面板先在隐藏态完成 SwiftUI 布局和目标 frame 提交，再一起显示。
-    /// 这样首个可见 frame 已经是业务几何，不给 HostingView 的自然尺寸留下窗口级中间态。
-    func presentInitialPanels() {
-        guard let dock = dockPanel, let capsule = capsulePanel else { return }
-        dock.layoutIfNeeded()
-        capsule.layoutIfNeeded()
-        relayout(animated: false)
-        orderDockSurfaceFront()
-        capsule.orderFrontRegardless()
-    }
-
-    /// `usesLiquidGlass` 由调用方显式传：`setupDockPanel` 里玻璃底板刚建好、还没赋给
-    /// `dockGlassBackgroundPanel`，此时读计算属性会错判成「无玻璃」建出普通面板。
-    func makeFloatingPanel(contentRect: NSRect, usesLiquidGlass: Bool) -> NonConstrainingPanel {
-        let styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
-        return usesLiquidGlass
-            ? DockLiquidGlassPanel(
-                contentRect: contentRect,
-                styleMask: styleMask,
-                backing: .buffered,
-                defer: false
-            )
-            : NonConstrainingPanel(
-                contentRect: contentRect,
-                styleMask: styleMask,
-                backing: .buffered,
-                defer: false
-            )
-    }
-
-    /// 六块面板共用的窗口配置（2026-09-05 从六处逐字相同的复制收拢）。**顺序承重**：
-    /// `isFloatingPanel = true` 会把 `level` 重置回 `.floating`，实验层级覆盖必须排在它之后；
-    /// 只有三块常驻面板（任务条 / 玻璃底板 / 胶囊）吃 `DOCK_PANEL_LEVEL` 覆盖，抽屉 / 弹窗 / 气泡不吃。
-    /// `PanelCollectionBehavior.standard` 的赋值点就此只剩这里和 issue #19 的修复循环。
+    /// 비활성 상태에서도 모든 Space에 보이도록 공통 속성을 적용하고 필요할 때만 레벨 재정의.
     func configurePanel(_ panel: NSPanel, backgroundColor: NSColor, appliesLevelOverride: Bool) {
         panel.level = .floating
         panel.collectionBehavior = PanelCollectionBehavior.standard

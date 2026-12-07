@@ -34,11 +34,19 @@ final class MenuHostNSView: NSView {
     /// 别的调用点不设，行为与从前完全一致。
     var shouldClaim: ((CGPoint) -> Bool)?
 
+    func containsWindowPoint(_ point: CGPoint, in window: NSWindow) -> Bool {
+        self.window === window && isMousePoint(convert(point, from: nil), in: bounds)
+    }
+
     // Only claim right-click / control-click; return nil otherwise so the click
     // falls through to the SwiftUI content below this overlay.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard super.hitTest(point) != nil, let e = NSApp.currentEvent else { return nil }
-        if let shouldClaim, !shouldClaim(NSEvent.mouseLocation) { return nil }
+        if let shouldClaim {
+            guard let window, let superview,
+                shouldClaim(window.convertPoint(toScreen: superview.convert(point, to: nil)))
+            else { return nil }
+        }
         switch e.type {
         case .rightMouseDown, .rightMouseUp, .rightMouseDragged:
             return self
@@ -65,6 +73,7 @@ final class MenuHostNSView: NSView {
 }
 
 struct NativeMenuHost: NSViewRepresentable {
+    var onCreate: ((MenuHostNSView) -> Void)?
     var builder: (() -> NSMenu)?
     var popUpHandler: ((NSEvent, NSView) -> Void)?
     var shouldClaim: ((CGPoint) -> Bool)?
@@ -75,10 +84,12 @@ struct NativeMenuHost: NSViewRepresentable {
 
     init(
         popUpHandler: @escaping (NSEvent, NSView) -> Void,
-        shouldClaim: ((CGPoint) -> Bool)? = nil
+        shouldClaim: ((CGPoint) -> Bool)? = nil,
+        onCreate: ((MenuHostNSView) -> Void)? = nil
     ) {
         self.popUpHandler = popUpHandler
         self.shouldClaim = shouldClaim
+        self.onCreate = onCreate
     }
 
     func makeNSView(context: Context) -> MenuHostNSView {
@@ -86,6 +97,7 @@ struct NativeMenuHost: NSViewRepresentable {
         v.builder = builder
         v.popUpHandler = popUpHandler
         v.shouldClaim = shouldClaim
+        onCreate?(v)
         return v
     }
     func updateNSView(_ v: MenuHostNSView, context: Context) {

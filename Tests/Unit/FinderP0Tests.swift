@@ -1783,7 +1783,6 @@ final class FinderP0Tests: XCTestCase {
         let items = StripItem.items(from: retainedSnapshot(record))
 
         XCTAssertEqual(items.count, 1)
-        XCTAssertFalse(items[0].showsTitle)
         XCTAssertEqual(items[0].sameAppCardCount, 1)
     }
 
@@ -1807,7 +1806,6 @@ final class FinderP0Tests: XCTestCase {
 
         let items = StripItem.items(from: retainedSnapshot(first, second))
 
-        XCTAssertEqual(items.map(\.showsTitle), [true, true])
         XCTAssertEqual(items.map(\.sameAppCardCount), [2, 2])
     }
 
@@ -1833,7 +1831,6 @@ final class FinderP0Tests: XCTestCase {
 
         let items = StripItem.items(from: retainedSnapshot(first, second))
 
-        XCTAssertEqual(items.map(\.showsTitle), [true, true])
         XCTAssertEqual(items.map(\.sameAppCardCount), [2, 2])
     }
 
@@ -1857,7 +1854,7 @@ final class FinderP0Tests: XCTestCase {
 
         let items = StripItem.items(from: retainedSnapshot(chrome, terminal))
 
-        XCTAssertEqual(items.map(\.showsTitle), [false, false])
+        XCTAssertEqual(items.map(\.sameAppCardCount), [1, 1])
     }
 
     // MARK: - 原生标签组合并（2026-06-14）
@@ -1894,7 +1891,6 @@ final class FinderP0Tests: XCTestCase {
         let chip = items[0]
         XCTAssertEqual(Set(chip.memberWindowIDs), ["cgw-240522", "cgw-249469"])
         // 单个标签组 → 图标-only（与单窗口一致），sameAppCardCount 按合并后的卡计数
-        XCTAssertFalse(chip.showsTitle)
         XCTAssertEqual(chip.sameAppCardCount, 1)
         // SwiftUI 身份锚 = AppTracker 分配的稳定座位 token（不随 active cgID 切换 → 不抖）
         XCTAssertEqual(chip.id, "tabgrp-30201-s1")
@@ -2635,12 +2631,9 @@ final class FinderP0Tests: XCTestCase {
     /// 落盘保留 tabgrp-* + kept 的 app-*；非 kept 的 app-* / cgw-* 临时键不写盘，且保持相对顺序。
     func testPersistableLiveOrderKeepsOnlyWindowChips() {
         let order = ["tabgrp-1-s1", "app-com.x", "cgw-legacy", "tabgrp-2-s1", "app-com.y"]
-        // 无 keptIDs：所有 app-* 不落盘（旧行为）
-        XCTAssertEqual(StripOrdering.persistableLiveOrder(order), ["tabgrp-1-s1", "tabgrp-2-s1"])
-        // 有 keptIDs：com.x 是 kept → app-com.x 落盘；com.y 不是 → 不落
         XCTAssertEqual(
-            StripOrdering.persistableLiveOrder(order, keptIDs: ["com.x"]),
-            ["tabgrp-1-s1", "app-com.x", "tabgrp-2-s1"]
+            StripOrdering.persistableLiveOrder(order),
+            ["tabgrp-1-s1", "app-com.x", "tabgrp-2-s1", "app-com.y"]
         )
     }
 

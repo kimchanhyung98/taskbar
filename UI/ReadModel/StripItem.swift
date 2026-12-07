@@ -36,6 +36,26 @@ enum WindowDisplayTitle {
     private static let separators = [" - ", " — ", " – ", " | ", " · ", "-", "—", "–", "|"]
 }
 
+struct TaskTitlePresentation: Equatable {
+    let text: String
+    let isDimmed: Bool
+
+    /// 상태 표시 설정이 켜진 경우에만 숨김·최소화 제목에 괄호와 흐림 적용.
+    init(title: String, status: String, marksWindowState: Bool) {
+        switch marksWindowState ? status : nil {
+        case WindowStatus.hidden.rawValue:
+            text = "(\(title))"
+            isDimmed = true
+        case WindowStatus.minimized.rawValue:
+            text = "[\(title)]"
+            isDimmed = true
+        default:
+            text = title
+            isDimmed = false
+        }
+    }
+}
+
 struct StripItem: Hashable {
     let id: String
     let title: String
@@ -43,7 +63,6 @@ struct StripItem: Hashable {
     let appID: String
     let bundleIdentifier: String?
     let sameAppCardCount: Int
-    let showsTitle: Bool
     let isAppLevelFallback: Bool
     let canMinimize: Bool
     let canHide: Bool
@@ -95,7 +114,6 @@ struct StripItem: Hashable {
         self.appID = representative.appID.rawValue
         self.bundleIdentifier = representative.bundleIdentifier
         self.sameAppCardCount = sameAppCardCount
-        self.showsTitle = sameAppCardCount >= 2
         self.isAppLevelFallback = token.hasPrefix("app-")
         self.canMinimize = self.isAppLevelFallback == false
         self.canHide = true
@@ -134,6 +152,20 @@ struct StripItem: Hashable {
         return slots.map { members in
             StripItem(members: members, sameAppCardCount: countByApp[appGroupingKey(for: members[0])] ?? 1)
         }
+    }
+
+    static func members(ofSlotID slotID: String, in snapshot: DockSnapshot) -> [WindowRecord] {
+        var members: [WindowRecord] = []
+        for id in snapshot.orderedWindowIDs {
+            guard let record = snapshot.windows[id], record.groupID == slotID else { continue }
+            if tabGroupKey(for: record) == nil {
+                // CG ID가 없는 항목은 독립 슬롯이므로 먼저 등장한 경우 그 항목만 선택.
+                if members.isEmpty { return [record] }
+            } else {
+                members.append(record)
+            }
+        }
+        return members
     }
 
     private static func appGroupingKey(for record: WindowRecord) -> String {
@@ -269,22 +301,48 @@ enum StripOrdering {
     /// 左边（`after==false`）或右边（`after==true`）；`targetID==nil` → 整块移到**末尾**（append 不依赖
     /// reconcile 的"新窗口贴同伴/末尾"规则，那正是本功能要覆盖的）。只移动**已在 `order` 里**的 id（防重复
     /// 插入）；`targetID` 落在 `ids` 内或不在 `order` → 原样返回。
-    static func movingBlock(
-        _ order: [String],
-        move ids: [String],
-        relativeTo targetID: String?,
-        after: Bool
-    ) -> [String] {
-        let idSet = Set(ids)
-        let block = ids.filter { order.contains($0) }
-        guard !block.isEmpty else { return order }
-        var result = order.filter { !idSet.contains($0) }
-        if let targetID {
-            guard !idSet.contains(targetID), let t = result.firstIndex(of: targetID) else { return order }
-            result.insert(contentsOf: block, at: after ? t + 1 : t)
-        } else {
-            result.append(contentsOf: block)
+    static func groupingByApp(_ order: [String], appKeyOf: [String: String]) -> [String] {
+        var groups: [[String]] = []
+        var groupIndexByApp: [String: Int] = [:]
+        for id in order {
+            if let app = appKeyOf[id] {
+                if let index = groupIndexByApp[app] {
+                    groups[index].append(id)
+                } else {
+                    groupIndexByApp[app] = groups.count
+                    groups.append([id])
+                }
+            } else {
+                groups.append([id])
+            }
         }
+        return groups.flatMap { $0 }
+    }
+
+    static func reorderingGrouped(
+        _ order: [String],
+        move draggedID: String,
+        relativeTo targetID: String,
+        after: Bool,
+        appKeyOf: [String: String]
+    ) -> [String] {
+        guard draggedID != targetID, order.contains(draggedID), order.contains(targetID) else { return order }
+        let grouped = groupingByApp(order, appKeyOf: appKeyOf)
+        let sourceApp = appKeyOf[draggedID]
+        let targetApp = appKeyOf[targetID]
+        if let sourceApp, sourceApp == targetApp {
+            return reordering(grouped, move: draggedID, relativeTo: targetID, after: after)
+        }
+        let moved = grouped.filter { id in
+            sourceApp.map { appKeyOf[id] == $0 } ?? (id == draggedID)
+        }
+        let movedIDs = Set(moved)
+        var result = grouped.filter { !movedIDs.contains($0) }
+        let targetIndices = result.indices.filter { index in
+            targetApp.map { appKeyOf[result[index]] == $0 } ?? (result[index] == targetID)
+        }
+        guard let index = after ? targetIndices.last : targetIndices.first else { return order }
+        result.insert(contentsOf: moved, at: after ? index + 1 : index)
         return result
     }
 
@@ -299,14 +357,10 @@ enum StripOrdering {
     /// 普通 app-* 兼容 fallback 仍不落盘。访达 2026-08-20 起也是普通 kept 应用，勾着保留时
     /// `app-com.apple.finder` 跟着落盘（从此也有位置记忆），取消勾选后自然掉出这个子集。
     /// 跨重启由 `StripOrderStore` 的 `kern.boottime` 守卫整份丢弃。
-    static func persistableLiveOrder(_ order: [String], keptIDs: Set<String> = []) -> [String] {
+    static func persistableLiveOrder(_ order: [String]) -> [String] {
         order.filter { id in
-            if id.hasPrefix("tabgrp-") { return true }
-            if id.hasPrefix("app-") {
-                let bid = String(id.dropFirst(4))
-                return keptIDs.contains(bid)
-            }
-            return false
+            (id.hasPrefix("tabgrp-") && id.count > "tabgrp-".count)
+                || (id.hasPrefix("app-") && id.count > "app-".count)
         }
     }
 }

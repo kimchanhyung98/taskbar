@@ -68,13 +68,14 @@ Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
 | 접근성 표시 진단 | `reduceTransparency`, `increaseContrast`의 0/1 |
 | 렌더링 상태 진단 | `glass path`, `composite`, `refresh`, `tint`, `variants`, `panels`, `panels at first activation` |
 | Permissions | `accessibility` Bool |
-| Settings | `placement`, `autoHide`, `wakeDelay`, `height`, `hover` |
-| 추가 Settings | `windowLift`, `fullscreenIntent`, `frontWindow`, `language`, `selection` |
+| Settings | `placement`, `autoHide`, `wakeDelay`, `height` |
+| 추가 Settings | `windowLift`, `fullscreenIntent`, `language`, `selection` |
 | 소속 개수 | `kept`, `drawer` |
 | display | 전체 UUID, 화면 폭×높이, `scale`, `builtIn`, `main`, `visibleInsetBottom` |
 | unit | 작업표시줄 surface ID, 화면 UUID·크기, `visible`, 숨김 `reasons`, `fullscreen`, 판정 `source` |
 | 표시 이력 | epoch 초 `at`, `unit`, `screen`, `visible`, `reasons`, `source` |
-| Strip entry | `unit`, 4자리 `position`, `kind`, `bundle`, `token`, `cgID`, `min` |
+| 고정 앱 | `unit`, `position`, `kind=pinnedApp`, `bundle` |
+| 창 작업 | `unit`, `position`, `kind=task`, `bundle`, `token`, `cgID`, `min` |
 | 앱 header | 앱 이름·번들 ID·PID, 활성화 policy, hidden·finder·kept Bool |
 | 앱 admission | verdict, source, epoch 초 at 또는 `not recorded` |
 | F1 identity | `token`, active CG ID, former ID 개수, 최소화 여부 |

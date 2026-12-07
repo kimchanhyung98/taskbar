@@ -84,10 +84,10 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | 프로세스·창 수집 | `AppTracker`, `AppWindowObserver`, CG 목록, PID 세대·이벤트·주기 조정 | [창 추적](/docs/windows/tracking.md) |
 | OS 창 실행 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, Finder 창 열기 | [손쉬운 사용](/docs/windows/accessibility.md) |
 | 동작 계획·피드백 | `LifecycleActionPlanner`, `IntentPipeline`, 예상 상태·중복 요청·실행 대기 | [작업 실행](/docs/taskbar/interaction.md) |
-| 앱 소속·실행 상태 | `AppMembershipController`, 보존·시작 메뉴 저장소, `RunningApplicationStore` | [앱 보존과 배치](/docs/apps/membership.md) |
+| 앱 소속·실행 상태 | `KeptAppStore`, 보존·시작 메뉴 저장소, `RunningApplicationStore` | [앱 보존과 배치](/docs/apps/membership.md) |
 | 메신저 배지 | 기존 메신저 분류, Dock 배지 읽기 | [메신저 배지](/docs/apps/messaging.md) |
 | 일반 표시 | `StripItem`, `StripProjection`, 제목·전면 표시·흡수·필터 | [카드와 영역](/docs/taskbar/overview.md) |
-| 순서·드래그 | 순서 저장소, `DragController`, 블록 착지·교차 화면·외부 드롭 | [순서와 드래그](/docs/taskbar/ordering.md) |
+| 순서·드래그 | 순서 저장소, `DragController`, 블록 착지·교차 화면·영역별 내부 드롭 | [순서와 드래그](/docs/taskbar/ordering.md) |
 | 시작 메뉴·앱 실행 | 검색·정렬·앱 메뉴·실행 URL 선택·창 생성 대기 | [시작 메뉴](/docs/apps/drawer.md) |
 | 화면 구성 | `DisplayTopologyStore`, `TaskbarScreenOrchestrator`, 화면 귀속·이동·창 피하기 | [화면 배치](/docs/windows/displays.md) |
 | 패널 수명 | `PanelCoordinator`, 숨김 이유·입력 감시·시작 메뉴·팝업·커서·툴팁 | [패널과 자동 숨김](/docs/taskbar/panels.md) |
@@ -143,7 +143,7 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 표의 `OS`·전체 화면·권한 항목은 실제 앱·다중 화면·시스템 상태 확인 필요.
 순수 모델 테스트의 성공을 실제 AX 쓰기 성공으로 해석하지 않는 기준.
 AX·CG의 읽기 실패 처리도 동일하다고 일반화하지 않는 기준.
-외부 앱 드롭 제공자의 늦은 결과 적용 조건은 [순서·드래그](/docs/taskbar/ordering.md) 기준.
+내부 드래그의 유효 대상·취소·영역 경계는 [순서·드래그](/docs/taskbar/ordering.md) 기준.
 
 ## 완료 판정
 

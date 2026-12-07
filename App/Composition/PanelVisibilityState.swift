@@ -206,6 +206,9 @@ struct PanelVisibilityState: Equatable {
     private(set) var fullscreenTransitionGeneration: UInt64?
 
     var isVisible: Bool { hideReasons.isEmpty }
+    var isHiddenForFullscreen: Bool {
+        hideReasons.contains(.fullscreen) || hideReasons.contains(.fullscreenTransitionPending)
+    }
 
     mutating func setFullscreen(_ active: Bool) {
         setReason(.fullscreen, active: active)

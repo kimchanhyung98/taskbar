@@ -11,7 +11,7 @@ sources:
     resource: taskbar 저장소의 App/Entry/PanelCoordinator.swift
     title: 패널 초기화와 해제
   - id: setup
-    resource: taskbar 저장소의 App/Entry/PanelCoordinator+PanelSetup.swift 및 Core/Support/DockLiquidGlassConfiguration.swift
+    resource: taskbar 저장소의 App/Entry/PanelCoordinator+PanelSetup.swift 및 App/Scenes/DockGlassBackdrop.swift
     title: 패널 생성·설정·표시 순서
   - id: spaces
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Spaces.swift
@@ -28,7 +28,7 @@ sources:
 
 
   - id: tooltip
-    resource: taskbar 저장소의 App/Entry/PanelCoordinator+Tooltip.swift 및 App/Scenes/DockStripView+Hover.swift
+    resource: taskbar 저장소의 App/Entry/PanelCoordinator+Tooltip.swift 및 App/Scenes/ChipView.swift
     title: 툴팁 표시 자격과 종료
   - id: layout
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Layout.swift
@@ -49,7 +49,7 @@ sources:
 
 # 패널과 자동숨김
 
-작업표시줄 본체, 시작 버튼, 시작 메뉴와 툴팁을 서로 다른 창으로 관리하는 수명 명세.[^coordinator]
+시작 버튼을 포함한 단일 작업표시줄 본체와 별도 시작 메뉴·툴팁의 수명 명세.[^coordinator]
 시작 메뉴의 열림은 패널 표시 상태로 판단하고, 툴팁의 숨겨진 호스트는 재사용.[^drawer][^tooltip]
 화면별 단위의 수와 귀속은 [화면 배치](/docs/windows/displays.md), 전체 화면 감지·전환·Space 복구는 [전체 화면](/docs/windows/fullscreen.md)에서 정의.
 
@@ -57,18 +57,15 @@ sources:
 
 `TaskbarScreenOrchestrator`가 화면별 `PanelCoordinator`를 소유.[^orchestrator]
 각 단위는 자체 패널, 숨김 이유, 시작 메뉴 상태와 지연 타이머를 소유.[^coordinator]
-드래그 컨트롤러, 드래그 운반 패널, 포인터 감시, 메뉴 추적, 전체 화면 입력 감시와 overlay Space는 프로세스 단위로 공유.[^orchestrator]
+내부 드래그 컨트롤러, 포인터 감시, 메뉴 추적, 전체 화면 입력 감시와 overlay Space는 프로세스 단위로 공유.[^orchestrator]
 
 | 종류 | 소유와 수명 | 입력 계약 |
 |---|---|---|
-| 작업표시줄 본체 | 단위 시작 시 생성, 단위 해제 시 종료 | 카드·메뉴·크기 조절 입력 수신 |
-| 선택적 배경 패널 | 본체와 같은 표시 수명 | 마우스 입력 무시 |
-| 시작 버튼 패널 | 본체와 함께 생성·표시 | 시작 메뉴 토글과 작업표시줄 메뉴 |
+| 작업표시줄 본체 | 단위 시작 시 생성, 단위 해제 시 종료 | 고정·작업·시작 버튼·메뉴 입력 수신 |
 | 시작 메뉴 패널 | 열 때 생성하고 닫을 때 해제 | 검색·키보드·앱 선택·고정 순서 |
 | 툴팁 패널 | 최초 표시 때 생성, 닫은 뒤 재사용 | 마우스 입력 무시 |
 
 종류별 생성·재사용·입력 계약은 패널 설정과 각 표시 경로에서 적용.[^setup][^drawer][^tooltip]
-크기 조절 커서는 해당 단위가 소유하고 단위 해제 시 함께 제거.[^coordinator]
 
 ## 활성화·레벨·Space
 
@@ -77,16 +74,9 @@ sources:
 기본 레벨은 `.floating`이며, 앱 비활성화만으로 자동 숨김 처리하지 않음.[^setup]
 마우스로 패널 창 자체를 이동할 수 없으며 좌표는 조정자가 결정.[^setup]
 
-| 상황 | 레벨과 순서 |
-|---|---|
-| 본체 표시 | 배경을 본체 아래에 배치 |
-| 본체 숨김 | 본체를 먼저 내리고 배경 제거 |
-| 드래그 운반 창 | 공통 패널 계약의 운반 레벨 사용 |
-| 툴팁 표시 | 열린 시작 메뉴 이상, 종료 중인 팝업과 겹치면 그보다 한 레벨 위 |
-
-본체·배경의 표시·숨김 순서는 공통 수명 계획 적용.[^setup]
-진단용 레벨 재정의는 본체·배경·시작 버튼·시작 메뉴에 적용.[^setup]
-운반 창과 툴팁의 상대 레벨은 공통 패널 계약과 툴팁 표시 경로에서 적용.[^host][^tooltip]
+본체는 단일 패널에 배경과 모든 버튼을 포함. 별도 배경·운반 창은 없음.
+진단용 레벨 재정의는 본체와 시작 메뉴에 적용.
+툴팁은 본체 이상 레벨로 표시하고 마우스 입력은 받지 않음.[^setup][^tooltip]
 
 공통 Space 동작은 `.canJoinAllSpaces`, `.stationary`, `.ignoresCycle`, `.fullScreenAuxiliary` 조합.[^host]
 표시한 상주 패널과 겹침 패널은 사용 가능한 overlay Space에 연결.[^spaces]
@@ -94,7 +84,7 @@ sources:
 
 ## 초기 표시와 상호 배제
 
-단위 시작 시 본체와 시작 버튼의 숨겨진 상태에서 콘텐츠를 배치하고 목표 프레임을 계산한 뒤 표시.[^setup]
+단위 시작 시 숨겨진 본체에 콘텐츠를 배치하고 화면 전체 폭의 프레임을 확정한 뒤 표시.[^setup]
 그다음 상주 패널 연결과 저장소·설정 구독 수행. 시작 메뉴는 실제 열기 때 생성.[^coordinator]
 
 시작 메뉴를 여는 단위는 다른 단위의 시작 메뉴·툴팁을 닫도록 요청.[^orchestrator]
@@ -194,25 +184,17 @@ sources:
 
 메뉴 내부와 시작 버튼의 일반 클릭 외에는 바깥 누름으로 닫기.
 닫을 때 클릭 관찰자를 제거하고 콘텐츠를 분리한 뒤 패널을 닫고 자동숨김 억제 해제.
-앱 실행 수락·Escape·전체 화면·레이아웃 변경·권한 상실도 같은 종료 경로 사용.
+앱 실행 수락·Escape·전체 화면·권한 상실도 같은 종료 경로 사용.
 세부 키보드·IME·닫기 계약은 [시작 메뉴](/docs/apps/drawer.md) 참조.[^drawer]
 
 ## 툴팁의 표시와 종료
 
-작업표시줄 hover가 표현형 설정이고 레이아웃 조절 중이 아닐 때 이름 툴팁 요청 생성.[^tooltip]
-실제 표시값은 앱 이름.[^tooltip]
-구분선과 외부 드롭 자리 표시에는 이름 툴팁 없음.[^tooltip]
-내부 드래그 hover 억제, 외부 드롭 hover 또는 앱 드롭 자리 표시 중에는 hover 대상을 만들지 않음.[^tooltip]
-기존 툴팁이 있으면 내부 드래그 시작 때 닫고 같은 항목의 즉시 재표시 억제.[^drawer]
-
-유효한 요청은 별도 진입 지연 없이 표시.[^tooltip]
-기준 좌표가 비어 있거나 콘텐츠 크기가 유효하지 않으면 표시하지 않음.[^tooltip]
-기준 좌표의 중심이 현재 작업표시줄 화면 밖이면 오래된 좌표로 보고 해당 표시 중단.[^tooltip]
-호스트와 창은 재사용하고 이름이 바뀔 때 콘텐츠와 크기를 다시 계산.[^tooltip]
-다른 항목으로 이동하면 새 요청으로 교체하며, 좁은 카드 사이 간격은 hover 해석에 따라 연결.[^tooltip]
-항목 이탈 후 포인터가 본체·버튼·열린 시작 메뉴 안에 남으면 0.09초 유예 후 닫기.[^coordinator][^tooltip]
-해당 영역 밖으로 나가면 즉시 닫기.[^tooltip]
-표시 중에만 0.1초 간격 감시를 가동하여 놓친 이탈을 정리.[^tooltip]
+제목을 숨겼거나 잘렸거나 배지 문자열이 있는 작업 위에서는 전체 제목 툴팁 요청 생성.
+고정 실행 아이콘에는 앱 이름·배지의 시스템 도움말 사용.[^tooltip]
+내부 드래그 중이거나 시작 메뉴가 열려 있으면 요청 무시.
+요청의 보이는 앵커와 본체 프레임 안에 포인터가 있을 때만 패널 표시.
+다른 작업으로 이동하면 요청을 교체하고, 같은 바 안에서 이탈할 때는 0.09초 유예 후 닫기.
+표시 중에는 0.1초 감시로 놓친 이탈을 정리. 클릭으로 닫힌 항목은 포인터가 떠날 때까지 재표시 억제.[^tooltip]
 
 로컬·전역 마우스 누름은 툴팁을 닫고 같은 항목을 떠날 때까지 재표시 억제.[^tooltip]
 툴팁 종료 시 이탈 유예·감시 타이머·마우스 감시를 제거하고 창만 숨겨 재사용.[^tooltip]
@@ -228,19 +210,19 @@ sources:
 외부 접근성 쓰기로 패널의 위치·크기를 변경할 수 없도록 해당 두 속성의 쓰기 차단.[^host]
 `ManualPanelHost`는 일반 `NSView` 아래에 호스팅 뷰를 두어 콘텐츠 자연 크기가 창을 직접 변경하지 않게 함.[^host]
 콘텐츠 측정값은 호스팅 뷰에서 읽고, 창 크기 결정은 조정자가 수행.[^host]
-재배치는 이전 목표 프레임과 새 목표를 비교하며, 진행 중인 창의 중간 좌표로 중복 변경을 판단하지 않음.[^layout]
+본체는 화면의 물리 원점·전체 폭과 설정 높이를 사용. 현재 프레임이 달라질 때만 `setFrame`으로 동기 적용하고 열린 시작 메뉴도 다시 배치.[^layout]
 본체 목표 프레임이 바뀌면 이전 좌표를 쓰는 툴팁 종료.[^layout]
 
 높이와 제목 폭 변경은 공용 `TaskbarLayoutSession` 한 개로 직렬화.[^host][^orchestrator]
 새 세션 시작 전 기존 세션의 마지막 배치를 반영하고 종료.[^host]
 이전 세션 토큰의 종료·업데이트는 후속 세션에 적용하지 않음.[^host][^orchestrator]
-높이 조절은 시작한 단위, 제목 폭 조절은 설정 창 화면 우선으로 깨울 단위 선택.[^orchestrator]
+높이·제목 폭 조절 모두 설정 창 화면을 우선으로 깨울 단위 선택.[^orchestrator]
 대상이 없으면 포인터 화면, 그다음 첫 단위 사용.[^host]
 
-레이아웃 변경 시작 시 내부 드래그 취소, 툴팁 종료와 시작 메뉴 닫기 수행.[^layout]
-진행 중 프레임 효과를 끝내고 이후 변경은 콘텐츠를 동기 측정하여 애니메이션 없이 반영.[^layout]
-세션 이전에 대기열에 들어온 배치 통지는 세대가 다르면 폐기.[^host]
-세션 중 변경을 종료 뒤 일반 설정 변경으로 다시 재생하지 않음.[^host][^tests]
+레이아웃 변경 시작 시 내부 드래그 취소와 툴팁 종료 수행.
+높이 편집 동안 창 회피는 편집 시작 높이를 기준으로 판단.
+설정 적용·마지막 배치는 애니메이션 없는 공용 세션에서 처리하고, 종료된 토큰의 늦은 콜백은 거절.[^layout][^host]
+
 종료는 마지막 프레임 반영 뒤 해당 단위의 자동숨김 억제 해제.[^orchestrator][^host]
 화면 연결·해제, 표시 모드 변경과 권한 상실도 진행 중 세션 종료 경계.[^orchestrator]
 
@@ -248,7 +230,7 @@ sources:
 
 화면 구성이 바뀌면 공용 드래그와 레이아웃 세션을 종료하고 필요한 화면 단위만 유지·생성.[^orchestrator]
 남은 단위는 이전 팝업·툴팁 좌표를 폐기하고 화면 기준으로 다시 배치.[^layout]
-권한 상실 시 공용 감시와 운반 창을 먼저 정리하고 모든 단위 해제.[^orchestrator]
+권한 상실 시 공용 감시·드래그·레이아웃 세션을 먼저 정리하고 모든 단위 해제.[^orchestrator]
 단위 해제는 중복 호출 가능하며, 진행 중 조절·전체 화면 의도·시작 메뉴·팝업·툴팁과 지연을 정리.[^coordinator]
 콘텐츠 뷰를 분리한 뒤 패널을 닫아 뷰가 소유한 입력 감시도 해제.[^coordinator]
 권한 복구는 같은 조정자를 재개하는 경로가 아닌 [권한 복구](/docs/system/permissions.md)의 프로세스 재시작 경로 사용.[^coordinator]
@@ -269,12 +251,12 @@ sources:
 
 [^orchestrator]: [TaskbarScreenOrchestrator.swift](/App/Entry/TaskbarScreenOrchestrator.swift).
 [^coordinator]: [PanelCoordinator.swift](/App/Entry/PanelCoordinator.swift).
-[^setup]: [PanelCoordinator+PanelSetup.swift](/App/Entry/PanelCoordinator+PanelSetup.swift), [DockLiquidGlassConfiguration.swift](/Core/Support/DockLiquidGlassConfiguration.swift).
+[^setup]: [PanelCoordinator+PanelSetup.swift](/App/Entry/PanelCoordinator+PanelSetup.swift), [DockGlassBackdrop.swift](/App/Scenes/DockGlassBackdrop.swift).
 [^spaces]: [PanelCoordinator+Spaces.swift](/App/Entry/PanelCoordinator+Spaces.swift).
 [^visibility-state]: [PanelVisibilityState.swift](/App/Composition/PanelVisibilityState.swift), [AppSettingsStore.swift](/App/Composition/AppSettingsStore.swift).
 [^visibility]: [PanelCoordinator+Visibility.swift](/App/Entry/PanelCoordinator+Visibility.swift).
 [^drawer]: [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift).
-[^tooltip]: [PanelCoordinator+Tooltip.swift](/App/Entry/PanelCoordinator+Tooltip.swift), [DockStripView+Hover.swift](/App/Scenes/DockStripView+Hover.swift).
+[^tooltip]: [PanelCoordinator+Tooltip.swift](/App/Entry/PanelCoordinator+Tooltip.swift), [ChipView.swift](/App/Scenes/ChipView.swift).
 [^layout]: [PanelCoordinator+Layout.swift](/App/Entry/PanelCoordinator+Layout.swift).
 [^host]: [NonConstrainingPanel.swift](/App/Entry/NonConstrainingPanel.swift).
 [^geometry]: [PanelGeometry.swift](/App/Composition/PanelGeometry.swift).

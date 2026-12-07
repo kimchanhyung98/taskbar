@@ -14,7 +14,7 @@ sources:
     resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift
     title: 실제 창 자리와 스냅샷 직렬화
   - id: membership
-    resource: taskbar 저장소의 App/Composition/AppMembershipController.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
     title: 앱 보존·배치의 관계
   - id: running
     resource: taskbar 저장소의 App/Composition/RunningApplicationStore.swift 및 Core/Support/LaunchGateDecision.swift
@@ -29,7 +29,7 @@ sources:
     resource: taskbar 저장소의 App/Scenes/SettingsTab.swift 및 App/Composition/LaunchAtLoginService.swift
     title: 진단·로그인 항목 상태
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/AppMembershipInvariantTests.swift 및 LaunchGateDecisionTests.swift
+    resource: taskbar 저장소의 Tests/Unit/TaskbarPinOrderTests.swift 및 LaunchGateDecisionTests.swift
     title: 앱 소속·실행 판정의 불변 조건
 ---
 
@@ -49,7 +49,7 @@ sources:
 | 탭 그룹 | 하나의 카드로 묶는 네이티브 탭의 공통 식별 | `WindowRecord.groupID` |
 | 창 카드 | 작업표시줄에서 사용자가 클릭하는 창 항목 | `StripItem` |
 | 앱 단위 대체 기록 | 실제 창 자리가 없는 앱을 표시하기 위한 스냅샷 기록 | `app-*` ID의 `WindowRecord` |
-| 보존 앱 실행 아이콘 | 창 카드 대신 앱 실행 진입점을 제공하는 표시 항목 | `StripEntry.keptApp` |
+| 보존 앱 실행 아이콘 | 실행 여부와 독립적으로 고정 영역에 남는 앱 버튼 | `StripProjection.pinnedBundleIDs` |
 | 창 스냅샷 | 창 ID별 기록과 순서의 한 시점 상태 | `DockSnapshot` |
 | 표시 구성 | 스냅샷에 앱 배치·설정·화면 조건을 적용한 결과 | `StripProjection` |
 | 화면 귀속 | 창이 표시될 모니터의 식별 정보 | `displayUUID` |
@@ -171,16 +171,16 @@ Finder도 두 목록에 각각 고정 가능.
 
 ## 상태 계약을 확인하는 테스트
 
-`AppMembershipInvariantTests`는 공개 변경 명령을 반복 적용해도 기존 보존·배치 helper의 조합 규칙이 유지되는지 확인.
+`TaskbarPinOrderTests`는 공개 변경 명령을 반복 적용해도 기존 보존·배치 helper의 조합 규칙이 유지되는지 확인.
 `LaunchGateDecisionTests`는 새 창, 프로세스 종료·재사용, 창 없는 앱, 시간 초과의 판정 우선순위 확인.[^tests]
 이 테스트는 실제 앱별 창 생성 성공이나 화면 전환을 증명하지 않음.
 
 [^window-model]: [창 모델](/Core/Model/WindowModels.swift), [스냅샷](/Core/Model/DockSnapshot.swift).
 [^display-model]: [카드 모델](/UI/ReadModel/StripItem.swift), [표시 구성](/App/Scenes/StripProjection.swift).
 [^tracking]: [실제 창 자리와 스냅샷 생성](/Platform/AppTracking/AppTracker.swift).
-[^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift).
+[^membership]: [앱 소속 조정](/App/Composition/KeptAppStore.swift).
 [^running]: [실행 앱 상태](/App/Composition/RunningApplicationStore.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
 [^screens]: [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 배치 모델](/Core/Support/TaskbarScreenPlacement.swift).
 [^runtime-state]: [앱 실행과 예상 상태](/App/Composition/AppComposition.swift), [의도 실행 피드백](/App/Composition/IntentPipeline/IntentPipeline.swift).
 [^settings-state]: [진단 세션](/App/Scenes/SettingsTab.swift), [로그인 실행 상태](/App/Composition/LaunchAtLoginService.swift).
-[^tests]: [앱 소속 불변 조건](/Tests/Unit/AppMembershipInvariantTests.swift), [실행 대기 판단 테스트](/Tests/Unit/LaunchGateDecisionTests.swift).
+[^tests]: [앱 소속 불변 조건](/Tests/Unit/TaskbarPinOrderTests.swift), [실행 대기 판단 테스트](/Tests/Unit/LaunchGateDecisionTests.swift).

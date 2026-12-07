@@ -26,56 +26,24 @@ enum AppearanceMode: String, CaseIterable {
     }
 }
 
-/// 悬停效果档位。
-/// - `standard`：图标 36→24pt 缩放 + 下方冒出名字 + 文件夹格整块放大（原生程序坞手感）。
-/// - `quiet`：鼠标划过任务条时**完全静止**——不缩放、不移动、不冒名字、胶囊底色不提亮。
-///
-/// 两个不受本档位影响的地方（owner 2026-08-02 定）：**抽屉面板里的图标**照旧，
-/// **抽屉入口胶囊**里的四宫格照旧轻微放大——胶囊属于抽屉。
-/// 「标题太长时弹出全文浮层」在两档下都保留：它是看全被截断标题的唯一途径，且不移动任何卡片。
-///
-/// **对外只是一个勾选项**：菜单上叫「鼠标悬停显示应用名」，**勾选 = `.standard`**，
-/// 取消勾选 = `.quiet`（owner 2026-08-02 改名，原来的「悬停效果 ▸ 标准 / 安静」太抽象）。
-/// 那个名字**有意只说了一半**——取消勾选同时也停掉图标缩放和文件夹格放大；
-/// 别为了对齐名字去缩小行为范围，理由见 `Docs/27`。代码里其余地方仍按内部概念叫
-/// 「安静档」（= `.quiet` = 取消勾选），枚举保留也是为了以后可能加第三档。
-enum HoverStyle: String, CaseIterable {
-    case standard
-    case quiet
-
-    /// **默认 `.quiet`**（owner 2026-09-01 定，此前是 `.standard`）：全新装上时鼠标划过
-    /// 任务条不弹应用名气泡，只有轻微放大。老用户键里已有值，不受影响。
-    static let `default` = HoverStyle.quiet
-
-    /// 悬停是否产生**表现型**变化（名字气泡、文件夹格放大）。chip 视图统一用它做判据，
-    /// 不各自比 case；菜单的勾选态也读它（`.on` ⟺ `isExpressive`）。
-    var isExpressive: Bool { self == .standard }
-
-    /// 表现型悬停此刻是否在发生（名字气泡 / 文件夹格放大）。各 chip 共用，不各自写 `isExpressive && isHovered`。
-    func showsExpressiveHover(isHovering: Bool) -> Bool { isExpressive && isHovering }
-
-    /// 安静档的悬停反馈：整块**轻微放大**。
-    ///
-    /// **标准档恒 false**——那一档的反馈是名字气泡，owner 2026-08-17 要求标准档一个像素不变。
-    /// 加这个是因为安静档原本**一点反馈都没有**：2026-08-16 把应用名挪进气泡时顺手冻结了
-    /// chip 的悬停几何（图标不缩、药丸不让位），标准档还剩气泡，安静档就归零了。
-    ///
-    /// 形式先做过「不改尺寸的淡底色」（`Docs/27` 早年预判的那条），owner 2026-08-17 实机
-    /// 看完说「一般」，改成轻微放大。**放大在今天是安全的**：当年否掉它的理由是「改尺寸会让
-    /// 整行重排」，而那说的是把应用名写在图标下方、名字一冒出来卡就变宽的老布局；
-    /// 名字挪进气泡之后两档都不再重排，且这里用的是 `scaleEffect`（纯渲染变换，不改布局）。
-    ///
-    func showsQuietHoverFeedback(isHovering: Bool) -> Bool {
-        !isExpressive && isHovering
-    }
-}
-
-/// 用户自定义的显隐任务条快捷键（nil = 默认 ⌥⇧⌘D）。
-/// `glyphs` 在录制那一刻由 NSEvent 的字符定格（理由见 `HotKeyGlyphs`），展示端只读它。
 struct StoredHotKeyShortcut: Equatable {
     let keyCode: UInt32
     let carbonModifiers: UInt32
     let glyphs: String
+}
+
+enum TaskbarOverflowMode: String, CaseIterable, Codable {
+    case scroll
+    case menu
+
+    static let `default` = TaskbarOverflowMode.scroll
+
+    var displayName: String {
+        switch self {
+        case .scroll: return String(localized: "Horizontal scroll")
+        case .menu: return String(localized: "Overflow menu")
+        }
+    }
 }
 
 @MainActor
@@ -100,11 +68,16 @@ final class AppSettingsStore: ObservableObject {
     /// 自动隐藏**开着**时的默认档，也是 remembered 与非有限值的兜底。见上面那条 ⚠️。
     nonisolated static let defaultEnabledEdgeAutoHideDelay: Double = 0.1
 
+    @Published private(set) var titleFontSize: Int
+    @Published private(set) var taskbarTransparency: Int
+    @Published private(set) var taskbarCombineMode: TaskbarCombineMode
+    @Published private(set) var taskbarAlignment: TaskbarAlignment
+    @Published private(set) var taskbarOverflowMode: TaskbarOverflowMode
+    @Published private(set) var usesGlassBackground: Bool
+    @Published private(set) var groupTasksByApp: Bool
+    @Published private(set) var showsTaskTitles: Bool
+    @Published private(set) var marksWindowState: Bool
     @Published private(set) var launchAtLogin: Bool
-    /// Front-window bar: the running dot under the card whose window is in front stretches into a
-    /// short bar (`FrontWindowIndicatorDecision`). Off by default for everyone (owner 2026-10-16),
-    /// so it sits in `register(defaults:)` like the other plain toggles — no fresh-install seed.
-    @Published private(set) var frontWindowBar: Bool
     @Published private(set) var showsBadges: Bool
     @Published private(set) var badgeAttentionEnabled: Bool
     @Published private(set) var recentAppLimit: Int
@@ -113,14 +86,11 @@ final class AppSettingsStore: ObservableObject {
     /// 任务条尺寸档位。面板几何与条内所有 chip 尺寸都由它派生。
     @Published private(set) var dockPanelHeight: DockPanelHeight
     @Published private(set) var windowLabelWidth: WindowLabelWidth
-    @Published private(set) var fixedWindowLabelWidth: Bool
     var chipLabelSizing: ChipLabelSizing {
-        ChipLabelSizing(width: windowLabelWidth, isFixed: fixedWindowLabelWidth)
+        ChipLabelSizing(width: windowLabelWidth)
     }
     // The host brackets publication, not a later Combine delivery, so local animations cannot start.
     var layoutChangeHandler: ((TaskbarLayoutKind, () -> Void) -> Void)?
-    /// 悬停效果档位。只影响条内 chip 的悬停视觉，静息布局逐像素不变（因此无需 relayout）。
-    @Published private(set) var hoverStyle: HoverStyle
     /// 最大化窗口避让任务条（菜单「最大化窗口避开任务条」）。
     /// **全新安装播种为开，老用户维持关**（owner 2026-09-01；此前所有人默认关）——
     /// 它配的是同一轮定的「任务条默认常驻」：常驻会压住最大化窗口的底边，避让正好补上。
@@ -179,8 +149,10 @@ final class AppSettingsStore: ObservableObject {
         // remembered 键（lastEnabledDelay）不注册默认值：区分「从未写过」和「真实写过」，
         // 从未写过时由下面的播种逻辑决定，而不是静默拿到一个注册出来的假历史值。
         defaults.register(defaults: [
+            Keys.usesGlassBackground: true,
+            Keys.showsTaskTitles: true,
+            Keys.marksWindowState: true,
             Keys.launchAtLogin: false,
-            Keys.frontWindowBar: false,
             Keys.showsBadges: true,
             Keys.showRecentApps: true,
             Keys.recordsAppUsage: true,
@@ -190,8 +162,18 @@ final class AppSettingsStore: ObservableObject {
             Keys.edgeAutoHideDelay: Self.firstRunEdgeAutoHideDelay,
         ])
 
+        titleFontSize = Self.storedInteger(defaults, Keys.titleFontSize, range: 10...16, fallback: 12)
+        taskbarTransparency = Self.storedInteger(defaults, Keys.taskbarTransparency, range: 0...100, fallback: 50)
+        taskbarCombineMode =
+            TaskbarCombineMode(rawValue: defaults.string(forKey: Keys.taskbarCombineMode) ?? "") ?? .never
+        taskbarAlignment = TaskbarAlignment(rawValue: defaults.string(forKey: Keys.taskbarAlignment) ?? "") ?? .center
+        taskbarOverflowMode =
+            TaskbarOverflowMode(rawValue: defaults.string(forKey: Keys.taskbarOverflowMode) ?? "") ?? .default
+        usesGlassBackground = defaults.bool(forKey: Keys.usesGlassBackground)
+        groupTasksByApp = defaults.bool(forKey: Keys.groupTasksByApp)
+        showsTaskTitles = defaults.bool(forKey: Keys.showsTaskTitles)
+        marksWindowState = defaults.bool(forKey: Keys.marksWindowState)
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
-        frontWindowBar = defaults.bool(forKey: Keys.frontWindowBar)
         showsBadges = defaults.bool(forKey: Keys.showsBadges)
         badgeAttentionEnabled = defaults.bool(forKey: Keys.badgeAttentionEnabled)
         recentAppLimit = Self.storedInteger(defaults, Keys.recentAppLimit, range: 1...10, fallback: 5)
@@ -255,8 +237,6 @@ final class AppSettingsStore: ObservableObject {
                     ?? Double(WindowLabelWidth.default.points)
             )
         )
-        fixedWindowLabelWidth = defaults.bool(forKey: Keys.fixedWindowLabelWidth)
-        hoverStyle = HoverStyle(rawValue: defaults.string(forKey: Keys.hoverStyle) ?? "") ?? .default
         let nativeDelay = Self.sanitizedStoredDelay(
             defaults.object(forKey: Keys.nativeDockAutoHideDelay),
             fallback: Self.defaultNativeDockAutoHideDelay
@@ -284,7 +264,6 @@ final class AppSettingsStore: ObservableObject {
             lastEnabledEdgeAutoHideDelay = edgeDelay
         }
         defaults.set(Double(dockPanelHeight.points), forKey: Keys.dockPanelHeight)
-        defaults.set(hoverStyle.rawValue, forKey: Keys.hoverStyle)
         defaults.set(nativeDelay, forKey: Keys.nativeDockAutoHideDelay)
         defaults.set(lastEnabledNativeDockAutoHideDelay, forKey: Keys.nativeDockAutoHideLastEnabledDelay)
         defaults.set(edgeDelay, forKey: Keys.edgeAutoHideDelay)
@@ -306,14 +285,6 @@ final class AppSettingsStore: ObservableObject {
         changeLayout(.labelWidth) {
             windowLabelWidth = value
             defaults.set(Double(value.points), forKey: Keys.windowLabelWidth)
-        }
-    }
-
-    func setFixedWindowLabelWidth(_ value: Bool) {
-        guard fixedWindowLabelWidth != value else { return }
-        changeLayout(.labelWidth) {
-            fixedWindowLabelWidth = value
-            defaults.set(value, forKey: Keys.fixedWindowLabelWidth)
         }
     }
 
@@ -371,6 +342,62 @@ final class AppSettingsStore: ObservableObject {
         guard recordsAppUsage != value else { return }
         recordsAppUsage = value
         defaults.set(value, forKey: Keys.recordsAppUsage)
+    }
+
+    func setTitleFontSize(_ value: Int) {
+        let clamped = min(max(value, 10), 16)
+        guard titleFontSize != clamped else { return }
+        titleFontSize = clamped
+        defaults.set(clamped, forKey: Keys.titleFontSize)
+    }
+
+    func setTaskbarTransparency(_ value: Int) {
+        let clamped = min(max(value, 0), 100)
+        guard taskbarTransparency != clamped else { return }
+        taskbarTransparency = clamped
+        defaults.set(clamped, forKey: Keys.taskbarTransparency)
+    }
+
+    func setTaskbarCombineMode(_ value: TaskbarCombineMode) {
+        guard taskbarCombineMode != value else { return }
+        taskbarCombineMode = value
+        defaults.set(value.rawValue, forKey: Keys.taskbarCombineMode)
+    }
+
+    func setTaskbarAlignment(_ value: TaskbarAlignment) {
+        guard taskbarAlignment != value else { return }
+        taskbarAlignment = value
+        defaults.set(value.rawValue, forKey: Keys.taskbarAlignment)
+    }
+
+    func setTaskbarOverflowMode(_ value: TaskbarOverflowMode) {
+        guard taskbarOverflowMode != value else { return }
+        taskbarOverflowMode = value
+        defaults.set(value.rawValue, forKey: Keys.taskbarOverflowMode)
+    }
+
+    func setUsesGlassBackground(_ value: Bool) {
+        guard usesGlassBackground != value else { return }
+        usesGlassBackground = value
+        defaults.set(value, forKey: Keys.usesGlassBackground)
+    }
+
+    func setGroupTasksByApp(_ value: Bool) {
+        guard groupTasksByApp != value else { return }
+        groupTasksByApp = value
+        defaults.set(value, forKey: Keys.groupTasksByApp)
+    }
+
+    func setShowsTaskTitles(_ value: Bool) {
+        guard showsTaskTitles != value else { return }
+        showsTaskTitles = value
+        defaults.set(value, forKey: Keys.showsTaskTitles)
+    }
+
+    func setMarksWindowState(_ value: Bool) {
+        guard marksWindowState != value else { return }
+        marksWindowState = value
+        defaults.set(value, forKey: Keys.marksWindowState)
     }
 
     func setShowsBadges(_ value: Bool) {
@@ -474,18 +501,6 @@ final class AppSettingsStore: ObservableObject {
             carbonModifiers: UInt32(modifiers),
             glyphs: glyphs
         )
-    }
-
-    func setHoverStyle(_ value: HoverStyle) {
-        guard hoverStyle != value else { return }
-        hoverStyle = value
-        defaults.set(value.rawValue, forKey: Keys.hoverStyle)
-    }
-
-    func setFrontWindowBar(_ value: Bool) {
-        guard frontWindowBar != value else { return }
-        frontWindowBar = value
-        defaults.set(value, forKey: Keys.frontWindowBar)
     }
 
     /// Seeds "lift maximized windows clear of the taskbar" to on for a fresh install (owner 2026-09-01).
@@ -677,18 +692,25 @@ final class AppSettingsStore: ObservableObject {
 }
 
 private enum Keys {
+    static let titleFontSize = "io.github.kimchanhyung98.taskbar.titleFontSize"
+    static let taskbarTransparency = "io.github.kimchanhyung98.taskbar.taskbarTransparency"
+    static let taskbarCombineMode = "io.github.kimchanhyung98.taskbar.taskbarCombineMode"
+    static let taskbarAlignment = "io.github.kimchanhyung98.taskbar.taskbarAlignment"
+    static let taskbarOverflowMode = "io.github.kimchanhyung98.taskbar.taskbarOverflowMode"
+    static let usesGlassBackground = "io.github.kimchanhyung98.taskbar.usesGlassBackground"
+    static let groupTasksByApp = "io.github.kimchanhyung98.taskbar.groupTasksByApp"
+    static let showsTaskTitles = "io.github.kimchanhyung98.taskbar.showsTaskTitles"
+    static let marksWindowState = "io.github.kimchanhyung98.taskbar.marksWindowState"
+
     static let recentAppLimit = "io.github.kimchanhyung98.taskbar.recentAppLimit"
     static let showRecentApps = "io.github.kimchanhyung98.taskbar.showRecentApps"
     static let recordsAppUsage = "io.github.kimchanhyung98.taskbar.recordsAppUsage"
     static let launchAtLogin = "io.github.kimchanhyung98.taskbar.launchAtLogin"
-    static let frontWindowBar = "io.github.kimchanhyung98.taskbar.frontWindowBar"
     /// Continuous bar height in points (since the drag-to-resize release).
     static let dockPanelHeight = "io.github.kimchanhyung98.taskbar.dockPanelHeight"
     static let windowLabelWidth = "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"
-    static let fixedWindowLabelWidth = "io.github.kimchanhyung98.taskbar.windowLabelWidth.fixed"
     /// Legacy four-tier raw string. **Read once for migration, never written or removed.**
     static let dockSize = "io.github.kimchanhyung98.taskbar.dockSize"
-    static let hoverStyle = "io.github.kimchanhyung98.taskbar.hoverStyle"
     /// system / light / dark. Missing key = system.
     /// The pre-glass `io.github.kimchanhyung98.taskbar.appearanceMode` is an orphan and stays one: never read,
     /// written or removed — a choice made for that older look is not carried over.

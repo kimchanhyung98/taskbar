@@ -137,8 +137,6 @@ final class SettingsCoordinator: ObservableObject {
         store.setWindowLabelWidth(width)
     }
 
-    func setFixedWindowLabelWidth(_ fixed: Bool) { store.setFixedWindowLabelWidth(fixed) }
-
     // MARK: 登录项
 
     /// 返回 false 表示结果已经过期或任务被取消，调用方不得用它刷新在屏 UI。

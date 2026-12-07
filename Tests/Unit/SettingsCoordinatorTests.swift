@@ -34,48 +34,46 @@ final class SettingsCoordinatorTests: XCTestCase {
         var body: some View {
             WindowChipTitleLabel(
                 title: String(repeating: "window title ", count: 20),
-                color: .primary,
-                scale: 1,
-                sizing: store.chipLabelSizing,
-                chipID: "input-probe"
+                fontSize: CGFloat(store.titleFontSize),
+                width: ChipPillMetrics.labelWidth(scale: 1, sizing: store.chipLabelSizing),
+                color: .primary
+            )
+            .frame(
+                width: ChipPillMetrics.slotWidth(
+                    showsTitle: store.showsTaskTitles,
+                    scale: 1,
+                    sizing: store.chipLabelSizing
+                )
             )
         }
     }
 
-    func testAllFiveWidthInputsCommitMeasuredFinalGeometryBeforeReturning() {
+    func testWidthInputsCommitMeasuredSlotWidthBeforeReturning() {
         let store = makeStore()
         let coordinator = makeCoordinator(store: store)
         let session = TaskbarLayoutSession()
-        let presentation = PanelHeightResizePresentation()
         let panel = NonConstrainingPanel(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        let content = NSHostingView(
-            rootView: WidthProbe(store: store)
-                .modifier(PanelHeightResizeModifier(presentation: presentation))
-        )
+        let content = NSHostingView(rootView: WidthProbe(store: store))
         let host = ManualPanelHost(contentView: content, in: panel)
         defer { panel.close() }
         host.layoutContent()
-        session.prepare = {
-            presentation.kind = $0
-            host.layoutContent()
-        }
+        session.prepare = { _ in host.layoutContent() }
         session.commit = {
             host.layoutContent()
             XCTAssertEqual(host.fittingSize.width, store.windowLabelWidth.points)
         }
-        session.release = { _ in presentation.kind = nil }
         store.layoutChangeHandler = { session.change($0, mutation: $1) }
         coordinator.layoutSessionBeginHandler = { session.begin($0) }
         coordinator.layoutSessionEndHandler = { session.end(token: $0) }
         coordinator.layoutSessionAcceptsHandler = { session.accepts($0, kind: $1) }
 
         let token = coordinator.beginWindowLabelWidthEditing()
-        for width: CGFloat in [40, 100, 240] {
+        for width: CGFloat in [100, 180, 260] {
             coordinator.setWindowLabelWidth(WindowLabelWidth(clamping: width), token: token)
             XCTAssertEqual(host.fittingSize.width, width)
         }
@@ -103,12 +101,9 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.windowLabelWidth.points, 179)
         XCTAssertEqual(host.fittingSize.width, store.windowLabelWidth.points)
 
-        coordinator.setFixedWindowLabelWidth(true)
-        XCTAssertTrue(store.fixedWindowLabelWidth)
         XCTAssertEqual(host.fittingSize.width, store.windowLabelWidth.points)
         coordinator.setWindowLabelWidth(.default)
-        XCTAssertEqual(host.fittingSize.width, 140)
-        XCTAssertTrue(store.fixedWindowLabelWidth)
+        XCTAssertEqual(host.fittingSize.width, 171)
         XCTAssertNil(session.active)
     }
 
@@ -145,7 +140,7 @@ final class SettingsCoordinatorTests: XCTestCase {
             committed.append(store.dockPanelHeight)
         }
 
-        let heights = [63, 32, 120, 54].map { DockPanelHeight(clamping: CGFloat($0)) }
+        let heights = [24, 32, 48, 30].map { DockPanelHeight(clamping: CGFloat($0)) }
         for (index, height) in heights.enumerated() {
             coordinator.setTaskbarHeight(height)
             XCTAssertEqual(store.dockPanelHeight, height)

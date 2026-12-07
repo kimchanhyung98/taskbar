@@ -5,11 +5,9 @@ import QuartzCore
 import SwiftUI
 import os
 
-// PanelCoordinator · 显隐：多屏悬停切屏、边缘自动隐藏 / 唤醒、可见性状态机的应用。
-// 2026-09-05 从 PanelCoordinator.swift 按 extension 拆出，只搬不改。
 extension PanelCoordinator {
-    /// 화면별·고정·주 화면 모드의 대상 화면 결정.
-    func resolvedPinnedScreen() -> NSScreen? {
+    /// 화면별·고정·주 화면 모드의 대상 화면 결정. 포인터 모드의 화면 이동은 하단 감지가 담당.
+    func resolvedPlacementScreen() -> NSScreen? {
         unitPlacement.resolvedScreen(
             placement: settingsStore.taskbarScreenPlacement,
             screens: NSScreen.screens,
@@ -17,8 +15,7 @@ extension PanelCoordinator {
         )
     }
 
-    // 鼠标移动监视器（安装 / 节流 / 菜单跟踪期间挂起）整体在编排层 `TaskbarScreenOrchestrator`：
-    // 全进程一套，回调转发给每个单元的 `pollMousePosition()`。单元只保留探测与武装逻辑。
+    // 마우스 이동 관찰과 이벤트 빈도 제어는 모든 작업표시줄이 하나의 화면 관리자를 공유.
 
     func logScreenMap() {
         let screens = NSScreen.screens
@@ -31,7 +28,7 @@ extension PanelCoordinator {
         }
     }
 
-    /// 每次（节流后的）鼠标移动都进这里，由编排层转发。别的屏上的移动在 `handleBottomEdgeProbe` 廉价早退。
+    /// 포인터가 있는 화면과 하단 진입 여부에 따라 깨우기·화면 이동·유휴 숨김을 갱신.
     func pollMousePosition() {
         let mouse = NSEvent.mouseLocation
         let screens = NSScreen.screens
@@ -66,7 +63,7 @@ extension PanelCoordinator {
         if Self.hoverVerboseLogging {
             let panelScreenIdx =
                 dockPanel.map { p -> String in
-                    let ps = panelCurrentScreen(panel: p)
+                    guard let ps = panelCurrentScreen(panel: p) else { return "?" }
                     return screens.firstIndex(of: ps).map { "\($0)" } ?? "?"
                 } ?? "nil"
             if let s = curScreen, let idx = curScreenIdx {
@@ -90,9 +87,10 @@ extension PanelCoordinator {
         hoverSwitchTargetScreen = nil
     }
 
+    /// 지연 중에 화면·모드가 바뀌었으면 이동을 취소하고 확정한 화면에서만 깨우기 예약.
     private func commitHoverSwitch() {
         hoverSwitchTimer = nil
-        // 保险：350ms dwell 窗口内设置可能翻到固定档，武装时的判定已过期。
+        // 마우스가 머문 동안 고정 화면 설정이 바뀌었을 수 있으므로 다시 확인.
         guard hoverScreenSwitchingEnabled else {
             hoverSwitchTargetScreen = nil
             return
@@ -102,27 +100,22 @@ extension PanelCoordinator {
             return
         }
         hoverSwitchTargetScreen = nil
-        // Confirm the cursor is still on the target screen (it may have left within the last poll gap).
+        // 마지막 포인터 관찰 뒤 화면을 벗어났을 수 있어 이동 직전에 위치 확인.
         guard targetScreen.frame.contains(NSEvent.mouseLocation) else { return }
-        let panelScreen = panelCurrentScreen(panel: panel)
-        guard targetScreen != panelScreen else { return }  // panel already moved (e.g. screenParametersChanged)
+        guard let panelScreen = panelCurrentScreen(panel: panel), targetScreen != panelScreen else { return }
         let screens = NSScreen.screens
         let fromIdx = screens.firstIndex(of: panelScreen).map { "\($0)" } ?? "?"
         let toIdx = screens.firstIndex(of: targetScreen).map { "\($0)" } ?? "?"
-        let actualWidth =
-            PanelGeometry.dockTargetFrame(
-                contentWidth: lastDesiredWidth,
-                on: Self.screenGeometry(targetScreen),
-                metrics: layoutMetrics
-            ).width - Self.shadowPadding * 2
+        let actualWidth = targetScreen.frame.width
         dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
-        layoutPanels(contentWidth: lastDesiredWidth, on: targetScreen, animated: false)
+        layoutPanels(on: targetScreen)
         hoverLogger.info(
             "switch toScreen=\(toIdx, privacy: .public) name=\(targetScreen.localizedName, privacy: .public) actualWidth=\(actualWidth, privacy: .public) fromScreen=\(fromIdx, privacy: .public)"
         )
         armEdgeWakeIfNeeded(on: targetScreen, requiresHotZone: false)
     }
 
+    /// 다른 화면의 하단 진입은 포인터 추적 모드에서만 화면 이동을 예약.
     private func handleBottomEdgeProbe(screen: NSScreen?, inHotZone: Bool) {
         guard let screen, let panel = dockPanel else {
             cancelHoverSwitch()
@@ -132,13 +125,14 @@ extension PanelCoordinator {
 
         let panelScreen = panelCurrentScreen(panel: panel)
         if screen != panelScreen {
-            // 固定到某屏：别的屏的底边热区什么都不武装——dwell 计时器根本不该起。
+            // 고정 화면 모드에서는 다른 화면 가장자리에서 화면 전환 타이머를 시작하지 않음.
             guard hoverScreenSwitchingEnabled else {
                 cancelEdgeWake()
                 cancelHoverSwitch()
                 return
             }
             cancelEdgeWake()
+            // 한 번 하단에 진입한 뒤에는 같은 화면 안에서 포인터를 올려도 이동 대기 유지.
             if hoverSwitchTargetScreen == screen {
                 return
             }
@@ -146,7 +140,7 @@ extension PanelCoordinator {
                 hoverSwitchTimer?.invalidate()
                 hoverSwitchTargetScreen = screen
                 let timer = Timer(timeInterval: Self.hoverSwitchDwell, repeats: false) { [weak self] _ in
-                    Task { @MainActor [weak self] in self?.commitHoverSwitch() }
+                    MainActor.assumeIsolated { self?.commitHoverSwitch() }
                 }
                 RunLoop.main.add(timer, forMode: .common)
                 hoverSwitchTimer = timer
@@ -164,20 +158,20 @@ extension PanelCoordinator {
         }
     }
 
-    /// Taskbar菜单开着时停掉边缘自动隐藏，否则空闲计时照跑、任务条会从菜单底下缩掉。
+    /// 메뉴 조작 중에는 가장자리 자동 숨김을 보류.
     func setTaskbarMenuOpen(_ open: Bool) {
+        if open { dismissWindowTitleTooltip(suppressCurrentUntilExit: true) }
         setAutoHideInhibitor(.taskbarMenuOpen, active: open)
-        resizeCursorMenuVisibilityChanged(open)
     }
 
-    var isTaskbarMenuOpen: Bool { visibilityState.autoHideInhibitors.contains(.taskbarMenuOpen) }
-
+    /// 억제 집합이 바뀐 경우에만 현재 패널의 숨김 사유와 타이머를 재평가.
     func setAutoHideInhibitor(_ inhibitor: EdgeAutoHideInhibitor, active: Bool) {
         let before = visibilityState
         visibilityState.setInhibitor(inhibitor, active: active)
         if visibilityState != before { reconcilePanelVisibility() }
     }
 
+    /// 전체 화면과 조작 억제를 반영한 뒤 깨우기·유휴 숨김 중 필요한 타이머만 예약.
     func reconcilePanelVisibility() {
         edgeIdleHideTimer?.invalidate()
         edgeIdleHideTimer = nil
@@ -188,10 +182,7 @@ extension PanelCoordinator {
 
         if edgeDelay == AppSettingsStore.neverHideDelay {
             cancelEdgeWake()
-        } else if visibilityState.autoHideInhibitors.isEmpty,
-            !visibilityState.hideReasons.contains(.fullscreen),
-            !visibilityState.hideReasons.contains(.fullscreenTransitionPending)
-        {
+        } else if visibilityState.autoHideInhibitors.isEmpty, !visibilityState.isHiddenForFullscreen {
             if visibilityState.hideReasons.contains(.edgeAutoHide) {
                 if EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: edgeDelay),
                     let screen = screenContainingMouse(),
@@ -211,6 +202,7 @@ extension PanelCoordinator {
         applyPanelVisibility()
     }
 
+    /// 포인터가 바나 메뉴로 돌아오면 유휴 숨김 대기를 취소.
     private func updateEdgeIdleTimerFromMouse() {
         guard EdgeAutoHideRuntimeRules.canArmIdleHide(state: visibilityState, delay: settingsStore.edgeAutoHideDelay)
         else { return }
@@ -230,12 +222,13 @@ extension PanelCoordinator {
             return
         }
         let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.edgeIdleHideTimerFired() }
+            MainActor.assumeIsolated { self?.edgeIdleHideTimerFired() }
         }
         RunLoop.main.add(timer, forMode: .common)
         edgeIdleHideTimer = timer
     }
 
+    /// 대기 중 조건이 달라졌을 수 있어 타이머 만료 시 포인터 위치와 억제 상태를 재확인.
     private func edgeIdleHideTimerFired() {
         edgeIdleHideTimer = nil
         guard EdgeAutoHideRuntimeRules.canArmIdleHide(state: visibilityState, delay: settingsStore.edgeAutoHideDelay),
@@ -245,6 +238,7 @@ extension PanelCoordinator {
         reconcilePanelVisibility()
     }
 
+    /// 현재 패널의 화면에만 깨우기 예약. 화면 이동에서 시작한 대기는 일반 하단 대기보다 우선.
     private func armEdgeWakeIfNeeded(on screen: NSScreen, requiresHotZone: Bool = true) {
         // 固定到某屏：唤醒探测只认**面板实际所在的屏**（不是存的固定屏——固定屏被拔、
         // 条落在回退屏时，回退屏照常唤醒）。这里是所有武装路径的单一咽喉，
@@ -273,9 +267,10 @@ extension PanelCoordinator {
         edgeWakeTimer = timer
     }
 
+    /// 예약한 화면·위치·설정이 모두 유효할 때만 가장자리 숨김을 해제.
     private func edgeWakeTimerFired() {
         edgeWakeTimer = nil
-        guard let screen = edgeWakeTargetScreen,
+        guard let screen = edgeWakeTargetScreen, currentScreen == screen,
             edgeWakeShouldStillFire(on: screen),
             EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: settingsStore.edgeAutoHideDelay)
         else {
@@ -285,11 +280,6 @@ extension PanelCoordinator {
         }
         edgeWakeTargetScreen = nil
         edgeWakeRequiresHotZone = true
-        // 顺带搬屏只属于跟随鼠标档；固定档下武装已被上面的咽喉拦住，这里再挡一道
-        // arm 与 fire 之间屏幕集合变化的漂移。
-        if hoverScreenSwitchingEnabled, let panel = dockPanel, panelCurrentScreen(panel: panel) != screen {
-            layoutPanels(contentWidth: lastDesiredWidth, on: screen, animated: false)
-        }
         visibilityState.setEdgeAutoHidden(false)
         reconcilePanelVisibility()
     }
@@ -308,68 +298,70 @@ extension PanelCoordinator {
         return screen.frame.contains(NSEvent.mouseLocation)
     }
 
+    /// 논리적 표시 상태가 달라질 때만 패널과 부속 창의 실제 표시 상태를 변경.
     func applyPanelVisibility() {
         guard !isSuspendedForPermissionLoss else { return }
         let shouldShow = visibilityState.isVisible
         guard shouldShow != panelsAreVisible else { return }
-        noteVisibilityChange(visible: shouldShow, source: diagnosticFullscreenSource)
-        // 角标轮询的零感知门控跟着任务条逻辑显隐走（编排层按「任一单元可见」合并）；恢复时 BadgeStore 会立即读一次。
-        onLogicalVisibilityChanged?(shouldShow)
         if Self.edgeHoverTraceEnabled { logEdgeHoverTrace(shouldShow: shouldShow) }
         if shouldShow {
-            // 全屏之后的回归淡入（owner 2026-08-30：硬弹出 vs 原生的入场动画）。
-            // 只给「因全屏藏过」的揭示做，边缘自动隐藏的唤出保持原来的即时手感。
+            setPanelsLogicallyVisible(true)
+            // 전체 화면 종료로 나타나는 패널에만 페이드인 적용. 가장자리 입력은 즉시 반영.
             let fadeIn = lastHideWasForFullscreen
             lastHideWasForFullscreen = false
-            let fadingPanels = [dockGlassBackgroundPanel, dockPanel, capsulePanel].compactMap { $0 }
+            let fadingPanels = allSpacesPanels
             if fadeIn { for panel in fadingPanels { panel.alphaValue = 0 } }
-            orderDockSurfaceFront()
-            capsulePanel?.orderFrontRegardless()
-            if startMenu.isOpen { startMenu.panel?.orderFrontRegardless() }
-            // 实测 orderOut/orderFront 不掉私有空间成员资格，这里只是一次读回；掉了才真的补。
+            dockPanel?.orderFrontRegardless()
+            // 표시 전환으로 데스크톱 소속을 잃은 경우에만 복구.
             pinResidentPanelsIfNeeded()
             if fadeIn {
                 NSAnimationContext.runAnimationGroup { ctx in
-                    // 0.32s + ease-out（owner 2026-08-31「淡入再缓一些、更柔和」）：
-                    // 前半段就明显可见（感知上更及时），收尾轻。淡出维持 0.15s 不动。
                     ctx.duration = 0.32
                     ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     for panel in fadingPanels { panel.animator().alphaValue = 1 }
                 }
             }
-            // 藏起来的这段时间里可能有全屏空间被销毁，系统会顺手把面板从别的桌面上摘掉
-            // （issue #19）。健康时这里只是一次 SkyLight 读，不做任何事。
+            // 패널을 숨기는 동안 전체 화면 Space가 사라졌을 수 있으므로 데스크톱 소속을 확인.
             repairAllSpacesMembershipIfNeeded()
         } else {
-            lastHideWasForFullscreen = visibilityState.hideReasons.contains(.fullscreen)
-            if lastHideWasForFullscreen { closeStartMenu() }
-            dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
-            orderDockSurfaceOut()
-            capsulePanel?.orderOut(nil)
-            // 淡入若被中途打断，alpha 可能停在半路；藏着的时候归 1，下次显示不带残值。
-            for panel in [dockGlassBackgroundPanel, dockPanel, capsulePanel] { panel?.alphaValue = 1 }
+            orderOutTaskbarPanels()
         }
     }
 
-    func noteVisibilityChange(visible: Bool, source: String) {
+    func closeTaskbarAccessories() {
+        closeStartMenu()
+        dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
+    }
+
+    func orderOutTaskbarPanels() {
+        // 시작 메뉴를 닫으면 숨김 억제가 풀려 표시 상태 재평가 가능.
+        setPanelsLogicallyVisible(false)
+        closeTaskbarAccessories()
+        dockPanel?.orderOut(nil)
+        dockPanel?.alphaValue = 1
+    }
+
+    /// Space 페이드 시작과 패널 숨김 사이의 중복 상태 알림 방지.
+    func setPanelsLogicallyVisible(_ visible: Bool) {
+        if !visible { lastHideWasForFullscreen = visibilityState.isHiddenForFullscreen }
+        guard panelsAreVisible != visible else { return }
         DiagnosticVisibilityRecorder.shared.noteVisibilityChange(
             unit: stripSurfaceID,
             screen: currentScreen.flatMap { DisplayIdentity.uuidString(for: $0) } ?? fixedUnitDisplayUUID ?? "?",
             previousVisible: panelsAreVisible,
             visible: visible,
             reasons: visibilityState.hideReasons,
-            source: source
+            source: diagnosticFullscreenSource
         )
         panelsAreVisible = visible
+        onLogicalVisibilityChanged?(visible)
     }
 
-    /// `DOCK_EDGEHOVER_TRACE=1` 时每次实际 SHOW/HIDE 切换打一行：单调时钟（`CACurrentMediaTime`，
-    /// 不受墙钟调整影响，用于量切换间隔）+ 鼠标坐标 + 是否在底边热区 + 是否在任务条/胶囊矩形内 +
-    /// 当前唤醒延迟设置——足够从这一行日志本身看出"为什么"切换，而不只是"切换了"。
+    /// 실제 표시 전환 시 단조 시각, 포인터 위치, 가장자리 감지 결과와 지연 설정을 함께 기록.
     private func logEdgeHoverTrace(shouldShow: Bool) {
         let mouse = NSEvent.mouseLocation
-        let inHotZone = dockPanel.map { isMouseInBottomHotZone(on: panelCurrentScreen(panel: $0)) } ?? false
-        let inPanelRect = (dockPanel?.frame.contains(mouse) ?? false) || (capsulePanel?.frame.contains(mouse) ?? false)
+        let inHotZone = currentScreen.map(isMouseInBottomHotZone(on:)) ?? false
+        let inPanelRect = dockPanel?.frame.contains(mouse) ?? false
         print(
             String(
                 format: "[edgehover] %@ t=%.4f mouse=(%.1f,%.1f) hotZone=%@ panelRect=%@ delay=%.2f reasons=%@",
@@ -396,20 +388,14 @@ extension PanelCoordinator {
         return mouse.y - screen.frame.minY <= Self.hoverHotZone
     }
 
+    /// 바와 열린 시작 메뉴를 상호작용 영역으로 계산하고 유한 깨우기 지연에서는 하단 가장자리도 포함.
     func isMouseOutsideInteractivePanels() -> Bool {
         let mouse = NSEvent.mouseLocation
         if let dock = dockPanel, dock.frame.contains(mouse) { return false }
-        if let capsule = capsulePanel, capsule.frame.contains(mouse) { return false }
-        if startMenu.isOpen, let drawer = startMenu.panel,
-            drawer.frame.contains(mouse)
-        {
-            return false
-        }
-        // 唤醒热区贯穿整条屏幕底边，比居中的任务条/胶囊窄矩形宽得多；停在热区内但任务条范围外
-        // 若判"已离开"会立刻武装 idle-hide，与刚触发的唤醒反复打架（唤醒→隐藏→唤醒…闪烁）。
-        // 只在有限唤醒延迟下才压住——999/-1 两种模式没有这种打架，不该额外改变行为（见规则注释）。
+        if startMenu.isOpen, startMenu.panel?.frame.contains(mouse) == true { return false }
+        // 유한한 깨우기 지연을 사용할 때는 하단 가장자리에서 대기 중인 숨김과 깨우기가 충돌하지 않게 처리.
         if EdgeAutoHideRuntimeRules.bottomHotZoneSuppressesIdleHide(delay: settingsStore.edgeAutoHideDelay),
-            let dock = dockPanel, isMouseInBottomHotZone(on: panelCurrentScreen(panel: dock))
+            let screen = currentScreen, isMouseInBottomHotZone(on: screen)
         {
             return false
         }

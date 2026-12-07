@@ -1,60 +1,34 @@
 import Foundation
 
-/// 任务条拖动重排 · A 路线（会话内防打乱）的**显示顺序状态层**，只管主任务条的
-/// **实时窗口区**（live zone）。持有一串 chip id 的顺序；每次渲染用 `reconciled(current:)`
-/// 与「当前还活着的 chip」对账（已有保序、新窗口进末尾、真关闭丢弃），拖动用 `move` 改顺序。
-///
-/// 边界：消息固定区的顺序归 `MessagingAppStore` 自己管，本 store **只管 live 区、绝不跨界**。
-/// 排序原语在 `StripOrdering`（`UI/ReadModel/StripItem.swift`），本类只是它的有状态壳。
-///
-/// 落盘分两层，**不做**仿 Dock 的跨关闭布局恢复：
-/// - **同一开机周期**（`stripLiveOrder` + `stripLiveOrderBootTime`）：精确 chip 顺序，主键是
-///   `tabgrp-*` 稳定座位 token + kept 应用的 `app-*`。开机时间变了（=重启过机器，cgWindowID
-///   会重排/复用）这份整份不认，**跨开机绝不接管任何 chip id**。
-/// - **跨机器重启**（`stripKeptAppOrderV1`）：只存普通 kept 应用的 bundleID 排名。它不是
-///   「冷启动重排一次」的模式，而是喂给 `StripOrdering.reconcile` 的一条**常驻落位规则**——
-///   无位置记忆的卡按名次落位，晚到的窗口一样适用（理由见 `stableKeptRanks` 与 AGENTS）。
-///
-/// 消息区和抽屉的顺序仍归各自的 order store，本类只管 live 区、绝不跨界。
+/// 전체 화면의 작업 순서를 기억. 고정 아이콘의 순서는 KeptAppStore가 별도 관리.
 @MainActor
 final class StripOrderStore: ObservableObject {
     @Published private(set) var liveOrder: [String] = []
+    @Published private(set) var groupedLiveOrder: [String] = []
     @Published private(set) var stableKeptAppOrder: [String] = []
 
     private let orderKey = "stripLiveOrder"
+    private let groupedOrderKey = "stripGroupedLiveOrder"
     private let bootKey = "stripLiveOrderBootTime"
     private let stableKeptOrderKey = "stripKeptAppOrderV1"
-    /// 本次开机时间（秒）。开机周期内不变，缓存一次即可。
     private let bootTime: Int
 
-    /// 位置记忆粘性（slice ①）。一个 chip id 从当前快照里**短暂消失**时（Safari 偶发 AX 漏读、
-    /// 标签组锚点迁移等），不立刻把它从记忆顺序里删掉——记下消失时刻，grace 内仍当它「在场」
-    /// 保住 rank，只是显示层不渲染它（`reconciled` 用真实 current 过滤）。超过 grace 仍没返场
-    /// 才真丢弃。这样闪断回来的卡接回原位，而不是被当新卡甩到同 app 同伴右边。
+    /// 잠시 사라진 슬롯은 유예 시간 동안 순서 계산의 기준점으로만 사용.
     private var absentSince: [String: Date] = [:]
     private static let rankRetentionGrace: TimeInterval = 5.0
 
-    /// 粘性 id→appKey 记忆。窗口消失后 appKeyOf 映射即丢，占位 app-* 会因找不到同伴跳尾。
-    /// 每次 sync 合并传入的 appKeyOf；淘汰时机 = sync 尾部、liveOrder 更新之后，只保留
-    /// current ∪ liveOrder 内的键——宽限中的 id 仍在 liveOrder 里，键不会被误删。
+    /// 창과 앱 대체 슬롯 사이의 전환도 같은 앱의 기존 위치를 계승.
     private var stickyAppKeys: [String: String] = [:]
-
-    /// 抽屉拖回任务条·精确落点的**外部块暂存**。转正那帧窗口卡还没进 live 区（`drawerStore.remove`
-    /// 要下一轮才放回），拿不到卡 id；故只记 `bundleID + 目标`，卡 id 在下一次 `sync` 里用 `appKeyOf`
-    /// 现解析、`movingBlock` 落子，解析出的 id 回填 `boundIDs` 供撤销精确清除。
-    private var externalBlock: (bundleID: String, target: String?, after: Bool, boundIDs: [String])?
 
     private let defaults: UserDefaults
     private let now: () -> Date
-    private let keptIDsProvider: () -> Set<String>
     private let stableKeptOrderProvider: () -> [String]
     private let inventoryLog: WindowInventoryAnomalyLog
     private var lastProjectionSample: InventoryOrderProjectionSample?
 
-    /// 诊断载荷该不该构造。调用方在建 `InventoryOrderProjectionSample` 之前先问一句——
-    /// 那份载荷含整份 appKey 字典，日志关着时构造它纯属白干（`AppTracker` 同款写法）。
     var isInventoryLogEnabled: Bool { inventoryLog.isEnabled }
 
+    /// 앱별 저장 순위는 유지하고 창별 순서는 동일한 부팅 세션에서만 복원.
     init(
         defaults: UserDefaults = .standard,
         now: @escaping () -> Date = Date.init,
@@ -65,13 +39,13 @@ final class StripOrderStore: ObservableObject {
     ) {
         self.defaults = defaults
         self.now = now
-        self.keptIDsProvider = keptIDsProvider
         self.stableKeptOrderProvider = stableKeptOrderProvider ?? { Array(keptIDsProvider()).sorted() }
         self.inventoryLog = inventoryLog
         bootTime = bootTimeProvider()
 
         let eligibleOrder = self.stableKeptOrderProvider()
         let eligible = Set(eligibleOrder)
+        // 기존 앱 순위가 있으면 남은 앱을 보존하고 새 고정 앱만 끝에 추가.
         if defaults.object(forKey: stableKeptOrderKey) != nil {
             let stored = defaults.stringArray(forKey: stableKeptOrderKey) ?? []
             var cleaned = Self.cleanedStableOrder(stored, eligible: eligible)
@@ -80,6 +54,7 @@ final class StripOrderStore: ObservableObject {
             stableKeptAppOrder = cleaned
             if cleaned != stored { defaults.set(cleaned, forKey: stableKeptOrderKey) }
         } else {
+            // 이전 앱 대체 슬롯의 순위로 초기 앱 순서를 구성하고 현재 고정 앱만 유지.
             let legacyApps = (defaults.stringArray(forKey: orderKey) ?? []).compactMap { id -> String? in
                 guard id.hasPrefix("app-") else { return nil }
                 return String(id.dropFirst(4))
@@ -88,19 +63,18 @@ final class StripOrderStore: ObservableObject {
             defaults.set(stableKeptAppOrder, forKey: stableKeptOrderKey)
         }
 
-        // 仅当存档来自**同一开机周期**才信任精确 chip 序（cgWindowID 跨重启会重排/复用）。
-        // 跨开机不接管任何 chip id——由 `stableKeptAppOrder` 的 bundleID 排名在 reconcile 里现排。
+        // WindowServer 식별자는 재부팅 후 재사용될 수 있으므로 같은 부팅 세션에서만 복원.
         if defaults.object(forKey: bootKey) != nil,
-            defaults.integer(forKey: bootKey) == bootTime,
-            let saved = defaults.stringArray(forKey: orderKey)
+            defaults.integer(forKey: bootKey) == bootTime
         {
-            liveOrder = saved
+            liveOrder = defaults.stringArray(forKey: orderKey) ?? []
+            groupedLiveOrder = defaults.stringArray(forKey: groupedOrderKey) ?? []
+        } else {
+            defaults.removeObject(forKey: groupedOrderKey)
         }
     }
 
-    /// 跨重启排名（appKey → 名次）。喂给 `StripOrdering`，让**无记忆**的 kept 应用卡按名次落位。
-    /// 这不是「冷启动一次性模式」：开机时任务条比多数应用先起来（AppTracker 还有四轮补扫），
-    /// 晚到的窗口必须走同一条规则，否则那些应用永远拿不到排名、只能落末尾。
+    /// 재부팅 후에는 창 토큰 대신 앱별 순위를 이용.
     private var stableKeptRanks: [String: Int] {
         let eligible = Set(stableKeptOrderProvider())
         var ranks: [String: Int] = [:]
@@ -110,18 +84,11 @@ final class StripOrderStore: ObservableObject {
         return ranks
     }
 
-    /// 显示顺序 = 记住的顺序与当前活着的 chip id 对账后的结果（不改自身状态，可在 body 里读）。
-    /// `appKeyOf`（chip id → 所属 app 键）让新窗口插到同 app 同伴旁，而非任务条最右。
-    /// 粘性 appKey 在此处非破坏合并：传入的优先，记忆的兜底。
-    ///
-    /// **纯读，绝不写 `absentSince`**（body 求值期禁副作用）：本帧缺席 anchor 由 `absentRankAnchors`
-    /// 从 `liveOrder` + 只读 `absentSince` + 当前时间现算，与 `sync` 共用同一套计算。渲染发生在
-    /// `sync` 打戳之前，此刻刚缺席的旧条目 `absentSince` 还是 nil，`absentRankAnchors` 把它按 grace
-    /// 内 anchor 参与定位——否则退出/重开的新 `app-*`/`tabgrp-*` 首帧尾插、被 spring 拉回 = 影子滑动。
-    /// anchor 只用于把新 id 定位到同 app 同伴旁，算完即从可见输出滤除（用户只看到真实 current）。
+    /// 렌더링 중에는 저장소를 변경하지 않음.
     func reconciled(
         current: [String],
-        appKeyOf: [String: String] = [:]
+        appKeyOf: [String: String] = [:],
+        groupTasksByApp: Bool = false
     ) -> [String] {
         var merged = stickyAppKeys
         merged.merge(appKeyOf) { _, new in new }
@@ -129,40 +96,36 @@ final class StripOrderStore: ObservableObject {
         let anchors = absentRankAnchors(current: currentSet, now: now())
         let effectiveCurrent = current + anchors
         backfillPlaceholderAppKeys(&merged, ids: effectiveCurrent)
-        let ordered = StripOrdering.reconcile(
+        var ordered = StripOrdering.reconcile(
             remembered: liveOrder,
             current: effectiveCurrent,
             appKeyOf: merged,
             stableKeptRanks: stableKeptRanks
         )
+        if groupTasksByApp {
+            ordered = groupedOrder(current: ordered, appKeyOf: merged)
+        }
         let anchorSet = Set(anchors)
         return ordered.filter { !anchorSet.contains($0) }
     }
 
-    /// 缺席 rank-anchor（`reconciled` 渲染路径与 `sync` 副作用路径**共用**）：`liveOrder` 里本帧不在
-    /// `current`、但仍应保住位置的旧条目。**全集取自 `liveOrder`，不是 `absentSince.keys`**——渲染
-    /// 首帧发生在 `sync` 打戳之前，刚缺席的条目 `absentSince` 还是 nil，必须按 elapsed=0 视作 grace
-    /// 内 anchor；已打戳且仍在 grace 内继续作为 anchor；grace 过期不再作为 anchor。**纯读**，不写 `absentSince`。
+    /// 사라진 지 5초 이내인 작업을 표시하지 않는 순위 기준점으로 유지.
     private func absentRankAnchors(current: Set<String>, now: Date) -> [String] {
         liveOrder.filter { id in
             guard !current.contains(id) else { return false }
-            guard let t = absentSince[id] else { return true }  // 刚缺席（sync 尚未打戳）→ elapsed=0
+            guard let t = absentSince[id] else { return true }
             return now.timeIntervalSince(t) <= Self.rankRetentionGrace
         }
     }
 
-    /// `app-*` 占位 id 自带 bundleID；映射缺失时从 id 现补（`app-com.foo` → `com.foo`），保证首帧
-    /// 「同 app 同伴」定位不落空——kept 退出（`tabgrp-*` → `app-*`）与重开（`app-*` → `tabgrp-*`）
-    /// 首帧都靠占位与真窗口共享同一 app 键。已有映射不覆盖。
+    /// 스냅샷에서 사라진 앱 대체 슬롯도 ID에서 앱 키를 복원해 위치 계승에 사용.
     private func backfillPlaceholderAppKeys(_ map: inout [String: String], ids: [String]) {
         for id in ids where id.hasPrefix("app-") && map[id] == nil {
             map[id] = String(id.dropFirst(4))
         }
     }
 
-    /// 把记住的顺序与当前 live 集合收敛（丢掉真关闭的、新窗口插到同 app 同伴旁），保留手动排好的相对序。
-    /// **作为快照变化的副作用调用，绝不在 body 求值期间调**。`appKeyOf` 必须与 `reconciled` 同源，
-    /// 否则落盘的记忆序与显示序不一致，下一帧新窗口会从同伴旁跳回末尾。
+    /// 여러 화면에서 같은 순서를 공유하도록 화면 필터 적용 전의 슬롯으로 갱신.
     func sync(
         current: [String],
         appKeyOf: [String: String] = [:],
@@ -178,20 +141,15 @@ final class StripOrderStore: ObservableObject {
             lastProjectionSample = projectionSample
         }
         syncStableKeptMembership()
-        // 合并 appKeyOf 到粘性记忆
         stickyAppKeys.merge(appKeyOf) { _, new in new }
 
         let currentSet = Set(current)
 
-        // 返场的 id：清掉缺席戳。
+        // 다시 나타난 작업은 유예를 해제하고 처음 사라진 작업만 기준 시각 기록.
         for id in current { absentSince.removeValue(forKey: id) }
-        // 刚从记忆顺序里消失的 id：打上缺席戳（已在册的才记）。**打戳只在 sync**。
         for id in liveOrder where !currentSet.contains(id) && absentSince[id] == nil {
             absentSince[id] = now
         }
-        // grace 内的缺席 id 视作「仍在场」→ 保住 rank；过期的不再保留 → 交给 reconcile 丢弃。
-        // 复用与 reconciled 同一套 anchor helper → pre-sync render 与 post-sync visible order 一致。
-        // 此处打戳已完成，故每个 anchor 都已有 absentSince（helper 的 nil 分支只在渲染路径生效）。
         let anchors = absentRankAnchors(current: currentSet, now: now)
         let effectiveCurrent = current + anchors
         backfillPlaceholderAppKeys(&stickyAppKeys, ids: effectiveCurrent)
@@ -204,23 +162,8 @@ final class StripOrderStore: ObservableObject {
             appKeyOf: stickyAppKeys,
             stableKeptRanks: stableKeptRanks
         )
-        var next = reconcileResult.order
+        let next = reconcileResult.order
         absentSince = absentSince.filter { now.timeIntervalSince($0.value) <= Self.rankRetentionGrace }
-        // 消费外部块暂存：当被拖 app 的窗口卡都进了 current（reconcile 已纳入 next），用 appKeyOf 解出这组
-        // 卡、整块落到暂存目标，**在一次发布里完成**——无尾部闪入、不被对账规则挪走。排除 app-* 兜底卡。
-        // keepPlacement 路径无窗口卡，回退用占位 id "app-\(bundleID)" 做单元素块。
-        if var ext = externalBlock {
-            var blockIDs = next.filter { stickyAppKeys[$0] == ext.bundleID && !$0.hasPrefix("app-") }
-            if blockIDs.isEmpty {
-                let placeholderID = "app-\(ext.bundleID)"
-                if next.contains(placeholderID) { blockIDs = [placeholderID] }
-            }
-            if !blockIDs.isEmpty {
-                next = StripOrdering.movingBlock(next, move: blockIDs, relativeTo: ext.target, after: ext.after)
-                ext.boundIDs = blockIDs
-                externalBlock = ext
-            }
-        }
         for (chipID, since) in expiredMemory {
             inventoryLog.record(
                 .orderMemoryDropped(
@@ -254,53 +197,57 @@ final class StripOrderStore: ObservableObject {
         } else {
             updateStableKeptOrder(from: liveOrder)
         }
+        // 묶음 순서를 한 번 저장한 경우에만 별도로 동기화하여 일반 순서와 독립 유지.
+        if !groupedLiveOrder.isEmpty {
+            let groupedNext = groupedOrder(current: next, appKeyOf: stickyAppKeys)
+            if groupedNext != groupedLiveOrder {
+                groupedLiveOrder = groupedNext
+                persistGroupedLiveOrder()
+            }
+        }
 
-        // 淘汰粘性 appKey：只保留 current ∪ liveOrder 内的键（宽限中的 id 仍在 liveOrder 里）。
         let aliveKeys = currentSet.union(Set(liveOrder))
         stickyAppKeys = stickyAppKeys.filter { aliveKeys.contains($0.key) }
     }
 
-    // MARK: - 外部块落点（抽屉拖回任务条·精确落点）
-
-    /// 转正进任务条：暂存"这个 app 的窗口卡整块落到 `target` 左/右（`target==nil` 末尾）"，下一次 `sync` 消费。
-    func stageExternalBlock(bundleID: String, relativeTo target: String?, after: Bool) {
-        externalBlock = (bundleID, target, after, [])
-    }
-
-    /// 连续重排（窗口卡已实体化、暂存已消费后）：把这组 id 整块移到 `targetID` 处。变化才发布。
-    func reorderBlock(ids: [String], relativeTo targetID: String, after: Bool) {
-        let next = StripOrdering.movingBlock(liveOrder, move: ids, relativeTo: targetID, after: after)
-        if next != liveOrder {
-            liveOrder = next
-            updateStableKeptOrder(from: next)
-            persistLiveOrder()
+    /// 일반 모드는 한 작업만, 묶음 모드는 앱 블록 또는 같은 앱 안의 작업 순서만 변경.
+    func reorder(
+        draggedID: String,
+        relativeTo targetID: String,
+        after: Bool,
+        current: [String],
+        appKeyOf: [String: String] = [:],
+        groupTasksByApp: Bool = false
+    ) {
+        stickyAppKeys.merge(appKeyOf) { _, new in new }
+        if groupTasksByApp {
+            let anchors = absentRankAnchors(current: Set(current), now: now())
+            let base = StripOrdering.reconcile(
+                remembered: liveOrder,
+                current: current + anchors,
+                appKeyOf: stickyAppKeys,
+                stableKeptRanks: stableKeptRanks
+            )
+            let grouped = groupedOrder(current: base, appKeyOf: stickyAppKeys)
+            let next = StripOrdering.reorderingGrouped(
+                grouped,
+                move: draggedID,
+                relativeTo: targetID,
+                after: after,
+                appKeyOf: stickyAppKeys
+            )
+            // 같은 위치에 놓은 경우 별도 묶음 순서를 새로 저장하지 않음.
+            guard next != grouped else { return }
+            groupedLiveOrder = next
+            persistGroupedLiveOrder()
+            return
         }
-    }
-
-    /// 落定：仅清暂存追踪，`boundIDs` 留在 `liveOrder`（已是正常成员）。
-    func commitExternalBlock() { externalBlock = nil }
-
-    /// 撤销转正：从 `liveOrder` 删 `boundIDs`、清它们的 `absentSince`（否则 5s rank 粘性会复活成幽灵排名）、
-    /// 清暂存。**必须在 `revertDrawerToStrip` 的 `drawerStore.add` 触发 sync 之前调**。
-    func cancelExternalBlock() {
-        guard let ext = externalBlock else { return }
-        let ids = Set(ext.boundIDs)
-        if !ids.isEmpty {
-            let next = liveOrder.filter { !ids.contains($0) }
-            for id in ids { absentSince.removeValue(forKey: id) }
-            if next != liveOrder {
-                liveOrder = next
-                updateStableKeptOrder(from: next)
-                persistLiveOrder()
-            }
-        }
-        externalBlock = nil
-    }
-
-    /// 拖动落位：把 `draggedID` 落到 `targetID` 的左/右边。先 reconcile 定下当前显示序，再插位；
-    /// 顺序没变就不发布（拖动中 `dropUpdated` 高频调用，挡掉无谓 churn）。
-    func reorder(draggedID: String, relativeTo targetID: String, after: Bool, current: [String]) {
-        let base = StripOrdering.reconcile(remembered: liveOrder, current: current, appKeyOf: stickyAppKeys)
+        let anchors = absentRankAnchors(current: Set(current), now: now())
+        let base = StripOrdering.reconcile(
+            remembered: liveOrder,
+            current: current + anchors,
+            appKeyOf: stickyAppKeys
+        )
         let next = StripOrdering.reordering(base, move: draggedID, relativeTo: targetID, after: after)
         if next != liveOrder {
             liveOrder = next
@@ -309,12 +256,28 @@ final class StripOrderStore: ObservableObject {
         }
     }
 
-    /// 落盘当前顺序：存 `tabgrp-*` + kept 的 `app-*` + 本次开机时间。
-    private func persistLiveOrder() {
-        defaults.set(StripOrdering.persistableLiveOrder(liveOrder, keptIDs: keptIDsProvider()), forKey: orderKey)
+    /// 별도 묶음 순서가 없으면 현재 일반 순서를 기준으로 앱별 인접 배치.
+    private func groupedOrder(current: [String], appKeyOf: [String: String]) -> [String] {
+        let remembered = groupedLiveOrder.isEmpty ? current : groupedLiveOrder
+        return StripOrdering.groupingByApp(
+            StripOrdering.reconcile(remembered: remembered, current: current, appKeyOf: appKeyOf),
+            appKeyOf: appKeyOf
+        )
+    }
+
+    /// 복원 가능한 묶음 작업 ID와 해당 부팅 시각을 함께 저장.
+    private func persistGroupedLiveOrder() {
+        defaults.set(StripOrdering.persistableLiveOrder(groupedLiveOrder), forKey: groupedOrderKey)
         defaults.set(bootTime, forKey: bootKey)
     }
 
+    /// 복원 가능한 일반 작업 ID와 해당 부팅 시각을 함께 저장.
+    private func persistLiveOrder() {
+        defaults.set(StripOrdering.persistableLiveOrder(liveOrder), forKey: orderKey)
+        defaults.set(bootTime, forKey: bootKey)
+    }
+
+    /// 현재 고정 앱 안에서 기존 앱 순위를 유지하고 새 앱만 끝에 추가.
     private func syncStableKeptMembership() {
         let eligibleOrder = stableKeptOrderProvider()
         let eligible = Set(eligibleOrder)
@@ -326,8 +289,7 @@ final class StripOrderStore: ObservableObject {
         defaults.set(next, forKey: stableKeptOrderKey)
     }
 
-    /// Reorder only the visible members in the full stable list. Hidden drawer members keep
-    /// their slots, matching the drawer/messaging order-store contract.
+    /// 화면에 없는 앱의 자리는 보존하고 현재 작업이 있는 앱들의 순위만 변경.
     private func updateStableKeptOrder(from chipOrder: [String]) {
         syncStableKeptMembership()
         let eligible = Set(stableKeptOrderProvider())
@@ -349,12 +311,13 @@ final class StripOrderStore: ObservableObject {
         defaults.set(next, forKey: stableKeptOrderKey)
     }
 
+    /// 저장 순서를 유지하면서 현재 목록에 없는 값과 중복 앱 키 제거.
     private static func cleanedStableOrder(_ values: [String], eligible: Set<String>) -> [String] {
         var seen = Set<String>()
         return values.filter { eligible.contains($0) && seen.insert($0).inserted }
     }
 
-    /// `kern.boottime` 的秒数；读不到给 0（=不信任任何存档，安全降级）。
+    /// 창 ID의 재부팅 후 재사용을 구분할 시스템 부팅 시각 조회.
     private nonisolated static func bootTimeSeconds() -> Int {
         var tv = timeval()
         var size = MemoryLayout<timeval>.stride

@@ -144,7 +144,6 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 | `appID` | `String` | 대표 창 앱 ID |
 | `bundleIdentifier` | `String?` | 대표 창 bundle ID |
 | `sameAppCardCount` | `Int` | 화면별 필터 이전의 같은 앱 카드 수 |
-| `showsTitle` | `Bool` | `sameAppCardCount >= 2` |
 | `isAppLevelFallback` | `Bool` | 그룹 ID의 `app-` 접두사 여부 |
 | `canMinimize`, `canClose` | `Bool` | 앱 대체 카드이면 `false` |
 | `canHide` | `Bool` | `true` |
@@ -158,44 +157,24 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 안정 카드 ID와 AX 동작 대상 ID를 혼용하지 않는 계약.[^read-model]
 메뉴에서 실제 제공하는 동작은 추가 조건을 적용하므로 `canHide=true`만으로 모든 메뉴에 숨기기 항목이 생기는 것은 아님.
 
-## 슬롯 `StripEntry`
-
-| case | 페이로드 | `id` |
-|---|---|---|
-| `window` | `StripItem` | 카드 ID |
-| `keptApp` | `bundleID: String` | `app-{bundleID}` |
-| `divider` | `id: String` | 전달한 고유 ID |
-| `externalDropGhost` | `key: String` | `extghost-{key}` |
-
-일반 보존 앱의 종료 아이콘은 앱 대체 카드와 같은 `app-` ID 사용.[^read-model]
-외부 드롭 빈자리는 순서 저장·프레임 보고·메뉴·제스처 대상에서 제외.
-빈자리 삽입 시점은 순서 계산과 화면별 필터 이후.[^read-model]
-
 ## 화면별 결과 `StripProjection`
 
-| 필드 | 타입 | 역할 |
-|---|---|---|
-| `drawerBundleIDs` | `[String]` | 이전 서랍 필드. 현재 제품 투영은 빈 배열 전달 |
-| `otherDisplayIDs` | `Set<String>` | 다른 화면으로 분류한 카드 |
-| `snapshotItems` | `[StripItem]` | 표시 분류 이전 카드 |
-| `snapshotBundleIDs`, `hiddenBundleIDs` | `Set<String>` | 스냅샷 앱·숨긴 앱 집합 |
-| `liveNatural` | `[StripEntry]` | 일반 영역의 기본 슬롯 |
-| `liveOrderIDs` | `[String]` | 일반 영역 순서 입력 |
-| `appKeyByChipID` | `[String: String]` | 카드에서 앱 블록 키로의 대응 |
-| `labelTitleByChipID` | `[String: String]` | 해당 화면에서 축약한 제목 |
-| `entries` | `[StripEntry]` | 해당 화면의 최종 슬롯 |
-| `layoutKeys` | `[StripLayoutKey]` | 레이아웃 갱신 판단용 키 |
-| `draggingID` | `String?` | 현재 드래그 카드 |
-| `badgeEntryIDByBundle` | `[String: String]` | 일반 영역 앱별 배지 표시 카드 |
-| `frontWindowChipIDs` | `Set<String>` | 전면 창 표시 대상 카드 |
+| 필드 | 역할 |
+|---|---|
+| `pinnedBundleIDs` | 실행 여부와 독립적인 고정 아이콘 순서 |
+| `snapshotItems` | 표시 필터 전 카드 |
+| `tasks` | 전역 순서를 적용한 뒤 화면별로 거른 작업 |
+| `liveOrderIDs` | 순서 저장에 전달할 전체 작업 ID |
+| `appKeyByChipID` | 작업별 앱 키 |
+| `otherDisplayIDs` | 다른 화면으로 분류한 작업 ID |
+| `labelTitleByChipID` | 표시 화면 안에서 정리한 제목 |
+| `badgeEntryIDByBundle` | 고정하지 않은 앱별 첫 표시 작업 |
+| `frontWindowChipIDs` | 전면 창 표시 대상 |
 
-앞의 세 필드는 빈 컨테이너가 기본값.
-나머지는 투영 계산 때 제공하는 값.[^read-model]
-시작 메뉴 고정은 별도의 카탈로그·고정 목록으로 표시하며 작업표시줄 투영에서 제외하지 않음.
-`hasRealWindow`는 필터 이전 `snapshotItems` 확인.
-`liveChipIDs`는 최종 슬롯의 실제 창만 반환.
-`liveEntryIDs`는 최종 슬롯의 앱 대체 카드·종료 아이콘도 포함.[^read-model]
-이 세 조회의 범위를 합치면 드래그 자리 비우기·앱 실행 여부 판단이 달라지는 구조.
+`StripButtons`는 결합 여부, 실제 작업 버튼과 앱별 구성 작업을 계산.
+결합할 때 고정 앱의 창은 고정 아이콘이 대표하며 작업 영역에서 중복 앱 버튼 제외.
+`StripAreaWidths`는 시작·고정·작업 영역 폭을, `StripOverflowLayout`은 직접 표시·메뉴 항목 수를 계산.
+시작 메뉴 고정 목록과 내부 드래그 payload는 투영 값과 별도로 관리.[^read-model]
 
 ## 사용자 의도와 OS 요청
 

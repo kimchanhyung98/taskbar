@@ -92,14 +92,10 @@ final class AppSettingsStoreTests: XCTestCase {
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(store.chipLabelSizing, .default)
         store.setWindowLabelWidth(WindowLabelWidth(clamping: 213.6))
-        store.setFixedWindowLabelWidth(true)
         let reloaded = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.windowLabelWidth.points, 214)
-        XCTAssertTrue(reloaded.fixedWindowLabelWidth)
         store.setWindowLabelWidth(.default)
-        XCTAssertTrue(store.fixedWindowLabelWidth)
-        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"), 140)
-        store.setFixedWindowLabelWidth(false)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"), 171)
         XCTAssertEqual(AppSettingsStore(defaults: defaults).chipLabelSizing, .default)
     }
 
@@ -110,7 +106,7 @@ final class AppSettingsStoreTests: XCTestCase {
             defaults.set(invalid, forKey: key)
             XCTAssertEqual(AppSettingsStore(defaults: defaults).windowLabelWidth, .default)
         }
-        for (raw, expected) in [(-10.0, 40.0), (80.5, 81), (500, 240)] {
+        for (raw, expected) in [(-10.0, 100.0), (180.5, 181), (500, 260)] {
             let defaults = makeDefaults()
             defaults.set(raw, forKey: key)
             XCTAssertEqual(AppSettingsStore(defaults: defaults).windowLabelWidth.points, expected)
@@ -129,17 +125,13 @@ final class AppSettingsStoreTests: XCTestCase {
             prepared = false
         }
         let widthSubscription = store.$windowLabelWidth.dropFirst().sink { _ in XCTAssertTrue(prepared) }
-        let fixedSubscription = store.$fixedWindowLabelWidth.dropFirst().sink { _ in XCTAssertTrue(prepared) }
         defer {
             widthSubscription.cancel()
-            fixedSubscription.cancel()
         }
         store.setWindowLabelWidth(.default)
-        store.setFixedWindowLabelWidth(false)
         XCTAssertEqual(commits, 0)
         store.setWindowLabelWidth(WindowLabelWidth(clamping: 40))
-        store.setFixedWindowLabelWidth(true)
-        XCTAssertEqual(commits, 2)
+        XCTAssertEqual(commits, 1)
     }
 
     /// 全新安装：Taskbar自己那条**默认常驻**（owner 2026-09-01），系统 Dock 的镜像种子仍是 1.0。
@@ -235,24 +227,15 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testFrontWindowBarDefaultsToOffAndPersists() {
-        let defaults = makeDefaults()
-        let store = AppSettingsStore(defaults: defaults)
-        XCTAssertFalse(store.frontWindowBar)
-        store.setFrontWindowBar(true)
-        XCTAssertTrue(AppSettingsStore(defaults: defaults).frontWindowBar)
-    }
-
-    @MainActor
     func testDockPanelHeightDefaultsToNativeAndPersists() {
         let defaults = makeDefaults()
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
-        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 54, "清洗后的值启动即写回")
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 30, "清洗后的值启动即写回")
 
         let store = AppSettingsStore(defaults: defaults)
         store.setDockPanelHeight(DockPanelHeight(clamping: 70))
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 70, "条高要跨重启保持")
-        XCTAssertEqual(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight") as? Double, 70)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 48, "条高要跨重启保持")
+        XCTAssertEqual(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight") as? Double, 48)
     }
 
     @MainActor
@@ -260,8 +243,7 @@ final class AppSettingsStoreTests: XCTestCase {
         let defaults = makeDefaults()
         defaults.set("huge", forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
-        // 必须**立刻重写**，否则每次启动都要重走一遍回退。
-        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 54)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 30)
 
         defaults.set(Double.nan, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native, "NaN 也要回退")
@@ -278,8 +260,8 @@ final class AppSettingsStoreTests: XCTestCase {
     func testLegacyDockSizeMigratesOnceAndIsNeverDeleted() {
         let defaults = makeDefaults()
         defaults.set("extraLarge", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 70)
-        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 70, "迁移结果写进新键")
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 48)
+        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 48, "迁移结果写进新键")
         XCTAssertEqual(
             defaults.string(forKey: "io.github.kimchanhyung98.taskbar.dockSize"),
             "extraLarge",
@@ -291,8 +273,8 @@ final class AppSettingsStoreTests: XCTestCase {
     func testNewHeightKeyWinsOverLegacyTier() {
         let defaults = makeDefaults()
         defaults.set("small", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
-        defaults.set(63, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 63)
+        defaults.set(37, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 37)
     }
 
     @MainActor
@@ -301,20 +283,6 @@ final class AppSettingsStoreTests: XCTestCase {
         defaults.set("gigantic", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
         XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.dockSize"), "gigantic", "旧键不动")
-    }
-
-    @MainActor
-    func testHoverStyleDefaultsToQuietAndPersists() {
-        let defaults = makeDefaults()
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).hoverStyle, .quiet, "全新安装不弹应用名气泡（owner 2026-09-01）")
-
-        let store = AppSettingsStore(defaults: defaults)
-        store.setHoverStyle(.standard)
-        XCTAssertEqual(store.hoverStyle, .standard)
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).hoverStyle, .standard, "档位要跨重启保持")
-
-        store.setHoverStyle(.quiet)
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).hoverStyle, .quiet)
     }
 
     @MainActor
@@ -370,66 +338,12 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(AppSettingsStore(defaults: defaults).fullscreenIntentEnabled)
     }
 
-    @MainActor
-    func testHoverStyleRewritesCorruptStoredValueToTheDefault() {
-        let defaults = makeDefaults()
-        defaults.set("silent", forKey: "io.github.kimchanhyung98.taskbar.hoverStyle")
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).hoverStyle, HoverStyle.default)
-        // 同 dockSize：必须**立刻重写**，否则每次启动都要重走一遍回退，存值和菜单勾选也一直对不上。
-        XCTAssertEqual(
-            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.hoverStyle"),
-            HoverStyle.default.rawValue
-        )
-
-        defaults.set(7, forKey: "io.github.kimchanhyung98.taskbar.hoverStyle")
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).hoverStyle, HoverStyle.default, "类型不对也要回退")
-    }
-
-    @MainActor
-    func testHoverStyleDoesNotDisturbOtherSettings() {
-        let defaults = makeDefaults()
-        let store = AppSettingsStore(defaults: defaults)
-        store.setDockPanelHeight(DockPanelHeight(clamping: 62))
-
-        store.setHoverStyle(.quiet)
-
-        let reloaded = AppSettingsStore(defaults: defaults)
-        XCTAssertEqual(reloaded.hoverStyle, .quiet)
-        XCTAssertEqual(reloaded.dockPanelHeight.points, 62, "悬停档位与条高是两把独立的钥匙")
-    }
-
-    func testHoverStyleRawValuesAreStableAcrossReleases() {
-        // 同 dockSize 当年：raw value 进了 UserDefaults，改名等于把所有老用户悄悄重置回标准档。
-        XCTAssertEqual(HoverStyle.allCases.map(\.rawValue), ["standard", "quiet"])
-        // 全新安装默认不弹应用名气泡（owner 2026-09-01，此前是 .standard）。
-        XCTAssertEqual(HoverStyle.default, .quiet)
-        // isExpressive 是所有 chip 视图的唯一判据，也是菜单勾选态的判据，反了就是整档失效。
-        XCTAssertTrue(HoverStyle.standard.isExpressive)
-        XCTAssertFalse(HoverStyle.quiet.isExpressive)
-    }
-
-    /// 安静档的悬停反馈：**标准档必须恒 false**。
-    ///
-    /// owner 2026-08-17 定：标准档的反馈是名字气泡，观感一个像素不变；
-    /// 这一条只补给关掉名字的那一档（在此之前它悬停时一点反馈都没有）。
-    func testQuietHoverFeedbackOnlyExistsInTheQuietTier() {
-        for hovering in [true, false] {
-            XCTAssertFalse(
-                HoverStyle.standard.showsQuietHoverFeedback(isHovering: hovering),
-                "标准档任何输入都不该有反馈（hover=\(hovering)）"
-            )
-        }
-        XCTAssertTrue(HoverStyle.quiet.showsQuietHoverFeedback(isHovering: true))
-        XCTAssertFalse(HoverStyle.quiet.showsQuietHoverFeedback(isHovering: false))
-    }
-
     func testLegacyDockSizeRawValuesStayReadable() {
-        // 四个 raw 字符串是四档时代 UserDefaults 的冻结契约：迁移表必须一直认得它们。
         XCTAssertEqual(
             ["small", "medium", "large", "extraLarge"].compactMap {
                 DockPanelHeight.migratingLegacyTier(rawValue: $0)?.points
             },
-            [46, 54, 62, 70]
+            [46, 48, 48, 48]
         )
     }
 
@@ -1131,13 +1045,13 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(slider.minValue, Double(DockPanelHeight.minimum))
         XCTAssertEqual(slider.maxValue, Double(DockPanelHeight.maximum))
 
-        view.sync(height: DockPanelHeight(clamping: 70))
-        XCTAssertEqual(slider.doubleValue, 70)
+        view.sync(height: DockPanelHeight(clamping: 40))
+        XCTAssertEqual(slider.doubleValue, 40)
         XCTAssertTrue(heights.isEmpty, "syncing from the store must not write back")
 
-        slider.doubleValue = 61.6
+        slider.doubleValue = 35.6
         _ = slider.sendAction(slider.action, to: slider.target)
-        XCTAssertEqual(heights, [DockPanelHeight(clamping: 62)])
+        XCTAssertEqual(heights, [DockPanelHeight(clamping: 36)])
     }
 
     @MainActor
@@ -1910,6 +1824,50 @@ final class AppSettingsStoreTests: XCTestCase {
 
         XCTAssertFalse(store.windowLiftEnabled)
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.windowLiftEnabled"))
+    }
+
+    func testExistingProfileWithoutOverflowModeKeepsScrollingUntilChanged() {
+        let defaults = makeDefaults()
+        let key = TaskbarIdentity.releaseID + ".taskbarOverflowMode"
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.taskbarOverflowMode, .scroll)
+        XCTAssertNil(defaults.object(forKey: key))
+
+        store.setTaskbarOverflowMode(.menu)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarOverflowMode, .menu)
+        XCTAssertEqual(defaults.string(forKey: key), "menu")
+
+        store.setTaskbarOverflowMode(.scroll)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarOverflowMode, .scroll)
+        XCTAssertEqual(defaults.string(forKey: key), "scroll")
+    }
+
+    func testUnknownTaskOverflowModeUsesScrollingWithoutOverwritingStoredChoice() {
+        let defaults = makeDefaults()
+        let key = TaskbarIdentity.releaseID + ".taskbarOverflowMode"
+        defaults.set("futureMode", forKey: key)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarOverflowMode, .scroll)
+        XCTAssertEqual(defaults.string(forKey: key), "futureMode")
+    }
+
+    func testOptionalGroupingAndGeneralWindowAdjustmentDefaultOffAndPersistIndependently() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(store.groupTasksByApp)
+        XCTAssertFalse(store.generalWindowLiftEnabled)
+
+        store.setGroupTasksByApp(true)
+        store.setGeneralWindowLiftEnabled(true)
+        store.setWindowLiftEnabled(false)
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertTrue(reloaded.groupTasksByApp)
+        XCTAssertTrue(reloaded.generalWindowLiftEnabled)
+        XCTAssertFalse(reloaded.windowLiftEnabled)
+
+        reloaded.setGroupTasksByApp(false)
+        let ungrouped = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(ungrouped.groupTasksByApp)
+        XCTAssertTrue(ungrouped.generalWindowLiftEnabled)
     }
 
     private func makeDefaults() -> UserDefaults {
