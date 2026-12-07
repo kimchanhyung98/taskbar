@@ -309,6 +309,7 @@ final class WindowPreviewPanelTests: XCTestCase {
             XCTAssertTrue(released, "Mouse tracking must receive the scheduled release")
         }
 
+        panel.displayIfNeeded()
         try clickDuringUpdate(body) { present(first, title: "A updated", image: replacementImage) }
         XCTAssertEqual(opened, [first])
         XCTAssertTrue(panel.contentView === content)
