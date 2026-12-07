@@ -153,15 +153,19 @@ Option을 누른 종료 대체 명령은 같은 일반 프로세스들에 `force
 이름은 번들 ID별 캐시를 사용하며 다음 우선순위로 결정.[^names]
 
 1. 실행 중 인스턴스의 비어 있지 않은 `localizedName`.
-2. 설치된 앱 URL의 Spotlight `kMDItemDisplayName`.
-3. 앱 번들의 현지화 정보에서 `CFBundleDisplayName`, `CFBundleName` 순서.
-4. 앱 번들의 기본 정보에서 같은 두 키 순서.
-5. 앱 URL의 확장자를 제외한 마지막 경로 이름.
-6. 앱 URL도 없으면 번들 ID.
+2. 번들 캐시와 디스크의 기본 정보·현지화 이름에 차이가 없으면 Spotlight `kMDItemDisplayName`.
+3. 사용자 언어와 개발 언어에 맞는 `InfoPlist.strings`를 디스크에서 읽고 `CFBundleDisplayName`, `CFBundleName` 순서. 해당 번역 파일이 없으면 Resources 바로 아래의 `InfoPlist.strings`를 조회.
+4. 해당 strings를 읽지 못하고 `InfoPlist.loctable`이 있으면 기존 Bundle 현지화 정보에서 같은 두 키 순서.
+5. 디스크에서 읽은 앱 번들의 기본 정보에서 같은 두 키 순서.
+6. 앱 URL의 확장자를 제외한 마지막 경로 이름.
+7. 앱 URL도 없으면 번들 ID.
 
 설치된 앱에서 얻은 이름은 앞뒤 공백을 제거하고 끝의 `.app`을 제거.[^names]
 빈 결과나 번들 ID 자체로의 대체 결과는 이름 캐시에 저장하지 않으므로 이후 조회에서 재시도.[^names]
 앱 시작·종료 알림을 받으면 해당 번들 ID의 표시 이름 캐시 무효화.[^names]
+번역 파일이 새로 생기거나 삭제되어 현지화 이름이 달라져도 디스크값을 우선.[^names]
+아이콘은 설치 경로가 지정되면 경로별로 캐시하고, 지정되지 않으면 번들 ID별로 캐시.[^names]
+파일 상태 변경을 확인하면 해당 원본 아이콘과 크기별 비트맵 캐시를 함께 무효화.[^names]
 
 ## 실행·숨김 상태의 원본
 
@@ -290,7 +294,7 @@ Finder 등록은 완료 표시를 먼저 저장하고, 아직 없는 Finder만 �
 [^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [DockStripView+Actions.swift](/App/Scenes/DockStripView+Actions.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
 [^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
 [^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).
-[^names]: [LauncherChip의 AppDisplayNameResolver](/App/Scenes/LauncherChip.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift).
+[^names]: [AppPresentationResolver.swift](/App/Scenes/AppPresentationResolver.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift).
 [^running-state]: [RunningApplicationStore.swift](/App/Composition/RunningApplicationStore.swift), [RunningStateSweepDecision.swift](/Core/Support/RunningStateSweepDecision.swift).
 [^running-tests]: [RunningStateSweepDecisionTests.swift](/Tests/Unit/RunningStateSweepDecisionTests.swift).
 [^tests]: [AppMembershipControllerTests.swift](/Tests/Unit/AppMembershipControllerTests.swift), [AppMembershipProjectionTests.swift](/Tests/Unit/AppMembershipProjectionTests.swift), [AppMembershipInvariantTests.swift](/Tests/Unit/AppMembershipInvariantTests.swift), [KeptAppStoreTests.swift](/Tests/Unit/KeptAppStoreTests.swift), [LauncherMenuPlanTests.swift](/Tests/Unit/LauncherMenuPlanTests.swift).
