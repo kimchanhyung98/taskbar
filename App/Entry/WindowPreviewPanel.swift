@@ -467,6 +467,9 @@ private final class WindowPreviewButton: NSButton {
 
     /// 같은 버튼 위에서 누르고 놓았는지 실제 뷰 영역으로 판정.
     override func mouseDown(with event: NSEvent) {
+        print(
+            "[DEBUG-preview41] down window=\(event.windowNumber) point=\(event.locationInWindow) time=\(event.timestamp) panel=\(String(describing: window?.frame)) body=\(frame) hit=\(isHit(by: event))"
+        )
         guard isEnabled, let window, isHit(by: event) else { return }
         var releasedInside = false
         window.trackEvents(
@@ -475,11 +478,15 @@ private final class WindowPreviewButton: NSButton {
             mode: .eventTracking
         ) { tracked, stop in
             guard let tracked else {
+                print("[DEBUG-preview41] tracked nil")
                 stop.pointee = true
                 return
             }
             if tracked.type == .leftMouseUp {
                 releasedInside = self.isHit(by: tracked)
+                print(
+                    "[DEBUG-preview41] up window=\(tracked.windowNumber) point=\(tracked.locationInWindow) time=\(tracked.timestamp) panel=\(window.frame) body=\(self.frame) hit=\(releasedInside) cg=\(String(describing: tracked.cgEvent?.location)) connected=\(self.superview === window.contentView)"
+                )
                 stop.pointee = true
             }
         }

@@ -203,6 +203,13 @@ final class WindowPreviewPanelTests: XCTestCase {
     }
 
     func testFrameUpdatesKeepButtonsAndTargetChangesCancelTheClick() throws {
+        for iteration in 0..<100 {
+            print("[DEBUG-preview41] iteration=\(iteration)")
+            try verifyFrameUpdatesKeepButtonsAndTargetChangesCancelTheClick()
+        }
+    }
+
+    private func verifyFrameUpdatesKeepButtonsAndTargetChangesCancelTheClick() throws {
         let app = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let context = try XCTUnwrap(
@@ -286,6 +293,9 @@ final class WindowPreviewPanelTests: XCTestCase {
                 update()
                 // 해제 이벤트를 넣는 시점에 생성하여 초기 창 좌표가 남지 않게 함.
                 let up = try! event(.leftMouseUp)
+                print(
+                    "[DEBUG-preview41] post window=\(up.windowNumber) point=\(up.locationInWindow) time=\(up.timestamp) panel=\(panel.frame) body=\(button.frame) hit=\(content.hitTest(parent.convert(point, from: nil)) === button)"
+                )
                 XCTAssertGreaterThanOrEqual(up.timestamp, down.timestamp, "Release must not predate the press")
                 released = true
                 app.postEvent(up, atStart: true)
