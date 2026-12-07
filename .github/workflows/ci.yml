@@ -57,6 +57,25 @@ jobs:
             2>&1 | tee build/xcodebuild-test.log | grep -E 'error:|warning: unre|Executed [0-9]+ tests|\*\* TEST'
           grep -F '** TEST SUCCEEDED **' build/xcodebuild-test.log
 
+      # PR41 진단용: 새 테스트 프로세스의 첫 합성 클릭을 반복 확인한 뒤 제거.
+      - name: Preview first-click diagnostic (temporary)
+        env:
+          TEST_RUNNER_CI: "true"
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Taskbar.xcodeproj \
+            -scheme Taskbar \
+            -configuration Debug \
+            -derivedDataPath build/DerivedData \
+            -destination 'platform=macOS' \
+            -only-testing:TaskbarTests/WindowPreviewPanelTests/testFrameUpdatesKeepButtonsAndTargetChangesCancelTheClick \
+            -test-iterations 20 \
+            -test-repetition-relaunch-enabled YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/preview-cold-test.log | grep -E 'error:|Executed [0-9]+ tests|\*\* TEST'
+          grep -F '** TEST EXECUTE SUCCEEDED **' build/preview-cold-test.log
+
       # Conformance-availability warnings do not fail a build, but they crash at launch on
       # the deployment target (macOS 12): CGRect/CGPoint/CGSize Hashable is macOS 15+, and
       # a Set<CGRect> shipped that way in 0.11.0-0.11.2. The runner compiles from a fresh
@@ -69,5 +88,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-test-log
-          path: build/xcodebuild-test.log
+          path: |
+            build/xcodebuild-test.log
+            build/preview-cold-test.log
           if-no-files-found: ignore
