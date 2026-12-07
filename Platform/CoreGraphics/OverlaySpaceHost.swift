@@ -35,7 +35,8 @@ final class OverlaySpaceHost {
     private typealias SpaceSetAbsoluteLevelFn = @convention(c) (Int32, UInt64, Int32) -> Int32
     private typealias SpaceListFn = @convention(c) (Int32, CFArray) -> Int32
     private typealias SpaceAddWindowsFn = @convention(c) (Int32, UInt64, CFArray, Int32) -> Int32
-    private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> CFArray?
+    /// Copy 함수의 반환 소유권을 명시해 조회 배열의 해제를 ARC에 인계.
+    private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
 
     private struct Symbols {
         let cid: Int32
@@ -110,7 +111,7 @@ final class OverlaySpaceHost {
                 symbols.cid,
                 0xF,
                 [NSNumber(value: windowNumber)] as CFArray
-            ) as? [NSNumber]
+            )?.takeRetainedValue() as? [NSNumber]
         else { return false }
         return raw.contains { $0.uint64Value == sid }
     }
