@@ -220,7 +220,6 @@ extension DockStripView {
                 relativeTo: target?.id,
                 after: target?.after ?? false
             )
-            appMembershipController.moveOutOfDrawer(bundleID)
             appMembershipController.setKept(bundleID, enabled: true)
             // **同步**跑一次 sync 把刚暂存的落点块消费掉。不能等 `onChange(of: keptAppStore.bundleIDs)`：
             // 那一趟什么时候跑不确定，先 commit 会把暂存丢掉（图标落到末尾），不 commit 则以后每次

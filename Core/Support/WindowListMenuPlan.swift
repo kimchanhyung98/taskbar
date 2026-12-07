@@ -25,13 +25,15 @@ enum WindowListMenuPlan {
     static func entries(
         snapshot: DockSnapshot,
         bundleID: String,
-        fallbackTitle: String
+        fallbackTitle: String,
+        pid: pid_t? = nil
     ) -> [WindowMenuEntry] {
         var groups: [[WindowRecord]] = []
         var indexByGroup: [String: Int] = [:]
         for id in snapshot.orderedWindowIDs {
             guard let record = snapshot.windows[id],
                 record.bundleIdentifier == bundleID,
+                pid == nil || record.pid == pid,
                 // app-* 兜底座位不是真窗口；已在关闭途中 / 已消失的也不列。
                 !record.groupID.hasPrefix("app-"),
                 record.status != .closedPending,
@@ -67,5 +69,12 @@ enum WindowListMenuPlan {
                 marker: marker
             )
         }
+    }
+
+    /// 같은 실행 프로세스의 전면 창, 비최소화 창, 최소화 창 순으로 선택.
+    static func preferredWindow(snapshot: DockSnapshot, bundleID: String, pid: pid_t) -> String? {
+        let windows = entries(snapshot: snapshot, bundleID: bundleID, fallbackTitle: "", pid: pid)
+        return (windows.first { $0.marker == .front } ?? windows.first { $0.marker != .minimized } ?? windows.first)?
+            .actionWindowID
     }
 }

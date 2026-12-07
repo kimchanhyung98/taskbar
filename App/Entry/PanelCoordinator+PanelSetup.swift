@@ -166,44 +166,6 @@ extension PanelCoordinator {
         }
     }
 
-    /// App bundles dropped from Finder onto the capsule (`.front`) or into the open drawer (where
-    /// the pointer was): into the drawer in drag order, with kept turned on — as a drag into the
-    /// drawer does (`Docs/27`). An app already on the bar leaves it through the projections, as
-    /// when its card is stashed.
-    func stashDroppedApplications(_ urls: [URL], placement: DrawerAppDrop.Placement) {
-        externalDragDropped()
-        let paths = urls.map(\.path)
-        // Reading Info.plist is disk I/O: user actions run on `actionQueue`, never the cooperative pool.
-        AppRuntime.actionQueue.async {
-            let bundleIDs = paths.compactMap { Bundle(url: URL(fileURLWithPath: $0))?.bundleIdentifier }
-            DispatchQueue.main.async { [weak self] in
-                self?.landDroppedApplications(bundleIDs, placement: placement)
-            }
-        }
-    }
-
-    /// The open drawer's drop when its make-way slot was showing: the ids were read from the drag
-    /// pasteboard while hovering, so nothing is read here and the slot's cells become the members
-    /// in the drawer's same turn.
-    func stashDroppedApplicationIDs(_ ids: [String], placement: DrawerAppDrop.Placement) {
-        externalDragDropped()
-        landDroppedApplications(ids, placement: placement)
-    }
-
-    /// The store half of both drops. Never sends `.dropped`: that belongs to the moment of release.
-    private func landDroppedApplications(_ bundleIDs: [String], placement: DrawerAppDrop.Placement) {
-        var seen = Set<String>()
-        let ids = bundleIDs.filter { KeptAppStore.canKeep($0) && seen.insert($0).inserted }
-        guard !ids.isEmpty else { return }
-        // Order first: `reconciled(members:)` appends a member it has no place for, so a
-        // new member added before its place exists shows up last for a frame.
-        drawerOrderStore.place(ids, at: placement)
-        for id in ids {
-            appMembershipController.moveToDrawer(id)
-            appMembershipController.setKept(id, enabled: true)
-        }
-    }
-
     func setupCapsulePanel() {
         let panel = makeFloatingPanel(
             contentRect: NSRect(
@@ -218,24 +180,12 @@ extension PanelCoordinator {
         configurePanel(panel, backgroundColor: NSColor(white: 1.0, alpha: 0.0), appliesLevelOverride: true)
         let hosting = NSHostingView(
             rootView:
-                DrawerCapsuleButton(
-                    onRequestTaskbarMenu: { [weak self] event, view in
-                        self?.onRequestTaskbarMenu?(event, view)
-                    },
+                StartMenuButton(
+                    settings: settingsStore,
                     usesLiquidGlass: usesLiquidGlass,
-                    action: { [weak self] in self?.toggleDrawer() },
-                    onPrimaryAction: { [weak self] in self?.closeDrawerAfterAction() },
-                    onDropApplications: { [weak self] urls in self?.stashDroppedApplications(urls, placement: .front) },
-                    onExternalDragHover: { [weak self] over in self?.externalDragHover(.capsule, over) }
+                    action: { [weak self] in self?.toggleStartMenu() },
+                    menu: { [weak self] event, view in self?.onRequestTaskbarMenu?(event, view) }
                 )
-                .environmentObject(runtime)
-                .environmentObject(drawerStore)
-
-                .environmentObject(keptAppStore)
-                .environmentObject(runningApplicationStore)
-                .environmentObject(drawerOrderStore)
-                .environmentObject(dragController)
-                .environmentObject(settingsStore)
                 .modifier(PanelHeightResizeModifier(presentation: heightResizePresentation))
         )
         hosting.wantsLayer = true

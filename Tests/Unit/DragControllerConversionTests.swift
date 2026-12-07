@@ -23,7 +23,7 @@ final class DragControllerConversionTests: XCTestCase {
         let suite = "test-dragconv-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
-        drawer = DrawerStore(defaults: defaults)
+        drawer = DrawerStore(defaults: defaults) { [] }
         kept = KeptAppStore(defaults: defaults)
         membership = AppMembershipController(keptAppStore: kept, drawerStore: drawer)
         controller = DragController(
@@ -630,23 +630,23 @@ final class DragControllerConversionTests: XCTestCase {
         XCTAssertTrue(drawer.contains("app"))
     }
 
-    // MARK: - 拖入抽屉落定 → 自动打开 kept（owner 2026-08-06）
+    // MARK: - 작업표시줄 정렬과 시작 메뉴 고정의 독립성
 
-    /// 入口 1/4：任务条卡拖进抽屉体，抽屉里松手。
-    func testStripCardDroppedInsideDrawerEnablesKept() {
+    /// 남아 있는 이전 변환 helper도 작업표시줄 보존을 자동으로 켜지 않음.
+    func testLegacyDrawerConversionDoesNotEnableKept() {
         begin(.strip, "app", at: outsideZone)
         controller.convertStripToDrawer()
         controller.endDrag()
         XCTAssertTrue(drawer.contains("app"))
-        XCTAssertTrue(kept.contains("app"))
+        XCTAssertFalse(kept.contains("app"))
     }
 
-    /// 入口 2/4：任务条卡没进抽屉体，直接落在胶囊上。
-    func testStripCardDroppedOnCapsuleEnablesKept() {
+    /// 이전 드롭 영역을 주입한 경우에도 보존 설정은 독립.
+    func testLegacyCapsuleDropDoesNotEnableKept() {
         begin(.strip, "app", at: insideZone)
         controller.endDrag()
         XCTAssertTrue(drawer.contains("app"))
-        XCTAssertTrue(kept.contains("app"))
+        XCTAssertFalse(kept.contains("app"))
     }
 
     /// 负样本：抽屉内重排落定 —— 没有新成员加入，不该打开 kept。
@@ -690,31 +690,28 @@ final class DragControllerConversionTests: XCTestCase {
         XCTAssertFalse(kept.contains("app"))
     }
 
-    /// **语义锁**（owner 2026-08-06）：手动取消勾选后再拖进来会**重新**勾上。
-    /// 这不是 bug —— 每次拖入都算重新表达「我要它长期放这里」。要改这条得先问 owner。
-    func testDraggingInAgainReEnablesKeptAfterManualUncheck() {
-        begin(.strip, "app", at: insideZone)
+    func testReorderingStartMenuPinKeepsTaskbarPinChoice() {
+        drawer.add("app")
+        kept.add("app")
+        begin(.strip, "app", at: outsideZone)
         controller.endDrag()
         XCTAssertTrue(kept.contains("app"))
-
-        // 拖回任务条（kept 不动），再手动取消勾选。
-        begin(.drawer, "app", at: outsideZone)
-        controller.convertDrawerToStrip()
-        controller.endDrag()
-        XCTAssertTrue(kept.contains("app"), "拖出抽屉不关 kept")
+        XCTAssertTrue(drawer.contains("app"))
+        controller.cancelDrag()
         kept.remove("app")
-
-        begin(.strip, "app", at: insideZone)
+        begin(.strip, "app", at: outsideZone)
         controller.endDrag()
-        XCTAssertTrue(kept.contains("app"), "再次拖入重新打开 kept")
+        XCTAssertFalse(kept.contains("app"), "시작 메뉴에 고정되어 있어도 작업 카드 재정렬은 보존을 켜지 않음")
+        XCTAssertTrue(drawer.contains("app"))
     }
 
-    /// 2026-08-20：访达也能拖进抽屉，落定同样顺手勾上保留（与普通应用一视同仁）。
-    func testFinderEntersKeptThroughDrop() {
-        kept.remove(FinderTaskbarPolicy.bundleID)  // 抵消 store 初始化时的一次性播种
-        begin(.strip, FinderTaskbarPolicy.bundleID, at: insideZone)
+    func testReorderingFinderDoesNotRestoreRemovedTaskbarPin() {
+        kept.remove(FinderTaskbarPolicy.bundleID)
+        drawer.add(FinderTaskbarPolicy.bundleID)
+        begin(.strip, FinderTaskbarPolicy.bundleID, at: outsideZone)
         controller.endDrag()
-        XCTAssertTrue(kept.contains(FinderTaskbarPolicy.bundleID))
+        XCTAssertFalse(kept.contains(FinderTaskbarPolicy.bundleID))
+        XCTAssertTrue(drawer.contains(FinderTaskbarPolicy.bundleID))
     }
 }
 

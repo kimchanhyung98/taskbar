@@ -30,17 +30,6 @@ extension PanelCoordinator {
             }
     }
 
-    func subscribeDrawerStoreWidth() {
-        drawerStoreWidthSubscription = drawerStore.$bundleIDs
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { [weak self] in
-                    self?.syncDrawerOrder()
-                    self?.relayout(animated: true)
-                }
-            }
-    }
-
     /// 拖出即合拢（owner 2026-09-03）：条上那张卡离开 / 回到任务条时投影层剔掉 / 放回它，面板宽度
     /// 要跟着动画。任务条宽度**不再钳**（2026-06-22 → 08-20 两轮的宽度冻结机制随之删除）：
     /// 条宽任何时候都等于此刻渲染内容的宽度，收纳松手时条已经是窄的，胶囊 / 抽屉不再在飞行途中滑动。
@@ -63,13 +52,6 @@ extension PanelCoordinator {
                 self.relayout(animated: true)
             }
         }
-    }
-
-    /// 抽屉顺序按完整 placement 集合收敛，不按当前可见项裁。即便抽屉没开也同步，
-    /// 让隐藏成员下一次启动时回到原来的相对位置。
-    private func syncDrawerOrder() {
-        let members = AppMembershipProjection.drawerMembers(drawerIDs: drawerStore.bundleIDs)
-        drawerOrderStore.sync(members: members)
     }
 
     func subscribeKeptAppStore() {
@@ -182,7 +164,7 @@ extension PanelCoordinator {
         cancelLabelWidthFollow()
         dragController.cancelDrag()
         dismissWindowTitleTooltip()
-        if drawerWantsOpen { closeDrawer() }
+        if startMenu.isOpen { closeStartMenu() }
     }
 
     // MARK: - Interactive height resize
@@ -296,20 +278,6 @@ extension PanelCoordinator {
         PanelGeometry.capsuleTargetFrame(forDock: dockFrame, on: Self.screenGeometry(screen), metrics: layoutMetrics)
     }
 
-    /// 抽屉目标 frame（右边贴胶囊右边、**底边硬锚在胶囊上方、向上长**）。只依赖传入的胶囊 **目标** frame + 抽屉尺寸。
-    /// 关键：底边绝不下移——超过上方可用空间就**封顶高度**（内容由 DrawerView 内部滚动），
-    /// 绝不靠"把底边往下压"来塞下，否则压到胶囊/任务条（owner 2026-06-21 报图）。
-    func drawerTargetFrame(forCapsule capsuleFrame: NSRect, size: CGSize, on screen: NSScreen) -> NSRect {
-        // 底部/左右定位使用 screen.frame，切断与原生 Dock visibleFrame 的耦合；
-        // 顶部高度仍由 topUsableY 封顶，避免菜单栏和刘海遮挡。
-        PanelGeometry.drawerTargetFrame(
-            forCapsule: capsuleFrame,
-            size: size,
-            on: Self.screenGeometry(screen),
-            metrics: layoutMetrics
-        )
-    }
-
     /// 统一布局入口：算齐三个目标 frame、存好（给 drop zone / 开抽屉读），三面板同组动画到目标。
     /// 开屏/切屏/多屏悬停传 animated:false；内容变化、收纳/移回、抽屉尺寸变化传 animated:true。
     func layoutPanels(contentWidth: CGFloat, on screen: NSScreen, animated: Bool, batched: Bool = false) {
@@ -358,16 +326,8 @@ extension PanelCoordinator {
         }
         pairs.append((dock, dockT))
         pairs.append((capsule, capsuleT))
-        if let drawer = drawerPanel, drawer.isVisible, let hosting = drawerContentHost {
-            // Smaller than any plate = not laid out yet, never a size: keep the last good one.
-            let fitting = hosting.fittingSize
-            if Self.isPlausibleDrawerSize(fitting) { lastDrawerSize = fitting }
-            let drawerT = drawerTargetFrame(forCapsule: capsuleT, size: lastDrawerSize, on: screen)
-            lastDrawerTargetFrame = drawerT
-            pairs.append((drawer, drawerT))
-        }
-        let commit = setFrames(pairs, animated: anim, batched: batched)
-        if drawerWantsOpen { syncDrawerArrow(after: commit) }
+        _ = setFrames(pairs, animated: anim, batched: batched)
+        layoutStartMenu()
     }
 
     /// 量当前内容宽度后布局（内容变化的统一入口）。

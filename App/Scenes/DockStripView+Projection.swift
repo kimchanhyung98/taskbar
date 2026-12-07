@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // DockStripView · 投影构建：一次 body 求值只建一份 StripProjection（性能规则），标签去重、appKey。
 // 2026-09-05 从 DockStripView.swift 按 extension 拆出，只搬不改。
 extension DockStripView {
-    /// 서랍 밖의 창과 고정 앱을 일반 작업 영역에 표시.
+    /// 창과 작업표시줄 고정 앱을 시작 메뉴 고정 여부와 무관하게 표시.
     func makeProjection() -> StripProjection {
         // This is the only snapshot-to-strip conversion in one body evaluation. Everything below,
         // including drag callbacks captured by that body, consumes the same immutable projection.
@@ -26,7 +26,6 @@ extension DockStripView {
         )
         let items = snapshotItems.filter { item in
             let bid = item.bundleIdentifier ?? ""
-            if drawerStore.contains(bid) { return false }
             if item.isAppLevelFallback, FinderTaskbarPolicy.isFinder(bid), !showsFinderEntry { return false }
             return true
         }
@@ -41,7 +40,6 @@ extension DockStripView {
         let snapshotByBundle = Dictionary(grouping: snapshotItems, by: { $0.bundleIdentifier ?? "" })
         var keptPlaceholders: [StripEntry] = []
         for bid in keptIDs {
-            guard !drawerStore.contains(bid) else { continue }
             // 访达有意留在 `.window` 兜底卡这条路径上：它带着专属菜单（最近使用的文件夹 /
             // 新建窗口）和「点击开主目录」，换成 .keptApp 的 LauncherChip 会把这些全丢掉。
             // kept 对访达只是上面那道可见性闸门。
@@ -208,7 +206,7 @@ extension DockStripView {
             )
             : []
         return StripProjection(
-            drawerBundleIDs: drawerStore.bundleIDs,
+            drawerBundleIDs: [],
             otherDisplayIDs: otherDisplayIDs,
             snapshotItems: snapshotItems,
             snapshotBundleIDs: snapshotBundleIDs,

@@ -72,7 +72,7 @@ final class AppRuntime: ObservableObject {
     private var snapshotSubscription: AnyCancellable?
     private var feedbackTimer: Timer?
     private var startedAt: Date?
-    var onToggleDrawer: (() -> Void)?
+    var onToggleStartMenu: (() -> Void)?
 
     private let debugSnapshotLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "debug-snapshot")
     private let chipProbeLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "ChipProbe")
@@ -575,6 +575,44 @@ final class AppRuntime: ObservableObject {
     @discardableResult
     func beginLaunch(_ bundleID: String) -> Bool {
         appLauncher.beginLaunch(bundleID, preferredURL: nil)
+    }
+
+    /// 선택한 설치 경로의 실행 중인 앱을 표시하거나 해당 경로로 실행 요청.
+    @discardableResult
+    func openApplication(_ bundleID: String, preferredURL: URL? = nil, toggleFrontWindow: Bool = false) -> Bool {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).filter {
+            $0.activationPolicy == .regular && !$0.isTerminated && ProcessLiveness.isAlive(pid: $0.processIdentifier)
+        }
+        let candidates =
+            preferredURL.map { url in
+                running.filter {
+                    $0.bundleURL.map(AppLaunchTargetDecision.canonicalPath)
+                        == AppLaunchTargetDecision.canonicalPath(url)
+                }
+            } ?? running
+        guard let app = candidates.first(where: \.isActive) ?? candidates.first else {
+            intentPipeline.cancelPendingPlan()
+            return appLauncher.beginLaunch(bundleID, preferredURL: preferredURL)
+        }
+        // 앱이 숨겨지면 스냅샷의 모든 창 상태가 hidden이므로 실제 최소화 여부는 AX에서 확인.
+        if !app.isHidden,
+            let id = WindowListMenuPlan.preferredWindow(
+                snapshot: snapshot,
+                bundleID: bundleID,
+                pid: app.processIdentifier
+            )
+        {
+            if toggleFrontWindow {
+                toggle(windowID: id)
+            } else {
+                activate(windowID: id)
+            }
+        } else {
+            let executor = actionExecutor
+            intentPipeline.cancelPendingPlan()
+            Self.actionQueue.async { executor.showRunningApplication(app) }
+        }
+        return true
     }
 
     private func handleSnapshotUpdate(_ newSnapshot: DockSnapshot) {

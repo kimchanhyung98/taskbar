@@ -20,7 +20,7 @@ final class AppMembershipControllerTests: XCTestCase {
         super.setUp()
         let defaults = makeDefaults()
         kept = KeptAppStore(defaults: defaults)
-        drawer = DrawerStore(defaults: defaults)
+        drawer = DrawerStore(defaults: defaults) { [] }
         controller = AppMembershipController(
             keptAppStore: kept,
             drawerStore: drawer
@@ -34,7 +34,7 @@ final class AppMembershipControllerTests: XCTestCase {
             for endedInDrawer in [true, false] {
                 let defaults = makeDefaults()
                 let kept = KeptAppStore(defaults: defaults)
-                let drawer = DrawerStore(defaults: defaults)
+                let drawer = DrawerStore(defaults: defaults) { [] }
                 let controller = AppMembershipController(
                     keptAppStore: kept,
                     drawerStore: drawer
@@ -127,7 +127,7 @@ final class AppMembershipControllerTests: XCTestCase {
         let defaults = makeDefaults()
         defaults.set(["com.example.fav1", "com.example.fav2"], forKey: "launchFavoriteBundleIDs")
         defaults.set(["com.example.existing"], forKey: "drawerBundleIDs")
-        let migrated = DrawerStore(defaults: defaults)
+        let migrated = DrawerStore(defaults: defaults) { [] }
         XCTAssertTrue(migrated.contains("com.example.fav1"))
         XCTAssertTrue(migrated.contains("com.example.fav2"))
         XCTAssertTrue(migrated.contains("com.example.existing"))

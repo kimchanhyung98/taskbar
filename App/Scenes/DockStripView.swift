@@ -480,7 +480,7 @@ struct DockStripView: View {
             stripOrderStore.isInventoryLogEnabled
             ? InventoryOrderProjectionSample(
                 currentLiveIDs: current,
-                drawerBundleIDs: drawerStore.bundleIDs,
+                drawerBundleIDs: [],
                 appKeyByChipID: appKeys
             )
             : nil
