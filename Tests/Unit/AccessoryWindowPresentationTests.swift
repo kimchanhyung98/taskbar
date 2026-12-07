@@ -76,4 +76,19 @@ final class AccessoryWindowPresentationTests: XCTestCase {
             )
         )
     }
+
+    func testTitlebarTouchingAnotherScreenWithZeroWidthIsRepaired() {
+        let lower = CGRect(x: 0, y: 0, width: 1440, height: 800)
+        let upper = CGRect(x: 1440, y: 800, width: 1280, height: 800)
+        // 제목 막대가 다른 화면의 경계에만 닿으면 실제로 잡을 수 있는 영역 없음.
+        let repaired = AccessoryWindowPresentation.repairedFrame(
+            windowFrame: CGRect(x: 920, y: 400, width: 520, height: 480),
+            titlebarHeight: 28,
+            visibleFrames: [lower, upper],
+            preferredVisibleFrame: lower,
+            isFirstPresentation: false
+        )
+
+        XCTAssertEqual(repaired, CGRect(x: 920, y: 320, width: 520, height: 480))
+    }
 }
