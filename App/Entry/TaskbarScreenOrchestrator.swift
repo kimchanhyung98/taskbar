@@ -236,6 +236,10 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     }
 
     func toggleStartMenu() {
+        if let openUnit = units.first(where: { $0.coordinator.startMenu.isOpen }) {
+            openUnit.coordinator.closeStartMenu()
+            return
+        }
         (unitContainingMouse() ?? units.first)?.coordinator.toggleStartMenu()
     }
 
