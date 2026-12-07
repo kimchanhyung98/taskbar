@@ -5,13 +5,13 @@ description: 작업표시줄·시작 메뉴 고정의 상태 전이, 실행 아�
 tags: [apps, membership, launcher]
 sources:
   - id: membership
-    resource: taskbar 저장소의 App/Composition/AppMembershipController.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
     title: 앱 소속 변경과 표시 조건
   - id: kept
     resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
     title: 앱 보존 저장과 초기 등록
   - id: projection
-    resource: taskbar 저장소의 App/Scenes/DockStripView+Projection.swift 및 App/Scenes/DockStripView.swift 및 App/Scenes/DockStripView+Actions.swift 및 Core/Support/FinderTaskbarPolicy.swift
+    resource: taskbar 저장소의 App/Scenes/DockStripView+Projection.swift 및 App/Scenes/DockStripView.swift 및 App/Scenes/DockStripView.swift 및 Core/Support/FinderTaskbarPolicy.swift
     title: 고정 앱의 작업표시줄 투영
   - id: menus
     resource: taskbar 저장소의 App/Scenes/LauncherMembershipItem.swift 및 Core/Support/LauncherMenuPlan.swift
@@ -29,10 +29,10 @@ sources:
     resource: taskbar 저장소의 App/Composition/StartMenuCatalog.swift 및 Core/Support/DirectoryWatcher.swift 및 Tests/Unit/StartMenuCatalogTests.swift
     title: 설치 앱 목록·검색·폴더 변경 감시
   - id: running-tests
-    resource: taskbar 저장소의 Tests/Unit/RunningStateSweepDecisionTests.swift
-    title: 실행 상태 재조정의 유지·제거 계약
+    resource: taskbar 저장소의 Tests/Unit/KeptAppStoreTests.swift 및 TaskbarPinOrderTests.swift
+    title: 고정 목록과 순서 검사
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/AppMembershipControllerTests.swift 및 AppMembershipProjectionTests.swift 및 AppMembershipInvariantTests.swift 및 KeptAppStoreTests.swift 및 LauncherMenuPlanTests.swift
+    resource: taskbar 저장소의 Tests/Unit/KeptAppStoreTests.swift 및 AppMembershipProjectionTests.swift 및 AppMembershipInvariantTests.swift 및 KeptAppStoreTests.swift 및 LauncherMenuPlanTests.swift
     title: 소속 전환·표시·저장·메뉴 회귀 테스트
 ---
 
@@ -45,13 +45,13 @@ sources:
 
 | 상태 | 표시 조건 | 다른 목록에 미치는 영향 |
 |---|---|---|
-| 작업표시줄 보존 | 종료한 앱도 실행 아이콘 유지 | 시작 메뉴 고정 유지 |
+| 작업표시줄 보존 | 실행 여부와 무관하게 고정 영역에 아이콘 유지 | 시작 메뉴 고정 유지 |
 | 시작 메뉴 고정 | 설치·실행 여부와 무관하게 자리 유지 | 작업표시줄 창·아이콘을 숨기지 않음 |
 
 시작 메뉴의 전체 앱은 설치 카탈로그, 고정 격자는 `DrawerStore`의 순서 있는 목록 사용.
 작업표시줄은 실제 창·창 없는 실행 앱의 대체 카드·보존 앱의 아이콘으로 구성.[^projection]
 시작 메뉴 고정·해제·재정렬은 `DrawerStore`, 작업표시줄 고정은 `KeptAppStore`로 처리.
-기존 작업표시줄 메뉴의 보존 명령은 `AppMembershipController`를 통해 같은 보존 스토어에 전달.[^membership]
+앱 메뉴의 고정·해제 명령은 `KeptAppStore`에 직접 전달.[^membership]
 
 ## 상태 변경과 메뉴
 
@@ -59,72 +59,24 @@ sources:
 |---|---|---|
 | 작업표시줄 고정·해제 | 변경 | 유지 |
 | 시작 메뉴 고정·해제 | 유지 | 변경 |
-| 작업 카드 재정렬·외부 앱 드롭 | 기존 정렬·보존 규칙 적용 | 유지 |
+| 작업 카드 재정렬 | 작업 순서만 변경 | 유지 |
 | 시작 메뉴 고정 앱 재정렬 | 유지 | 순서만 변경 |
 
-작업표시줄의 기존 앱 메뉴는 **Keep in Dock**, 시작 메뉴는 **Pin to Taskbar**와 **Pin to Start menu** 제공.
+작업표시줄 앱 메뉴와 시작 메뉴는 **Pin to Taskbar** 제공. 시작 메뉴 고정은 **Pin to Start menu**로 별도 변경.
 Finder에도 같은 고정 선택 적용. 고정 앱의 설치가 없어지면 시작 메뉴에서 실행만 비활성화.
 세부 입력·저장 규칙은 [시작 메뉴](/docs/apps/drawer.md) 참조.
 
-이전 서랍의 배치·표시 helper와 테스트 일부는 작업표시줄 드래그 구현에 남아 있지만, 새 메뉴에서 해당 경로를 호출하지 않음.
-작업표시줄 재정렬 완료도 이전 서랍 소속을 근거로 보존을 켜지 않음.[^projection]
+내부 재정렬은 해당 영역의 순서만 바꾸며 고정 여부와 시작 메뉴 목록을 변경하지 않음.[^projection]
 
 ## 보존 앱의 실행 아이콘
 
-일반 보존 앱에 실제 창이 있으면 창 카드로 표시.[^projection]
-실제 창이 없으면 앱 실행용 아이콘을 하나 표시.[^projection]
-보존한 일반 앱의 창 없는 대체 항목은 같은 ID의 실행 아이콘으로 교체.[^projection]
-보존하지 않은 일반 앱의 대체 항목은 작업 카드 경로 유지.[^projection]
-시작 메뉴에 고정된 앱도 같은 작업표시줄 표시 규칙 적용.[^projection]
+고정 앱 아이콘은 실행 중이거나 실제 창이 있어도 고정 영역에 유지.
+결합을 끄면 같은 앱의 창도 작업 영역에 별도 표시.
+결합하면 고정 아이콘이 해당 화면의 창들을 대표하며 창 선택 메뉴 제공.
+고정하지 않은 실행 앱의 창 없는 항목은 작업 영역에 표시하되, 고정하지 않은 Finder의 창 없는 항목은 제외.[^projection]
 
-기본 실행 아이콘의 왼쪽 클릭 동작은 다음과 같음.[^click]
-
-| 상태 | 동작 |
-|---|---|
-| 앱 미실행 | 앱 실행 요청 |
-| 앱 실행 중이며 전면 | 같은 번들 ID의 일반 앱 프로세스 숨기기 |
-| 앱 실행 중이며 전면이 아님 | 숨김 해제 후 앱 열기 요청 |
-| Finder에 실제 창 있음 | Finder 숨김 해제·활성화 |
-| Finder에 실제 창 없음 | Finder의 새 창 열기 설정을 사용해 창 열기 |
-| 실행 처리 중 | 중복 클릭 무시 |
-
-이 표는 `LauncherChip`의 기본 클릭 규칙. 시작 메뉴는 별도의 앱 열기 경로 사용.[^click]
-일반 작업 영역의 보존 실행 아이콘은 실행 중이고 실제 창이 없으면 전용 다시 열기 동작 주입.[^projection]
-이 경우 전면 앱이어도 숨기기 대신 일반 앱 프로세스 숨김 해제 후 앱 열기 요청.[^projection]
-종료된 보존 실행 아이콘은 일반 런치 세션 사용.[^projection]
-실행 대기 차단은 주입된 다시 열기 경로에도 먼저 적용.[^click]
-
-Finder 클릭은 앱 숨기기를 수행하지 않음.[^click]
-클릭 대상 프로세스는 일반 앱 활성화 정책이며 생존이 확인된 프로세스로 제한.[^click]
-실제 창 카드의 클릭은 [작업 전환](/docs/taskbar/interaction.md) 참조.
-
-실행 여부는 아이콘에 전달된 실행 표시 상태 사용.[^click]
-실행 중 분기 안에서 현재 같은 번들 ID의 프로세스를 다시 조회하고, `.regular`이며 생존한 프로세스만 선택.[^click]
-그중 하나라도 전면이면 선택한 프로세스 전체에 숨기기 요청.[^click]
-전면 프로세스가 없으면 앱 URL을 확인한 뒤 선택한 프로세스 전체의 숨김을 해제하고 앱 열기 요청.[^click]
-앱 URL을 찾지 못하면 이 분기의 숨김 해제·열기·열기 완료 콜백 모두 수행하지 않음.[^click]
-숨기기와 일반 다시 열기 경로는 OS 반환값을 완료까지 기다리지 않음.[^click]
-일반 실행 요청의 중복 차단·실패·시간 제한은 [앱 실행 세션](/docs/apps/drawer.md#앱-열기와-실행-세션)에서 정의.
-
-Finder 실행 아이콘은 실제 창이 있으면 선택한 프로세스의 숨김을 모두 해제한 뒤 첫 프로세스 활성화.[^click]
-실제 창이 없으면 사용자 Finder 새 창 설정을 따르는 `FinderNewWindowOpener`를 작업 큐에서 호출.[^click]
-두 Finder 분기 모두 실행 아이콘의 열기 콜백 호출.[^click]
-작업표시줄의 Finder 앱 단위 카드는 별도 카드 경로이므로 이 실행 아이콘 분기와 혼동하지 않음.[^projection][^click]
-
-실행 아이콘 메뉴는 아이콘의 실행 표시 상태를 기준으로 구성.[^menus][^click]
-미실행 상태는 열기, 실행 상태는 표시·숨기기와 종료 제공.[^menus]
-Safari·Chrome·Firefox는 새 탭·비공개 창 항목을 먼저 추가.
-그 뒤 실제 창이 있으면 창 목록을 배치하고, 종료는 항상 마지막 명령으로 배치.[^menus][^click]
-
-메뉴 순서 계산 입력은 실행 중 표시·숨김 표시·실제 창 목록 유무·소속 메뉴 유무.[^menus]
-브라우저 전용 항목 다음의 공통 영역은 미실행이면 열기, 실행 중이며 실제 창이 있으면 창 목록부터 구성.[^menus]
-그 뒤 실행 중 앱의 표시 또는 숨기기, 소속 항목, 종료 순서로 구성.[^menus]
-실행 중으로 표시했어도 현재 일반 앱 프로세스가 없으면 표시·숨기기·종료 항목은 실제 메뉴에서 생략.[^click]
-표시 명령은 일반 앱 전체 숨김 해제와 첫 프로세스 활성화, 숨기기는 전체 숨기기, 종료는 전체 `terminate` 요청.[^click]
-Option을 누른 종료 대체 명령은 같은 일반 프로세스들에 `forceTerminate` 요청.[^click]
-브라우저 실행 아이콘의 명령은 번들 ID로 대상을 선택하고, 실행 중인 앱이 없으면 해당 앱 실행 후 메뉴 탐색.
-구체적인 대상 선택과 실패 조건은 [브라우저 메뉴 명령](/docs/windows/accessibility.md#브라우저-메뉴-명령) 참조.
-공통 종료 메뉴 조건은 [작업 카드 메뉴](/docs/taskbar/interaction.md#오른쪽-클릭-메뉴) 참조.
+앱 실행은 `AppRuntime.openApplication`과 `AppLaunchController`로 전달.
+선호 앱 경로 검증·실행 세션·활성화·새 창 생성의 세부 조건은 [상호작용](/docs/taskbar/interaction.md) 참조.
 
 ## 앱 표시 이름
 
@@ -252,7 +204,7 @@ Finder 보존 해제 후 모든 창이 닫히면 앱 단위 항목을 숨기되,
 
 ## 저장과 호환 조건
 
-`KeptAppStore`는 보존 ID를 `keptAppBundleIDsV3`에 저장하고, 화면 순서는 직접 관리하지 않음.[^kept]
+`KeptAppStore`는 고정 ID와 표시 순서를 `keptAppBundleIDsV3`에 함께 저장. 기존 V3의 순서는 `taskbarPinOrderMigratedV1` 표시로 한 번만 이전.[^kept]
 화면 순서 계약은 [순서와 드래그](/docs/taskbar/ordering.md), 저장소 전체 구성은 [로컬 저장](/docs/system/storage.md) 참조.
 
 - 현재 보존 키가 있으면 빈 배열이어도 기존 저장값으로 인정하고 재이관하지 않음.[^kept]
@@ -283,7 +235,7 @@ Finder 등록은 완료 표시를 먼저 저장하고, 아직 없는 Finder만 �
 
 | 구성 요소 | 책임 | 관련 테스트가 확인하는 조건 |
 |---|---|---|
-| `AppMembershipController` | 기존 작업표시줄 보존 명령과 이전 배치 helper | 보존·이전 배치 helper의 상태 전이 |
+| `KeptAppStore` | 고정 목록과 표시 순서 | 고정·해제·재정렬 및 일회 이전 |
 | `AppMembershipProjection` | 이전 서랍 표시 helper, 새 메뉴에서는 미사용 | 기존 순수 helper의 집합·중복 제거 |
 | `KeptAppStore` | 보존 저장과 초기 등록 | 빈 현재 키의 우선순위, 이전 키 보존, Finder 재등록 방지 |
 | `LauncherMenuPlan` | 실행 아이콘 메뉴 순서 | 창 목록·열기·숨기기 분기와 종료의 마지막 배치 |
@@ -291,13 +243,13 @@ Finder 등록은 완료 표시를 먼저 저장하고, 아직 없는 Finder만 �
 공개 상태 변경 뒤 소속 중복 방지, 이전 저장 키 보존 조건은 `AppMembershipInvariantTests`에서 함께 확인.[^tests]
 이 표는 테스트의 검증 범위이며 실제 앱 클릭·OS 동작의 실행 결과는 [검증 기준](/docs/development/verification.md)에서 구분.
 
-[^membership]: [AppMembershipController.swift](/App/Composition/AppMembershipController.swift).
+[^membership]: [KeptAppStore.swift](/App/Composition/KeptAppStore.swift).
 [^kept]: [KeptAppStore.swift](/App/Composition/KeptAppStore.swift).
-[^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [DockStripView+Actions.swift](/App/Scenes/DockStripView+Actions.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
+[^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [DockStripView+Actions.swift](/App/Scenes/DockStripView.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
 [^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
 [^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).
 [^names]: [AppPresentationResolver.swift](/App/Scenes/AppPresentationResolver.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift).
 [^running-state]: [RunningApplicationStore.swift](/App/Composition/RunningApplicationStore.swift), [RunningStateSweepDecision.swift](/Core/Support/RunningStateSweepDecision.swift).
 [^catalog]: [StartMenuCatalog.swift](/App/Composition/StartMenuCatalog.swift), [DirectoryWatcher.swift](/Core/Support/DirectoryWatcher.swift), [StartMenuCatalogTests.swift](/Tests/Unit/StartMenuCatalogTests.swift).
 [^running-tests]: [RunningStateSweepDecisionTests.swift](/Tests/Unit/RunningStateSweepDecisionTests.swift).
-[^tests]: [AppMembershipControllerTests.swift](/Tests/Unit/AppMembershipControllerTests.swift), [AppMembershipProjectionTests.swift](/Tests/Unit/AppMembershipProjectionTests.swift), [AppMembershipInvariantTests.swift](/Tests/Unit/AppMembershipInvariantTests.swift), [KeptAppStoreTests.swift](/Tests/Unit/KeptAppStoreTests.swift), [LauncherMenuPlanTests.swift](/Tests/Unit/LauncherMenuPlanTests.swift).
+[^tests]: [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [TaskbarPinOrderTests](/Tests/Unit/TaskbarPinOrderTests.swift).

@@ -21,7 +21,7 @@ sources:
     title: 창·앱의 클릭과 메뉴 동작
   - id: file-actions
     resource: taskbar 저장소의 App/Scenes/DockStripView+ExternalDrop.swift
-    title: 외부 앱 등록
+    title: 작업표시줄 고정
   - id: settings
     resource: taskbar 저장소의 App/Entry/StatusMenuController.swift, App/Scenes/SettingsTab.swift, SettingsWindowView.swift 및 App/Composition/SettingsCoordinator.swift
     title: 설정 진입점과 시스템 설정 적용
@@ -66,9 +66,9 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 문제 확인 | 로컬 문제 목록, 진단 수집·복사 | [진단](/docs/system/diagnostics.md) |
 | 배포 관련 기능 | 배포 설정에 따른 Sparkle 업데이트 | [외부 연동](/docs/system/integrations.md) |
 
-기능 구성의 근거는 `AppDelegate`에서 생성하는 서비스·스토어와 `StripEntry`의 표시 항목.[^app-composition]
+기능 구성의 근거는 `AppDelegate`에서 생성하는 서비스·스토어와 `StripProjection`의 고정 앱·작업 목록.[^app-composition]
 창 동작은 실제 창과 앱 단위 항목을 구분하여 실행.[^interactions]
-외부에서 드롭한 앱을 작업표시줄에 고정하며 일반 파일 드롭은 받지 않음.[^file-actions]
+시작 메뉴와 앱 메뉴에서 작업표시줄 고정·해제를 제어. 바의 드래그는 내부 순서 변경과 화면 이동용.[^file-actions]
 설정·진단·외부 연동은 각 서비스의 조건과 실패 처리에 종속.[^settings][^permissions][^integrations]
 
 ## 사용자 진입점
@@ -94,7 +94,7 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 시스템 설정 | Dock 설정 변경, 로그인 항목 | 앱 내부 설정과 macOS 상태 |
 | 외부 요청 | 배포 설정에 따른 업데이트 경로 | 로컬 진단 수집과 네트워크 전송 |
 
-외부 앱을 작업표시줄에 놓는 동작은 보존·배치 변경.[^file-actions]
+작업표시줄 고정 명령은 앱 멤버십 변경이며, 내부 드래그는 해당 영역의 순서 변경.[^file-actions]
 시스템 Dock 숨김·지연 변경은 사용자 적용 동작 뒤 쓰기·재시작·회독으로 결과 확인.[^settings]
 저장 파일·설정 키·진단 데이터의 상세 범위는 [로컬 저장](/docs/system/storage.md)과 [진단](/docs/system/diagnostics.md) 참조.
 
@@ -140,7 +140,7 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 [^panel-geometry]: [패널 배치 계산](/App/Composition/PanelGeometry.swift).
 [^build-identity]: [Xcode 프로젝트 설정](/Taskbar.xcodeproj/project.pbxproj), [앱 정보](/Resources/Info.plist).
 [^interactions]: [창 동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [카드 메뉴](/App/Scenes/ChipView.swift), [앱 실행 아이콘](/App/Scenes/LauncherChip.swift).
-[^file-actions]: [외부 드롭 처리](/App/Scenes/DockStripView+ExternalDrop.swift).
+[^file-actions]: [고정 명령](/App/Scenes/LauncherMembershipItem.swift).
 [^settings]: [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 탭과 세션](/App/Scenes/SettingsTab.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift).
 [^permissions]: [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift).

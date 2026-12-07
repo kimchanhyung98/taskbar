@@ -71,16 +71,22 @@ sources:
 | 키 접미사 | 저장 타입 | 미저장 상태·허용값 | 초기화 시 처리 |
 |---|---|---|---|
 | `launchAtLogin` | Bool | `false` | 등록 기본값, 시스템 상태의 최초 화면용 캐시 |
-| `frontWindowBar` | Bool | `false` | 등록 기본값 |
 | `showsBadges` | Bool | `true` | 등록 기본값 |
 | `badgeAttentionEnabled` | Bool | `false` | 미저장 값을 새로 기록하지 않음, 배지 표시와 독립 |
 | `recentAppLimit` | Int | `5` | 유한 숫자를 반올림해 1–10으로 제한, 잘못된 타입은 기본값 |
 | `showRecentApps` | Bool | `true` | 최근 목록 표시만 제어, 기록 수집과 독립 |
 | `recordsAppUsage` | Bool | `true` | 끄면 새 기록 수집 중지, 기존 기록 유지 |
-| `dockPanelHeight` | Double | 54pt, 정수 32–120pt | 유효 숫자→이전 `dockSize`→54 순, 보정값 저장 |
-| `windowLabelWidth.points` | Double | 140pt, 정수 40–240pt | 보정해 사용하되 초기화에서 재저장하지 않음 |
-| `windowLabelWidth.fixed` | Bool | `false` | `bool(forKey:)` 조회 |
-| `hoverStyle` | String | `quiet`, `standard` | 누락·알 수 없는 값은 `quiet`로 저장 |
+| `dockPanelHeight` | Double | 30pt, 정수 24–48pt | 유효 숫자→이전 `dockSize`→30 순, 보정값 저장 |
+| `windowLabelWidth.points` | Double | 171pt, 정수 100–260pt | 보정해 사용하되 초기화에서 재저장하지 않음 |
+| `titleFontSize` | Int | 12, 10–16 | 잘못된 타입은 기본값, 범위 제한 |
+| `taskbarTransparency` | Int | 50, 0–100 | 잘못된 타입은 기본값, 범위 제한 |
+| `taskbarCombineMode` | String | `always`, `whenFull`, `never` | 미저장·알 수 없는 값은 `never` |
+| `taskbarAlignment` | String | `left`, `center` | 미저장·알 수 없는 값은 `center` |
+| `taskbarOverflowMode` | String | `scroll`, `menu` | 미저장·알 수 없는 값은 `scroll` |
+| `usesGlassBackground` | Bool | `true` | 등록 기본값 |
+| `groupTasksByApp` | Bool | `false` | 일반·묶음 순서는 별도 저장 |
+| `showsTaskTitles` | Bool | `true` | 결합한 버튼에는 제목을 표시하지 않음 |
+| `marksWindowState` | Bool | `true` | 최소화·숨김 상태의 제목 표시 |
 | `appearance` | String | `system`, `light`, `dark` | 누락·알 수 없는 값은 `system`으로 사용, 재저장 없음 |
 | `windowLiftEnabled` | Bool | 기존 사용자는 `false` | `pristine`이며 키가 없을 때만 `true` 기록 |
 | `generalWindowLiftEnabled` | Bool | `false` | `bool(forKey:)` 조회, 최대화 옵션과 독립 |
@@ -97,7 +103,7 @@ sources:
 | `autoHide.nativeDock.lastEnabledDelay` | Double | 현재 값 또는 1.0초 | 현재 항상 표시 여부에 따라 복원, 보정값 재저장 |
 | `autoHide.edge.delay` | Double | `-1.0`=항상 표시 | 등록 기본값, 잘못된 저장 타입은 0.1초로 재저장 |
 | `autoHide.edge.lastEnabledDelay` | Double | 현재 값 또는 0.1초 | 현재 항상 표시 여부에 따라 복원, 보정값 재저장 |
-| `dockSize` | String, 이전 키 | `small`→46, `medium`→54, `large`→62, `extraLarge`→70pt | 현재 높이를 유효한 숫자로 읽지 못할 때만 사용, 키 보존 |
+| `dockSize` | String, 이전 키 | `small`→46, 나머지 알려진 단계→48pt | 현재 높이를 유효한 숫자로 읽지 못할 때만 사용, 키 보존 |
 | `autoHide.nativeDock.enabled` | Bool, 이전 키 | `false`이면 해당 delay를 `-1.0`으로 변경 | 초기화 시 키 제거 |
 | `autoHide.edge.enabled` | Bool, 이전 키 | `false`이면 해당 delay를 `-1.0`으로 변경 | 초기화 시 키 제거 |
 
