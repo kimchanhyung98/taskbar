@@ -291,13 +291,6 @@ struct LauncherChip: View {
                 // 右键「打开」：复用 runtime 启动路径，但不触发 onPrimaryAction——
                 // 否则抽屉图标右键打开会顺手关掉抽屉。
                 menu.addItem(ClosureMenuItem(String(localized: "Open")) { launch(firePrimaryAction: false) })
-            case .recentDocuments:
-                // 访达的「最近」是最近使用的文件夹（FXRecentFolders），与条上的访达卡同口径。
-                if FinderTaskbarPolicy.isFinder(bundleID) {
-                    AppMenuBuilder.appendFinderRecentFolders(to: menu)
-                } else {
-                    AppMenuBuilder.appendRecentDocuments(to: menu, bundleID: bundleID)
-                }
             case .show:
                 if !runningApps.isEmpty {
                     menu.addItem(
