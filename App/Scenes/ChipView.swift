@@ -386,12 +386,6 @@ struct ChipView: View {
                 activate: { runtime.activate(windowID: $0) }
             )
         }
-        // 最近项置顶：Finder 显示「最近使用的文件夹」（FXRecentFolders），其余 app 显示「最近使用的文件」。
-        if isFinderChip {
-            AppMenuBuilder.appendFinderRecentFolders(to: menu)
-        } else {
-            AppMenuBuilder.appendRecentDocuments(to: menu, bundleID: bid)
-        }
         if item.isAppLevelFallback {
             if isFinderChip { AppMenuBuilder.appendFinderItems(to: menu) }
             AppMenuBuilder.appendBrowserItems(to: menu, bundleID: bid, pid: item.pid)

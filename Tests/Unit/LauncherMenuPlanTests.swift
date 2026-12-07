@@ -11,12 +11,12 @@ final class LauncherMenuPlanTests: XCTestCase {
             hasWindows: false,
             hasMembership: false
         )
-        XCTAssertEqual(kinds, [.recentDocuments, .hide, .quit])
+        XCTAssertEqual(kinds, [.hide, .quit])
     }
 
     func testRunningHiddenShowsShowAndQuit() {
         let kinds = LauncherMenuPlan.itemKinds(isRunning: true, isHidden: true, hasWindows: false, hasMembership: false)
-        XCTAssertEqual(kinds, [.recentDocuments, .show, .quit])
+        XCTAssertEqual(kinds, [.show, .quit])
     }
 
     func testNotRunningNoMembershipShowsOpenOnly() {
@@ -29,25 +29,25 @@ final class LauncherMenuPlanTests: XCTestCase {
         XCTAssertEqual(kinds, [.open])
     }
 
-    func testNotRunningWithMembershipShowsOpenRecentAndMembership() {
+    func testNotRunningWithMembershipShowsOpenAndMembership() {
         let kinds = LauncherMenuPlan.itemKinds(
             isRunning: false,
             isHidden: false,
             hasWindows: false,
             hasMembership: true
         )
-        XCTAssertEqual(kinds, [.open, .recentDocuments, .membership])
+        XCTAssertEqual(kinds, [.open, .membership])
     }
 
     func testRunningWithMembershipShowsAll() {
         let kinds = LauncherMenuPlan.itemKinds(isRunning: true, isHidden: false, hasWindows: false, hasMembership: true)
-        XCTAssertEqual(kinds, [.recentDocuments, .hide, .membership, .quit])
+        XCTAssertEqual(kinds, [.hide, .membership, .quit])
     }
 
     /// 窗口列表（2026-08-24）：运行中且有真窗口时排最前，未运行时即使误报有窗也不出现。
     func testRunningWithWindowsStartsWithWindowList() {
         let kinds = LauncherMenuPlan.itemKinds(isRunning: true, isHidden: false, hasWindows: true, hasMembership: true)
-        XCTAssertEqual(kinds, [.windowList, .recentDocuments, .hide, .membership, .quit])
+        XCTAssertEqual(kinds, [.windowList, .hide, .membership, .quit])
 
         let notRunning = LauncherMenuPlan.itemKinds(
             isRunning: false,

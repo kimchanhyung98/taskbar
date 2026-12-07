@@ -1698,29 +1698,6 @@
         }
       }
     },
-    "Most Used Files": {
-      "comment": "右键菜单最近区标题（次数由Taskbar自己统计）",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Most Used Files"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "よく使うファイル"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "가장 많이 사용한 파일"
-          }
-        }
-      }
-    },
     "Move Taskbar to Applications": {
       "localizations": {
         "en": {
@@ -2410,28 +2387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Taskbar 종료"
-          }
-        }
-      }
-    },
-    "Recent Folders": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recent Folders"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近使ったフォルダ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최근 사용 폴더"
           }
         }
       }

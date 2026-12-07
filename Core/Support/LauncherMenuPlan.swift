@@ -8,12 +8,11 @@ import Foundation
 /// 但它按「未运行」显示，菜单也必须按未运行处理——否则会冒出与外观矛盾的「隐藏 / 退出」。
 
 enum LauncherMenuItemKind: Equatable {
-    /// 「打开」——仅未运行时出现，严格排在最近文件与成员项之前。运行态用 显示/隐藏/退出 代替。
+    /// 열기는 미실행 상태에서만 표시하며 소속 항목 앞에 배치.
     case open
     /// Dock 式窗口列表（✓ 前台 / ◇ 最小化）——运行中且确有真窗口时排在最前（2026-08-24）。
     /// 只属于应用级图标；具体窗口卡不经过本计划。
     case windowList
-    case recentDocuments
     case show
     case hide
     /// 退出（含 Option 替身 强制退出）——**恒定末项**，成员项一律排在它之前。
@@ -34,12 +33,11 @@ enum LauncherMenuPlan {
         hasWindows: Bool,
         hasMembership: Bool
     ) -> [LauncherMenuItemKind] {
-        // 次序（Docs/27 2026-08-24）：窗口列表 → 最近文件 → 动作项 → 成员项 → 退出。
+        // 창 목록 → 동작 → 소속 → 종료 순서.
         // 退出必须恒为末项——成员项夹在退出之后会让「退出」落到倒数第三，与用户预期相悖。
         var kinds: [LauncherMenuItemKind] = []
         if !isRunning { kinds.append(.open) }
         if isRunning && hasWindows { kinds.append(.windowList) }
-        if isRunning || hasMembership { kinds.append(.recentDocuments) }
         if isRunning { kinds.append(isHidden ? .show : .hide) }
         if hasMembership { kinds.append(.membership) }
         if isRunning { kinds.append(.quit) }

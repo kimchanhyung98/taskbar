@@ -329,7 +329,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemResizeCursor.shared.reset()  // never leave the ▲▼ or a hidden pointer behind us
         SystemCursorHider.shared.show()
         edgeToggleHotKey?.stop()
-        DocumentUsageStore.shared.stop()
         permissionCoordinator?.terminationRequested()
         windowLiftAvoidanceController?.stop()
         // 私有空间进程一死 WindowServer 自会回收，这里只是不留垃圾空间。
@@ -609,8 +608,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     generalWindowsEnabled: generalEnabled
                 )
             }
-        // 最常用文件的计数账本：目录监视 + 激活重采样都挂在任务条运行期。
-        DocumentUsageStore.shared.start()
         badgeStore.start()
         // 任务条真的起来了才谈得上「建议怎么配」。放在这里而不是启动那一刻，是因为
         // 用户得先看见任务条长什么样，那句「它俩都在屏幕底边会互相遮挡」才有所指。
@@ -773,7 +770,6 @@ extension AppDelegate: PermissionEffectHandler {
         closeWelcomeWindow()
         badgeSubscriptions.removeAll()
         runtime.onToggleDrawer = nil
-        DocumentUsageStore.shared.stop()
         panelCoordinator?.suspendAndRelease()
         panelCoordinator = nil
         badgeStore.stop()

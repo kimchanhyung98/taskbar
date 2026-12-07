@@ -22,9 +22,6 @@ sources:
   - id: files
     resource: taskbar 저장소의 Core/Support/StripDropRouting.swift, App/Scenes/DockStripView+ExternalDrop.swift 및 App/Entry/PanelCoordinator+PanelSetup.swift
     title: 외부 앱 드롭과 등록
-  - id: file-access
-    resource: taskbar 저장소의 App/Scenes/AppMenuFragments.swift
-    title: 최근 문서 접근
   - id: displays
     resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, Core/Support/StripDisplayFilter.swift 및 App/Scenes/DockStripView+Projection.swift
     title: 화면 선택과 표시 범위
@@ -159,12 +156,6 @@ Finder는 숨기지 않으며 실제 창이 없으면 Finder 새 창 열기 경�
 잘못된 앱 번들처럼 bundle ID를 읽지 못한 항목은 등록하지 않음.[^files]
 정상 등록된 앱만 실제 목록에 반영하므로 드롭 수락만으로 전체 항목 등록 성공을 보장하지 않음.[^files]
 
-## 최근 문서 열기
-
-앱 메뉴의 자주 쓰는 파일은 시스템 최근 목록과 로컬 사용 기록으로 구성.[^file-access]
-선택한 문서는 해당 앱으로 열기를 요청하고 앱 경로 조회·열기 실패 시 기본 앱으로 재시도.[^file-access]
-Finder의 최근 폴더 메뉴는 폴더 열기로 연결.[^file-access]
-
 휴지통 내부 항목을 작업표시줄에 다시 놓는 경로는 거부.[^files]
 
 ## 여러 화면에서 사용하기
@@ -272,7 +263,6 @@ Dock 지연 적용에는 Dock 재시작이 포함되므로 두 슬라이더의 �
 [^launch]: [앱 실행과 동작 조정](/App/Composition/AppComposition.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
 [^membership]: [앱 소속 조정](/App/Composition/AppMembershipController.swift), [드래그 전환 규칙](/Core/Support/DragConversionPlan.swift).
 [^files]: [드롭 분기](/Core/Support/StripDropRouting.swift), [외부 드롭](/App/Scenes/DockStripView+ExternalDrop.swift), [서랍 등록 연결](/App/Entry/PanelCoordinator+PanelSetup.swift).
-[^file-access]: [최근 문서 메뉴](/App/Scenes/AppMenuFragments.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).

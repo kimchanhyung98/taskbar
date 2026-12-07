@@ -25,9 +25,6 @@ sources:
   - id: settings
     resource: taskbar 저장소의 App/Entry/StatusMenuController.swift, App/Scenes/SettingsTab.swift, SettingsWindowView.swift 및 App/Composition/SettingsCoordinator.swift
     title: 설정 진입점과 시스템 설정 적용
-  - id: recent-documents
-    resource: taskbar 저장소의 App/Scenes/AppMenuFragments.swift 및 App/Composition/DocumentUsageStore.swift
-    title: 최근 폴더와 로컬 문서 사용 순위
   - id: permissions
     resource: taskbar 저장소의 Platform/Permissions/PermissionRecoveryMachine.swift
     title: 실행 권한과 복구
@@ -63,7 +60,6 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 |---|---|---|
 | 창 전환 | 창별 선택·최소화·복원, 앱 숨기기, 새 창·닫기·앱 종료 | [작업 실행](/docs/taskbar/interaction.md) |
 | 앱 정리 | 앱 고정, 서랍 보관, 앱 배지 표시 | [고정 앱과 서랍](/docs/apps/membership.md) |
-| 문서 다시 열기 | 앱별 사용 빈도 순위, Finder 최근 폴더 | [앱 메뉴](/docs/apps/membership.md) |
 | 화면 관리 | 단일·다중 디스플레이, 자동 숨김, 전체 화면 대응, 최대화 창 겹침 방지 | [화면 배치](/docs/windows/displays.md) |
 | 환경 설정 | 언어, 단축키, 로그인 시 실행, 시스템 Dock 설정 | [설정](/docs/system/settings.md) |
 | 권한 연동 | 손쉬운 사용 권한, Finder 자동화, 실행 중 권한 상실 복구 | [권한](/docs/system/permissions.md) |
@@ -73,7 +69,6 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 기능 구성의 근거는 `AppDelegate`에서 생성하는 서비스·스토어와 `StripEntry`의 표시 항목.[^app-composition]
 창 동작은 실제 창과 앱 단위 항목을 구분하여 실행.[^interactions]
 외부에서 드롭한 앱을 작업표시줄에 고정하며 일반 파일 드롭은 받지 않음.[^file-actions]
-최근 문서 순위는 로컬 사용 기록과 읽을 수 있는 시스템 최근 문서 목록으로 구성.[^recent-documents]
 설정·진단·외부 연동은 각 서비스의 조건과 실패 처리에 종속.[^settings][^permissions][^integrations]
 
 ## 사용자 진입점
@@ -147,6 +142,5 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 [^interactions]: [창 동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [카드 메뉴](/App/Scenes/ChipView.swift), [앱 실행 아이콘](/App/Scenes/LauncherChip.swift).
 [^file-actions]: [외부 드롭 처리](/App/Scenes/DockStripView+ExternalDrop.swift).
 [^settings]: [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 탭과 세션](/App/Scenes/SettingsTab.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift).
-[^recent-documents]: [앱별 문서 메뉴](/App/Scenes/AppMenuFragments.swift), [로컬 문서 사용 기록](/App/Composition/DocumentUsageStore.swift).
 [^permissions]: [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift).
