@@ -19,6 +19,9 @@ sources:
   - id: storage-tests
     resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerStoreMigrationTests.swift
     title: 저장·복원 경계 테스트
+  - id: app-usage
+    resource: taskbar 저장소의 App/Composition/RecentAppStore.swift 및 FrequentAppUsage.swift
+    title: 최근 앱·주간 사용 빈도 저장
 ---
 
 # 로컬 저장과 복원
@@ -183,6 +186,24 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 두 목록이 모두 없을 때만 macOS Dock 앱 목록을 한 번 가져옴. 읽기 실패는 다음 실행에서 재시도하고, 저장한 빈 목록은 유지.
 상세 이관·추가·제거·이동 계약은 [시작 메뉴](/docs/apps/drawer.md#고정-목록-저장) 참조.[^memberships]
 
+## 앱 사용 기록 키
+
+다음 키는 접두사가 없는 독립 저장 계층의 키.
+현재 앱 시작 수명과 메뉴·설정에는 연결하지 않으므로 실제 앱에서 기록을 시작하지 않음.[^app-usage]
+
+| 키 | 저장 타입 | 보관·복원 규칙 |
+|---|---|---|
+| `startMenuRecentBundleIDs` | `[String]` | 빈 문자열·중복 제외, 최신 순 최대 10개, 표시 제한은 저장 목록을 줄이지 않음 |
+| `startMenuFrequentAppWeeks` | plist `Data` | 주 번호별 번들 ID의 `UInt32` 횟수·마지막 사용 `Date`, 현재 UTC 주와 이전 세 주 유지 |
+
+빈도 데이터의 디코딩 실패는 빈 집계로 시작. 주별 횟수는 `UInt32.max`에서 더 늘리지 않음.
+집계·순위 조회 때 주 경계가 바뀌었으면 오래된 주와 미래 주를 제거하고 변경으로 표시.
+빈도 집계가 켜져 있을 때 최근·빈도 변경은 최초 변경에서 60초 뒤 함께 저장.
+최근 항목의 개별 제거는 즉시 저장하며, 기록 중지와 `stop()`도 남은 변경분 저장.
+빈도 집계가 꺼져 있을 때 최근 기록 변경은 즉시 저장.
+전체 삭제는 예약 저장을 취소하고 두 키를 제거해 이전 예약이 기록을 복원하지 않도록 처리.[^app-usage]
+정렬·중지·재개 계약은 [시작 메뉴](/docs/apps/drawer.md#최근-앱사용-빈도-저장-계층) 참조.
+
 ## 순서의 수명
 
 `stripLiveOrder`는 `[String]` 카드 ID 순서, `stripLiveOrderBootTime`은 부팅 시각의 Int 초.
@@ -228,5 +249,6 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerStoreMigrationTests](/Tests/Unit/DrawerStoreMigrationTests.swift).
+[^app-usage]: [RecentAppStore](/App/Composition/RecentAppStore.swift), [FrequentAppUsage](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests](/Tests/Unit/RecentAppStoreTests.swift).
 
 [^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
