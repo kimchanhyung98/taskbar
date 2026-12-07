@@ -1,6 +1,23 @@
 import XCTest
 
 final class TaskbarDisplaySetTests: XCTestCase {
+    func testSpaceSwitchOnADisplayWithoutATaskbarOnlyFallsBackForSharedSpaces() {
+        func target(_ uuid: String, separate: Bool, pointer: String?) -> String? {
+            TaskbarDisplaySet.spaceSwitchTarget(
+                for: uuid,
+                units: ["A", "B"],
+                separateSpaces: separate,
+                unitDisplayUUID: { $0 },
+                pointerUnit: pointer
+            )
+        }
+        XCTAssertEqual(target("B", separate: true, pointer: "A"), "B")
+        XCTAssertNil(target("C", separate: true, pointer: "B"))
+        XCTAssertEqual(target("B", separate: false, pointer: "A"), "B")
+        XCTAssertEqual(target("C", separate: false, pointer: "B"), "B")
+        XCTAssertEqual(target("C", separate: false, pointer: nil), "A")
+    }
+
     func testDiffKeepsCurrentOrderForAddedAndKept() {
         let diff = TaskbarDisplaySet.diff(previous: ["A", "B", "C"], current: ["C", "D", "A"])
         XCTAssertEqual(diff.added, ["D"])
@@ -13,10 +30,18 @@ final class TaskbarDisplaySetTests: XCTestCase {
         XCTAssertEqual(diff, TaskbarDisplaySet.Diff(added: ["A"], removed: [], kept: []))
     }
 
-    func testDesiredUnitKeysSingleUnitForFollowMouseAndPinned() {
+    func testDesiredUnitKeysSingleUnitForFollowMouseMainDisplayAndPinned() {
         XCTAssertEqual(
             TaskbarDisplaySet.desiredUnitKeys(
                 placement: .followMouse,
+                connectedKeys: ["A", "B"],
+                physicalDisplayCount: 2
+            ),
+            [nil]
+        )
+        XCTAssertEqual(
+            TaskbarDisplaySet.desiredUnitKeys(
+                placement: .mainDisplay,
                 connectedKeys: ["A", "B"],
                 physicalDisplayCount: 2
             ),

@@ -32,4 +32,17 @@ enum TaskbarDisplaySet {
         guard placement.showsOnEveryDisplay, !connectedKeys.isEmpty else { return [nil] }
         return connectedKeys
     }
+
+    /// 화면별 Space에서는 일치하는 패널에만 전달하고, 공유 Space에서는 포인터 위치 패널 우선.
+    static func spaceSwitchTarget<Unit>(
+        for displayUUID: String,
+        units: [Unit],
+        separateSpaces: Bool,
+        unitDisplayUUID: (Unit) -> String?,
+        pointerUnit: @autoclosure () -> Unit?
+    ) -> Unit? {
+        if let match = units.first(where: { unitDisplayUUID($0) == displayUUID }) { return match }
+        guard !separateSpaces else { return nil }
+        return pointerUnit() ?? units.first
+    }
 }
