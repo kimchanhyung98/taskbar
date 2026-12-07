@@ -77,9 +77,24 @@ final class WindowPreviewPanelTests: XCTestCase {
         }
         func click(_ button: NSButton, from start: CGPoint, to end: CGPoint) throws {
             let down = try event(.leftMouseDown, start)
-            app.postEvent(try event(.leftMouseUp, end), atStart: true)
-            if start != end { app.postEvent(try event(.leftMouseDragged, end), atStart: true) }
+            let up = try event(.leftMouseUp, end)
+            let drag = start == end ? nil : try event(.leftMouseDragged, end)
+            XCTAssertTrue(down.window === panel)
+            let parent = try XCTUnwrap(content.superview)
+            XCTAssertTrue(content.hitTest(parent.convert(start, from: nil)) === button)
+            var released = false
+            let release: @MainActor @Sendable () -> Void = {
+                released = true
+                app.postEvent(up, atStart: true)
+                if let drag { app.postEvent(drag, atStart: true) }
+            }
+            let timer = Timer(timeInterval: 0.01, repeats: false) { _ in
+                MainActor.assumeIsolated { release() }
+            }
+            RunLoop.main.add(timer, forMode: .eventTracking)
             button.mouseDown(with: down)
+            timer.invalidate()
+            XCTAssertTrue(released, "Mouse tracking must receive the scheduled release")
         }
 
         try click(body, from: bodyPoint, to: bodyPoint)
