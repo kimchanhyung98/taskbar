@@ -107,6 +107,9 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var frontWindowBar: Bool
     @Published private(set) var showsBadges: Bool
     @Published private(set) var badgeAttentionEnabled: Bool
+    @Published private(set) var recentAppLimit: Int
+    @Published private(set) var showRecentApps: Bool
+    @Published private(set) var recordsAppUsage: Bool
     /// 任务条尺寸档位。面板几何与条内所有 chip 尺寸都由它派生。
     @Published private(set) var dockPanelHeight: DockPanelHeight
     @Published private(set) var windowLabelWidth: WindowLabelWidth
@@ -179,6 +182,8 @@ final class AppSettingsStore: ObservableObject {
             Keys.launchAtLogin: false,
             Keys.frontWindowBar: false,
             Keys.showsBadges: true,
+            Keys.showRecentApps: true,
+            Keys.recordsAppUsage: true,
             Keys.fullscreenIntentEnabled: true,
             Keys.nativeDockAutoHideDelay: Self.defaultNativeDockAutoHideDelay,
             // 首次安装 = 常驻；remembered 的种子仍是有限档，见常量注释。
@@ -189,6 +194,9 @@ final class AppSettingsStore: ObservableObject {
         frontWindowBar = defaults.bool(forKey: Keys.frontWindowBar)
         showsBadges = defaults.bool(forKey: Keys.showsBadges)
         badgeAttentionEnabled = defaults.bool(forKey: Keys.badgeAttentionEnabled)
+        recentAppLimit = Self.storedInteger(defaults, Keys.recentAppLimit, range: 1...10, fallback: 5)
+        showRecentApps = defaults.bool(forKey: Keys.showRecentApps)
+        recordsAppUsage = defaults.bool(forKey: Keys.recordsAppUsage)
         // 有意**不**进上面的 register：缺键即 false = 老用户维持关。
         // 全新安装那一次由 `seedWindowLiftEnabledForFreshInstall()` 显式写成 true——
         // register 一个 true 会把**所有**从没碰过这个开关的老用户一并打开，而这个功能
@@ -333,6 +341,36 @@ final class AppSettingsStore: ObservableObject {
             ],
             forKey: Keys.edgeToggleShortcut
         )
+    }
+
+    /// 유한 숫자만 읽어 반올림한 뒤 지원 범위로 제한. 잘못된 타입은 기본값 사용.
+    private static func storedInteger(
+        _ defaults: UserDefaults,
+        _ key: String,
+        range: ClosedRange<Int>,
+        fallback: Int
+    ) -> Int {
+        guard let value = DefaultsValueParsing.finiteNumericValue(defaults.object(forKey: key)) else { return fallback }
+        return Int(min(max(value.rounded(), Double(range.lowerBound)), Double(range.upperBound)))
+    }
+
+    func setRecentAppLimit(_ value: Int) {
+        let clamped = min(max(value, 1), 10)
+        guard recentAppLimit != clamped else { return }
+        recentAppLimit = clamped
+        defaults.set(clamped, forKey: Keys.recentAppLimit)
+    }
+
+    func setShowRecentApps(_ value: Bool) {
+        guard showRecentApps != value else { return }
+        showRecentApps = value
+        defaults.set(value, forKey: Keys.showRecentApps)
+    }
+
+    func setRecordsAppUsage(_ value: Bool) {
+        guard recordsAppUsage != value else { return }
+        recordsAppUsage = value
+        defaults.set(value, forKey: Keys.recordsAppUsage)
     }
 
     func setShowsBadges(_ value: Bool) {
@@ -639,6 +677,9 @@ final class AppSettingsStore: ObservableObject {
 }
 
 private enum Keys {
+    static let recentAppLimit = "io.github.kimchanhyung98.taskbar.recentAppLimit"
+    static let showRecentApps = "io.github.kimchanhyung98.taskbar.showRecentApps"
+    static let recordsAppUsage = "io.github.kimchanhyung98.taskbar.recordsAppUsage"
     static let launchAtLogin = "io.github.kimchanhyung98.taskbar.launchAtLogin"
     static let frontWindowBar = "io.github.kimchanhyung98.taskbar.frontWindowBar"
     /// Continuous bar height in points (since the drag-to-resize release).

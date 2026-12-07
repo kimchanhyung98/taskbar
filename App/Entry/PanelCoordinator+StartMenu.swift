@@ -129,8 +129,10 @@ extension PanelCoordinator {
         let dismiss: () -> Void = { [weak self] in self?.closeStartMenu() }
         let root = StartMenuView(
             catalog: startMenuCatalog,
+            recent: recentAppStore,
             pins: drawerStore,
             taskbarPins: keptAppStore,
+            settings: settingsStore,
             search: StartMenuSearch(),
             onOpen: { [weak self] in self?.openStartMenuApp($0) },
             onClose: dismiss

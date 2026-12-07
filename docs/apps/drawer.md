@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 시작 메뉴
-description: 설치 앱 검색·고정·키보드 탐색과 앱 실행·메뉴 수명 계약.
+description: 설치 앱 검색·고정·최근 기록·키보드 탐색과 앱 실행·메뉴 수명 계약.
 tags: [apps, start-menu, launcher]
 sources:
   - id: view
@@ -26,17 +26,17 @@ sources:
 
 # 시작 메뉴
 
-시작 버튼으로 설치 앱 목록·검색·고정 앱 격자를 열고 닫음.
+시작 버튼으로 설치 앱 목록·검색·고정 앱 격자·최근 앱 목록을 열고 닫음.
 시작 메뉴 고정과 작업표시줄 고정은 독립이며, 시작 메뉴에 고정해도 창 카드를 숨기지 않음.[^view]
 이 문서의 경로는 기존 링크 호환을 위해 `drawer.md` 유지.
 
 ## 목록·검색·고정
 
 - 전체 앱은 이름순으로 표시하고 머리글로 구분. 검색은 설치 앱 카탈로그의 표시 이름·파일명·별칭·키워드·Finder 태그 검색 사용.
-- 기본 배치는 전체 앱 40%, 고정 영역 60%. 두 영역은 각각 스크롤.
+- 기본 배치는 전체 앱 40%, 오른쪽 영역 60%. 오른쪽은 고정 65%·최근 35%로 나누며 각 영역은 독립 스크롤. 최근 표시를 끄면 고정 영역이 오른쪽 전체 사용.
 - 기본 글자 크기는 13pt, 고정 격자는 최대 5열. 좁은 폭과 미설치 문구에 맞춰 열 수 감소.
 - 설치되지 않은 고정 앱은 자리를 유지하고 실행은 비활성화. 고정 해제와 순서 이동은 가능.
-- 앱 오른쪽 메뉴에서 시작 메뉴 고정과 작업표시줄 고정을 각각 변경.
+- 앱 오른쪽 메뉴에서 시작 메뉴 고정과 작업표시줄 고정을 각각 변경. 최근 항목에는 최근 기록에서 개별 제거하는 명령도 제공.
 - 고정 앱끼리 드래그하면 전체 고정 배열에서 대상이 있던 위치로 이동. 비동기 드롭 데이터는 해당 드래그 토큰과 일치할 때만 적용.[^view]
 
 설치 폴더 감시는 앱 런타임 시작 때 켜고 권한 상실·앱 종료 때 중지.
@@ -45,7 +45,7 @@ sources:
 ## 키보드와 닫기
 
 검색 필드가 입력 포커스를 유지하면서 방향키로 결과 또는 격자를 이동.
-Tab·Shift-Tab은 검색 필드와 비어 있지 않은 전체 앱·고정 영역 사이를 이동.
+Tab·Shift-Tab은 검색 필드와 비어 있지 않은 전체 앱·고정·최근 영역 사이를 이동.
 격자의 위·아래는 같은 열을 우선하며 미설치 항목을 건너뜀.
 Enter는 선택한 앱을 열며, 검색 중 선택이 없으면 첫 결과 사용.
 검색어를 바꾸거나 설치 목록이 바뀌면 선택을 현재 항목에 맞춰 갱신.[^input][^view]
@@ -145,9 +145,16 @@ Dock을 읽지 못하면 저장하지 않아 다음 시작 때 재시도. 읽은
 
 ## 최근 앱·사용 빈도 저장 계층
 
-`RecentAppStore`와 `FrequentAppUsage`는 기록 API와 저장·복원 계층을 제공.
-현재 앱 시작 수명·메뉴 표시·설정 화면에는 연결하지 않으며, 앱이 사용 기록 수집을 시작하지 않음.
-아래 내용은 저장 계층의 계약이고 현재 메뉴에 표시되는 기능과 구분.[^history]
+`RecentAppStore`는 작업표시줄 런타임과 함께 일반 앱의 실행·활성화 알림 구독 시작.
+기록 여부와 표시 개수는 구독 시작 전에 저장된 설정을 적용하고 이후 변경도 즉시 반영.
+권한 상실·앱 종료 때 설정 구독을 해제하고 최근 앱 감시를 중지. 모든 화면의 메뉴와 설정은 같은 스토어 사용.[^view][^history]
+
+최근 앱 표시는 기본 켜기. 표시 가능한 최근 앱은 설치 카탈로그로 해석하고 검색 후보에도 포함.
+General 설정에서 최근 표시, 표시 개수, 기록 수집, 전체 기록 삭제를 제어.
+표시 숨김과 기록 중지는 독립이며, 기록을 꺼도 기존 목록은 유지.
+전체 삭제는 확인 후 최근·빈도 기록만 지우고 시작 메뉴·작업표시줄 고정은 유지. 기록이 켜져 있으면 이후 실행·전환부터 다시 누적.
+설정 키와 기본값은 [설정과 메뉴 막대](/docs/system/settings.md#최근-앱과-사용-기록) 참조.
+현재 주간 빈도 집계와 표시의 런타임 연결은 없으며, 아래 빈도 내용은 `FrequentAppUsage` 저장 계층의 계약.[^history]
 
 최근 기록은 실행·활성화 순서의 번들 ID를 최대 10개 보관.
 같은 앱은 맨 앞으로 옮기고 빈 문자열과 중복은 제외.
@@ -178,7 +185,8 @@ UTC 월요일을 경계로 이번 주와 지난 세 주만 보관하고 미래 �
 `StartMenuInteractionTests`는 키보드·IME·필드 편집기 클릭·작은 화면·PID별 창 선택을 확인.
 `DrawerStoreMigrationTests`는 기존 목록 이관·Dock 일회 초기화·작업표시줄 고정 분리·미설치 자리·순서 재로딩을 확인.
 `RecentAppStoreTests`는 임시 환경설정과 직접 기록 호출로 중지·재개·삭제, 기간 만료, 저장 횟수, 표시 제한과 재로드를 확인.
-실제 OS 활성화 알림부터 메뉴 표시까지의 연결을 검사한 것은 아님.
+`AppSettingsStoreTests`는 최근 설정의 재시작 복원·범위·잘못된 저장값을, `SettingsCoordinatorTests`는 삭제 후 고정 목록과 기록 설정 보존을 확인.
+이 단위 테스트만으로 실제 OS 활성화 알림부터 메뉴 표시까지의 전체 경로를 검증한 것은 아님.
 실제 앱 실행, 다른 화면·Space와 물리 입력은 별도 [실행 검증](/docs/development/verification.md) 대상.
 
 [^view]: [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift), [AppDelegate.swift](/App/Entry/AppDelegate.swift).
@@ -186,4 +194,4 @@ UTC 월요일을 경계로 이번 주와 지난 세 주만 보관하고 미래 �
 [^storage]: [DrawerStore.swift](/App/Composition/DrawerStore.swift), [DrawerStoreMigrationTests.swift](/Tests/Unit/DrawerStoreMigrationTests.swift).
 [^launch-state]: [AppLaunchController.swift](/App/Composition/AppLaunchController.swift), [AppComposition.swift](/App/Composition/AppComposition.swift), [WindowListMenuPlan.swift](/Core/Support/WindowListMenuPlan.swift).
 [^launch-target]: [AppLaunchTargetDecision.swift](/Core/Support/AppLaunchTargetDecision.swift), [AppLaunchTargetDecisionTests.swift](/Tests/Unit/AppLaunchTargetDecisionTests.swift).
-[^history]: [RecentAppStore.swift](/App/Composition/RecentAppStore.swift), [FrequentAppUsage.swift](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests.swift](/Tests/Unit/RecentAppStoreTests.swift).
+[^history]: [RecentAppStore.swift](/App/Composition/RecentAppStore.swift), [FrequentAppUsage.swift](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests.swift](/Tests/Unit/RecentAppStoreTests.swift), [AppSettingsStoreTests.swift](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests.swift](/Tests/Unit/SettingsCoordinatorTests.swift).

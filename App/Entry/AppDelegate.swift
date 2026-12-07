@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     let startMenuCatalog = StartMenuCatalog()
     let settingsStore = AppSettingsStore()
+    lazy var recentAppStore = RecentAppStore(limit: settingsStore.recentAppLimit)
     lazy var runningApplicationStore = RunningApplicationStore(onActivation: { [badgeStore] bundleID in
         badgeStore.acknowledgeActivation(of: bundleID)
     })
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updateService = SparkleUpdateService()
     private lazy var settingsCoordinator = SettingsCoordinator(
         store: settingsStore,
+        recentAppStore: recentAppStore,
         launchAtLoginService: launchAtLoginService,
         nativeDockPreferencesService: nativeDockPreferencesService,
         updateService: updateService,
@@ -90,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var welcomeWindow: NSWindow?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var badgeSubscriptions: Set<AnyCancellable> = []
+    private var startMenuHistorySubscription: AnyCancellable?
     private var windowLiftSettingSubscription: AnyCancellable?
     /// Lives for the whole process: the guide windows need the appearance too, so it is never
     /// cancelled with the taskbar's subscriptions.
@@ -334,6 +337,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowLiftAvoidanceController?.stop()
         // 私有空间进程一死 WindowServer 自会回收，这里只是不留垃圾空间。
         panelCoordinator?.overlaySpaceHost?.tearDown()
+        startMenuHistorySubscription = nil
+        recentAppStore.stop()
         startMenuCatalog.stop()
         runtime.stop()
     }
@@ -534,6 +539,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startTaskbarRuntime() {
         DiagnosticReport.armFirstActivationSnapshot()
         runningApplicationStore.start()
+        startMenuHistorySubscription = settingsStore.$recentAppLimit
+            .combineLatest(settingsStore.$recordsAppUsage)
+            .sink { [recentAppStore] limit, recording in
+                recentAppStore.setRecordingEnabled(recording)
+                recentAppStore.setLimit(limit)
+            }
+        recentAppStore.start()
         startMenuCatalog.start()
         runtime.start()
 
@@ -564,6 +576,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             badgeStore: badgeStore,
             stripOrderStore: stripOrderStore,
             startMenuCatalog: startMenuCatalog,
+            recentAppStore: recentAppStore,
             settingsStore: settingsStore,
             keptAppStore: keptAppStore,
             runningApplicationStore: runningApplicationStore,
@@ -776,6 +789,8 @@ extension AppDelegate: PermissionEffectHandler {
         panelCoordinator?.suspendAndRelease()
         panelCoordinator = nil
         badgeStore.stop()
+        startMenuHistorySubscription = nil
+        recentAppStore.stop()
         startMenuCatalog.stop()
         runtime.stop()
         runningApplicationStore.stop()

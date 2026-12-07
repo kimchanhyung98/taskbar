@@ -40,6 +40,7 @@ struct SettingsWindowContent: View {
     let onShowWelcomeGuide: () -> Void
 
     @State private var presentedAlert: SettingsAlert?
+    @State private var confirmsHistoryDeletion = false
 
     var body: some View {
         Group {
@@ -109,6 +110,14 @@ struct SettingsWindowContent: View {
                         Text("Taskbar")
                     }
                     Section {
+                        showRecentAppsToggle.toggleStyle(.switch)
+                        recentAppLimitPicker
+                        recordAppUsageToggle.toggleStyle(.switch)
+                        clearAppHistoryRow
+                    } header: {
+                        Text("Start Menu")
+                    }
+                    Section {
                         HStack {
                             Text("Show/hide taskbar")
                             Spacer(minLength: 12)
@@ -157,6 +166,23 @@ struct SettingsWindowContent: View {
                         badgeAttentionToggle
                             .toggleStyle(.switch)
                             .controlSize(.small)
+                    }
+                }
+                settingsSection("Start Menu") {
+                    settingsGroup {
+                        showRecentAppsToggle
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .padding(.vertical, 11)
+                        Divider().opacity(0.5)
+                        recentAppLimitPicker.padding(.vertical, 11)
+                        Divider().opacity(0.5)
+                        recordAppUsageToggle
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .padding(.vertical, 11)
+                        Divider().opacity(0.5)
+                        clearAppHistoryRow.padding(.vertical, 11)
                     }
                 }
                 settingsSection("Keyboard Shortcuts") {
@@ -565,6 +591,45 @@ struct SettingsWindowContent: View {
     /// macOS's Auto switches by time of day, this one follows whatever macOS is showing.
     private var appearanceCards: some View {
         AppearanceModeCards(selection: store.appearanceMode, onSelect: store.setAppearanceMode)
+    }
+
+    private var showRecentAppsToggle: some View {
+        Toggle("Show recent apps", isOn: binding(get: { store.showRecentApps }, set: store.setShowRecentApps))
+    }
+
+    private var recentAppLimitPicker: some View {
+        Picker("Recent item limit", selection: binding(get: { store.recentAppLimit }, set: store.setRecentAppLimit)) {
+            ForEach(1...10, id: \.self) { count in
+                Text(verbatim: String(count)).tag(count)
+            }
+        }
+        .disabled(!store.showRecentApps)
+    }
+
+    private var recordAppUsageToggle: some View {
+        Toggle("Record app usage", isOn: binding(get: { store.recordsAppUsage }, set: store.setRecordsAppUsage))
+            .help(
+                String(
+                    localized:
+                        "Record recent and frequent apps while Taskbar is running. Turning this off keeps existing history."
+                )
+            )
+    }
+
+    private var clearAppHistoryRow: some View {
+        HStack {
+            Text("Recent and frequent apps")
+            Spacer()
+            Button("Clear History", role: .destructive) { confirmsHistoryDeletion = true }
+                .alert("Clear App History?", isPresented: $confirmsHistoryDeletion) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Clear History", role: .destructive) { coordinator.clearAppHistory() }
+                } message: {
+                    Text(
+                        "Recent and frequent app history will be deleted. Pinned apps and files are kept. Recording continues if enabled."
+                    )
+                }
+        }
     }
 
     private var showsBadgesToggle: some View {

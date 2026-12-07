@@ -74,6 +74,9 @@ sources:
 | `frontWindowBar` | Bool | `false` | 등록 기본값 |
 | `showsBadges` | Bool | `true` | 등록 기본값 |
 | `badgeAttentionEnabled` | Bool | `false` | 미저장 값을 새로 기록하지 않음, 배지 표시와 독립 |
+| `recentAppLimit` | Int | `5` | 유한 숫자를 반올림해 1–10으로 제한, 잘못된 타입은 기본값 |
+| `showRecentApps` | Bool | `true` | 최근 목록 표시만 제어, 기록 수집과 독립 |
+| `recordsAppUsage` | Bool | `true` | 끄면 새 기록 수집 중지, 기존 기록 유지 |
 | `dockPanelHeight` | Double | 54pt, 정수 32–120pt | 유효 숫자→이전 `dockSize`→54 순, 보정값 저장 |
 | `windowLabelWidth.points` | Double | 140pt, 정수 40–240pt | 보정해 사용하되 초기화에서 재저장하지 않음 |
 | `windowLabelWidth.fixed` | Bool | `false` | `bool(forKey:)` 조회 |
@@ -188,8 +191,10 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 
 ## 앱 사용 기록 키
 
-다음 키는 접두사가 없는 독립 저장 계층의 키.
-현재 앱 시작 수명과 메뉴·설정에는 연결하지 않으므로 실제 앱에서 기록을 시작하지 않음.[^app-usage]
+다음 키는 접두사가 없는 앱 사용 기록 저장 키.
+최근 기록은 작업표시줄 런타임 시작부터 권한 상실·앱 종료까지 `recordsAppUsage` 설정에 따라 수집.
+`showRecentApps`는 메뉴 표시만 제어하며, `recentAppLimit`은 표시 개수만 제한.
+주간 빈도 집계·표시의 런타임 연결은 아직 없고 빈도 저장 계층만 제공.[^app-usage][^app-settings]
 
 | 키 | 저장 타입 | 보관·복원 규칙 |
 |---|---|---|
