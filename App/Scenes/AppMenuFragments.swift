@@ -124,6 +124,8 @@ enum AppMenuBuilder {
         bundleID: String?,
         pid: pid_t? = nil,
         onForceQuit: (() -> Void)? = nil,
+        runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) },
+        processStartTime: @escaping (pid_t) -> timeval? = ProcessLiveness.startTime(pid:),
         onQuit: @escaping () -> Void
     ) {
         let quit = ClosureMenuItem(String(localized: "Quit App"), handler: onQuit)
@@ -135,12 +137,12 @@ enum AppMenuBuilder {
         if let onForceQuit {
             forceQuit = onForceQuit
         } else {
-            guard let pid, let started = ProcessLiveness.startTime(pid: pid),
-                let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == bid
+            guard let pid, let started = processStartTime(pid),
+                let app = runningApplication(pid), app.bundleIdentifier == bid
             else { return }
             forceQuit = {
                 // 메뉴가 열린 사이 PID가 재사용되면 다른 프로세스 종료 방지.
-                guard !app.isTerminated, let current = ProcessLiveness.startTime(pid: pid),
+                guard !app.isTerminated, let current = processStartTime(pid),
                     current.tv_sec == started.tv_sec, current.tv_usec == started.tv_usec
                 else { return }
                 _ = app.forceTerminate()
