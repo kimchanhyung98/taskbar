@@ -25,6 +25,9 @@ sources:
   - id: running-state
     resource: taskbar 저장소의 App/Composition/RunningApplicationStore.swift 및 Core/Support/RunningStateSweepDecision.swift
     title: 실행 프로세스·숨김 상태의 세대별 추적
+  - id: catalog
+    resource: taskbar 저장소의 App/Composition/StartMenuCatalog.swift 및 Core/Support/DirectoryWatcher.swift 및 Tests/Unit/StartMenuCatalogTests.swift
+    title: 설치 앱 목록·검색·폴더 변경 감시
   - id: running-tests
     resource: taskbar 저장소의 Tests/Unit/RunningStateSweepDecisionTests.swift
     title: 실행 상태 재조정의 유지·제거 계약
@@ -167,6 +170,30 @@ Option을 누른 종료 대체 명령은 같은 일반 프로세스들에 `force
 아이콘은 설치 경로가 지정되면 경로별로 캐시하고, 지정되지 않으면 번들 ID별로 캐시.[^names]
 파일 상태 변경을 확인하면 해당 원본 아이콘과 크기별 비트맵 캐시를 함께 무효화.[^names]
 
+## 설치 앱 카탈로그
+
+`StartMenuCatalog`는 설치 앱의 조회·검색을 제공하는 독립 컴포넌트.[^catalog]
+현재 서랍 화면과 앱 시작 수명에는 연결하지 않았으며, `start()`를 호출한 인스턴스만 폴더 감시 시작.
+
+- 기본 조회 순서: `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities`, 사용자의 `Applications` 폴더.
+- Finder는 별도 설치 경로를 조회하여 전체 목록에 한 번 포함.
+- 각 루트의 직속 앱을 먼저 읽고 일반 하위 폴더를 너비 우선 탐색. 숨김 폴더·패키지 내부·링크된 하위 디렉터리는 탐색하지 않음. 앱 링크와 명시한 루트 링크는 허용.
+- 빈 값이 아닌 번들 ID와 실행 가능한 파일이 있는 `APPL` 앱 포함. `XPCService` 선언이 없는 독립 `XPC!` 앱과 Finder의 `FNDR`도 허용.
+- 같은 번들 ID는 먼저 찾은 설치 경로 선택. 표시 이름순으로 정렬하고 이름이 같으면 번들 ID로 순서 고정.
+- 이름의 완전 일치, 접두 일치, 나머지 이름·키워드 일치 순으로 검색. 파일명·번들 이름·Spotlight 별칭과 키워드·Finder 태그도 검색 대상. 검색 입력 중에는 수집한 메모리값 사용.
+- 한글 이름은 초성으로 그룹화하고 된소리는 기본 자음 그룹에 포함. 숫자·기호는 `#` 그룹.
+- 고정 ID는 순서대로 반환하며 설치 앱을 찾지 못해도 빈 항목으로 보존. 카탈로그 밖의 앱은 LaunchServices로 조회하고 현재 번들 ID를 대조.
+
+폴더별 파일 감시와 하나의 FSEvents 스트림을 사용하여 설치·삭제·하위 폴더 변경을 감지.[^catalog]
+설치 루트가 없으면 존재하는 상위 폴더를 감시하고, 루트가 생기면 감시 범위를 갱신.
+불완전한 앱은 번들·Contents·MacOS 디렉터리의 이벤트도 검사하여 실행 파일 복사 완료를 반영.
+새 감시자 등록 직후 재조회하여 스캔과 감시 연결 사이의 변경을 확인.
+취소된 스캔 결과는 게시하지 않으며 `stop()`은 감시·진행 중 조회·별도 경로 캐시를 해제.
+`refresh()`는 별도 경로 캐시를 비우되 중지 상태에서는 조회를 시작하지 않음.
+
+테스트는 임시 번들의 설치 조건·중복·검색·변경 감시·중지와 재시작을 검사.[^catalog]
+기본 카탈로그 테스트는 실제 설치 루트를 읽어 Finder 포함을 확인하며 앱을 실행하지 않음.
+
 ## 실행·숨김 상태의 원본
 
 `RunningApplicationStore`는 창 스냅샷과 독립적으로 일반 앱 프로세스를 추적.[^running-state]
@@ -296,5 +323,6 @@ Finder 등록은 완료 표시를 먼저 저장하고, 아직 없는 Finder만 �
 [^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).
 [^names]: [AppPresentationResolver.swift](/App/Scenes/AppPresentationResolver.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift).
 [^running-state]: [RunningApplicationStore.swift](/App/Composition/RunningApplicationStore.swift), [RunningStateSweepDecision.swift](/Core/Support/RunningStateSweepDecision.swift).
+[^catalog]: [StartMenuCatalog.swift](/App/Composition/StartMenuCatalog.swift), [DirectoryWatcher.swift](/Core/Support/DirectoryWatcher.swift), [StartMenuCatalogTests.swift](/Tests/Unit/StartMenuCatalogTests.swift).
 [^running-tests]: [RunningStateSweepDecisionTests.swift](/Tests/Unit/RunningStateSweepDecisionTests.swift).
 [^tests]: [AppMembershipControllerTests.swift](/Tests/Unit/AppMembershipControllerTests.swift), [AppMembershipProjectionTests.swift](/Tests/Unit/AppMembershipProjectionTests.swift), [AppMembershipInvariantTests.swift](/Tests/Unit/AppMembershipInvariantTests.swift), [KeptAppStoreTests.swift](/Tests/Unit/KeptAppStoreTests.swift), [LauncherMenuPlanTests.swift](/Tests/Unit/LauncherMenuPlanTests.swift).

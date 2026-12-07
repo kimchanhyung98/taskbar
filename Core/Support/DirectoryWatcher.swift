@@ -1,17 +1,15 @@
 import Foundation
 
-/// 目录变更监视：`open(path, O_EVTONLY)` + `DispatchSourceFileSystemObject`，
-/// ~0.3s 防抖后回主线程回调。封面刷新、废纸篓空/满、弹窗实时刷新共用。
+/// 파일·디렉터리의 내용·이름·삭제·속성 변경을 감시하고 기본 0.3초 대기 후 메인 큐에서 통지.
 ///
-/// fd 生命周期：fd 只在 source 的 cancel handler 里 close（绝不先 close 再 cancel，
-/// 否则 fd 可能被复用后误关别人的）；`stop()` 幂等，deinit 兜底。
+/// 재사용된 파일 서술자를 잘못 닫지 않도록 source 취소 핸들러에서만 close. stop은 반복 호출 가능.
 final class DirectoryWatcher {
     private var source: DispatchSourceFileSystemObject?
     private var debounceWorkItem: DispatchWorkItem?
     private let debounceInterval: TimeInterval
     private let onChange: () -> Void
 
-    /// 路径打不开（不存在/无权限）返回 nil，调用方自行降级。回调保证在主线程。
+    /// 경로가 없거나 열 수 없으면 nil 반환. 변경 콜백은 메인 큐에서 실행.
     init?(path: String, debounce: TimeInterval = 0.3, onChange: @escaping () -> Void) {
         self.debounceInterval = debounce
         self.onChange = onChange
@@ -21,7 +19,7 @@ final class DirectoryWatcher {
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
-            eventMask: [.write, .rename, .delete],
+            eventMask: [.write, .rename, .delete, .attrib],
             queue: .main
         )
         source.setCancelHandler { close(fd) }
@@ -30,7 +28,7 @@ final class DirectoryWatcher {
         self.source = source
     }
 
-    /// 主队列上防抖：事件风暴（批量拷贝）只触发一次回调。
+    /// 같은 감시 대상의 연속 이벤트를 마지막 변경 이후 한 번의 콜백으로 병합.
     private func scheduleChange() {
         debounceWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
@@ -41,6 +39,7 @@ final class DirectoryWatcher {
         DispatchQueue.main.asyncAfter(deadline: .now() + debounceInterval, execute: item)
     }
 
+    /// 대기 중인 통지부터 취소하고 파일 감시 종료. 파일 서술자는 취소 핸들러에서 해제.
     func stop() {
         debounceWorkItem?.cancel()
         debounceWorkItem = nil
