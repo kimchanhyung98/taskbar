@@ -19,6 +19,9 @@ sources:
   - id: input
     resource: taskbar 저장소의 Core/Support/StartMenuInteraction.swift 및 App/Scenes/StartMenuSearchField.swift
     title: 키보드·IME·바깥 클릭·배치 판단
+  - id: history
+    resource: taskbar 저장소의 App/Composition/RecentAppStore.swift 및 FrequentAppUsage.swift
+    title: 최근 앱·주간 사용 빈도 저장 계층
 ---
 
 # 시작 메뉴
@@ -140,10 +143,42 @@ Dock을 읽지 못하면 저장하지 않아 다음 시작 때 재시도. 읽은
 추가·제거는 목록과 순서를 함께 저장하고, 재정렬은 순서 키만 갱신.
 실행·설치 여부가 바뀌어도 고정 소속과 상대 순서는 유지.[^storage]
 
+## 최근 앱·사용 빈도 저장 계층
+
+`RecentAppStore`와 `FrequentAppUsage`는 기록 API와 저장·복원 계층을 제공.
+현재 앱 시작 수명·메뉴 표시·설정 화면에는 연결하지 않으며, 앱이 사용 기록 수집을 시작하지 않음.
+아래 내용은 저장 계층의 계약이고 현재 메뉴에 표시되는 기능과 구분.[^history]
+
+최근 기록은 실행·활성화 순서의 번들 ID를 최대 10개 보관.
+같은 앱은 맨 앞으로 옮기고 빈 문자열과 중복은 제외.
+표시 개수는 기본 5개, 허용 범위는 1–10개. 표시 개수를 줄여도 보관 기록 유지.
+앱을 해석하는 호출자가 설치되지 않은 항목을 제외하면 다음 항목으로 빈 자리를 채움.
+개별 제거는 최근 목록과 저장값에 즉시 반영.[^history]
+
+`start()`는 일반 앱의 실행·활성화 알림을 한 번만 구독하고 자기 프로세스를 제외.
+`stop()`은 구독을 해제하고 변경분 저장.
+기록 중지는 기존 기록을 유지하며 이후 실행·활성화를 반영하지 않음.
+재개는 현재 전면 앱을 빈도 집계의 시작 기준으로 사용하고 중지 기간을 소급 집계하지 않음.
+전체 삭제는 두 기록과 예약 저장을 제거. 삭제 뒤 새 기록은 다시 쌓을 수 있음.[^history]
+
+빈도 집계가 켜져 있을 때만 전면 앱 전환을 누적.
+실행 알림과 같은 앱의 반복 활성화는 횟수에 포함하지 않음.
+UTC 월요일을 경계로 이번 주와 지난 세 주만 보관하고 미래 주도 제외.
+네 주 합계가 2회 이상인 앱을 횟수 내림차순, 마지막 사용 시각 내림차순, 번들 ID 오름차순으로 정렬.
+빈도 집계를 끄면 기존 집계는 유지하되 새 활성화를 집계하지 않고 조회 결과는 빈 목록.[^history]
+
+빈도 집계가 꺼져 있으면 최근 목록 변경을 즉시 저장.
+켜져 있으면 첫 변경에서 60초 뒤 저장을 한 번 예약하고 이후 변경은 같은 예약에 포함.
+예약 시각, 기록 중지, `stop()`에서 최근·빈도 변경분을 저장하며 변경이 없으면 쓰지 않음.
+저장 전 비정상 종료한 경우 마지막 지연 변경분은 보장하지 않음.[^history]
+키·타입은 [로컬 저장과 복원](/docs/system/storage.md#앱-사용-기록-키) 참조.
+
 ## 검증 범위
 
 `StartMenuInteractionTests`는 키보드·IME·필드 편집기 클릭·작은 화면·PID별 창 선택을 확인.
 `DrawerStoreMigrationTests`는 기존 목록 이관·Dock 일회 초기화·작업표시줄 고정 분리·미설치 자리·순서 재로딩을 확인.
+`RecentAppStoreTests`는 임시 환경설정과 직접 기록 호출로 중지·재개·삭제, 기간 만료, 저장 횟수, 표시 제한과 재로드를 확인.
+실제 OS 활성화 알림부터 메뉴 표시까지의 연결을 검사한 것은 아님.
 실제 앱 실행, 다른 화면·Space와 물리 입력은 별도 [실행 검증](/docs/development/verification.md) 대상.
 
 [^view]: [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift), [AppDelegate.swift](/App/Entry/AppDelegate.swift).
@@ -151,3 +186,4 @@ Dock을 읽지 못하면 저장하지 않아 다음 시작 때 재시도. 읽은
 [^storage]: [DrawerStore.swift](/App/Composition/DrawerStore.swift), [DrawerStoreMigrationTests.swift](/Tests/Unit/DrawerStoreMigrationTests.swift).
 [^launch-state]: [AppLaunchController.swift](/App/Composition/AppLaunchController.swift), [AppComposition.swift](/App/Composition/AppComposition.swift), [WindowListMenuPlan.swift](/Core/Support/WindowListMenuPlan.swift).
 [^launch-target]: [AppLaunchTargetDecision.swift](/Core/Support/AppLaunchTargetDecision.swift), [AppLaunchTargetDecisionTests.swift](/Tests/Unit/AppLaunchTargetDecisionTests.swift).
+[^history]: [RecentAppStore.swift](/App/Composition/RecentAppStore.swift), [FrequentAppUsage.swift](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests.swift](/Tests/Unit/RecentAppStoreTests.swift).
