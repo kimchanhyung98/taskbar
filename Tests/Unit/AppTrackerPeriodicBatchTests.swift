@@ -11,6 +11,61 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
     private let cgWindowA: CGWindowID = 77
     private let cgWindowB: CGWindowID = 88
 
+    func testUnknownTerminationsAndLateAXEventsDoNotAccumulateReadState() {
+        let tracker = AppTracker(onScreenWindowIDsProvider: { [] })
+        for pid in 100_000..<101_000 {
+            tracker.terminateForTesting(pid: pid_t(pid))
+            tracker.minimizeForTesting(pid: pid_t(pid), cgWindowID: cgWindowA)
+        }
+        XCTAssertTrue(tracker.eventReadStatePIDsForTesting.isEmpty)
+    }
+
+    func testTerminationClearsPendingReadsAndRejectsLateResultForReusedPID() async {
+        let reader = PeriodicBatchReader(
+            resultsByPID: [pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Old process")])],
+            blocksTimedReads: true
+        )
+        let tracker = AppTracker(
+            reader: reader,
+            processProvider: BatchFixedProcessProvider(),
+            cgSnapshotProvider: { [snapshot = cgSnapshot()] in snapshot },
+            onScreenWindowIDsProvider: { [] },
+            eventAXAsyncEnabled: true
+        )
+        tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
+        tracker.scheduleEventReadForTesting(pid: pidA, source: .windowCreated)
+        tracker.scheduleEventReadForTesting(pid: pidA, source: .focusChanged)
+        await waitUntil { reader.readCount == 1 }
+        tracker.terminateForTesting(pid: pidA)
+        XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
+        XCTAssertTrue(tracker.eventReadStatePIDsForTesting.isEmpty)
+        XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA))
+
+        // PID와 변경 세대가 같아도 제거한 요청의 결과는 새 프로세스에 반영 금지.
+        tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
+        reader.releaseOne()
+        await waitUntil(timeoutNanoseconds: 100_000_000, allowsTimeout: true) {
+            tracker.fixtureAppForTesting(pid: self.pidA)?.windowsByID[self.cgWindowA]?.title == "Old process"
+        }
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA]?.title, "Window")
+        XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
+        tracker.scheduleEventReadForTesting(pid: pidA, source: .windowCreated)
+        reader.releaseOne()
+        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA]?.title, "Old process")
+        tracker.stop()
+    }
+
+    func testFinderTerminationKeepsEmptyEntryWithoutReadState() {
+        let tracker = AppTracker(onScreenWindowIDsProvider: { [] })
+        let finder = makeApp(pid: pidA, cgWindowID: cgWindowA, bundleID: "com.apple.finder")
+        tracker.installFixtureForTesting(finder)
+        tracker.terminateForTesting(pid: pidA)
+        XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pidA))
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pidA)?.windowOrder, [])
+        XCTAssertTrue(tracker.eventReadStatePIDsForTesting.isEmpty)
+    }
+
     func testBatchReadsEachTrackedPidOnceAndAppliesResult() async {
         let reader = PeriodicBatchReader(resultsByPID: [
             pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Renamed A")]),
@@ -131,7 +186,8 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         // 第二轮：无事件、CG 集不变、上一轮无变化 → 跳过，连 pending 都不注册。
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
-        await waitUntil(timeoutNanoseconds: 300_000_000) { reader.readCount > 1 }  // 短暂等待以证明确实没有读发生
+        // 추가 조회가 발생하지 않는지 짧게 기다린 뒤 확인.
+        await waitUntil(timeoutNanoseconds: 300_000_000, allowsTimeout: true) { reader.readCount > 1 }
         XCTAssertEqual(reader.readCount, 1)
     }
 
@@ -684,7 +740,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         )
     }
 
-    private func makeApp(pid: pid_t, cgWindowID: CGWindowID) -> AppEntry {
+    private func makeApp(pid: pid_t, cgWindowID: CGWindowID, bundleID: String? = nil) -> AppEntry {
         let seat = WindowEntry(
             cgWindowID: cgWindowID,
             token: "tabgrp-\(pid)-s1",
@@ -696,7 +752,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         )
         return AppEntry(
             pid: pid,
-            bundleIdentifier: "com.example.fixture\(pid)",
+            bundleIdentifier: bundleID ?? "com.example.fixture\(pid)",
             appName: "Fixture\(pid)",
             activationPolicy: .regular,
             executablePath: "/Applications/Fixture.app",
@@ -722,11 +778,17 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
 
     private func waitUntil(
         timeoutNanoseconds: UInt64 = 2_000_000_000,
+        allowsTimeout: Bool = false,
+        file: StaticString = #filePath,
+        line: UInt = #line,
         _ condition: @escaping @MainActor () -> Bool
     ) async {
         let start = DispatchTime.now().uptimeNanoseconds
         while !condition(), DispatchTime.now().uptimeNanoseconds - start < timeoutNanoseconds {
             try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        if !allowsTimeout {
+            XCTAssertTrue(condition(), "비동기 조건 대기 시간 초과", file: file, line: line)
         }
     }
 }

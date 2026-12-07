@@ -84,26 +84,29 @@ AX 목록 읽기 실패를 창 제거 근거로 사용하지 않음.
 
 ## 시작과 앱 등록
 
-시작 순서는 workspace 알림 등록 → 화면 변경 알림 등록 → 화면 표 수집 → 실행 앱 초기 조사 → 타이머 시작.
+시작 순서는 workspace 알림 등록 → 화면 변경 알림 등록 → 화면 표 수집 → 실행 앱 초기 조사 예약 → 타이머 시작.
 추가 앱 스캔은 시작 후 0.5초·1초·2초·4초에도 예약.
-초기 조사는 메인 액터에서 앱별로 수행하며 기본 AX messaging timeout은 0.1초.
-따라서 모든 AX 읽기가 백그라운드에서 실행되는 구조는 아님.[^tracker]
+초기 조사는 백그라운드에서 후보별로 수행하며 기본 AX messaging timeout은 0.1초.
+초기 조사 결과를 기다리는 동안 추가 스캔은 중복 시작하지 않음.
+`DOCK_SEED_AX_TIMEOUT_MS=0`이면 초기 조사의 시간 제한만 해제하며 백그라운드 실행은 유지.[^tracker]
 
 | 등록 경로 | 조건과 처리 |
 |---|---|
 | 시작 시 초기 조사 | 자기 앱을 제외한 `.regular` 앱 중 적격 창이 있는 앱 등록 |
 | 시작 시 Finder | 적격 창이 없거나 AX 읽기가 실패해도 앱 슬롯 등록 |
 | 일반 앱 실행 알림 | 실행 후 0.2초·0.5초·1초·2초에 등록 재시도 예약 |
-| Finder 실행 알림 | 이전 Finder PID 슬롯 정리 후 즉시 새 PID 등록 |
-| 앱 활성화 알림 | 미등록 `.regular` 앱을 즉시 등록하고 창 조회 |
+| Finder 실행 알림 | 이전 Finder PID 슬롯 정리 후 새 PID 등록, 백그라운드 창 조회 예약 |
+| 앱 활성화 알림 | 미등록 `.regular` 앱을 등록하고 백그라운드 창 조회 예약 |
 | 추가 앱 스캔 | 미등록·미종료 `.regular` 앱을 조사하고 적격 창이 있을 때 등록 |
 
-일반 실행 알림의 등록 재시도는 백그라운드의 timeout 없는 AX 읽기 사용.
-추가 스캔은 0.1초 messaging timeout으로 후보를 순차 조회.
-추가 스캔 결과는 `.regular` 여부 → 종료 여부 → 이미 등록됨 → 프로세스 신원 → 읽기 성공 → 적격 창 존재 순서로 검증.
+초기 조사·실행 재시도·추가 스캔은 공통 등록 경로에서 후보의 AX 목록을 한 번 읽음.
+실행 재시도와 추가 스캔은 0.1초 messaging timeout 사용.
+이미 등록된 앱의 실행 재시도와 활성화 직후 조회도 백그라운드에서 수행하며 `DOCK_EVENT_AX_ASYNC=0`에서도 이 초기 조회 경로는 유지.
+등록 결과는 프로세스 생존·조회 가능 여부를 확인한 뒤 `.regular` 여부 → 종료 여부 → 이미 등록됨 → 프로세스 신원 → 읽기 성공 → 적격 창 존재 순서로 검증.
 신원 일치는 PID·bundle ID·프로세스 시작 시각의 초·마이크로초가 모두 같을 때만 성립.
 시작 시각을 얻지 못한 신원은 일치로 간주하지 않음.
-추가 스캔 등록에 사용한 적격 창 목록은 첫 조정에도 재사용.[^tracker][^admission]
+등록에 사용한 적격 창 목록은 첫 조정에도 재사용.
+스캔의 AX 조회가 1초를 넘으면 같은 회차의 CG 목록 대신 백그라운드에서 새 CG 목록 수집.[^tracker][^admission]
 
 등록된 앱의 마지막 창이 사라져도 `.regular`이면 앱 슬롯 유지.
 창이 없고 현재 정책이 `.regular`가 아닌 앱은 제거.
@@ -137,10 +140,14 @@ layer가 양수인 창은 이 존재 집합에 포함하지 않음.[^cg]
 다른 PID의 조회는 독립 진행 가능.
 주기 배치는 선택한 PID를 하나의 백그라운드 작업에서 순차 조회하고 결과를 묶어 반영.[^tracker]
 
-반영 시 요청 token 불일치는 즉시 폐기.
+반영 시 요청 token 불일치는 CG 캐시를 갱신하기 전에 폐기.
 token이 맞으면 진행 표시를 제거한 뒤 변경 세대와 프로세스 신원 재검증.
 검증 실패 결과는 창 상태에 반영하지 않고 필요한 후속 조회 진행.
 최소화·최소화 해제·소멸 이벤트는 변경 세대를 증가시켜 이전 읽기의 덮어쓰기 차단.[^tracker][^tests]
+
+초기 조사·스캔·실행 재시도와 예약된 알림·타이머는 실행 수명 세대도 확인.
+추적 중지 때 세대를 바꾸므로 이전 실행에서 도착한 결과나 예약이 새 창 목록을 만들지 못함.
+프로세스 종료 때는 진행 중 token·후속 조회·변경 세대를 제거하여 같은 PID로 시작한 새 프로세스와 분리.[^tracker][^tests]
 
 ## 조회 생략과 결과 재사용
 
@@ -382,7 +389,8 @@ bundle ID가 있으면 `app-<bundle ID>` 사용.[^admission]
 ## 저장 경계
 
 창 목록·물리 창 token·대표 탭·AX 요소 캐시·알림 구독·부재 확인은 실행 중 메모리 상태.
-추적 중단 시 타이머·관찰자·창 목록을 정리하고 빈 스냅샷 발행.
+추적 중단 시 타이머·관찰자·창 목록·CG 캐시·마지막 가시성·등록 재시도 상태를 정리하고 빈 스냅샷 발행.
+예약된 비일반 앱 정리와 부재 확인도 취소.[^tracker]
 창의 현재 CG ID를 재실행 후 복구하기 위한 영속 식별값으로 사용하지 않음.[^tracker]
 
 고정 앱과 정렬 선택의 저장은 창 수집과 별도 스토어 책임.
@@ -394,6 +402,7 @@ bundle ID가 있으면 `app-<bundle ID>` 사용.[^admission]
 | 테스트 | 고정하는 조건 |
 |---|---|
 | `AppTrackerPeriodicBatchTests` | 프로세스별 단일 조회, 진행 중 조회 제외, 세대 변경 결과 폐기, 실패 시 상태 유지 |
+| `AppTrackerLifecycleTests` | 초기 등록의 단일 백그라운드 읽기, 중지 후 예약·결과·캐시 반영 차단, 재사용 PID 보호 |
 | `TabFoldDecisionTests` | 이력·그림자 탭·크기 조건과 독립 창 보존 |
 | `AppTrackerAbsentSeatTests` | 실제 AppTracker 연결에서 두 번 확인, 재등장 초기화, 다른 Space와 구독 세대 보호 |
 | `WindowSubscriptionLedgerTests` | 새 AX 요소 재구독, 늦은 소멸 알림 제외, 실패 재시도와 지원하지 않는 알림 구분 |
@@ -414,4 +423,4 @@ bundle ID가 있으면 `app-<bundle ID>` 사용.[^admission]
 [^admission]: [ScanAdmissionDecision](/Platform/AppTracking/ScanAdmissionDecision.swift), [ProcessLiveness](/Platform/AppTracking/ProcessLiveness.swift), [AppFallbackChipDecision](/Core/Support/AppFallbackChipDecision.swift).
 [^observer]: [AppWindowObserver](/Platform/AppTracking/AppWindowObserver.swift).
 [^finder]: [FinderWindowRules](/Platform/Finder/FinderWindowRules.swift).
-[^tests]: [AppTrackerPeriodicBatchTests](/Tests/Unit/AppTrackerPeriodicBatchTests.swift), [TabFoldDecisionTests](/Tests/Unit/TabFoldDecisionTests.swift), [AppTrackerAbsentSeatTests](/Tests/Unit/AppTrackerAbsentSeatTests.swift), [WindowSubscriptionLedgerTests](/Tests/Unit/WindowSubscriptionLedgerTests.swift), [CGSnapshotReuseDecisionTests](/Tests/Unit/CGSnapshotReuseDecisionTests.swift).
+[^tests]: [AppTrackerPeriodicBatchTests](/Tests/Unit/AppTrackerPeriodicBatchTests.swift), [TabFoldDecisionTests](/Tests/Unit/TabFoldDecisionTests.swift), [AppTrackerAbsentSeatTests](/Tests/Unit/AppTrackerAbsentSeatTests.swift), [WindowSubscriptionLedgerTests](/Tests/Unit/WindowSubscriptionLedgerTests.swift), [CGSnapshotReuseDecisionTests](/Tests/Unit/CGSnapshotReuseDecisionTests.swift), [AppTrackerLifecycleTests](/Tests/Unit/DiagnosticsTests.swift).

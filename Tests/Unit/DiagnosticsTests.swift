@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Combine
 import XCTest
 
 final class DiagnosticEligibilityTests: XCTestCase {
@@ -400,6 +401,14 @@ private struct DiagnosticFixtureReader: AppTrackerWindowReading {
     private var result: AXWindowReadResult { unread ? .unread(.cannotComplete) : .success([]) }
 }
 
+private final class DiagnosticRunningApplication: NSRunningApplication, @unchecked Sendable {
+    override var processIdentifier: pid_t { ProcessInfo.processInfo.processIdentifier }
+    override var isTerminated: Bool { false }
+    override var activationPolicy: NSApplication.ActivationPolicy { .regular }
+    override var bundleIdentifier: String? { "test.diagnostics" }
+    override var localizedName: String? { "Diagnostics" }
+}
+
 private struct DiagnosticFixtureProcess: AppTrackerProcessProviding {
     func isAlive(pid: pid_t) -> Bool { true }
     func identity(pid: pid_t, bundleID: String?) -> ScanAdmissionDecision.ProcessIdentity {
@@ -504,8 +513,8 @@ final class DiagnosticAdmissionTests: XCTestCase {
                     cgSnapshotProvider: { .failed },
                     onScreenWindowIDsProvider: { [] }
                 )
-                tracker.runAdmissionForTesting(source: source)
-                let pid = NSRunningApplication.current.processIdentifier
+                tracker.runAdmissionForTesting(source: source, app: DiagnosticRunningApplication())
+                let pid = ProcessInfo.processInfo.processIdentifier
                 for _ in 0..<1_000 {
                     if tracker.lastAdmissionVerdictByPID[pid] != nil { break }
                     try? await Task.sleep(nanoseconds: 1_000_000)
@@ -520,5 +529,243 @@ final class DiagnosticAdmissionTests: XCTestCase {
                 XCTAssertTrue(tracker.lastAdmissionVerdictByPID.isEmpty)
             }
         }
+    }
+}
+
+@MainActor
+final class AppTrackerLifecycleTests: XCTestCase {
+    func testSeedAndLaunchRetryAdmitWithOneBackgroundAXRead() async {
+        for source in ["seed", "launchRetry"] {
+            let reader = DiagnosticLifecycleReader(onRead: {})
+            let tracker = makeTracker(reader: reader)
+            let pid = ProcessInfo.processInfo.processIdentifier
+            tracker.runAdmissionForTesting(source: source, app: DiagnosticRunningApplication())
+            let deadline = ProcessInfo.processInfo.systemUptime + 2
+            while tracker.fixtureAppForTesting(pid: pid)?.windowsByID[7] == nil,
+                ProcessInfo.processInfo.systemUptime < deadline
+            {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+            XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[7], source)
+            XCTAssertEqual(reader.observations.count, 1, source)
+            XCTAssertEqual(reader.observations.first?.onMainThread, false, source)
+            XCTAssertEqual(reader.observations.first?.timeout, 0.1, source)
+            tracker.stop()
+        }
+    }
+
+    func testActivationAndAlreadyTrackedLaunchRetryUseTimedBackgroundReads() async {
+        let reader = DiagnosticLifecycleReader(onRead: {})
+        let tracker = makeTracker(reader: reader, eventAXAsyncEnabled: false)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        for (offset, source) in ["activate", "launchRetry"].enumerated() {
+            tracker.runAdmissionForTesting(source: source, app: DiagnosticRunningApplication())
+            let deadline = ProcessInfo.processInfo.systemUptime + 2
+            while reader.observations.count <= offset || tracker.hasPendingEventReadForTesting(pid: pid),
+                ProcessInfo.processInfo.systemUptime < deadline
+            {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+            XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[7], source)
+            XCTAssertEqual(reader.observations.count, offset + 1, source)
+            XCTAssertEqual(reader.observations.last?.onMainThread, false, source)
+            XCTAssertEqual(reader.observations.last?.timeout, 0.1, source)
+        }
+        tracker.stop()
+    }
+
+    func testStopPreventsQueuedLaunchAdmissionFromStarting() async {
+        let read = expectation(description: "정지 후 예약된 조회 실행 금지")
+        read.isInverted = true
+        let reader = DiagnosticLifecycleReader(onRead: { read.fulfill() })
+        let tracker = makeTracker(reader: reader)
+        tracker.runAdmissionForTesting(source: "launchRetry", app: DiagnosticRunningApplication())
+        tracker.stop()
+
+        await fulfillment(of: [read], timeout: 0.3)
+
+        XCTAssertTrue(tracker.diagnosticApps().isEmpty)
+        XCTAssertTrue(tracker.lastAdmissionVerdictByPID.isEmpty)
+    }
+
+    func testLaunchRetryRejectsAReusedPIDBeforePublishing() async {
+        let read = expectation(description: "첫 세대의 AX 조회 시작")
+        let process = ReplacedAdmissionProcess()
+        let reader = DiagnosticLifecycleReader(blocksFirstRead: true, onRead: { read.fulfill() })
+        let tracker = makeTracker(reader: reader, processProvider: process)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        tracker.runAdmissionForTesting(source: "launchRetry", app: DiagnosticRunningApplication())
+        await fulfillment(of: [read], timeout: 2)
+        process.replace()
+        reader.release()
+        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        while tracker.lastAdmissionVerdictByPID[pid] == nil, ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertEqual(tracker.lastAdmissionVerdictByPID[pid]?.verdict, "skipIdentityMismatch")
+        XCTAssertNil(tracker.fixtureAppForTesting(pid: pid))
+        tracker.stop()
+    }
+
+    func testStopRejectsLaunchAdmissionThatFinishesLater() async {
+        let read = expectation(description: "후보 조회 시작")
+        let reader = DiagnosticLifecycleReader(blocksFirstRead: true, onRead: { read.fulfill() })
+        let tracker = makeTracker(reader: reader)
+        tracker.runAdmissionForTesting(source: "launchRetry", app: DiagnosticRunningApplication())
+        await fulfillment(of: [read], timeout: 2)
+        tracker.stop()
+        let published = expectation(description: "정지 후 후보 등록 금지")
+        published.isInverted = true
+        let subscription = tracker.$snapshot.dropFirst().sink { snapshot in
+            if !snapshot.orderedWindowIDs.isEmpty { published.fulfill() }
+        }
+        defer { subscription.cancel() }
+
+        reader.release()
+        await fulfillment(of: [published], timeout: 0.3)
+
+        XCTAssertTrue(tracker.diagnosticApps().isEmpty)
+        XCTAssertTrue(tracker.lastAdmissionVerdictByPID.isEmpty)
+    }
+
+    func testStopRejectsLateEventReadCacheAndClearsExistingCache() async {
+        let read = expectation(description: "이벤트 조회 시작")
+        let reader = DiagnosticLifecycleReader(blocksFirstRead: true, onRead: { read.fulfill() })
+        let tracker = makeTracker(reader: reader)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        tracker.installFixtureForTesting(
+            AppEntry(
+                pid: pid,
+                bundleIdentifier: NSRunningApplication.current.bundleIdentifier,
+                appName: "Fixture",
+                activationPolicy: .regular,
+                executablePath: nil,
+                windowsByID: [:],
+                windowOrder: [],
+                isHidden: false
+            )
+        )
+        tracker.setObserverActiveForTesting(pid: pid, active: true)
+        tracker.scheduleEventReadForTesting(pid: pid, source: .frontmostPoll)
+        await fulfillment(of: [read], timeout: 2)
+        tracker.stop()
+
+        reader.release()
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.3
+        while tracker.cgSnapshotCacheForTesting() == nil, ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertNil(tracker.cgSnapshotCacheForTesting())
+
+        tracker.installFixtureForTesting(
+            AppEntry(
+                pid: pid,
+                bundleIdentifier: NSRunningApplication.current.bundleIdentifier,
+                appName: "Fixture",
+                activationPolicy: .regular,
+                executablePath: nil,
+                windowsByID: [:],
+                windowOrder: [],
+                isHidden: false
+            )
+        )
+        tracker.setObserverActiveForTesting(pid: pid, active: true)
+        tracker.scheduleEventReadForTesting(pid: pid, source: .frontmostPoll)
+        let freshDeadline = ProcessInfo.processInfo.systemUptime + 2
+        while tracker.hasPendingEventReadForTesting(pid: pid), ProcessInfo.processInfo.systemUptime < freshDeadline {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertNotNil(tracker.cgSnapshotCacheForTesting())
+        tracker.stop()
+        XCTAssertNil(tracker.cgSnapshotCacheForTesting())
+    }
+
+    private func makeTracker(
+        reader: DiagnosticLifecycleReader,
+        eventAXAsyncEnabled: Bool = true,
+        processProvider: AppTrackerProcessProviding = DiagnosticFixtureProcess()
+    ) -> AppTracker {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let snapshot = AppTrackerCGWindowSnapshot(
+            allWindowIDs: [7],
+            onScreenWindowIDs: [7],
+            windowIDsByPID: [pid: [7]],
+            alphaByWindowID: [7: 1]
+        )
+        return AppTracker(
+            inventoryLog: WindowInventoryAnomalyLog(
+                configuration: .init(
+                    enabled: false,
+                    directoryURL: URL(fileURLWithPath: "/unused"),
+                    maxFileSize: 1024,
+                    archiveCount: 0
+                )
+            ),
+            reader: reader,
+            processProvider: processProvider,
+            cgSnapshotProvider: { snapshot },
+            onScreenWindowIDsProvider: { [7] },
+            eventAXAsyncEnabled: eventAXAsyncEnabled,
+            cgSnapshotReuseEnabled: true
+        )
+    }
+}
+
+private final class ReplacedAdmissionProcess: AppTrackerProcessProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var startTime: Int64 = 1
+
+    func replace() { lock.withLock { startTime += 1 } }
+    func isAlive(pid: pid_t) -> Bool { true }
+    func identity(pid: pid_t, bundleID: String?) -> ScanAdmissionDecision.ProcessIdentity {
+        .init(pid: pid, startTimeSec: lock.withLock { startTime }, startTimeUsec: 0, bundleID: bundleID)
+    }
+}
+
+/// 첫 조회만 보류해 정지와 비동기 결과 도착의 순서를 고정.
+private final class DiagnosticLifecycleReader: AppTrackerWindowReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private let gate = DispatchSemaphore(value: 0)
+    private let blocksFirstRead: Bool
+    private let onRead: () -> Void
+    private var recorded: [(onMainThread: Bool, timeout: TimeInterval?)] = []
+    var observations: [(onMainThread: Bool, timeout: TimeInterval?)] {
+        lock.withLock { recorded }
+    }
+
+    init(blocksFirstRead: Bool = false, onRead: @escaping () -> Void) {
+        self.blocksFirstRead = blocksFirstRead
+        self.onRead = onRead
+    }
+
+    func release() { gate.signal() }
+    func windows(forPID pid: pid_t) -> [AXWindowSnapshot] { read(pid: pid).windowsOrEmpty }
+    func windowReadResult(forPID pid: pid_t) -> AXWindowReadResult { read(pid: pid) }
+    func inventoryWindows(forPID pid: pid_t, messagingTimeout: TimeInterval) -> AXWindowReadResult {
+        read(pid: pid, timeout: messagingTimeout)
+    }
+
+    private func read(pid: pid_t, timeout: TimeInterval? = nil) -> AXWindowReadResult {
+        let first = lock.withLock {
+            recorded.append((Thread.isMainThread, timeout))
+            return recorded.count == 1
+        }
+        if first {
+            onRead()
+            if blocksFirstRead { gate.wait() }
+        }
+        return .success([
+            AXWindowSnapshot(
+                pid: pid,
+                cgWindowID: 7,
+                titleRead: .value("Fixture"),
+                bounds: CGRect(x: 10, y: 20, width: 500, height: 400),
+                role: kAXWindowRole as String,
+                subrole: kAXStandardWindowSubrole as String,
+                isMinimized: false,
+                isFocusedWindow: false,
+                element: AXUIElementCreateApplication(pid)
+            )
+        ])
     }
 }
