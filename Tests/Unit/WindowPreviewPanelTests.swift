@@ -278,14 +278,14 @@ final class WindowPreviewPanelTests: XCTestCase {
                 )
             }
             let down = try event(.leftMouseDown)
-            let up = try event(.leftMouseUp)
-            XCTAssertGreaterThanOrEqual(up.timestamp, down.timestamp, "Release must not predate the press")
             XCTAssertTrue(down.window === panel)
             let parent = try XCTUnwrap(content.superview)
             XCTAssertTrue(content.hitTest(parent.convert(point, from: nil)) === button)
             var released = false
             let release: @MainActor @Sendable () -> Void = {
                 update()
+                let up = try! event(.leftMouseUp)
+                XCTAssertGreaterThanOrEqual(up.timestamp, down.timestamp, "Release must not predate the press")
                 print(
                     "[DEBUG-preview40] update panelFrame=\(panel.frame) contentFrame=\(content.frame) bodyFrame=\(button.frame) point=\(point) hit=\(content.hitTest(parent.convert(point, from: nil)) === button)"
                 )
