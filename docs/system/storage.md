@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 로컬 저장과 복원
-description: 설정, 앱 소속, 표시 순서와 문서 사용 기록의 저장 범위 및 복원 조건.
+description: 설정, 앱 소속과 표시 순서의 저장 범위 및 복원 조건.
 tags: [storage, settings, persistence]
 sources:
   - id: app-settings
@@ -16,18 +16,14 @@ sources:
   - id: ordering
     resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerOrderStore.swift
     title: 작업표시줄과 서랍 순서 복원
-  - id: document-usage
-    resource: taskbar 저장소의 App/Composition/DocumentUsageStore.swift 및 Core/Support/DocumentUsageRanking.swift
-    title: 자주 사용한 문서 기록
   - id: storage-tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift, DocumentUsageRankingTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerOrderStoreTests.swift
     title: 저장·복원 경계 테스트
 ---
 
 # 로컬 저장과 복원
 
-사용자 설정·앱 소속은 앱의 `UserDefaults`에 저장.
-문서 사용 횟수는 별도 JSON 파일에 저장.[^app-settings][^memberships][^document-usage]
+사용자 설정·앱 소속은 앱의 `UserDefaults`에 저장.[^app-settings][^memberships]
 로그 저장과 진단 보고서 수명은 [진단과 로그](/docs/system/diagnostics.md), 네트워크 전송은 [외부 연동](/docs/system/integrations.md) 참조.
 
 ## 저장 경계
@@ -39,7 +35,6 @@ sources:
 | 실시간 작업 순서 | 카드 ID와 부팅 시각 | 같은 부팅 안에서만 정확한 순서 복원 |
 | 고정 앱 순위 | 번들 ID 배열 | 컴퓨터 재부팅 후에도 순위 사용 |
 | 서랍 순서 | 번들 ID 배열 | 현재 보이지 않는 소속 앱도 순서 유지 |
-| 자주 사용한 문서 | 앱별 경로·횟수·시각 | JSON에서 복원해 최근 목록과 함께 정렬 |
 
 소속, 표시 상태, 순서는 별도 데이터.
 앱이 현재 화면에서 사라졌다는 이유만으로 소속을 제거하지 않음.[^memberships][^ordering]
@@ -210,50 +205,10 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 실행 중이 아닌 앱도 소속에 남아 있으면 상대 순서 유지.
 소속에서 제거한 앱은 순서 동기화 때 제거.[^ordering]
 
-## 자주 사용한 문서
+## 이전 문서 사용 기록
 
-저장 위치는 `~/Library/Application Support/<bundle ID>/document-usage.json`.
-앱별로 파일 경로, 사용 횟수, 마지막 사용 시각과 마지막 최근 목록 맨 위 항목 보관.
-Application Support 경로를 얻지 못하면 임시 디렉토리 사용.
-번들 ID가 없으면 현재 빌드의 `TaskbarIdentity.bundleID` 사용.[^document-usage]
-
-| JSON 필드 | 타입·의미 |
-|---|---|
-| `version` | Int, 현재 1 |
-| `bundles` | 번들 ID→BundleDocumentUsage 사전 |
-| `bundles.<ID>.files` | 파일 경로→DocumentUsageRecord 사전 |
-| `files.<path>.count` | Int, 사용 횟수 |
-| `files.<path>.lastOpened` | Date, 마지막 집계 시각 |
-| `bundles.<ID>.lastTop` | Optional String, 이전 최근 문서 첫 항목 |
-| `bundles.<ID>.touchedAt` | Date, 앱 기록 변경 시각 |
-
-날짜는 기본 `JSONEncoder`·`JSONDecoder`의 Date 숫자 형식 사용.
-기준은 2001-01-01 00:00:00 UTC부터의 초.
-새 메모리 기록은 files 빈 사전, lastTop nil, touchedAt distantPast로 시작.
-로드 시에는 archive version과 Codable 해석만 확인하며 개수·횟수를 별도 보정하지 않음.
-파일·앱 정리는 이후 기록 변경 경로에서 수행.[^document-usage]
-
-1. 시스템 최근 문서 목록의 맨 위 항목을 읽어 이전 표본과 비교.
-2. 이전·현재 항목이 모두 있고 서로 다르면 횟수 증가.
-3. 앱 메뉴에서 직접 열면 횟수 증가와 마지막 항목 갱신.
-4. 연속 저장 요청은 1초 지연으로 합쳐 JSON 교체 저장.[^document-usage]
-
-최초 표본과 빈 목록은 열기 횟수에 포함하지 않음.
-메뉴에서 직접 연 파일은 이후 시스템 목록 변화로 중복 집계하지 않도록 마지막 항목에 반영.[^document-usage]
-정렬은 횟수, 마지막 사용 시각, 시스템 최근 순서, 경로 순서 적용.
-일반 증가 처리에서 앱당 200개 파일을 목표로 정리.
-횟수가 적고 마지막 사용이 오래된 파일부터 제거하며 동률이면 경로 순.
-제거 후보가 방금 연 경로라면 중단하므로 200개 상한을 일시 초과할 수 있음.
-앱별 기록은 touchedAt이 최신인 최대 40개 유지.[^document-usage]
-
-시스템 최근 문서 폴더의 `.sfl` 포함 파일명과 수정 시각을 감시.
-첫 디렉토리 표본은 기준선만 설정하며 변화 파일과 앱 활성화 때 최근 첫 문서 재조회.
-기본 반환 목록은 10개이며 후보 18개까지 확인 후 최근 목록 밖에서 존재하지 않는 경로 제거.
-`stop()`은 감시와 활성화 관찰 해제이며 대기 중 저장을 강제 flush하지 않음.[^document-usage]
-
-JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으로 시작.
-디렉토리 생성·쓰기 오류는 현재 구현에서 사용자에게 별도 보고하지 않음.
-따라서 사용 횟수는 완전한 사용 이력이나 저장 성공을 보장하는 원장이 아님.[^document-usage]
+이전 버전의 `~/Library/Application Support/<bundle ID>/document-usage.json`은 자동 삭제하지 않음.
+앱별 최근 문서 메뉴와 수집기가 제거되어 이 파일을 읽거나 갱신하지 않음.
 
 ## 테스트가 확인하는 계약
 
@@ -263,7 +218,6 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 | `InstallLineageTests` | 빈 도메인과 기존 키 구분, 번들 ID 부재의 보수적 판정 |
 | `KeptAppStoreTests`·`DrawerOrderStoreTests` | 소속 저장·이전 값 해석·숨은 소속 순서 유지 |
 | `KeptAppPositionTests` | 같은 부팅의 정확한 순서, 새 부팅의 앱 단위 순위, 늦게 나타난 창 배치 |
-| `DocumentUsageRankingTests` | 최초 표본 제외, 횟수 정렬과 파일·앱 상한 |
 
 위 계약은 코드와 해당 단위 테스트에서 확인 가능한 저장 의미.[^storage-tests]
 실제 사용자 환경의 파일 접근·디스크 쓰기 성공은 별도 시스템 경계 확인 대상.
@@ -272,7 +226,6 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
-[^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).
-[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).
+[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift).
 
 [^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
