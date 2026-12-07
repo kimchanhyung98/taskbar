@@ -238,6 +238,7 @@ final class WindowTitleTooltipTests: XCTestCase {
         XCTAssertEqual(changed.cgWindowID, 22)
         XCTAssertFalse(target.isCurrent(in: previewSnapshot([first, second])))
         XCTAssertTrue(changed.isCurrent(in: previewSnapshot([first, second])))
+        XCTAssertNotEqual(previewRequest(before), previewRequest(after))
     }
 
     func testGroupedCloseIncludesEveryCurrentTabAndRejectsAReplacedSlot() throws {
@@ -282,7 +283,20 @@ final class WindowTitleTooltipTests: XCTestCase {
             XCTAssertNil(target?.cgWindowID, record.id.rawValue)
         }
         XCTAssertNil(WindowPreviewTarget(item: StripItem(record: previewRecord("no-process", pid: 0))))
-
+        XCTAssertEqual(
+            WindowPreviewTarget(item: StripItem(record: previewRecord("app-test", cgWindowID: nil)))?.closeAction,
+            nil
+        )
+        for (id, expected): (String, WindowPreviewTarget.CloseAction?) in [
+            ("app-com.apple.Music", .quitApp), ("app-com.apple.finder", nil),
+            ("app-" + TaskbarIdentity.debugID, nil), ("app-" + TaskbarIdentity.releaseID, nil),
+            ("synthetic-window", .closeWindow),
+        ] {
+            let target = try XCTUnwrap(
+                WindowPreviewTarget(item: StripItem(record: previewRecord(id, cgWindowID: nil, groupID: id)))
+            )
+            XCTAssertEqual(target.closeAction, expected)
+        }
     }
 
     func testPreviewTargetLookupMatchesFullProjectionAcrossTabStatesAndOrder() {
@@ -367,6 +381,57 @@ final class WindowTitleTooltipTests: XCTestCase {
         }
     }
 
+    func testPreviewHoverIncludesFullTitleCardsAndPreservesTextOnlyFallback() throws {
+        let item = StripItem(record: previewRecord("window"))
+        let preview = try XCTUnwrap(previewRequest(item))
+        XCTAssertNotNil(preview.previewTarget)
+        XCTAssertEqual(preview.title, "Full window title · 99+")
+        XCTAssertEqual(preview.previewTitle, "Full window title")
+        XCTAssertNil(previewRequest(item, previewsEnabled: false))
+
+        let text = try XCTUnwrap(previewRequest(item, previewsEnabled: false, needsTextTooltip: true))
+        XCTAssertNil(text.previewTarget)
+        XCTAssertNil(text.previewTitle)
+        XCTAssertEqual(text.title, preview.title)
+
+        for record in [
+            previewRecord("synthetic", cgWindowID: nil),
+            previewRecord("app-test", cgWindowID: nil, groupID: "app-test"),
+        ] {
+            let fallback = StripItem(record: record)
+            XCTAssertNotNil(previewRequest(fallback))
+            let request = try XCTUnwrap(previewRequest(fallback, needsTextTooltip: true))
+            XCTAssertNotNil(request.previewTarget)
+            XCTAssertNil(request.previewTarget?.cgWindowID)
+            XCTAssertEqual(request.previewTitle, "Full window title")
+        }
+    }
+
+    func testPreviewCandidateTracksAnchorChangesWhenPointerMovesIntoPanel() throws {
+        let item = StripItem(record: previewRecord("window"))
+        let before = try XCTUnwrap(previewRequest(item))
+        let moved = try XCTUnwrap(previewRequest(item, anchor: CGRect(x: 80, y: 20, width: 100, height: 30)))
+        XCTAssertEqual(before.previewTarget, moved.previewTarget)
+        XCTAssertNotEqual(before, moved)
+        XCTAssertNil(previewRequest(item, anchor: .zero))
+        XCTAssertEqual(previewRequest(item, isHovered: false), before)
+    }
+
+    func testTitleWidthIsMeasuredOnlyForHoveredTextTooltipCandidates() {
+        let item = StripItem(record: previewRecord("window"))
+        var measureCount = 0
+        func measure() -> Bool {
+            measureCount += 1
+            return true
+        }
+        XCTAssertNotNil(previewRequest(item, needsTextTooltip: measure()))
+        XCTAssertNil(previewRequest(item, previewsEnabled: false, needsTextTooltip: measure(), isHovered: false))
+        XCTAssertNil(previewRequest(item, previewsEnabled: false, needsTextTooltip: measure(), anchor: .zero))
+        XCTAssertEqual(measureCount, 0)
+        XCTAssertNotNil(previewRequest(item, previewsEnabled: false, needsTextTooltip: measure()))
+        XCTAssertEqual(measureCount, 1)
+    }
+
     private func previewRecord(
         _ id: String,
         cgWindowID: CGWindowID? = 11,
@@ -391,6 +456,24 @@ final class WindowTitleTooltipTests: XCTestCase {
         DockSnapshot(
             windows: Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) }),
             orderedWindowIDs: records.map(\.id)
+        )
+    }
+
+    private func previewRequest(
+        _ item: StripItem,
+        previewsEnabled: Bool = true,
+        needsTextTooltip: @autoclosure () -> Bool = false,
+        anchor: CGRect = CGRect(x: 10, y: 20, width: 100, height: 30),
+        isHovered: Bool = true
+    ) -> WindowTitleTooltipRequest? {
+        WindowTitleTooltipRequest.candidate(
+            item: item,
+            title: "Full window title · 99+",
+            previewTitle: "Full window title",
+            anchorVisibleRect: anchor,
+            isHovered: isHovered,
+            previewsEnabled: previewsEnabled,
+            needsTextTooltip: needsTextTooltip
         )
     }
 

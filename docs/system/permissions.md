@@ -25,6 +25,9 @@ sources:
   - id: event-monitors
     resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift
     title: 전체 화면 전환 의도 관찰
+  - id: screen-recording
+    resource: taskbar 저장소의 Platform/AppTracking/WindowPreviewCapture.swift 및 App/Scenes/SettingsWindowView.swift
+    title: 미리보기 권한 조회와 명시적 요청
   - id: app-entry
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift
     title: 권한과 앱 실행 연결
@@ -48,10 +51,25 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 | 손쉬운 사용 | 창 목록·상태 조회, 창 전환·최소화·위치 조정, 브라우저 메뉴 명령 | 런타임 시작 전 및 브라우저 명령 진입 시 확인 |
 | Finder 자동화 | Apple Events로 Finder 새 창 열기 | 시스템 자동화 정책에 따라 실행·실패 |
 | 전역 입력 이벤트 관찰 | 전체 화면 전환 의도 파악 | 전체 화면 전환 예측 활성화 |
+| 화면 기록 | 선택한 창의 미리보기 썸네일·라이브 프레임 | macOS 14 이상, 미리보기 활성화와 권한 허용 |
 
 손쉬운 사용과 Finder 자동화는 서로 다른 확인 경로.[^permission-model][^finder-permission]
 전체 화면 전환 의도는 별도 입력 모니터에서 관찰.[^event-monitors]
 브라우저 새 탭·비공개 창은 손쉬운 사용 권한이 없으면 아무 명령도 보내지 않음. [실행 조건](/docs/windows/accessibility.md#브라우저-메뉴-명령) 참조.
+화면 기록 권한은 손쉬운 사용과 독립이며, 없어도 창 목록·작은 미리보기 카드를 사용할 수 있음.[^screen-recording]
+
+## 미리보기 화면 기록 권한
+
+설정의 **고급 → 창 미리보기**에서 권한 상태와 시스템 설정 입구 제공.
+화면 진입·앱 활성화에서는 기존 권한만 확인하며 토글·호버에서 권한을 요청하지 않음.
+**화면 기록 허용…** 버튼을 눌렀을 때만 `CGRequestScreenCaptureAccess()` 호출.
+거부 뒤에는 시스템 설정에서 Taskbar를 허용하도록 안내하고, 허용 후에도 썸네일이 없으면 앱 종료·재실행 안내.
+시스템 설정 열기에 실패하면 **개인정보 보호 및 보안 → 화면 기록** 경로를 표시.[^screen-recording]
+
+캡처 시작과 단발 캡처 전후에 권한 확인. 라이브 중에는 새 프레임이 없어도 초당 한 번 확인.
+권한 상실·캡처 중단 시 마지막 이미지도 폐기하고 작은 카드로 전환.
+macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버튼 카드 사용.
+자세한 수명과 검증 경계는 [창 미리보기](/docs/taskbar/panels.md#창-미리보기) 참조.[^screen-recording]
 
 ## 설치 위치
 
@@ -242,5 +260,6 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 [^permission-view]: [PermissionOnboardingView](/App/Scenes/PermissionOnboardingView.swift).
 [^finder-permission]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [권한 설명](/Resources/InfoPlist.xcstrings).
 [^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
+[^screen-recording]: [WindowPreviewCapture.swift](/Platform/AppTracking/WindowPreviewCapture.swift), [SettingsWindowView.swift](/App/Scenes/SettingsWindowView.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).

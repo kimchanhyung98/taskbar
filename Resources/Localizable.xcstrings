@@ -5170,6 +5170,212 @@
           }
         }
       }
+    },
+    "After allowing access, quit and reopen Taskbar if previews are still unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After allowing access, quit and reopen Taskbar if previews are still unavailable."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용 후에도 미리보기가 나오지 않으면 Taskbar를 다시 실행하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可した後もプレビューが表示されない場合は、Taskbar を終了して開き直してください。"
+          }
+        }
+      }
+    },
+    "Allow Screen Recording…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Screen Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록 허용"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面収録を許可"
+          }
+        }
+      }
+    },
+    "Allow screen recording to show window thumbnails.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow screen recording to show window thumbnails."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウのサムネールを表示するには画面収録を許可してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창 썸네일을 보려면 화면 기록을 허용하세요."
+          }
+        }
+      }
+    },
+    "Enable Taskbar in System Settings to use window previews.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Taskbar in System Settings to use window previews."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창 미리보기를 사용하려면 시스템 설정에서 Taskbar를 허용하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウのプレビューを使うには、システム設定で Taskbar を許可してください。"
+          }
+        }
+      }
+    },
+    "Open System Settings and go to Privacy & Security > Screen Recording.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings and go to Privacy & Security > Screen Recording."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 개인정보 보호 및 보안 > 화면 기록으로 이동하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定を開き、「プライバシーとセキュリティ」>「画面収録」に移動してください。"
+          }
+        }
+      }
+    },
+    "Screen recording access is allowed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen recording access is allowed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록 허용됨"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面収録が許可されています。"
+          }
+        }
+      }
+    },
+    "Show a preview when you hover over a window’s taskbar button.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show a preview when you hover over a window’s taskbar button."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄의 창 버튼에 포인터를 올리면 미리보기를 표시합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウのタスクバーボタンにポインタを合わせると、プレビューを表示します。"
+          }
+        }
+      }
+    },
+    "Show window previews": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show window previews"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창 미리보기 표시"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウのプレビューを表示"
+          }
+        }
+      }
+    },
+    "Thumbnails require macOS 14 or later. This Mac shows the app icon, title, and close button instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thumbnails require macOS 14 or later. This Mac shows the app icon, title, and close button instead."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "썸네일은 macOS 14 이상에서 지원합니다. 현재 버전에서는 앱 아이콘, 제목, 닫기 버튼을 표시합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サムネイルにはmacOS 14以降が必要です。このMacではアプリアイコン、タイトル、閉じるボタンを表示します。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

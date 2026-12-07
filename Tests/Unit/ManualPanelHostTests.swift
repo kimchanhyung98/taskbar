@@ -14,6 +14,13 @@ final class ManualPanelHostTests: XCTestCase {
         panel.orderFront(nil)
         panel.displayIfNeeded()
         defer {
+            // 슬라이더가 소비하지 않은 합성 입력을 다음 AppKit 테스트에 남기지 않음.
+            while NSApp.nextEvent(
+                matching: [.leftMouseDragged, .leftMouseUp],
+                until: .distantPast,
+                inMode: .eventTracking,
+                dequeue: true
+            ) != nil {}
             panel.orderOut(nil)
             panel.close()
         }
