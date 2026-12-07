@@ -255,22 +255,28 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         XCTAssertEqual(coalescer.complete(token: current), .idle)
     }
 
+    func testUserDisabledTapStaysOffAfterLaterTimeout() {
+        var policy = FullscreenEventTapRecoveryPolicy()
+        XCTAssertFalse(policy.recordDisable(.tapDisabledByUserInput, at: 0))
+        XCTAssertFalse(policy.recordDisable(.tapDisabledByTimeout, at: 65))
+    }
+
     func testTapRecoveryFusesOnFourthDisableWithinWindow() {
         var policy = FullscreenEventTapRecoveryPolicy()
-        XCTAssertTrue(policy.recordDisable(at: 0))
-        XCTAssertTrue(policy.recordDisable(at: 1))
-        XCTAssertTrue(policy.recordDisable(at: 2))
-        XCTAssertFalse(policy.recordDisable(at: 3))
+        XCTAssertTrue(policy.recordDisable(.tapDisabledByTimeout, at: 0))
+        XCTAssertTrue(policy.recordDisable(.tapDisabledByTimeout, at: 1))
+        XCTAssertTrue(policy.recordDisable(.tapDisabledByTimeout, at: 2))
+        XCTAssertFalse(policy.recordDisable(.tapDisabledByTimeout, at: 3))
         XCTAssertTrue(policy.isFused)
-        XCTAssertFalse(policy.recordDisable(at: 64))
+        XCTAssertFalse(policy.recordDisable(.tapDisabledByTimeout, at: 64))
     }
 
     func testTapRecoveryDropsOldEpisodesOutsideWindow() {
         var policy = FullscreenEventTapRecoveryPolicy()
-        XCTAssertTrue(policy.recordDisable(at: 0))
-        XCTAssertTrue(policy.recordDisable(at: 1))
-        XCTAssertTrue(policy.recordDisable(at: 61))
-        XCTAssertTrue(policy.recordDisable(at: 62))
+        XCTAssertTrue(policy.recordDisable(.tapDisabledByTimeout, at: 0))
+        XCTAssertTrue(policy.recordDisable(.tapDisabledByTimeout, at: 1))
+        XCTAssertTrue(policy.recordDisable(.tapDisabledByTimeout, at: 61))
+        XCTAssertTrue(policy.recordDisable(.tapDisabledByTimeout, at: 62))
         XCTAssertFalse(policy.isFused)
     }
 

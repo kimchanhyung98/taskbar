@@ -364,7 +364,8 @@ struct FullscreenEventTapRecoveryPolicy: Equatable {
     private(set) var disableTimes: [TimeInterval] = []
     private(set) var isFused = false
 
-    mutating func recordDisable(at now: TimeInterval) -> Bool {
+    mutating func recordDisable(_ reason: CGEventType, at now: TimeInterval) -> Bool {
+        if reason == .tapDisabledByUserInput { isFused = true }
         guard !isFused else { return false }
         disableTimes.removeAll { now - $0 > Self.window }
         guard disableTimes.count < Self.maximumReenables else {

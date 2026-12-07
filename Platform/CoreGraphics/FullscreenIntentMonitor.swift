@@ -391,7 +391,7 @@ private final class FullscreenIntentEventTapThread {
             guard thread == nil else { return }
             stopping = false
             let thread = Thread { [weak self] in self?.run() }
-            thread.name = "com.caye.macosdockcc.fullscreen-intent-tap"
+            thread.name = "\(TaskbarIdentity.bundleID).fullscreen-intent-tap"
             thread.qualityOfService = .userInteractive
             self.thread = thread
             thread.start()
@@ -483,9 +483,9 @@ private final class FullscreenIntentEventTapThread {
     private func handleDisabled(type: CGEventType) {
         let now = ProcessInfo.processInfo.systemUptime
         let shouldReenable: Bool = withRecoveryLock {
-            recoveryPolicy.recordDisable(at: now)
+            recoveryPolicy.recordDisable(type, at: now)
         }
-        guard shouldReenable, let tap = withLifecycleLock({ self.tap }) else {
+        guard shouldReenable, let tap = withLifecycleLock({ stopping ? nil : self.tap }) else {
             atomicState.setTapEnabled(false)
             logger.fault("event-tap-fused type=\(type.rawValue, privacy: .public)")
             return
@@ -526,6 +526,12 @@ final class FullscreenIntentMonitor {
         let screenCGFrame: CGRect
         let isFullscreen: Bool
         let buttonEnabled: Bool
+    }
+
+    private struct AXNotificationTarget: @unchecked Sendable {
+        let observer: AXObserver
+        let element: AXUIElement
+        let refcon: UnsafeMutableRawPointer?
     }
 
     private let logger = Logger(
@@ -788,6 +794,7 @@ final class FullscreenIntentMonitor {
     }
 
     private func activate(pid: pid_t?) {
+        guard started else { return }
         guard activePID != pid || axObserver == nil else { return }
         activePID = pid
         observationGeneration &+= 1
@@ -808,9 +815,20 @@ final class FullscreenIntentMonitor {
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         // Run-loop source on main first (wires callbacks); registration IPC off main (see axRegistrationQueue).
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        let target = AXNotificationTarget(observer: observer, element: app, refcon: refcon)
         Self.axRegistrationQueue.async {
-            AXObserverAddNotification(observer, app, kAXFocusedWindowChangedNotification as CFString, refcon)
-            AXObserverAddNotification(observer, app, kAXWindowCreatedNotification as CFString, refcon)
+            AXObserverAddNotification(
+                target.observer,
+                target.element,
+                kAXFocusedWindowChangedNotification as CFString,
+                target.refcon
+            )
+            AXObserverAddNotification(
+                target.observer,
+                target.element,
+                kAXWindowCreatedNotification as CFString,
+                target.refcon
+            )
         }
         axObserver = observer
         appElement = app
@@ -914,10 +932,26 @@ final class FullscreenIntentMonitor {
         if focusedWindowID == windowID { return }
         unregisterFocusedElement(observer: observer)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
+        let target = AXNotificationTarget(observer: observer, element: element, refcon: refcon)
         Self.axRegistrationQueue.async {
-            AXObserverAddNotification(observer, element, kAXWindowMovedNotification as CFString, refcon)
-            AXObserverAddNotification(observer, element, kAXWindowResizedNotification as CFString, refcon)
-            AXObserverAddNotification(observer, element, kAXUIElementDestroyedNotification as CFString, refcon)
+            AXObserverAddNotification(
+                target.observer,
+                target.element,
+                kAXWindowMovedNotification as CFString,
+                target.refcon
+            )
+            AXObserverAddNotification(
+                target.observer,
+                target.element,
+                kAXWindowResizedNotification as CFString,
+                target.refcon
+            )
+            AXObserverAddNotification(
+                target.observer,
+                target.element,
+                kAXUIElementDestroyedNotification as CFString,
+                target.refcon
+            )
         }
         focusedElement = element
         focusedWindowID = windowID
@@ -929,10 +963,11 @@ final class FullscreenIntentMonitor {
             focusedWindowID = nil
             return
         }
+        let target = AXNotificationTarget(observer: observer, element: element, refcon: nil)
         Self.axRegistrationQueue.async {
-            AXObserverRemoveNotification(observer, element, kAXWindowMovedNotification as CFString)
-            AXObserverRemoveNotification(observer, element, kAXWindowResizedNotification as CFString)
-            AXObserverRemoveNotification(observer, element, kAXUIElementDestroyedNotification as CFString)
+            AXObserverRemoveNotification(target.observer, target.element, kAXWindowMovedNotification as CFString)
+            AXObserverRemoveNotification(target.observer, target.element, kAXWindowResizedNotification as CFString)
+            AXObserverRemoveNotification(target.observer, target.element, kAXUIElementDestroyedNotification as CFString)
         }
         focusedElement = nil
         focusedWindowID = nil
@@ -1034,8 +1069,9 @@ final class FullscreenIntentMonitor {
     }
 
     private static func screenFrames() -> [CGRect] {
-        let primaryHeight = NSScreen.screens.first?.frame.maxY ?? NSScreen.main?.frame.maxY ?? 0
-        return NSScreen.screens.map { screen in
+        let screens = NSScreen.screens
+        let primaryHeight = screens.first?.frame.maxY ?? 0
+        return screens.map { screen in
             let frame = screen.frame
             return CGRect(
                 x: frame.minX,
