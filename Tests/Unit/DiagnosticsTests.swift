@@ -522,9 +522,12 @@ final class DiagnosticAdmissionTests: XCTestCase {
                 XCTAssertEqual(tracker.lastAdmissionVerdictByPID[pid]?.source, source)
                 XCTAssertEqual(
                     tracker.lastAdmissionVerdictByPID[pid]?.verdict,
-                    unread ? "skipUnread" : "skipNoEligible"
+                    unread ? "skipUnread" : "admit"
                 )
-                XCTAssertTrue(tracker.diagnosticApps().isEmpty)
+                XCTAssertEqual(tracker.diagnosticApps().count, unread ? 0 : 1)
+                if !unread {
+                    XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID.count, 0)
+                }
                 tracker.stop()
                 XCTAssertTrue(tracker.lastAdmissionVerdictByPID.isEmpty)
             }
