@@ -3,6 +3,49 @@ import XCTest
 final class FullscreenClassificationTests: XCTestCase {
     private let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
 
+    func testFullscreenDisplayRechecksWhenMovingOrReplacingAScreenAtTheSameCoordinates() {
+        var display = FullscreenPanelDisplayTracker()
+        XCTAssertTrue(display.move(to: 1, frame: screen))
+        XCTAssertFalse(display.move(to: 1, frame: screen))
+        XCTAssertTrue(display.move(to: 2, frame: screen))
+        XCTAssertTrue(display.move(to: 2, frame: screen.offsetBy(dx: 500, dy: 0)))
+        XCTAssertTrue(display.move(to: nil, frame: nil))
+        XCTAssertFalse(display.move(to: nil, frame: nil))
+        XCTAssertTrue(display.move(to: 2, frame: screen))
+    }
+
+    @MainActor
+    func testWakeWaitsForTheBarToMoveAndKeepsItsDisplaySwitchTimer() {
+        XCTAssertFalse(
+            EdgeAutoHideRuntimeRules.shouldScheduleWake(
+                onPanelScreen: false,
+                existingRequiresHotZone: nil,
+                requiresHotZone: true
+            )
+        )
+        XCTAssertTrue(
+            EdgeAutoHideRuntimeRules.shouldScheduleWake(
+                onPanelScreen: true,
+                existingRequiresHotZone: nil,
+                requiresHotZone: false
+            )
+        )
+        XCTAssertFalse(
+            EdgeAutoHideRuntimeRules.shouldScheduleWake(
+                onPanelScreen: true,
+                existingRequiresHotZone: false,
+                requiresHotZone: true
+            )
+        )
+        XCTAssertTrue(
+            EdgeAutoHideRuntimeRules.shouldScheduleWake(
+                onPanelScreen: true,
+                existingRequiresHotZone: true,
+                requiresHotZone: false
+            )
+        )
+    }
+
     // LaunchOS's full-screen launcher (probed 2026-10-16): role AXWindow / subrole AXSystemDialog, frame equal
     // to the whole screen, CG layer 1000, no AXFullScreen flag. The frame fallback hides the bar for it, and
     // closing it fires no activation change — `OverlayWindowWatch` below is what ends that hide.

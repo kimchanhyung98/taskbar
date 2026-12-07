@@ -240,28 +240,20 @@ extension PanelCoordinator {
 
     /// 현재 패널의 화면에만 깨우기 예약. 화면 이동에서 시작한 대기는 일반 하단 대기보다 우선.
     private func armEdgeWakeIfNeeded(on screen: NSScreen, requiresHotZone: Bool = true) {
-        // 固定到某屏：唤醒探测只认**面板实际所在的屏**（不是存的固定屏——固定屏被拔、
-        // 条落在回退屏时，回退屏照常唤醒）。这里是所有武装路径的单一咽喉，
-        // 包括 reconcilePanelVisibility 里按 screenContainingMouse() 的那条。
-        if !hoverScreenSwitchingEnabled,
-            let panel = dockPanel, panelCurrentScreen(panel: panel) != screen
-        {
-            return
-        }
-        guard EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: settingsStore.edgeAutoHideDelay) else {
-            return
-        }
-        if edgeWakeTargetScreen == screen,
-            edgeWakeTimer != nil,
-            edgeWakeRequiresHotZone == requiresHotZone
-        {
-            return
-        }
+        let existingRequiresHotZone =
+            edgeWakeTargetScreen == screen && edgeWakeTimer != nil ? edgeWakeRequiresHotZone : nil
+        guard EdgeAutoHideRuntimeRules.canArmWake(state: visibilityState, delay: settingsStore.edgeAutoHideDelay),
+            EdgeAutoHideRuntimeRules.shouldScheduleWake(
+                onPanelScreen: currentScreen == screen,
+                existingRequiresHotZone: existingRequiresHotZone,
+                requiresHotZone: requiresHotZone
+            )
+        else { return }
         cancelEdgeWake()
         edgeWakeTargetScreen = screen
         edgeWakeRequiresHotZone = requiresHotZone
         let timer = Timer(timeInterval: settingsStore.edgeAutoHideDelay, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.edgeWakeTimerFired() }
+            MainActor.assumeIsolated { self?.edgeWakeTimerFired() }
         }
         RunLoop.main.add(timer, forMode: .common)
         edgeWakeTimer = timer

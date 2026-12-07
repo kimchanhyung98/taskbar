@@ -64,6 +64,7 @@ extension PanelCoordinator {
             }
             onPanelScreenChanged?()
         }
+        refreshFullscreenForPanelDisplay()
         layoutStartMenu()
     }
 
