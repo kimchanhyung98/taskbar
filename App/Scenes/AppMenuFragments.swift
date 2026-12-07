@@ -117,12 +117,12 @@ enum AppMenuBuilder {
         return item
     }
 
-    /// Append「退出 App」plus, for non-self apps, the Option-alternate「强制退出」.
-    /// The two are an alternate pair: same (empty) key equivalent, the second
-    /// `isAlternate` with the Option modifier → live swap while the menu is open.
+    /// 종료 메뉴에 Option 키로 전환하는 강제 종료 항목을 추가.
+    /// 두 항목의 빈 단축키를 맞추고 두 번째 항목에 Option 대체 조건 지정.
     static func appendQuitItems(
         to menu: NSMenu,
         bundleID: String?,
+        pid: pid_t? = nil,
         onForceQuit: (() -> Void)? = nil,
         onQuit: @escaping () -> Void
     ) {
@@ -131,16 +131,22 @@ enum AppMenuBuilder {
         menu.addItem(quit)
 
         guard let bid = bundleID, bid != Bundle.main.bundleIdentifier else { return }
-        let force = ClosureMenuItem(String(localized: "Force Quit")) {
-            if let onForceQuit {
-                onForceQuit()
-            } else {
-                NSRunningApplication
-                    .runningApplications(withBundleIdentifier: bid)
-                    .first?
-                    .forceTerminate()
+        let forceQuit: () -> Void
+        if let onForceQuit {
+            forceQuit = onForceQuit
+        } else {
+            guard let pid, let started = ProcessLiveness.startTime(pid: pid),
+                let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == bid
+            else { return }
+            forceQuit = {
+                // 메뉴가 열린 사이 PID가 재사용되면 다른 프로세스 종료 방지.
+                guard !app.isTerminated, let current = ProcessLiveness.startTime(pid: pid),
+                    current.tv_sec == started.tv_sec, current.tv_usec == started.tv_usec
+                else { return }
+                _ = app.forceTerminate()
             }
         }
+        let force = ClosureMenuItem(String(localized: "Force Quit"), handler: forceQuit)
         force.keyEquivalentModifierMask = [.option]
         force.isAlternate = true
         menu.addItem(force)

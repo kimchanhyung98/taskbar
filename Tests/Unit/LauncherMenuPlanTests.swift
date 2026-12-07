@@ -1,8 +1,47 @@
+import AppKit
 import XCTest
 
 @testable import Taskbar
 
 final class LauncherMenuPlanTests: XCTestCase {
+
+    @MainActor
+    func testForceQuitRequiresTheSelectedProcessToMatchTheApp() {
+        let menu = NSMenu()
+        AppMenuBuilder.appendQuitItems(
+            to: menu,
+            bundleID: "invalid.taskbar.test.app",
+            pid: ProcessInfo.processInfo.processIdentifier
+        ) {}
+        XCTAssertEqual(menu.numberOfItems, 1)
+        XCTAssertFalse(menu.items.contains(where: \.isAlternate))
+    }
+
+    @MainActor
+    func testPinnedForceQuitCallbackKeepsItsOptionAlternate() {
+        let menu = NSMenu()
+        AppMenuBuilder.appendQuitItems(to: menu, bundleID: "invalid.taskbar.test.app", onForceQuit: {}, onQuit: {})
+        XCTAssertEqual(menu.numberOfItems, 2)
+        XCTAssertEqual(menu.items.last?.isAlternate, true)
+        XCTAssertEqual(menu.items.last?.keyEquivalentModifierMask, [.option])
+    }
+
+    @MainActor
+    func testBrowserCommandsAppearOnSupportedPinsAndCards() {
+        for pid: pid_t? in [nil, 123] {
+            for browser in SupportedBrowser.allCases {
+                let menu = NSMenu()
+                AppMenuBuilder.appendBrowserItems(to: menu, bundleID: browser.rawValue, pid: pid)
+                XCTAssertEqual(
+                    menu.items.map(\.title),
+                    [String(localized: "New Tab"), String(localized: "New Private Window")]
+                )
+            }
+            let other = NSMenu()
+            AppMenuBuilder.appendBrowserItems(to: other, bundleID: "com.apple.finder", pid: pid)
+            XCTAssertEqual(other.numberOfItems, 0)
+        }
+    }
 
     func testRunningNotHiddenShowsHideAndQuit() {
         let kinds = LauncherMenuPlan.itemKinds(

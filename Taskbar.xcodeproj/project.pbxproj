@@ -255,6 +255,7 @@
 		C90000000000000000000002 /* ChipPressFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000001 /* ChipPressFeedback.swift */; };
 		C9000000000000000000000D /* ChipPressFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000001 /* ChipPressFeedback.swift */; };
 		A000000000000000000019D1 /* AppMenuFragments.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000019C1 /* AppMenuFragments.swift */; };
+		F81200000000000000000007 /* AppMenuFragments.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000019C1 /* AppMenuFragments.swift */; };
 		A000000000000000000019D4 /* LauncherMembershipItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000019D3 /* LauncherMembershipItem.swift */; };
 		A000000000000000000019D5 /* LauncherMembershipItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000019D3 /* LauncherMembershipItem.swift */; };
 		A000000000000000000019A2 /* BadgeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000019B2 /* BadgeStore.swift */; };
@@ -1770,6 +1771,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F81200000000000000000007 /* AppMenuFragments.swift in Sources */,
 				AA8A43CC961EB22DA95EC3DD /* WindowLiftCGWindowProbeTests.swift in Sources */,
 				D3244623C3DED5B353264A5B /* WindowLiftCGWindowProbe.swift in Sources */,
 				F81200000000000000000004 /* BrowserMenuCommandTests.swift in Sources */,

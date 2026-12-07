@@ -399,7 +399,7 @@ struct ChipView: View {
             // 成员项在前、退出恒为末项——与下面的窗口卡片分支保持一致。
             appendMembershipItems(to: menu)
             menu.addItem(.separator())
-            AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid) {
+            AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid, pid: item.pid) {
                 runtime.quit(windowID: item.actionWindowID)
             }
         } else {
@@ -435,7 +435,7 @@ struct ChipView: View {
                     for wid in item.memberWindowIDs { runtime.close(windowID: wid) }
                 }
             )
-            AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid) {
+            AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid, pid: item.pid) {
                 runtime.quit(windowID: item.actionWindowID)
             }
         }
