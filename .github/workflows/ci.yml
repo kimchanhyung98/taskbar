@@ -17,6 +17,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preview-event-probe:
+    name: Temporary native event probe
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and repeat the minimal event probe
+        run: |
+          swiftc Scripts/preview_event_probe.swift -o /tmp/taskbar-preview-event-probe
+          failures=0
+          for iteration in $(seq 1 20); do
+            echo "Probe iteration $iteration"
+            /tmp/taskbar-preview-event-probe || failures=$((failures + 1))
+          done
+          echo "Probe failures: $failures / 20"
+          test "$failures" -eq 0
   test:
     name: Format + localization + unit tests
     runs-on: macos-26
