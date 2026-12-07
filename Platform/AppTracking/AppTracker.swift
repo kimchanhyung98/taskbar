@@ -181,7 +181,7 @@ final class AppTracker: ObservableObject {
     private let reader: any AppTrackerWindowReading
     private let processProvider: any AppTrackerProcessProviding
     private let cgSnapshotProvider: @Sendable () -> AppTrackerCGWindowSnapshot
-    private let onScreenWindowIDsProvider: @Sendable () -> Set<CGWindowID>
+    private let onScreenWindowIDsProvider: @Sendable () -> Set<CGWindowID>?
     private let eventAXAsyncEnabled: Bool
     /// 周期对账（5s tick）的 AX 读超时。默认 100ms、限时后台批量读；nil（DOCK_RECONCILE_AX_TIMEOUT_MS=0）
     /// 回退旧路径：主线程逐 pid 不限时同步读。DOCK_EVENT_AX_ASYNC=0 的同步兼容路径同样走旧路径。
@@ -278,7 +278,7 @@ final class AppTracker: ObservableObject {
         cgSnapshotProvider: @escaping @Sendable () -> AppTrackerCGWindowSnapshot = {
             AppTrackerCGWindowSnapshot.capture()
         },
-        onScreenWindowIDsProvider: @escaping @Sendable () -> Set<CGWindowID> = {
+        onScreenWindowIDsProvider: @escaping @Sendable () -> Set<CGWindowID>? = {
             AppTrackerCGWindowSnapshot.captureOnScreenWindowIDs()
         },
         eventAXAsyncEnabled: Bool = DebugSwitch.eventAxAsync.isEnabled(in: ProcessInfo.processInfo.environment),
@@ -385,6 +385,7 @@ final class AppTracker: ObservableObject {
         lastFullScanUptime = nil
         scanCandidateCache = nil
         cachedFrontmostPID = nil
+        lastOnScreenCGIDs.removeAll()
         snapshot = .empty
         inventoryLog.flush()
     }
@@ -518,7 +519,7 @@ final class AppTracker: ObservableObject {
         // CG 全列表（下面那行 retain）、destroy 通知和进程消失。
         if AXElementCache.isEnabled {
             for (c, s) in eligibleByCgID { elementCache.store(pid: pid, cgWindowID: c, element: s.element) }
-            elementCache.retain(pid: pid, liveCGWindowIDs: cgIDs)
+            if !cgSnapshot.captureFailed { elementCache.retain(pid: pid, liveCGWindowIDs: cgIDs) }
         }
 
         let before = seatSignature(app)
@@ -563,6 +564,7 @@ final class AppTracker: ObservableObject {
                 displayUUID = fresh ?? previousDisplayUUID
                 holdUntil = nil
             }
+            let formerIDs = history.subtracting([s.cgWindowID!])
             return WindowEntry(
                 cgWindowID: s.cgWindowID!,
                 token: token,
@@ -571,7 +573,7 @@ final class AppTracker: ObservableObject {
                 isMinimized: s.isMinimized,
                 isFocused: s.isFocusedWindow,
                 everSeenVisible: wasEverVisible || !s.isMinimized,
-                formerCgIDs: history.subtracting([s.cgWindowID!]).intersection(cgIDs),
+                formerCgIDs: cgSnapshot.captureFailed ? formerIDs : formerIDs.intersection(cgIDs),
                 displayUUID: displayUUID,
                 displayUUIDHoldUntil: holdUntil,
                 createdAt: createdAtByToken[token] ?? now
@@ -710,6 +712,9 @@ final class AppTracker: ObservableObject {
                     // 否则 Y 关掉时没有 destroy 通知 → 没有 tombstone；Ghostty 关掉的窗口还赖在 CG 全列表里，
                     // 座位会走「仍在 CG」保留分支永久留下幽灵卡（2026-08-23 最小化标签组关最后一个标签实测）。
                     subscribeWindow(pid: pid, element: Y.element, cgWindowID: yc, context: reconcileContext)
+                } else if cgSnapshot.captureFailed && !isTombstoned(X) {
+                    // CG 조회 실패는 창이 사라졌다는 근거가 아니므로 기존 좌석과 이력 유지.
+                    place(seat)
                 } else if cgIDs.contains(X) && !isTombstoned(X) {
                     // X 离开 AX 但仍在 CG。区分「最小化/隐藏(保座位)」vs「关窗后窗口赖在 CG(该删)」:
                     // 信号 = 离开 AX 前最后一次是不是 min(最小化会先经 Miniaturized 通知标 min；关窗不会)。
@@ -849,7 +854,7 @@ final class AppTracker: ObservableObject {
                 candidateCgID: c,
                 candidateBounds: s.bounds,
                 candidateIsMinimized: s.isMinimized,
-                candidateIsOnScreen: onScreenCGIDs.contains(c),
+                candidateIsOnScreen: cgSnapshot.captureFailed ? nil : onScreenCGIDs.contains(c),
                 candidateIsKnownShadow: shadowPool.contains(c),
                 placedSeats: placedForFold,
                 frameKey: fk
@@ -1042,7 +1047,7 @@ final class AppTracker: ObservableObject {
         // 现身 AX（活跃标签/真可见窗口/拽出标签）→ 出池；在 CG 却不在 AX 且不是在座 activeCgID
         // （min 保留的 Safari 式真窗口、grace 暂留座位不入池，防座位丢失后被误折叠）→ 入池。
         // min=true 现身 AX 的不出池——那正是最小化爆发时刻，池子要撑住整个最小化期。
-        let shouldUpdateShadowPool = !eligible.isEmpty || cgPidIDs.isEmpty
+        let shouldUpdateShadowPool = !cgSnapshot.captureFailed && (!eligible.isEmpty || cgPidIDs.isEmpty)
         if shouldUpdateShadowPool {
             var pool = app.shadowTabCgIDs
             pool.formIntersection(cgPidIDs)
@@ -1141,6 +1146,10 @@ final class AppTracker: ObservableObject {
         // Last seat gone → ask (with retries) whether the process is still `.regular`; a menu-bar
         // app that flipped back to `.accessory` must not keep projecting an `app-*` fallback chip.
         if hadSeats, newOrder.isEmpty { scheduleNonRegularEviction(pid: pid) }
+        guard !cgSnapshot.captureFailed else {
+            gateStates.removeValue(forKey: pid)
+            return changed
+        }
         gateStates[pid] = ReconcileGateState(
             lastCGIDs: cgPidIDs,
             lastFullReadUptime: uptimeProvider(),
@@ -1687,7 +1696,7 @@ final class AppTracker: ObservableObject {
             }
         }
 
-        rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs)
+        rebuildSnapshot(after: cgSnapshot)
 
         let elapsed = Date().timeIntervalSince(seedStart)
         logger.info(
@@ -2024,7 +2033,7 @@ final class AppTracker: ObservableObject {
         guard apps[pid] != nil else { return }
         let cgSnapshot = cgSnapshotProvider()
         if reconcileSeats(pid: pid, cgSnapshot: cgSnapshot, now: Date(), source: source) {
-            rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs)
+            rebuildSnapshot(after: cgSnapshot)
         }
     }
 
@@ -2308,7 +2317,7 @@ final class AppTracker: ObservableObject {
                 let probe = probeProvider()
                 switch CGSnapshotReuseDecision.probeVerdict(
                     probe: probe,
-                    cachedProbe: ticket.cachedProbeIDs ?? []
+                    cachedProbe: ticket.cachedProbeIDs
                 ) {
                 case .reuse:
                     if let cached = ticket.cachedSnapshot,
@@ -2404,11 +2413,10 @@ final class AppTracker: ObservableObject {
     /// 旧票的现拍不覆盖新缓存。代数记组票时刻的值：期间来了事件则缓存代数落后 → 下轮现拍，保守。
     private func noteCGSnapshotAcquisition(_ acquisition: CGSnapshotAcquisition) {
         guard cgSnapshotReuseEnabled, acquisition.fresh,
-            let probe = acquisition.probeIDs,
             acquisition.ticket.uptime >= cachedCGAtUptime
         else { return }
         cachedCGSnapshot = acquisition.snapshot
-        cachedCGProbeIDs = probe
+        cachedCGProbeIDs = acquisition.probeIDs
         cachedCGAtUptime = acquisition.ticket.uptime
         cachedCGGeneration = acquisition.ticket.generation
     }
@@ -2511,10 +2519,10 @@ final class AppTracker: ObservableObject {
             break
         case .reconciled(let seatsChanged):
             let onScreenChanged =
-                request.source == .frontmostPoll
+                request.source == .frontmostPoll && !cgSnapshot.captureFailed
                 && cgSnapshot.onScreenWindowIDs != lastOnScreenCGIDs
             if seatsChanged || onScreenChanged {
-                rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs)
+                rebuildSnapshot(after: cgSnapshot)
             }
         }
         consumeTrailingEventRead(pid: pid)
@@ -2588,9 +2596,8 @@ final class AppTracker: ObservableObject {
         let cgSnapshot = cgSnapshotProvider()
         var changed = reconcileSeats(pid: pid, cgSnapshot: cgSnapshot, now: Date(), source: .frontmostPoll)
         // on-screen 变了(切了标签)也强制刷新一次,兜住座位指纹没变但可见标签换了的边角。
-        let onScreen = cgSnapshot.onScreenWindowIDs
-        if onScreen != lastOnScreenCGIDs { changed = true }
-        if changed { rebuildSnapshot(onScreenCGIDs: onScreen) }
+        if !cgSnapshot.captureFailed, cgSnapshot.onScreenWindowIDs != lastOnScreenCGIDs { changed = true }
+        if changed { rebuildSnapshot(after: cgSnapshot) }
     }
 
     private func reconcile() {
@@ -2638,7 +2645,7 @@ final class AppTracker: ObservableObject {
 
         if let timeout = periodicReconcileTimeout, eventAXAsyncEnabled {
             // 死进程清扫的删除立即上屏，不等批读落地。
-            if changed { rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs) }
+            if changed { rebuildSnapshot(after: cgSnapshot) }
             // Due absence probes ride single-pid reads; the batch then skips those pids (in flight).
             for pid in appOrder where pendingEventReads[pid] == nil && hasDueAbsenceProbe(pid: pid) {
                 scheduleEventRead(pid: pid, source: .absenceProbe)
@@ -2651,7 +2658,7 @@ final class AppTracker: ObservableObject {
                     changed = true
                 }
             }
-            if changed { rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs) }
+            if changed { rebuildSnapshot(after: cgSnapshot) }
         }
         scanNonAdmittedApps(cgSnapshot: cgSnapshot)
     }
@@ -2757,7 +2764,7 @@ final class AppTracker: ObservableObject {
                 landedPIDs.append(entry.pid)
             }
         }
-        if changed { rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs) }
+        if changed { rebuildSnapshot(after: cgSnapshot) }
         for pid in landedPIDs {
             consumeTrailingEventRead(pid: pid)
             armAbsenceProbes(pid: pid)
@@ -2946,7 +2953,7 @@ final class AppTracker: ObservableObject {
             admitted = true
         }
 
-        if admitted { rebuildSnapshot(onScreenCGIDs: cgSnapshot.onScreenWindowIDs) }
+        if admitted { rebuildSnapshot(after: cgSnapshot) }
     }
 
     /// 落地一次补扫收编。只接受 `Prepared`——原始 AX 列表不进入这个作用域，从作用域上杜绝
@@ -3036,10 +3043,14 @@ final class AppTracker: ObservableObject {
 
     // MARK: - Snapshot Building
 
+    private func rebuildSnapshot(after cgSnapshot: AppTrackerCGWindowSnapshot) {
+        rebuildSnapshot(onScreenCGIDs: cgSnapshot.captureFailed ? lastOnScreenCGIDs : cgSnapshot.onScreenWindowIDs)
+    }
+
     private func rebuildSnapshot(onScreenCGIDs: Set<CGWindowID>? = nil) {
         // Read frontmost PID once; passed to windowStatus to determine active highlight
         let frontmostPID = currentFrontmostPID()
-        lastOnScreenCGIDs = onScreenCGIDs ?? onScreenWindowIDsProvider()
+        lastOnScreenCGIDs = onScreenCGIDs ?? onScreenWindowIDsProvider() ?? lastOnScreenCGIDs
 
         var windows: [WindowID: WindowRecord] = [:]
         var orderedWindowIDs: [WindowID] = []
@@ -3227,7 +3238,7 @@ final class AppTracker: ObservableObject {
         handleWindowDestroyed(pid: pid, cgWindowID: cgWindowID)
     }
 
-    func rebuildSnapshotForTesting(onScreenCGIDs: Set<CGWindowID> = []) {
+    func rebuildSnapshotForTesting(onScreenCGIDs: Set<CGWindowID>? = []) {
         rebuildSnapshot(onScreenCGIDs: onScreenCGIDs)
     }
 

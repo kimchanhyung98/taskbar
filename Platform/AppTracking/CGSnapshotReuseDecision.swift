@@ -30,6 +30,7 @@ enum CGSnapshotReuseDecision {
         case absenceClockRunning
         case phantomCandidate
         case observerInactive  // 该 pid 的 AXObserver 不在 → 事件根本到不了，代数判据失效
+        case probeUnavailable
         case probeChanged
     }
 
@@ -72,8 +73,9 @@ enum CGSnapshotReuseDecision {
 
     /// 探针集只与**缓存那轮的探针集**自比。探针口径（onScreenOnly + excludeDesktopElements、
     /// layer-0）与全表里的 on-screen 标志位口径不同，绝不与 `snapshot.onScreenWindowIDs` 混比。
-    static func probeVerdict(probe: Set<CGWindowID>, cachedProbe: Set<CGWindowID>) -> ProbeVerdict {
-        probe == cachedProbe ? .reuse : .captureAndPrime(.probeChanged)
+    static func probeVerdict(probe: Set<CGWindowID>?, cachedProbe: Set<CGWindowID>?) -> ProbeVerdict {
+        guard let probe, let cachedProbe else { return .captureAndPrime(.probeUnavailable) }
+        return probe == cachedProbe ? .reuse : .captureAndPrime(.probeChanged)
     }
 
     /// A cached table may only err toward retention. Its below-normal-layer set is a veto, and the

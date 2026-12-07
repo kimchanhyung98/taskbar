@@ -358,6 +358,32 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertEqual(counters.captures, capturesAfterFirst + 1)
     }
 
+    func testUnavailableProbeInvalidatesCachedComparisonUntilAValidPairIsCaptured() async {
+        let counters = CGCallCounters()
+        let probeBox = ProbeBox(value: [cgWindowA])
+        let tracker = makeCountingTracker(probeBox: probeBox, counters: counters)
+        tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
+        tracker.setObserverActiveForTesting(pid: pidA, active: true)
+
+        await runEventRead(tracker)
+        XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
+        XCTAssertEqual(counters.captures, 1)
+
+        probeBox.value = nil
+        await runEventRead(tracker)
+        XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
+        XCTAssertEqual(counters.captures, 2)
+
+        probeBox.value = [cgWindowA]
+        await runEventRead(tracker)
+        XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
+        XCTAssertEqual(counters.captures, 3)
+
+        await runEventRead(tracker)
+        XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
+        XCTAssertEqual(counters.captures, 3)
+    }
+
     func testEventGenerationBumpForcesFreshCapture() async {
         let counters = CGCallCounters()
         let tracker = makeCountingTracker(probeBox: ProbeBox(value: [cgWindowA]), counters: counters)
@@ -783,11 +809,11 @@ private final class CGCallCounters: @unchecked Sendable {
 
 private final class ProbeBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var storage: Set<CGWindowID>
+    private var storage: Set<CGWindowID>?
 
-    init(value: Set<CGWindowID>) { self.storage = value }
+    init(value: Set<CGWindowID>?) { self.storage = value }
 
-    var value: Set<CGWindowID> {
+    var value: Set<CGWindowID>? {
         get {
             lock.lock()
             defer { lock.unlock() }
