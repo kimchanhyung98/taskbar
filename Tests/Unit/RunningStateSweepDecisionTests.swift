@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import Taskbar
@@ -84,9 +85,45 @@ final class RunningStateSweepDecisionTests: XCTestCase {
 
 @MainActor
 final class RunningApplicationStoreSweepTests: XCTestCase {
+    private final class TestWorkspace: NSWorkspace {
+        private let notifications = NotificationCenter()
+        override var notificationCenter: NotificationCenter { notifications }
+    }
+
     private final class Box {
         var observations: [RunningStateSweepDecision.Observation] = []
         var generations: [pid_t: RunningStateSweepDecision.Generation] = [:]
+    }
+
+    func testActivationCallbackSeedsCurrentAppAndStopsWithTheStore() async {
+        let workspace = TestWorkspace()
+        var activations: [String?] = []
+        let store = RunningApplicationStore(
+            workspace: workspace,
+            generationProvider: { _ in nil },
+            workspaceObservationProvider: { [] },
+            onActivation: { activations.append($0) }
+        )
+        store.start()
+        XCTAssertEqual(activations.count, 1)
+        activations.removeAll()
+        workspace.notificationCenter.post(
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current]
+        )
+        for _ in 0..<100 where activations.isEmpty {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertEqual(activations, [NSRunningApplication.current.bundleIdentifier])
+        store.stop()
+        workspace.notificationCenter.post(
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current]
+        )
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        XCTAssertEqual(activations.count, 1)
     }
 
     func testInjectedSweepClearsAStaleRunningProjectionWithoutTerminationNotification() {

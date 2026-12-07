@@ -1,18 +1,19 @@
 import Foundation
 
-/// 角标轮询每 tick 的读取计划（纯决策）。产品硬约束：**可见状态下节奏保持 0.5s 不变**——
-/// 本类型只决定这一 tick「读什么、怎么读」，从不拉长间隔：
-/// - `pause`：没有可读的消息应用（可见 ∩ 在跑为空）或任务条逻辑隐藏 → 本 tick 零 AX 流量。
-///   恢复条件出现后由调用方**立即读一次**（零感知门控，看板卡「没有消息应用时暂停角标轮询」）。
-/// - `fullWalk`：需要重建 Dock 项元素缓存（无缓存 / 被请求重走 / 10s 自愈到期——自愈兜住
-///   Dock 图标钉住、重排这类没有错误信号的病理情形，最坏陈旧上界即 10s）。
-/// - `targeted`：走缓存元素定点读（1~3 次 AX 往返，替代整棵 Dock 树的 25~45 次）。
+/// 보이는 작업표시줄에서 대상 앱을 순환 조회하고, 오래된 Dock 타일 캐시를 다시 구성.
 enum BadgeReadPlan {
     static let defaultFullWalkInterval: TimeInterval = 10
 
+    /// 앱 수가 늘어나도 한 번에 읽을 배지 수를 제한. 정렬된 ID를 마지막 조회 위치부터 순회.
+    static func nextBatch(in sortedIDs: [String], after previous: String?) -> [String] {
+        let count = min(sortedIDs.count, 4)
+        guard count > 0 else { return [] }
+        let start = previous.flatMap { last in sortedIDs.firstIndex { $0 > last } } ?? 0
+        return (0..<count).map { sortedIDs[(start + $0) % sortedIDs.count] }
+    }
+
     struct Input {
-        /// 本 tick 需要读角标的应用：消息区可见 **∩** 在跑（kept 但没跑的没有 Dock 磁贴）。
-        var messagingBundleIDs: [String]
+        var bundleIDs: [String]
         var taskbarVisible: Bool
         var hasCache: Bool
         var cacheAgeSeconds: TimeInterval
@@ -32,11 +33,12 @@ enum BadgeReadPlan {
         case targeted([String])
     }
 
+    /// 표시할 배지가 없으면 중단하고 캐시 부재·재조회 요청·만료 시에만 전체 Dock 타일 조회.
     static func verdict(_ input: Input) -> Verdict {
-        if input.messagingBundleIDs.isEmpty || !input.taskbarVisible { return .pause }
+        if input.bundleIDs.isEmpty || !input.taskbarVisible { return .pause }
         if !input.hasCache { return .fullWalk(.noCache) }
         if input.rewalkRequested { return .fullWalk(.rewalkRequested) }
         if input.cacheAgeSeconds >= input.fullWalkInterval { return .fullWalk(.selfHealDue) }
-        return .targeted(input.messagingBundleIDs)
+        return .targeted(input.bundleIDs)
     }
 }

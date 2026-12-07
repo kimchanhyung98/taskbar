@@ -93,6 +93,7 @@ final class RunningApplicationStore: ObservableObject {
     private static let workspaceSweepInterval: TimeInterval = 2.0
 
     private let workspace: NSWorkspace
+    private let onActivation: ((String?) -> Void)?
     private let generationProvider: (pid_t) -> ProcessGeneration?
     private let workspaceObservationProvider: (() -> [RunningStateSweepDecision.Observation])?
     private let uptimeProvider: () -> TimeInterval
@@ -110,9 +111,11 @@ final class RunningApplicationStore: ObservableObject {
         workspace: NSWorkspace = .shared,
         generationProvider: ((pid_t) -> ProcessGeneration?)? = nil,
         workspaceObservationProvider: (() -> [RunningStateSweepDecision.Observation])? = nil,
-        uptimeProvider: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        uptimeProvider: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        onActivation: ((String?) -> Void)? = nil
     ) {
         self.workspace = workspace
+        self.onActivation = onActivation
         self.generationProvider =
             generationProvider ?? { pid in
                 guard ProcessLiveness.isAlive(pid: pid),
@@ -145,6 +148,7 @@ final class RunningApplicationStore: ObservableObject {
         guard !isStarted else { return }
         isStarted = true
         subscribeWorkspaceNotifications()
+        onActivation?(workspace.frontmostApplication?.bundleIdentifier)
         if workspaceObservationProvider == nil {
             seedRunningApplications()
         } else {
@@ -211,6 +215,7 @@ final class RunningApplicationStore: ObservableObject {
                 guard let application = Self.application(from: notification) else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.isStarted else { return }
+                    self.onActivation?(application.bundleIdentifier)
                     self.handleAdmissionCandidate(application)
                     self.requestWorkspaceSweep()
                 }
@@ -272,6 +277,7 @@ final class RunningApplicationStore: ObservableObject {
                 ) { [weak self] _ in
                     Task { @MainActor [weak self] in
                         guard let self, self.isStarted else { return }
+                        self.onActivation?(self.workspace.frontmostApplication?.bundleIdentifier)
                         self.requestWorkspaceSweep(force: true)
                     }
                 }

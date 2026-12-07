@@ -25,7 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isAccessibilityTrusted: { [weak self] in self?.cachedAccessibilityTrusted ?? false }
     )
     let drawerStore = DrawerStore()
-    let messagingStore = MessagingAppStore()
     let badgeStore = BadgeStore()
     let keptAppStore = KeptAppStore()
     lazy var stripOrderStore = StripOrderStore(
@@ -35,7 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     let drawerOrderStore = DrawerOrderStore()
     let settingsStore = AppSettingsStore()
-    let runningApplicationStore = RunningApplicationStore()
+    lazy var runningApplicationStore = RunningApplicationStore(onActivation: { [badgeStore] bundleID in
+        badgeStore.acknowledgeActivation(of: bundleID)
+    })
     private(set) lazy var appMembershipController = AppMembershipController(
         keptAppStore: keptAppStore,
         drawerStore: drawerStore
@@ -87,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionHostingView: NSHostingView<PermissionOnboardingWindowContent>?
     private var welcomeWindow: NSWindow?
     private var workspaceObservers: [NSObjectProtocol] = []
-    private var badgeContextSubscription: AnyCancellable?
+    private var badgeSubscriptions: Set<AnyCancellable> = []
     private var windowLiftSettingSubscription: AnyCancellable?
     /// Lives for the whole process: the guide windows need the appearance too, so it is never
     /// cancelled with the taskbar's subscriptions.
@@ -534,23 +535,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runningApplicationStore.start()
         runtime.start()
 
-        // 기존 배지 분류와 실행·서랍 상태로 읽기 대상을 갱신.
-        badgeContextSubscription = Publishers.CombineLatest(
-            drawerStore.$bundleIDs,
-            runningApplicationStore.$runningBundleIDs
-        )
-        .receive(on: DispatchQueue.main)
-        .sink { [weak self] drawer, running in
-            guard let self else { return }
-            self.badgeStore.updateMessagingContext(
-                visibleMessagingIDs: AppMembershipProjection.badgeEligibleIDs(
-                    isMessagingApp: { self.messagingStore.isMessagingApp($0) },
-                    drawerIDs: drawer,
-                    runningIDs: running
-                ),
-                runningBundleIDs: running
-            )
-        }
+        runningApplicationStore.$runningBundleIDs
+            .removeDuplicates()
+            .sink { [badgeStore] running in
+                badgeStore.setRunningBundleIDs(running)
+            }
+            .store(in: &badgeSubscriptions)
+        settingsStore.$badgeAttentionEnabled
+            .removeDuplicates()
+            .sink { [badgeStore] enabled in
+                badgeStore.setAttentionEnabled(enabled)
+            }
+            .store(in: &badgeSubscriptions)
+        let workspace = NSWorkspace.shared
+        badgeStore.setReduceMotion(workspace.accessibilityDisplayShouldReduceMotion)
+        workspace.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [badgeStore] _ in
+                badgeStore.setReduceMotion(workspace.accessibilityDisplayShouldReduceMotion)
+            }
+            .store(in: &badgeSubscriptions)
 
         let coordinator = TaskbarScreenOrchestrator(
             runtime: runtime,
@@ -767,8 +771,7 @@ extension AppDelegate: PermissionEffectHandler {
         settingsWindowController.close()
         // 欢迎引导同理，而且更刺眼：任务条已经没了，屏幕上还留着一扇教你怎么配置它的窗。
         closeWelcomeWindow()
-        badgeContextSubscription?.cancel()
-        badgeContextSubscription = nil
+        badgeSubscriptions.removeAll()
         runtime.onToggleDrawer = nil
         DocumentUsageStore.shared.stop()
         panelCoordinator?.suspendAndRelease()

@@ -101,6 +101,10 @@ struct SettingsWindowContent: View {
                     Section {
                         frontWindowBarToggle
                             .toggleStyle(.switch)
+                        showsBadgesToggle
+                            .toggleStyle(.switch)
+                        badgeAttentionToggle
+                            .toggleStyle(.switch)
                     } header: {
                         Text("Taskbar")
                     }
@@ -145,6 +149,14 @@ struct SettingsWindowContent: View {
                                 .controlSize(.small)
                                 .labelsHidden()
                         }
+                        Divider().opacity(0.5)
+                        showsBadgesToggle
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        Divider().opacity(0.5)
+                        badgeAttentionToggle
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
                     }
                 }
                 settingsSection("Keyboard Shortcuts") {
@@ -553,6 +565,17 @@ struct SettingsWindowContent: View {
     /// macOS's Auto switches by time of day, this one follows whatever macOS is showing.
     private var appearanceCards: some View {
         AppearanceModeCards(selection: store.appearanceMode, onSelect: store.setAppearanceMode)
+    }
+
+    private var showsBadgesToggle: some View {
+        Toggle("Show app badges", isOn: binding(get: { store.showsBadges }, set: store.setShowsBadges))
+    }
+
+    private var badgeAttentionToggle: some View {
+        Toggle(
+            "Highlight apps when badges appear or increase",
+            isOn: binding(get: { store.badgeAttentionEnabled }, set: store.setBadgeAttentionEnabled)
+        )
     }
 
     private var frontWindowBarToggle: some View {

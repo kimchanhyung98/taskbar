@@ -11,7 +11,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/AppLanguageOption.swift 및 App/Entry/TaskbarApp.swift
     title: 저장 언어의 시작 전 이전
   - id: memberships
-    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift, MessagingAppStore.swift 및 DrawerStore.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
     title: 앱 소속 저장
   - id: ordering
     resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerOrderStore.swift
@@ -74,6 +74,8 @@ sources:
 |---|---|---|---|
 | `launchAtLogin` | Bool | `false` | 등록 기본값, 시스템 상태의 최초 화면용 캐시 |
 | `frontWindowBar` | Bool | `false` | 등록 기본값 |
+| `showsBadges` | Bool | `true` | 등록 기본값 |
+| `badgeAttentionEnabled` | Bool | `false` | 미저장 값을 새로 기록하지 않음, 배지 표시와 독립 |
 | `dockPanelHeight` | Double | 54pt, 정수 32–120pt | 유효 숫자→이전 `dockSize`→54 순, 보정값 저장 |
 | `windowLabelWidth.points` | Double | 140pt, 정수 40–240pt | 보정해 사용하되 초기화에서 재저장하지 않음 |
 | `windowLabelWidth.fixed` | Bool | `false` | `bool(forKey:)` 조회 |
@@ -160,7 +162,7 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 |---|---|
 | `keptAppBundleIDsV3` | 종료 후에도 유지할 고정 앱 |
 | `keptAppFinderSeededV1` | Finder의 한 번만 수행하는 기본 고정 표시 |
-| `messagingBundleIDsV2` | 기존 메신저 목록. 고정 앱 이관·배지 분류에 읽기만 사용 |
+| `messagingBundleIDsV2` | 기존 메신저 목록. 고정 앱 이관에 읽기만 사용 |
 | `messagingOptOutBundleIDsV2` | 사용하지 않는 기존 제외 목록. 변경하지 않음 |
 | `drawerBundleIDs` | 서랍에 배치한 앱 |
 | `drawerDisplayOrder` | 전체 서랍 소속의 표시 순서 |
@@ -173,11 +175,9 @@ V3·V2가 모두 없으면 `keptAppBundleIDs`, `pinnedAppBundleIDs`, `drawerBund
 빈 결과도 V3 키를 저장해 이전 목록의 반복 합치기 방지.
 고정 앱의 이전 키는 되돌리기 호환성을 위해 읽기 전용으로 유지.[^memberships]
 
-배지 분류는 `messagingBundleIDsV2`가 있으면 해당 값, 없으면 `messagingBundleIDs` 사용.
-V2가 있으면 빈 배열이나 잘못된 타입이어도 이전 목록과 다시 합치지 않음.
-읽은 목록은 집합으로 변환하며, 소속·순서·자동 등록 제외 값을 쓰지 않음.
-기존 제외 키는 읽거나 삭제하지 않음.
-메신저 분류와 배지 표시 의미는 [메신저 배지](/docs/apps/messaging.md) 참조.[^memberships]
+배지 조회 대상은 보이는 작업표시줄의 표시 앱과 실행 앱의 교집합이며, 기존 메신저 목록과 관계없음.
+이전 목록은 고정 앱 이관에만 사용하고, 기존 제외 키는 읽거나 삭제하지 않음.
+조회·표시 조건은 [앱 배지와 알림 강조](/docs/apps/messaging.md) 참조.[^memberships]
 
 Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 true로 기록한 후 Finder 추가.
 한 번 seed가 끝난 뒤 수동으로 제거한 Finder는 다시 추가하지 않음.
@@ -270,7 +270,7 @@ JSON을 읽거나 해석할 수 없고 버전이 맞지 않으면 빈 기록으�
 
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
-[^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [MessagingAppStore](/App/Composition/MessagingAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
+[^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerOrderStore](/App/Composition/DrawerOrderStore.swift).
 [^document-usage]: [DocumentUsageStore](/App/Composition/DocumentUsageStore.swift), [DocumentUsageRanking](/Core/Support/DocumentUsageRanking.swift).
 [^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerOrderStoreTests](/Tests/Unit/DrawerOrderStoreTests.swift), [DocumentUsageRankingTests](/Tests/Unit/DocumentUsageRankingTests.swift).

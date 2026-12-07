@@ -4114,6 +4114,52 @@
           }
         }
       }
+    },
+    "Show app badges": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show app badges"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリのバッジを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 배지 표시"
+          }
+        }
+      }
+    },
+    "Highlight apps when badges appear or increase": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight apps when badges appear or increase"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バッジが付いたときや数字が増えたときにアプリを強調表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배지가 생기거나 개수가 늘면 앱 강조"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

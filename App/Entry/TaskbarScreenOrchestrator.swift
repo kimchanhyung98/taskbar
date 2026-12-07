@@ -409,9 +409,11 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         }
     }
 
-    /// 角标轮询门控：任一单元逻辑可见即可见。
+    /// 보이는 패널의 표면 ID로 배지 조회 대상을 제한.
     private func reconcileBadgeGate() {
-        badgeStore.setTaskbarVisible(units.contains { $0.coordinator.isLogicallyVisible })
+        badgeStore.setVisibleSurfaces(
+            Set(units.filter { $0.coordinator.isLogicallyVisible }.map { $0.coordinator.stripSurfaceID })
+        )
     }
 
     // MARK: - 最大化避让宿主

@@ -62,7 +62,7 @@ taskbar의 목표는 화면 하단 전체 폭에 시작 버튼·고정 앱·작�
 | 영역 | 사용자 기능 | 상세 |
 |---|---|---|
 | 창 전환 | 창별 선택·최소화·복원, 앱 숨기기, 새 창·닫기·앱 종료 | [작업 실행](/docs/taskbar/interaction.md) |
-| 앱 정리 | 앱 고정, 서랍 보관, 메신저 배지 표시 | [고정 앱과 서랍](/docs/apps/membership.md) |
+| 앱 정리 | 앱 고정, 서랍 보관, 앱 배지 표시 | [고정 앱과 서랍](/docs/apps/membership.md) |
 | 문서 다시 열기 | 앱별 사용 빈도 순위, Finder 최근 폴더 | [앱 메뉴](/docs/apps/membership.md) |
 | 화면 관리 | 단일·다중 디스플레이, 자동 숨김, 전체 화면 대응, 최대화 창 겹침 방지 | [화면 배치](/docs/windows/displays.md) |
 | 환경 설정 | 언어, 단축키, 로그인 시 실행, 시스템 Dock 설정 | [설정](/docs/system/settings.md) |

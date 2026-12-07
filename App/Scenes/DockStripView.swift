@@ -165,6 +165,9 @@ struct DockStripView: View {
     var body: some View {
         let projectionStart = HoverTrace.now()
         let projection = makeProjection()
+        let displayedBundleIDs =
+            settingsStore.showsBadges || settingsStore.badgeAttentionEnabled
+            ? Set(projection.badgeEntryIDByBundle.keys) : []
         let _ = StripProjectionRegistry.shared.store(projection, surface: stripSurfaceID, displayUUID: displayUUID)
         let _ = HoverTrace.span("makeProjection", since: projectionStart)
         // 「一次点击让整条重算了几次」——`DockStripView` 订阅整个 `AppRuntime`，
@@ -432,12 +435,19 @@ struct DockStripView: View {
         }
         .onDisappear {
             StripProjectionRegistry.shared.remove(surface: stripSurfaceID)
+            badgeStore.removeSurface(stripSurfaceID)
             if let previous = bubbleOwnerID { onWindowTitleTooltipEvent(.exit(chipID: previous)) }
             bubbleOwnerID = nil
         }
         .onChange(of: projection.liveOrderIDs) { _ in reconcileLiveOrder(freshProjection()) }
         .onChange(of: keptAppStore.bundleIDs) { _ in reconcileLiveOrder(freshProjection()) }
-        .onAppear { reconcileLiveOrder(projection) }
+        .onAppear {
+            reconcileLiveOrder(projection)
+            badgeStore.setDisplayedBundleIDs(displayedBundleIDs, for: stripSurfaceID)
+        }
+        .onChange(of: displayedBundleIDs) { ids in
+            badgeStore.setDisplayedBundleIDs(ids, for: stripSurfaceID)
+        }
         // 卡帧变了就重报落点锚点。**光靠 `globalLocation` 驱动不够**：松手之后指针不再有事件，
         // 而让位弹簧还在跑，卡槽要再过一两百毫秒才停。归位飞行的中途纠偏就靠这条。
         .onPreferenceChange(ChipFramePreferenceKey.self) { frames in
@@ -1024,11 +1034,10 @@ struct DockStripView: View {
     ) -> some View {
         switch entry {
         case let .window(item):
-            // 角标跟着应用走（2026-08-23）：`badgesByBundleID` 已按消息应用身份圈过范围，
-            // 这里只再挑「该 app 最左那张卡」。
-            let windowBadge: String? = item.bundleIdentifier.flatMap { bid in
-                projection.badgeEntryIDByBundle[bid] == item.id ? badgeStore.badgesByBundleID[bid] : nil
+            let badgeOwner = item.bundleIdentifier.flatMap { bid in
+                projection.badgeEntryIDByBundle[bid] == item.id ? bid : nil
             }
+            let windowBadge = settingsStore.showsBadges ? badgeOwner.flatMap { badgeStore.badgesByBundleID[$0] } : nil
             ChipView(
                 item: item,
                 labelTitle: projection.labelTitleByChipID[item.id] ?? item.title,
@@ -1043,6 +1052,9 @@ struct DockStripView: View {
                 badgeText: windowBadge,
                 slotHidden: projection.draggingID == item.id
             )
+            .background {
+                ChipAttentionBackground(phase: badgeOwner.flatMap { badgeStore.attentionByBundleID[$0] })
+            }
         case .divider:
             Rectangle()
                 .fill(theme.zoneDivider.color)
@@ -1076,12 +1088,17 @@ struct DockStripView: View {
                 },
                 onActivateWindow: { runtime.activate(windowID: $0) },
                 membershipItems: keptAppMembershipItems(bundleID: bid),
-                badgeText: projection.badgeEntryIDByBundle[bid] == entry.id
+                badgeText: settingsStore.showsBadges && projection.badgeEntryIDByBundle[bid] == entry.id
                     ? badgeStore.badgesByBundleID[bid] : nil,
                 slotHidden: projection.draggingID == "app-\(bid)",
                 onTap: reopen,
                 onLaunch: { runtime.beginLaunch(bid) }
             )
+            .background {
+                ChipAttentionBackground(
+                    phase: projection.badgeEntryIDByBundle[bid] == entry.id ? badgeStore.attentionByBundleID[bid] : nil
+                )
+            }
         case .externalDropGhost:
             // 走不到：`chipWithReorder` 的空档分支不经 `stripEntryView`（理由见那里），
             // 载体快照也不会拍一个不可拖的东西。留空是为了不给这个 switch 加 `default`。

@@ -1,26 +1,22 @@
 import Foundation
 import os
 
-/// Publishes [bundleID: badge text] read from the system Dock (see DockBadgeReader).
-/// Polls every 0.5s off the main thread (clearing an unread badge must feel immediate —
-/// the cadence while visible is a product requirement and never stretches). Since the
-/// targeted-read rework the per-tick work is 1-3 AX round trips against cached AXDockItem
-/// elements instead of a full Dock-tree walk, and the published dict is scoped to the
-/// messaging apps that can actually show a badge (messaging **identity** ∩ running, minus
-/// drawer — since 2026-08-23 the badge follows the app, not the zone: a messaging app's
-/// leftmost strip card paints it whether it sits in the zone or in the live zone). A tick
-/// with no readable messaging app performs zero AX traffic. Publishes only on change so
-/// SwiftUI doesn't re-render chips for identical badge state.
-/// Kill switch DOCK_BADGE_TARGETED=0 restores the legacy full-tree walk every tick.
+enum BadgeAttentionPhase: Equatable {
+    case pulsing(startedAt: Date)
+    case held
+
+    static let pulsePeriod: TimeInterval = 0.8
+    static let pulseDuration = 2 * pulsePeriod
+}
+
+/// 표시 중인 작업표시줄의 앱을 순환하며 시스템 Dock의 배지 변경을 전달.
 @MainActor
 final class BadgeStore: ObservableObject {
     @Published private(set) var badgesByBundleID: [String: String] = [:]
+    @Published private(set) var attentionByBundleID: [String: BadgeAttentionPhase] = [:]
 
     private let reader: any DockBadgeReading
     private let targetedEnabled: Bool
-    /// 零感知门控（看板卡「没有消息应用时暂停角标轮询」）：可读集为空或任务条逻辑隐藏时
-    /// 连计时器一起停；恢复条件出现即重启并**立即读一次**。DOCK_BADGE_PAUSE=0 关闭
-    ///（计时器常驻，行为回到「空 tick 零 AX 流量」）。
     private let pauseEnabled: Bool
     private let uptimeProvider: () -> TimeInterval
     private var timer: Timer?
@@ -30,9 +26,18 @@ final class BadgeStore: ObservableObject {
     private var cacheCapturedAt: TimeInterval = 0
     private var pathToBundleID: [String: String] = [:]
     private var rewalkRequested = false
-    /// 可读集 = 消息应用身份 ∩ 在跑 − 抽屉（`AppMembershipProjection.badgeEligibleIDs`，AppDelegate 推进来）。
-    private var readableMessagingIDs: [String] = []
-    private var taskbarVisible = true
+    private var runningIDs: Set<String> = []
+    private var displayedBySurface: [String: Set<String>] = [:]
+    private var visibleSurfaces: Set<String> = []
+    private var readableIDs: [String] = []
+    private var lastSampledID: String?
+    private var readGeneration: UInt = 0
+    private var attentionEnabled = false
+    private var reduceMotion = false
+    private var frontmostBundleID: String?
+    // 빈 배지를 실제로 관찰한 경우도 기준값에 포함한다. 값 자체는 badgesByBundleID에 있다.
+    private var sampledAttentionIDs: Set<String> = []
+    private var pendingAttentionIDs: Set<String> = []
     private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "Badge")
 
     init(
@@ -47,43 +52,125 @@ final class BadgeStore: ObservableObject {
         self.uptimeProvider = uptimeProvider
     }
 
+    /// 대상이 있으면 즉시 읽고, 없으면 타이머를 만들지 않은 채 대기.
     func start() {
         guard !isStarted else { return }
         isStarted = true
         reconcileTimerState()
     }
 
+    /// 예약 조회를 멈추고 읽기 세대를 바꿔 이미 진행 중인 결과도 폐기.
     func stop() {
         isStarted = false
+        readGeneration &+= 1
+        resetAttention()
+        itemCache = nil
         timer?.invalidate()
         timer = nil
     }
 
-    /// 任务条逻辑显隐（PanelCoordinator 的两条隐藏路径都要通知到）。隐藏期间保留上次
-    /// 发布值——重新显示时 chip 立即带着旧角标出现，恢复读在 ~50ms 内校正，不闪。
-    func setTaskbarVisible(_ visible: Bool) {
-        guard visible != taskbarVisible else { return }
-        taskbarVisible = visible
+    func setAttentionEnabled(_ enabled: Bool) {
+        guard attentionEnabled != enabled else { return }
+        attentionEnabled = enabled
+        resetAttention()
+    }
+
+    private func resetAttention() {
+        sampledAttentionIDs.removeAll()
+        pendingAttentionIDs.removeAll()
+        if !attentionByBundleID.isEmpty { attentionByBundleID = [:] }
+    }
+
+    func acknowledgeActivation(of bundleID: String?) {
+        if frontmostBundleID != bundleID {
+            // 조회 사이에 확인한 알림과 전환 도중 읽은 값을 다음 조회에서 다시 강조하지 않는다.
+            if let previous = frontmostBundleID {
+                pendingAttentionIDs.remove(previous)
+                sampledAttentionIDs.remove(previous)
+            }
+            if let bundleID {
+                pendingAttentionIDs.remove(bundleID)
+                sampledAttentionIDs.remove(bundleID)
+            }
+            frontmostBundleID = bundleID
+        }
+        if let bundleID, attentionByBundleID[bundleID] != nil {
+            attentionByBundleID.removeValue(forKey: bundleID)
+        }
+    }
+
+    func setReduceMotion(_ enabled: Bool) {
+        reduceMotion = enabled
+        if enabled && attentionByBundleID.values.contains(where: { $0 != .held }) {
+            attentionByBundleID = attentionByBundleID.mapValues { _ in .held }
+        }
+    }
+
+    /// 실행 앱 변경을 반영하여 종료한 앱의 배지와 조회 대상 제거.
+    func setRunningBundleIDs(_ ids: Set<String>) {
+        guard ids != runningIDs else { return }
+        runningIDs = ids
+        reconcileTargets()
+    }
+
+    /// 화면별 표시 앱을 보관해 여러 작업표시줄에 나타난 앱의 조회 중복 방지.
+    func setDisplayedBundleIDs(_ ids: Set<String>, for surface: String) {
+        guard ids != displayedBySurface[surface] else { return }
+        displayedBySurface[surface] = ids
+        reconcileTargets()
+    }
+
+    /// 제거한 화면에만 남아 있던 앱을 표시 대상에서 제외.
+    func removeSurface(_ surface: String) {
+        guard displayedBySurface.removeValue(forKey: surface) != nil else { return }
+        reconcileTargets()
+    }
+
+    /// 숨겨진 화면의 배지는 유지하면서 실제 조회는 보이는 화면으로 제한.
+    func setVisibleSurfaces(_ surfaces: Set<String>) {
+        guard surfaces != visibleSurfaces else { return }
+        visibleSurfaces = surfaces
+        reconcileTargets()
+    }
+
+    /// 표시 앱과 실행 앱의 교집합을 정렬하고 대상 변경 전의 읽기 결과 무효화.
+    private func reconcileTargets() {
+        // 진단용 전체 조회는 화면·실행 앱 필터를 적용하지 않음.
+        guard targetedEnabled else { return }
+        var displayed: Set<String> = []
+        var visible: Set<String> = []
+        for (surface, ids) in displayedBySurface {
+            displayed.formUnion(ids)
+            if visibleSurfaces.contains(surface) { visible.formUnion(ids) }
+        }
+        // 숨긴 표면의 배지는 다시 나타날 때까지 보관하고, 종료하거나 모든 표면에서 빠진 앱은 바로 제거.
+        publishIfChanged(badgesByBundleID.filter { displayed.contains($0.key) && runningIDs.contains($0.key) })
+        let remainingAttention = attentionByBundleID.filter {
+            displayed.contains($0.key) && runningIDs.contains($0.key)
+        }
+        if remainingAttention.count != attentionByBundleID.count { attentionByBundleID = remainingAttention }
+        let next = visible.intersection(runningIDs).filter { !$0.isEmpty }.sorted()
+        guard next != readableIDs else { return }
+
+        sampledAttentionIDs.formIntersection(next)
+        if let itemCache {
+            let added = Set(next).subtracting(readableIDs)
+            if added.contains(where: { itemCache.elementsByBundleID[$0] == nil }) { rewalkRequested = true }
+        }
+        readableIDs = next
+        readGeneration &+= 1
         reconcileTimerState()
     }
 
-    private var shouldPauseTimer: Bool {
-        guard targetedEnabled, pauseEnabled else { return false }
-        return readableMessagingIDs.isEmpty || !taskbarVisible
-    }
-
-    /// 门控状态机：暂停 → 拆计时器；恢复 → 重建计时器并立即读一次（清角标即时性的产品要求
-    /// 靠这一读衔接）。start()/名单变化/显隐变化都汇到这里。
+    /// 조회 대상이 없으면 정지하고 복귀 시 0.5초를 기다리지 않고 즉시 읽기.
     private func reconcileTimerState() {
         guard isStarted else { return }
-        if shouldPauseTimer {
+        if targetedEnabled && pauseEnabled && readableIDs.isEmpty {
             timer?.invalidate()
             timer = nil
-            // 没有任何可读消息应用时字典必然为空集；隐藏态则保留旧值（见 setTaskbarVisible）。
-            if readableMessagingIDs.isEmpty, !badgesByBundleID.isEmpty { publishIfChanged([:]) }
         } else if timer == nil {
             timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in self?.readOnce() }
+                _ = self?.scheduleRead()
             }
             timer?.tolerance = 0.05
             readOnce()
@@ -94,69 +181,86 @@ final class BadgeStore: ObservableObject {
         timer?.invalidate()
     }
 
-    /// 消息名单或在跑集合变化：Dock 磁贴集随消息应用启动/退出而变，缓存作废重走。
-    /// 「消息应用刚启动、新磁贴上出角标」靠这条在 ~1s 内补上（磁贴新生 = 该应用进入在跑集合）。
-    func updateMessagingContext(visibleMessagingIDs: [String], runningBundleIDs: Set<String>) {
-        let readable = visibleMessagingIDs.filter { runningBundleIDs.contains($0) }
-        guard readable != readableMessagingIDs else { return }
-        readableMessagingIDs = readable
-        rewalkRequested = true
-        reconcileTimerState()
+    /// 타이머가 이미 예약한 작업도 메인 액터 진입 시 저장소의 실행 여부 재확인.
+    private nonisolated func scheduleRead() -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
+            guard let self, self.isStarted else { return }
+            self.readOnce()
+        }
     }
 
+    /// 겹친 조회를 건너뛰고 최대 4개 대상의 캐시 갱신 또는 직접 조회 결정.
     private func readOnce() {
-        guard !isReading else { return }  // serialize: skip a tick if the last read is still running
+        guard !isReading else { return }  // 이전 조회가 끝나지 않았으면 이번 차례 생략.
         guard targetedEnabled else {
             performLegacyRead()
             return
         }
-        switch BadgeReadPlan.verdict(
+        let batch = BadgeReadPlan.nextBatch(in: readableIDs, after: lastSampledID)
+        pendingAttentionIDs = attentionEnabled ? Set(batch) : []
+        let verdict = BadgeReadPlan.verdict(
             .init(
-                messagingBundleIDs: readableMessagingIDs,
-                taskbarVisible: taskbarVisible,
+                bundleIDs: batch,
+                taskbarVisible: !visibleSurfaces.isEmpty,
                 hasCache: itemCache != nil,
                 cacheAgeSeconds: uptimeProvider() - cacheCapturedAt,
                 rewalkRequested: rewalkRequested
             )
-        ) {
-        case .pause:
-            if readableMessagingIDs.isEmpty, !badgesByBundleID.isEmpty { publishIfChanged([:]) }
+        )
+        switch verdict {
+        case .pause: return
         case .fullWalk:
-            performFullWalk()
-        case .targeted(let bundleIDs):
-            guard let cache = itemCache else {
-                performFullWalk()
-                return
-            }
-            performTargetedRead(cache: cache, bundleIDs: bundleIDs)
+            performFullWalk(bundleIDs: batch)
+        case .targeted(let ids):
+            guard let itemCache else { return }
+            performTargetedRead(cache: itemCache, bundleIDs: ids)
         }
+        lastSampledID = batch.last
     }
 
-    private func performFullWalk() {
+    /// Dock 타일 캐시를 다시 만들되 이번 차례의 배지만 기존 결과에 병합.
+    private func performFullWalk(bundleIDs: [String]) {
         isReading = true
-        // 起步即清 rewalk 标志：走树期间名单再变会重新置位，下一 tick 再走（landing 时清会吞掉它）。
+        // 조회 중 새 대상이 추가되면 재탐색 요청을 다시 설정할 수 있도록 먼저 해제.
         rewalkRequested = false
+        let generation = readGeneration
         let reader = reader
         let pathMap = pathToBundleID
         Task.detached { [weak self] in
-            let outcome = reader.fullWalk(previousPathMap: pathMap)
+            let outcome = reader.fullWalk(previousPathMap: pathMap, statusBundleIDs: Set(bundleIDs))
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isReading = false
+                defer { self.pendingAttentionIDs.removeAll() }
+                // 대상 변경·정지 이전의 결과는 현재 목록과 캐시를 덮어쓸 수 없음.
+                guard self.readGeneration == generation else {
+                    self.rewalkRequested = true
+                    return
+                }
+                if self.itemCache?.dockPID != outcome.cache?.dockPID {
+                    self.sampledAttentionIDs.removeAll()
+                }
                 self.itemCache = outcome.cache
                 self.cacheCapturedAt = self.uptimeProvider()
                 self.pathToBundleID = outcome.pathToBundleID
-                self.publishIfChanged(
-                    outcome.badges.filter { self.readableMessagingIDs.contains($0.key) }
-                )
+                if let cache = outcome.cache {
+                    if !self.sampledAttentionIDs.isEmpty {
+                        self.sampledAttentionIDs.formIntersection(cache.elementsByBundleID.keys)
+                    }
+                    self.mergeSample(outcome.badges, bundleIDs: bundleIDs, cache: cache)
+                } else {
+                    self.sampledAttentionIDs.removeAll()
+                }
             }
         }
     }
 
+    /// 캐시 타일에서 이번 차례만 읽고 캐시가 무효이면 직전 배지 유지.
     private func performTargetedRead(cache: DockItemCache, bundleIDs: [String]) {
         isReading = true
         let reader = reader
         let previous = badgesByBundleID
+        let generation = readGeneration
         Task.detached { [weak self] in
             let outcome = reader.targetedRead(
                 cache: cache,
@@ -166,36 +270,88 @@ final class BadgeStore: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isReading = false
+                defer { self.pendingAttentionIDs.removeAll() }
+                guard self.readGeneration == generation else { return }
                 switch outcome {
                 case .ok(let badges):
-                    self.publishIfChanged(badges)
+                    self.mergeSample(badges, bundleIDs: bundleIDs, cache: cache)
                 case .cacheInvalid:
-                    // 瞬态读错不发布缺失（角标不能闪没）：沿用上次值，下一 tick 重走全树。
+                    // 일시적인 읽기 실패로 배지가 사라지지 않도록 다음 차례에 전체 재탐색.
                     self.rewalkRequested = true
+                    self.sampledAttentionIDs.removeAll()
                 }
             }
         }
     }
 
-    /// DOCK_BADGE_TARGETED=0：改造前的原样路径——整棵树、全部角标、无范围过滤。
+    /// DOCK_BADGE_TARGETED=0 진단 경로. 화면 필터 없이 전체 Dock 배지 조회.
     private func performLegacyRead() {
         isReading = true
+        let generation = readGeneration
         let reader = reader
         Task.detached { [weak self] in
             let badges = reader.readBadges()
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isReading = false
+                guard self.readGeneration == generation else { return }
                 self.publishIfChanged(badges)
             }
         }
     }
 
+    /// 찾은 타일의 배지와 강조만 갱신한다. 타일이 없으면 마지막으로 확인한 값을 유지한다.
+    private func mergeSample(_ sample: [String: String], bundleIDs: [String], cache: DockItemCache) {
+        var badges = badgesByBundleID
+        for id in bundleIDs where cache.elementsByBundleID[id] != nil {
+            if pendingAttentionIDs.contains(id) {
+                updateAttention(for: id, previous: badges[id], current: sample[id])
+            }
+            badges[id] = sample[id]
+        }
+        publishIfChanged(badges)
+    }
+
+    /// 첫 조회는 기준값으로 사용. 이후 백그라운드 앱의 배지가 새로 생기거나 숫자가 늘 때만 강조.
+    private func updateAttention(for id: String, previous: String?, current: String?) {
+        let firstSample = sampledAttentionIDs.insert(id).inserted
+        guard let current else {
+            if attentionByBundleID[id] != nil { attentionByBundleID.removeValue(forKey: id) }
+            return
+        }
+        guard !firstSample, current != previous, id != frontmostBundleID, attentionByBundleID[id] == nil,
+            Self.isNewActivity(previous: previous, current: current)
+        else { return }
+        if reduceMotion {
+            attentionByBundleID[id] = .held
+            return
+        }
+        let phase = BadgeAttentionPhase.pulsing(startedAt: Date())
+        attentionByBundleID[id] = phase
+        DispatchQueue.main.asyncAfter(deadline: .now() + BadgeAttentionPhase.pulseDuration) { [weak self] in
+            guard let self, self.attentionByBundleID[id] == phase else { return }
+            self.attentionByBundleID[id] = .held
+        }
+    }
+
+    private static func isNewActivity(previous: String?, current: String) -> Bool {
+        func decimalCount(_ value: String) -> UInt? {
+            guard value.utf8.allSatisfy({ (48...57).contains($0) }), let count = UInt(value) else {
+                return nil
+            }
+            return count
+        }
+        guard let next = decimalCount(current) else { return previous == nil }
+        guard next > 0 else { return false }
+        guard let previous else { return true }
+        guard let old = decimalCount(previous) else { return false }
+        return next > old
+    }
+
+    /// 결과가 달라질 때만 게시와 진단 로그 기록.
     private func publishIfChanged(_ badges: [String: String]) {
         guard badges != badgesByBundleID else { return }
         badgesByBundleID = badges
-        // Diagnostic: badge dict as published, logged on change only. Scoped to messaging
-        // apps since the targeted-read rework (legacy kill-switch path still logs all).
         logger.info(
             "badges-changed \(badges.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "), privacy: .public)"
         )
@@ -204,6 +360,10 @@ final class BadgeStore: ObservableObject {
     #if DEBUG
     func readOnceForTesting() {
         readOnce()
+    }
+
+    func scheduleReadForTesting() -> Task<Void, Never> {
+        scheduleRead()
     }
 
     var isReadingForTesting: Bool { isReading }
