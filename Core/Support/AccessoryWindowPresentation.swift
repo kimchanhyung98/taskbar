@@ -32,7 +32,8 @@ enum AccessoryWindowPresentation {
         )
         let minimumReachableHeight = min(max(1, titlebarHeight), 16)
         let titlebarReachable = visibleFrames.contains {
-            titlebar.intersection($0).height >= minimumReachableHeight
+            let overlap = titlebar.intersection($0)
+            return overlap.width > 0 && overlap.height >= minimumReachableHeight
         }
         let intersectsAnyScreen = visibleFrames.contains { windowFrame.intersects($0) }
         let fitsTarget = windowFrame.width <= target.width && windowFrame.height <= target.height
