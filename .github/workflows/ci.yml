@@ -26,13 +26,18 @@ jobs:
       - name: Build and repeat the minimal event probe
         run: |
           swiftc Scripts/preview_event_probe.swift -o /tmp/taskbar-preview-event-probe
-          failures=0
-          for iteration in $(seq 1 20); do
-            echo "Probe iteration $iteration"
-            /tmp/taskbar-preview-event-probe || failures=$((failures + 1))
+          baseline_failures=0
+          primed_failures=0
+          for iteration in $(seq 1 100); do
+            echo "Baseline iteration $iteration"
+            /tmp/taskbar-preview-event-probe || baseline_failures=$((baseline_failures + 1))
+            echo "Primed iteration $iteration"
+            /tmp/taskbar-preview-event-probe --prime-event-queue || primed_failures=$((primed_failures + 1))
           done
-          echo "Probe failures: $failures / 20"
-          test "$failures" -eq 0
+          echo "Baseline failures: $baseline_failures / 100"
+          echo "Primed failures: $primed_failures / 100"
+          test "$baseline_failures" -gt 0
+          test "$primed_failures" -eq 0
   test:
     name: Format + localization + unit tests
     runs-on: macos-26

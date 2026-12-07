@@ -4,6 +4,9 @@ import AppKit
 @MainActor
 func probe() -> Bool {
     let app = NSApplication.shared
+    if CommandLine.arguments.contains("--prime-event-queue") {
+        _ = app.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: false)
+    }
     let panel = NSPanel(
         contentRect: .zero,
         styleMask: [.borderless, .nonactivatingPanel],
