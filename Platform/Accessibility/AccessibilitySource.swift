@@ -324,7 +324,7 @@ struct AccessibilityWindowActionExecutor {
 
     /// 닫기 버튼을 읽은 뒤 대상을 다시 검증하고 한 번만 누름. 응답 지연에도 다른 탭에 재전송하지 않음.
     func closePreviewWindow(_ handle: WindowHandle, cgWindowID: CGWindowID, isCurrent: () -> Bool) -> Bool {
-        func valid() -> Bool { isCurrent() && matchesPreviewWindow(handle, cgWindowID: cgWindowID) }
+        func valid() -> Bool { isCurrent() && matchesPreviewWindow(handle, cgWindowID: cgWindowID) && isCurrent() }
         guard valid(),
             let button = reader.elementAttribute(
                 kAXCloseButtonAttribute as CFString,
@@ -346,8 +346,8 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
-    func activateAppWithWindowRecovery(_ app: NSRunningApplication) -> Bool {
-        guard !app.isTerminated else { return false }
+    func activateAppWithWindowRecovery(_ app: NSRunningApplication, isCurrent: () -> Bool = { true }) -> Bool {
+        guard !app.isTerminated, isCurrent() else { return false }
         if app.isHidden { _ = app.unhide() }
         let finder = FinderWindowRules.isFinder(bundleIdentifier: app.bundleIdentifier)
         let windows = reader.inventoryWindows(forPID: app.processIdentifier, messagingTimeout: 0.3).windowsOrEmpty
@@ -361,6 +361,7 @@ struct AccessibilityWindowActionExecutor {
                         isMinimized: $0.isMinimized
                     )
             }
+        guard isCurrent() else { return false }
         if let window = windows.first(where: { $0.isFocusedWindow && !$0.isMinimized })
             ?? windows.first(where: { !$0.isMinimized }) ?? windows.first
         {
@@ -1131,6 +1132,23 @@ struct PlatformActionExecutor {
         windowExecutor.activateAppWithWindowRecovery(app)
     }
 
+    func activateWindowlessPreviewApp(
+        pid: pid_t,
+        actionID: String,
+        processStart: timeval,
+        isCurrent: () -> Bool
+    ) -> Bool {
+        guard AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid),
+            app.activationPolicy == .regular, actionID == "app-" + (app.bundleIdentifier ?? "unbundled-\(pid)")
+        else { return false }
+        return windowExecutor.activateAppWithWindowRecovery(app) {
+            guard isCurrent(), !app.isTerminated, let start = ProcessLiveness.startTime(pid: pid) else {
+                return false
+            }
+            return start.tv_sec == processStart.tv_sec && start.tv_usec == processStart.tv_usec
+        }
+    }
+
     func quitWindowlessPreviewApp(pid: pid_t, actionID: String, processStart: timeval, isCurrent: () -> Bool) -> Bool {
         guard AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid),
             app.activationPolicy == .regular, pid != ProcessInfo.processInfo.processIdentifier,
@@ -1141,9 +1159,10 @@ struct PlatformActionExecutor {
         let element = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(element, 0.2)
         var count: CFIndex = 0
-        guard AXUIElementGetAttributeValueCount(element, kAXWindowsAttribute as CFString, &count) == .success,
-            count == 0, isCurrent(), !app.isTerminated, let start = ProcessLiveness.startTime(pid: pid),
-            start.tv_sec == processStart.tv_sec, start.tv_usec == processStart.tv_usec
+        guard isCurrent(), !app.isTerminated, let start = ProcessLiveness.startTime(pid: pid),
+            start.tv_sec == processStart.tv_sec, start.tv_usec == processStart.tv_usec,
+            AXUIElementGetAttributeValueCount(element, kAXWindowsAttribute as CFString, &count) == .success,
+            count == 0, isCurrent()
         else { return false }
         return app.terminate()
     }

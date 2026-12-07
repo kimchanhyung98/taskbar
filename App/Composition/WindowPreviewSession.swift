@@ -50,6 +50,7 @@ final class WindowPreviewSession {
     private var stageTask: Task<Void, Never>?
     private var exitTask: Task<Void, Never>?
     private var captureTask: Task<Void, Never>?
+    private var firstImageTask: Task<Void, Never>?
 
     /// 권한 조회는 새 대상 진입에만 사용. 캡처 서비스가 직접 확인하면 기본값으로 중복 조회 방지.
     init(
@@ -80,6 +81,7 @@ final class WindowPreviewSession {
         stageTask?.cancel()
         exitTask?.cancel()
         captureTask?.cancel()
+        firstImageTask?.cancel()
     }
 
     /// 같은 대상의 제목·좌표 변경은 대기 시간을 유지하고 이미 받은 이미지만 재배치.
@@ -214,6 +216,8 @@ final class WindowPreviewSession {
     /// 이전 세대의 대기·결과를 무효화하되 실행 중인 캡처 슬롯은 유지.
     private func invalidatePending() {
         generation &+= 1
+        firstImageTask?.cancel()
+        firstImageTask = nil
         stageTask?.cancel()
         stageTask = nil
         pending = nil
@@ -271,7 +275,24 @@ final class WindowPreviewSession {
                 return
             }
             self.pending = stage
+            if stage == .first { self.scheduleFirstImageFallback(version: version) }
             self.captureIfReady()
+        }
+    }
+
+    /// 시스템 호출이 늦어져도 진입 2초 뒤 작은 카드를 표시하며 실행 중 캡처 슬롯은 유지.
+    private func scheduleFirstImageFallback(version: UInt64) {
+        let remaining = max(0, enteredAt + 2 - now())
+        let sleep = sleep
+        firstImageTask = Task { @MainActor [weak self] in
+            do { try await sleep(remaining) } catch { return }
+            guard !Task.isCancelled, let self, let request = self.validRequest(version), self.image == nil else {
+                return
+            }
+            self.firstImageTask = nil
+            self.presented = true
+            self.warm = true
+            self.onPresent(request, nil, .required)
         }
     }
 
@@ -314,6 +335,8 @@ final class WindowPreviewSession {
                     self.presentFallback(request)
                     return
                 }
+                self.firstImageTask?.cancel()
+                self.firstImageTask = nil
                 self.presented = true
                 self.warm = true
                 self.image = frame

@@ -245,7 +245,10 @@ final class WindowPreviewContent: NSVisualEffectView {
         onClose: @escaping () -> Void,
         onHover: @escaping (Bool) -> Void
     ) {
-        if replacesImage { artwork.image = image }
+        if replacesImage {
+            if (artwork.image == nil) != (image == nil) { needsLayout = true }
+            artwork.image = image
+        }
         artwork.icon = icon
         if artwork.title != title {
             artwork.title = title

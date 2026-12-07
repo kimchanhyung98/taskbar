@@ -81,6 +81,36 @@ final class WindowPreviewSessionTests: XCTestCase {
         XCTAssertEqual(fixture.capturer.maximumActive, 1)
     }
 
+    func testSlowCaptureShowsTheCurrentCardWithoutReleasingTheCaptureSlot() async {
+        for switchesScreen in [false, true] {
+            let fixture = fixture()
+            fixture.enter("a")
+            await fixture.advance(0.4)
+            if switchesScreen {
+                fixture.enter("b", surface: "right")
+                await fixture.advance(0.4)
+            }
+            await fixture.advance(1.59)
+            XCTAssertTrue(fixture.presentations.isEmpty)
+            await fixture.advance(0.01)
+            XCTAssertEqual(fixture.presentations.last?.request.tooltip.chipID, switchesScreen ? "b" : "a")
+            XCTAssertEqual(fixture.presentations.last?.request.surfaceID, switchesScreen ? "right" : "left")
+            XCTAssertNil(fixture.presentations.last?.image)
+            XCTAssertEqual(fixture.capturer.ids, ["a"])
+            await fixture.advance(5)
+            XCTAssertEqual(fixture.presentations.count, 1)
+            let image = makeImage()
+            await fixture.complete(0, image: image)
+            if switchesScreen {
+                XCTAssertNil(fixture.presentations.last?.image)
+                XCTAssertEqual(fixture.capturer.ids, ["a", "b"])
+                await fixture.complete(1, image: image)
+            }
+            XCTAssertTrue(fixture.presentations.last?.image === image)
+            XCTAssertEqual(fixture.capturer.maximumActive, 1)
+        }
+    }
+
     func testGroupSelectionDropsOldFrameAndKeepsThePanelDuringCapture() async throws {
         let fixture = fixture()
         await fixture.show("a", image: makeImage())
@@ -725,11 +755,13 @@ final class WindowPreviewSessionTests: XCTestCase {
         await fixture.advance(0.35)
         XCTAssertEqual(source.liveStarts, 1)
         fixture.enter("a", x: 120, title: "라이브 중")
-        source.yield(makeImage())
+        let liveImage = makeImage()
+        source.yield(liveImage)
         await fixture.settle()
 
         XCTAssertEqual(fixture.presentations.last?.request.tooltip.anchorVisibleRect.minX, 120)
         XCTAssertEqual(fixture.presentations.last?.request.tooltip.title, "라이브 중")
+        XCTAssertTrue(fixture.presentations.last?.image === liveImage)
         XCTAssertEqual(fixture.capturer.requests.count, 2)
         XCTAssertEqual(fixture.capturer.sources.count, 1)
         XCTAssertTrue(fixture.dismissals.isEmpty)

@@ -264,10 +264,6 @@ final class AppRuntime: ObservableObject {
         case (.close, .closeWindow): (intent, kind) = (.close(id), .closeWindow)
         case (.close, nil): return false
         }
-        if target.cgWindowID == nil && kind != .quitApp {
-            trigger(intent)
-            return true
-        }
         guard acceptIntent(intent) else { return false }
         intentPipeline.cancelPendingPlan()
         let request = PlatformActionRequest(kind: kind, windowID: id)
@@ -303,9 +299,18 @@ final class AppRuntime: ObservableObject {
                             isCurrent: isCurrent
                         )
                     )
-                } else {
+                } else if kind == .quitApp {
                     continuation.resume(
                         returning: executor.quitWindowlessPreviewApp(
+                            pid: target.pid,
+                            actionID: target.actionWindowID,
+                            processStart: processStart,
+                            isCurrent: isCurrent
+                        )
+                    )
+                } else {
+                    continuation.resume(
+                        returning: executor.activateWindowlessPreviewApp(
                             pid: target.pid,
                             actionID: target.actionWindowID,
                             processStart: processStart,

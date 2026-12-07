@@ -99,6 +99,32 @@ final class WindowPreviewPanelTests: XCTestCase {
         XCTAssertFalse(close.accessibilityPerformPress())
     }
 
+    func testImagePresenceMovesTheCloseHitAreaWithoutResizingTheCard() throws {
+        let content = WindowPreviewContent(
+            frame: CGRect(x: 0, y: 0, width: 264, height: 36),
+            image: nil,
+            title: "A",
+            onOpen: {},
+            onClose: {},
+            onHover: { _ in }
+        )
+        content.layoutSubtreeIfNeeded()
+        let close = try XCTUnwrap(content.subviews.compactMap { $0 as? NSButton }.last)
+        let compactFrame = close.frame
+        content.update(
+            image: NSImage(size: NSSize(width: 256, height: 4)),
+            title: "A",
+            onOpen: {},
+            onClose: {},
+            onHover: { _ in }
+        )
+        content.layoutSubtreeIfNeeded()
+        XCTAssertNotEqual(close.frame, compactFrame)
+        content.update(image: nil, title: "A", onOpen: {}, onClose: {}, onHover: { _ in })
+        content.layoutSubtreeIfNeeded()
+        XCTAssertEqual(close.frame, compactFrame)
+    }
+
     func testCompactCardsKeepTheirActionsAndClearThePreviousImage() throws {
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let panel = WindowPreviewPanel()

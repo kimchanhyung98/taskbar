@@ -195,56 +195,62 @@ final class WindowPreviewCaptureTests: XCTestCase {
         XCTAssertNil(WindowPreviewFrameOutput.contentImage(image, info: [:]))
     }
 
+    @available(macOS 14.0, *)
+    private func frame(status: SCFrameStatus, validRect: Bool = true) throws -> CMSampleBuffer {
+        var pixelBuffer: CVPixelBuffer?
+        XCTAssertEqual(
+            CVPixelBufferCreate(
+                kCFAllocatorDefault,
+                8,
+                8,
+                kCVPixelFormatType_32BGRA,
+                nil,
+                &pixelBuffer
+            ),
+            kCVReturnSuccess
+        )
+        let buffer = try XCTUnwrap(pixelBuffer)
+        var format: CMVideoFormatDescription?
+        XCTAssertEqual(
+            CMVideoFormatDescriptionCreateForImageBuffer(
+                allocator: kCFAllocatorDefault,
+                imageBuffer: buffer,
+                formatDescriptionOut: &format
+            ),
+            noErr
+        )
+        var timing = CMSampleTimingInfo(
+            duration: .invalid,
+            presentationTimeStamp: .zero,
+            decodeTimeStamp: .invalid
+        )
+        var sample: CMSampleBuffer?
+        XCTAssertEqual(
+            CMSampleBufferCreateReadyWithImageBuffer(
+                allocator: kCFAllocatorDefault,
+                imageBuffer: buffer,
+                formatDescription: try XCTUnwrap(format),
+                sampleTiming: &timing,
+                sampleBufferOut: &sample
+            ),
+            noErr
+        )
+        let frame = try XCTUnwrap(sample)
+        let attachments = try XCTUnwrap(
+            CMSampleBufferGetSampleAttachmentsArray(frame, createIfNecessary: true) as? [NSMutableDictionary]
+        )
+        attachments[0][SCStreamFrameInfo.status.rawValue] = status.rawValue
+        attachments[0][SCStreamFrameInfo.contentRect.rawValue] =
+            (validRect ? CGRect(x: 0, y: 0, width: 8, height: 8) : .zero).dictionaryRepresentation
+        attachments[0][SCStreamFrameInfo.scaleFactor.rawValue] = 1.0
+        return frame
+    }
+
     func testFullScreenTransitionFramesReleaseTheStreamAndRejectBadContent() throws {
         guard #available(macOS 14.0, *) else { return }
         for status in [SCFrameStatus.complete, .started, .idle, .blank, .suspended, .stopped] {
             for validRect in [true, false] {
-                var pixelBuffer: CVPixelBuffer?
-                XCTAssertEqual(
-                    CVPixelBufferCreate(
-                        kCFAllocatorDefault,
-                        8,
-                        8,
-                        kCVPixelFormatType_32BGRA,
-                        nil,
-                        &pixelBuffer
-                    ),
-                    kCVReturnSuccess
-                )
-                let buffer = try XCTUnwrap(pixelBuffer)
-                var format: CMVideoFormatDescription?
-                XCTAssertEqual(
-                    CMVideoFormatDescriptionCreateForImageBuffer(
-                        allocator: kCFAllocatorDefault,
-                        imageBuffer: buffer,
-                        formatDescriptionOut: &format
-                    ),
-                    noErr
-                )
-                var timing = CMSampleTimingInfo(
-                    duration: .invalid,
-                    presentationTimeStamp: .zero,
-                    decodeTimeStamp: .invalid
-                )
-                var sample: CMSampleBuffer?
-                XCTAssertEqual(
-                    CMSampleBufferCreateReadyWithImageBuffer(
-                        allocator: kCFAllocatorDefault,
-                        imageBuffer: buffer,
-                        formatDescription: try XCTUnwrap(format),
-                        sampleTiming: &timing,
-                        sampleBufferOut: &sample
-                    ),
-                    noErr
-                )
-                let frame = try XCTUnwrap(sample)
-                let attachments = try XCTUnwrap(
-                    CMSampleBufferGetSampleAttachmentsArray(frame, createIfNecessary: true) as? [NSMutableDictionary]
-                )
-                attachments[0][SCStreamFrameInfo.status.rawValue] = status.rawValue
-                attachments[0][SCStreamFrameInfo.contentRect.rawValue] =
-                    (validRect ? CGRect(x: 0, y: 0, width: 8, height: 8) : .zero).dictionaryRepresentation
-                attachments[0][SCStreamFrameInfo.scaleFactor.rawValue] = 1.0
+                let frame = try frame(status: status, validRect: validRect)
                 let (_, continuation) = AsyncStream<CGImage>.makeStream(bufferingPolicy: .bufferingNewest(1))
                 let output = WindowPreviewFrameOutput(
                     continuation: continuation,
@@ -275,21 +281,34 @@ final class WindowPreviewCaptureTests: XCTestCase {
         consumer.cancel()
     }
 
-    func testLivePermissionLossFinishesEvenWithoutAnyNewFrames() async {
+    func testLivePermissionLossFinishesEvenWithoutAnyNewFrames() async throws {
         guard #available(macOS 14.0, *) else { return }
+        let permission = CapturePermission()
+        let accepted = expectation(description: "first frame accepted while permission is granted")
         let ended = expectation(description: "permission revoked on a static window")
-        var output: WindowPreviewFrameOutput?
-        let frames = AsyncStream<CGImage> {
-            output = WindowPreviewFrameOutput(continuation: $0, width: 1, height: 1, permission: { false })
-        }
-        defer { output?.finish() }
-        XCTAssertEqual(output?.canPresentLiveFrame, true)
+        let (frames, continuation) = AsyncStream<CGImage>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let output = WindowPreviewFrameOutput(
+            continuation: continuation,
+            width: 8,
+            height: 8,
+            permission: { permission.isGranted }
+        )
+        defer { output.finish() }
         let consumer = Task {
-            for await _ in frames { XCTFail("Unexpected frame") }
+            for await image in frames {
+                XCTAssertEqual(image.width, 8)
+                XCTAssertEqual(image.height, 8)
+                accepted.fulfill()
+            }
             ended.fulfill()
         }
+        let sample = try frame(status: .complete)
+        output.queue.sync { output.receive(sample) }
+        await fulfillment(of: [accepted], timeout: 1)
+        XCTAssertTrue(output.canPresentLiveFrame)
+        permission.revoke()
         await fulfillment(of: [ended], timeout: 3)
-        XCTAssertEqual(output?.canPresentLiveFrame, false)
+        XCTAssertFalse(output.canPresentLiveFrame)
         consumer.cancel()
     }
 }
@@ -308,5 +327,22 @@ private final class FixtureTarget: WindowPreviewCapture.PreparedTarget {
     func stop() {
         stops += 1
         frames?.finish()
+    }
+}
+
+private final class CapturePermission: @unchecked Sendable {
+    private let lock = NSLock()
+    private var granted = true
+
+    var isGranted: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return granted
+    }
+
+    func revoke() {
+        lock.lock()
+        granted = false
+        lock.unlock()
     }
 }
