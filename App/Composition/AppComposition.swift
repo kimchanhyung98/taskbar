@@ -49,34 +49,14 @@ final class AppRuntime: ObservableObject {
     /// failed launch, or a 20s timeout.
     @Published private(set) var launchingBundleIDs: Set<String> = []
 
-    private struct LaunchProcessIdentity: Equatable {
-        let pid: pid_t
-        let startTimeSec: Int64
-        let startTimeUsec: Int64
-    }
+    private lazy var appLauncher = AppLaunchController(
+        snapshot: { [weak self] in self?.snapshot ?? .empty },
+        onLaunchingChanged: { [weak self] ids in
+            guard let self, self.launchingBundleIDs != ids else { return }
+            self.launchingBundleIDs = ids
+        }
+    )
 
-    private struct LaunchWindowIdentity: Hashable {
-        let chipID: String
-        let pid: pid_t
-        let startTimeSec: Int64
-        let startTimeUsec: Int64
-    }
-
-    private struct LaunchSession {
-        let bundleID: String
-        let token: UInt64
-        let startedAt: TimeInterval
-        let baselineRealWindows: Set<LaunchWindowIdentity>
-        let bundleDeclaresNoWindow: Bool
-        var app: NSRunningApplication?
-        var processIdentity: LaunchProcessIdentity?
-        var openFailed = false
-        var policyRecheckTask: Task<Void, Never>?
-        var timeoutTask: Task<Void, Never>?
-        var lastTraceClassification: String?
-    }
-
-    private var launchSessions = LaunchSessionTokenRegistry<LaunchSession>()
     /// `activateWhenAppears`' one pending request; the generation retires its timeout.
     private var pendingAppearanceFind: (@MainActor (DockSnapshot) -> String?)?
     private var appearanceGeneration: UInt64 = 0
@@ -96,8 +76,6 @@ final class AppRuntime: ObservableObject {
 
     private let debugSnapshotLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "debug-snapshot")
     private let chipProbeLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "ChipProbe")
-    private let launchLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "Launch")
-    private static let launchTraceEnabled = DebugSwitch.launchTrace.isEnabled(in: ProcessInfo.processInfo.environment)
     private static let chipProbeEnabled = DebugSwitch.chipProbe.isEnabled(in: ProcessInfo.processInfo.environment)
     /// 最小化沉降门杀开关（默认开）。关掉时既不记 minimize 锚也不 hold，派发路径与旧行为逐位一致。
     private static let settleGateEnabled = DebugSwitch.minimizeSettleGate.isEnabled(
@@ -111,7 +89,6 @@ final class AppRuntime: ObservableObject {
     private static let handoffActivePredictionEnabled = DebugSwitch.handoffActivePrediction.isEnabled(
         in: ProcessInfo.processInfo.environment
     )
-    private static let launchPolicyRecheckDeadlines: [TimeInterval] = [1.5, 3.0, 5.0]
 
     init(
         inventoryLog: WindowInventoryAnomalyLog = WindowInventoryAnomalyLog(),
@@ -165,7 +142,7 @@ final class AppRuntime: ObservableObject {
         if !optimisticStatesByWindowID.isEmpty { optimisticStatesByWindowID = [:] }
         pendingAppearanceFind = nil
         appearanceGeneration &+= 1
-        stopLaunchSessions()
+        appLauncher.stopLaunchSessions()
     }
 
     deinit {
@@ -173,10 +150,6 @@ final class AppRuntime: ObservableObject {
         titleSettleTimer?.invalidate()
         snapshotSubscription?.cancel()
         for held in heldActionsByWindowID.values { held.workItem.cancel() }
-        for entry in launchSessions.currentEntries {
-            entry.value.policyRecheckTask?.cancel()
-            entry.value.timeoutTask?.cancel()
-        }
     }
 
     func exportDebugSnapshot() {
@@ -598,447 +571,10 @@ final class AppRuntime: ObservableObject {
         }
     }
 
-    /// 登记并发起一次用户启动。返回 false 表示已有同 bundle 会话，或无法解析 app URL。
+    /// 기존 실행 진입점은 공유 컨트롤러에 위임하고 설치 경로는 시스템 후보에서 선택.
     @discardableResult
     func beginLaunch(_ bundleID: String) -> Bool {
-        guard !bundleID.isEmpty,
-            let launchTarget = Self.resolveLaunchTarget(bundleID: bundleID)
-        else {
-            launchLogger.warning("launch rejected: app URL missing bundleID=\(bundleID, privacy: .public)")
-            traceLaunch("REJECT bid=\(bundleID) reason=no-app-url")
-            return false
-        }
-
-        let declaresNoWindow = launchTarget.declaresNoWindow
-        // Already running as a menu-bar / background process: the gate could only release
-        // on policy grounds after the 1.5s settling floor, so a session would just bounce
-        // the chip and swallow taps for that long on every click (LaunchOS, 2026-09-18).
-        // The system Dock bounces only on a real launch; forward the reopen and stop.
-        if launchSessions.entry(for: bundleID) == nil,
-            let running = Self.settledNonRegularProcess(
-                bundleID: bundleID,
-                bundleDeclaresNoWindow: declaresNoWindow
-            )
-        {
-            traceLaunch(
-                "REOPEN bid=\(bundleID) pid=\(running.processIdentifier) "
-                    + "policy=\(Self.activationPolicyText(running.activationPolicy)) "
-                    + "target=\(Self.traceValue(AppLaunchTargetDecision.canonicalPath(launchTarget.url))) "
-                    + "reason=running-non-regular"
-            )
-            NSWorkspace.shared.openApplication(
-                at: launchTarget.url,
-                configuration: AppLaunchOpenConfiguration.make(),
-                completionHandler: nil
-            )
-            return true
-        }
-
-        let startedAt = ProcessInfo.processInfo.systemUptime
-        let baseline = realWindowIdentities(in: snapshot, bundleID: bundleID)
-        guard
-            let token = launchSessions.begin(
-                bundleID: bundleID,
-                makeValue: { token in
-                    LaunchSession(
-                        bundleID: bundleID,
-                        token: token,
-                        startedAt: startedAt,
-                        baselineRealWindows: baseline,
-                        bundleDeclaresNoWindow: declaresNoWindow
-                    )
-                }
-            )
-        else {
-            traceLaunch("REJECT bid=\(bundleID) reason=session-active")
-            return false
-        }
-
-        let appURL = launchTarget.url
-        let targetPath = AppLaunchTargetDecision.canonicalPath(appURL)
-        let configuration = AppLaunchOpenConfiguration.make()
-        let createsNewApplicationInstance = configuration.createsNewApplicationInstance
-        let allowsRunningApplicationSubstitution = configuration.allowsRunningApplicationSubstitution
-        publishLaunching()
-        traceLaunch(
-            "START bid=\(bundleID) token=\(token) t=\(Self.timeText(startedAt)) baseline=\(baseline.count) "
-                + "target=\(Self.traceValue(targetPath)) "
-                + "createsNewApplicationInstance=\(createsNewApplicationInstance ? 1 : 0) "
-                + "allowsRunningApplicationSubstitution=\(allowsRunningApplicationSubstitution ? 1 : 0)"
-        )
-
-        let recheckTask = Task { @MainActor [weak self] in
-            for deadline in Self.launchPolicyRecheckDeadlines {
-                let wait = max(
-                    0,
-                    startedAt + deadline - ProcessInfo.processInfo.systemUptime
-                )
-                if wait > 0 {
-                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                }
-                guard !Task.isCancelled else { return }
-                self?.evaluateLaunch(bundleID: bundleID, token: token)
-            }
-        }
-        let timeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 20 * 1_000_000_000)
-            guard !Task.isCancelled else { return }
-            self?.evaluateLaunch(bundleID: bundleID, token: token)
-        }
-        let tasksAttached = launchSessions.update(bundleID: bundleID, token: token) { session in
-            session.policyRecheckTask = recheckTask
-            session.timeoutTask = timeoutTask
-        }
-        guard tasksAttached else {
-            recheckTask.cancel()
-            timeoutTask.cancel()
-            return false
-        }
-
-        NSWorkspace.shared.openApplication(at: appURL, configuration: configuration) { [weak self] app, error in
-            Task { @MainActor [weak self] in
-                self?.handleLaunchCompletion(
-                    bundleID: bundleID,
-                    token: token,
-                    targetPath: targetPath,
-                    createsNewApplicationInstance: createsNewApplicationInstance,
-                    allowsRunningApplicationSubstitution: allowsRunningApplicationSubstitution,
-                    app: app,
-                    error: error
-                )
-            }
-        }
-        return true
-    }
-
-    private func handleLaunchCompletion(
-        bundleID: String,
-        token: UInt64,
-        targetPath: String,
-        createsNewApplicationInstance: Bool,
-        allowsRunningApplicationSubstitution: Bool,
-        app: NSRunningApplication?,
-        error: Error?
-    ) {
-        let identity = app.flatMap { Self.processIdentity(pid: $0.processIdentifier) }
-        guard
-            launchSessions.update(
-                bundleID: bundleID,
-                token: token,
-                { session in
-                    session.app = app
-                    session.processIdentity = identity
-                    session.openFailed = error != nil
-                }
-            )
-        else {
-            traceLaunch(
-                Self.launchCompletionTrace(
-                    prefix: "SUPERSEDED",
-                    bundleID: bundleID,
-                    token: token,
-                    targetPath: targetPath,
-                    createsNewApplicationInstance: createsNewApplicationInstance,
-                    allowsRunningApplicationSubstitution: allowsRunningApplicationSubstitution,
-                    app: app,
-                    error: error
-                )
-            )
-            return
-        }
-
-        let policy = app.map { Self.activationPolicyText($0.activationPolicy) } ?? "unknown"
-        if let error {
-            launchLogger.error(
-                "openApplication failed bundleID=\(bundleID, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
-            )
-        }
-        traceLaunch(
-            Self.launchCompletionTrace(
-                prefix: "OPENED",
-                bundleID: bundleID,
-                token: token,
-                targetPath: targetPath,
-                createsNewApplicationInstance: createsNewApplicationInstance,
-                allowsRunningApplicationSubstitution: allowsRunningApplicationSubstitution,
-                app: app,
-                error: error,
-                policy: policy
-            )
-        )
-        evaluateLaunch(bundleID: bundleID, token: token)
-    }
-
-    private func reconcileLaunchingStates(with newSnapshot: DockSnapshot) {
-        guard !launchSessions.bundleIDs.isEmpty else { return }
-        for entry in launchSessions.currentEntries {
-            evaluateLaunch(bundleID: entry.bundleID, token: entry.token, snapshot: newSnapshot)
-        }
-    }
-
-    private func evaluateLaunch(
-        bundleID: String,
-        token: UInt64,
-        snapshot suppliedSnapshot: DockSnapshot? = nil
-    ) {
-        guard let entry = launchSessions.entry(for: bundleID), entry.token == token else {
-            traceLaunch("SUPERSEDED bid=\(bundleID) token=\(token)")
-            return
-        }
-        let session = entry.value
-        let elapsed = max(0, ProcessInfo.processInfo.systemUptime - session.startedAt)
-        let currentWindows = realWindowIdentities(
-            in: suppliedSnapshot ?? snapshot,
-            bundleID: bundleID
-        )
-        let hasNewRealWindow = LaunchWindowBaselineDecision.hasNewWindow(
-            baseline: session.baselineRealWindows,
-            current: currentWindows
-        )
-
-        let targetPID = session.app?.processIdentifier
-        let processObservation: LaunchGateDecision.ProcessObservation? = session.app.map { app in
-            let currentIdentity = Self.processIdentity(pid: app.processIdentifier)
-            return LaunchGateDecision.ProcessObservation(
-                isAlive: ProcessLiveness.isAlive(pid: app.processIdentifier),
-                generationMatches: session.processIdentity != nil && currentIdentity == session.processIdentity,
-                activationPolicy: Self.launchActivationPolicy(app.activationPolicy),
-                isFinishedLaunching: app.isFinishedLaunching,
-                bundleDeclaresNoWindow: session.bundleDeclaresNoWindow
-            )
-        }
-        let hasOtherRegularProcess =
-            NSRunningApplication
-            .runningApplications(withBundleIdentifier: bundleID)
-            .contains { app in
-                app.processIdentifier != targetPID
-                    && app.activationPolicy == .regular
-                    && ProcessLiveness.isAlive(pid: app.processIdentifier)
-            }
-        let observation = LaunchGateDecision.Observation(
-            openFailed: session.openFailed,
-            hasNewRealWindow: hasNewRealWindow,
-            launchedProcess: processObservation,
-            hasOtherRegularProcess: hasOtherRegularProcess,
-            elapsed: elapsed
-        )
-        let verdict = LaunchGateDecision.evaluate(observation)
-        traceLaunchEvaluation(
-            bundleID: bundleID,
-            token: token,
-            observation: observation,
-            verdict: verdict
-        )
-
-        if case .release(let reason) = verdict {
-            releaseLaunch(bundleID: bundleID, token: token, reason: reason, elapsed: elapsed)
-        }
-    }
-
-    private func releaseLaunch(
-        bundleID: String,
-        token: UInt64,
-        reason: LaunchGateDecision.ReleaseReason,
-        elapsed: TimeInterval
-    ) {
-        guard let session = launchSessions.remove(bundleID: bundleID, token: token) else {
-            traceLaunch("SUPERSEDED bid=\(bundleID) token=\(token)")
-            return
-        }
-        session.policyRecheckTask?.cancel()
-        session.timeoutTask?.cancel()
-        publishLaunching()
-        traceLaunch(
-            "RELEASE bid=\(bundleID) token=\(token) el=\(Self.timeText(elapsed)) "
-                + "reason=\(String(describing: reason))"
-        )
-    }
-
-    private func stopLaunchSessions() {
-        let sessions = launchSessions.removeAll()
-        for session in sessions {
-            session.policyRecheckTask?.cancel()
-            session.timeoutTask?.cancel()
-        }
-        publishLaunching()
-    }
-
-    private func publishLaunching() {
-        let next = launchSessions.bundleIDs
-        if next != launchingBundleIDs {
-            launchingBundleIDs = next
-        }
-    }
-
-    private func realWindowIdentities(
-        in snapshot: DockSnapshot,
-        bundleID: String
-    ) -> Set<LaunchWindowIdentity> {
-        Set(
-            StripItem.items(from: snapshot).compactMap { item in
-                guard item.bundleIdentifier == bundleID,
-                    !item.isAppLevelFallback,
-                    ProcessLiveness.isAlive(pid: item.pid),
-                    let startTime = ProcessLiveness.startTime(pid: item.pid)
-                else {
-                    return nil
-                }
-                return LaunchWindowIdentity(
-                    chipID: item.id,
-                    pid: item.pid,
-                    startTimeSec: Int64(startTime.tv_sec),
-                    startTimeUsec: Int64(startTime.tv_usec)
-                )
-            }
-        )
-    }
-
-    private static func processIdentity(pid: pid_t) -> LaunchProcessIdentity? {
-        guard ProcessLiveness.isAlive(pid: pid),
-            let startTime = ProcessLiveness.startTime(pid: pid)
-        else {
-            return nil
-        }
-        return LaunchProcessIdentity(
-            pid: pid,
-            startTimeSec: Int64(startTime.tv_sec),
-            startTimeUsec: Int64(startTime.tv_usec)
-        )
-    }
-
-    /// The live same-bundle process, if any, whose policy already says "nothing to wait
-    /// for" (see `LaunchGateDecision.runningProcessNeedsNoSession`).
-    private static func settledNonRegularProcess(
-        bundleID: String,
-        bundleDeclaresNoWindow: Bool
-    ) -> NSRunningApplication? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first { app in
-            ProcessLiveness.isAlive(pid: app.processIdentifier)
-                && LaunchGateDecision.runningProcessNeedsNoSession(
-                    activationPolicy: launchActivationPolicy(app.activationPolicy),
-                    isFinishedLaunching: app.isFinishedLaunching,
-                    bundleDeclaresNoWindow: bundleDeclaresNoWindow
-                )
-        }
-    }
-
-    private static func launchActivationPolicy(
-        _ policy: NSApplication.ActivationPolicy
-    ) -> LaunchGateDecision.ActivationPolicy {
-        switch policy {
-        case .regular: return .regular
-        case .accessory: return .accessory
-        case .prohibited: return .prohibited
-        @unknown default: return .unknown
-        }
-    }
-
-    private static func activationPolicyText(_ policy: NSApplication.ActivationPolicy) -> String {
-        switch policy {
-        case .regular: return "regular"
-        case .accessory: return "accessory"
-        case .prohibited: return "prohibited"
-        @unknown default: return "unknown"
-        }
-    }
-
-    private static func bundleDeclaresNoWindow(at appURL: URL) -> Bool {
-        guard let info = Bundle(url: appURL)?.infoDictionary else { return false }
-        func boolValue(_ key: String) -> Bool {
-            if let value = info[key] as? Bool { return value }
-            if let value = info[key] as? NSNumber { return value.boolValue }
-            if let value = info[key] as? String {
-                return ["1", "true", "yes"].contains(value.lowercased())
-            }
-            return false
-        }
-        return boolValue("LSUIElement") || boolValue("LSBackgroundOnly")
-    }
-
-    private static func resolveLaunchTarget(bundleID: String) -> AppLaunchTargetDecision.Candidate? {
-        let workspace = NSWorkspace.shared
-        let preferred = workspace.urlForApplication(withBundleIdentifier: bundleID).map {
-            AppLaunchTargetDecision.Candidate(
-                url: $0,
-                declaresNoWindow: bundleDeclaresNoWindow(at: $0)
-            )
-        }
-        let candidates = workspace.urlsForApplications(withBundleIdentifier: bundleID).map {
-            AppLaunchTargetDecision.Candidate(
-                url: $0,
-                declaresNoWindow: bundleDeclaresNoWindow(at: $0)
-            )
-        }
-        return AppLaunchTargetDecision.select(
-            launchServicesCandidates: candidates,
-            preferred: preferred
-        )
-    }
-
-    private static func launchCompletionTrace(
-        prefix: String,
-        bundleID: String,
-        token: UInt64,
-        targetPath: String,
-        createsNewApplicationInstance: Bool,
-        allowsRunningApplicationSubstitution: Bool,
-        app: NSRunningApplication?,
-        error: Error?,
-        policy suppliedPolicy: String? = nil
-    ) -> String {
-        let policy = suppliedPolicy ?? app.map { activationPolicyText($0.activationPolicy) } ?? "unknown"
-        let returnedPath = app?.bundleURL.map { canonicalPath in
-            AppLaunchTargetDecision.canonicalPath(canonicalPath)
-        }
-        return "\(prefix) bid=\(bundleID) token=\(token) target=\(traceValue(targetPath)) "
-            + "createsNewApplicationInstance=\(createsNewApplicationInstance ? 1 : 0) "
-            + "allowsRunningApplicationSubstitution=\(allowsRunningApplicationSubstitution ? 1 : 0) "
-            + "pid=\(app.map { String($0.processIdentifier) } ?? "nil") policy=\(policy) "
-            + "returned=\(returnedPath.map(traceValue) ?? "nil") "
-            + "error=\(error.map { traceValue($0.localizedDescription) } ?? "nil")"
-    }
-
-    private static func traceValue(_ value: String) -> String {
-        String(reflecting: value)
-    }
-
-    private func traceLaunchEvaluation(
-        bundleID: String,
-        token: UInt64,
-        observation: LaunchGateDecision.Observation,
-        verdict: LaunchGateDecision.Verdict
-    ) {
-        guard Self.launchTraceEnabled else { return }
-        let process = observation.launchedProcess
-        let classification = [
-            "fail=\(observation.openFailed ? 1 : 0)",
-            "win=\(observation.hasNewRealWindow ? 1 : 0)",
-            "alive=\(process.map { $0.isAlive ? 1 : 0 } ?? -1)",
-            "gen=\(process.map { $0.generationMatches ? 1 : 0 } ?? -1)",
-            "policy=\(process.map { String(describing: $0.activationPolicy) } ?? "unknown")",
-            "fin=\(process.map { $0.isFinishedLaunching ? 1 : 0 } ?? -1)",
-            "decl=\(process.map { $0.bundleDeclaresNoWindow ? 1 : 0 } ?? -1)",
-            "other=\(observation.hasOtherRegularProcess ? 1 : 0)",
-            "verdict=\(String(describing: verdict))",
-        ].joined(separator: " ")
-        guard launchSessions.entry(for: bundleID)?.value.lastTraceClassification != classification else {
-            return
-        }
-        _ = launchSessions.update(bundleID: bundleID, token: token) { session in
-            session.lastTraceClassification = classification
-        }
-        traceLaunch(
-            "EVAL bid=\(bundleID) token=\(token) el=\(Self.timeText(observation.elapsed)) \(classification)"
-        )
-    }
-
-    private func traceLaunch(_ message: String) {
-        guard Self.launchTraceEnabled else { return }
-        print("[launch] \(message)")
-    }
-
-    private static func timeText(_ value: TimeInterval) -> String {
-        String(format: "%.3f", value)
+        appLauncher.beginLaunch(bundleID, preferredURL: nil)
     }
 
     private func handleSnapshotUpdate(_ newSnapshot: DockSnapshot) {
@@ -1051,7 +587,7 @@ final class AppRuntime: ObservableObject {
                 }
             }
         }
-        reconcileLaunchingStates(with: newSnapshot)
+        appLauncher.reconcileLaunchingStates(with: newSnapshot)
         reconcileTitleSettle(with: newSnapshot)
         let trusted = isAccessibilityTrusted()
         if hasRequiredPermissions != trusted { hasRequiredPermissions = trusted }

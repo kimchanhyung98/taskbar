@@ -115,4 +115,117 @@ final class AppLaunchTargetDecisionTests: XCTestCase {
         XCTAssertFalse(configuration.createsNewApplicationInstance)
         XCTAssertFalse(configuration.allowsRunningApplicationSubstitution)
     }
+
+    @MainActor
+    func testExplicitInstalledPathKeepsMatchingApplication() throws {
+        try withApplication { url in
+            try writeInfo(at: url, bundleID: "test.launch.target")
+
+            let target = AppLaunchController.resolveLaunchTarget(
+                bundleID: "test.launch.target",
+                preferredURL: url
+            )
+
+            XCTAssertEqual(target?.url, url)
+            XCTAssertEqual(target?.declaresNoWindow, false)
+        }
+    }
+
+    @MainActor
+    func testExplicitInstalledPathRejectsMissingOrDifferentBundleID() throws {
+        try withApplication { url in
+            XCTAssertNil(
+                AppLaunchController.resolveLaunchTarget(bundleID: "test.launch.target", preferredURL: url)
+            )
+            try writeInfo(at: url, bundleID: "test.launch.other")
+            XCTAssertNil(
+                AppLaunchController.resolveLaunchTarget(bundleID: "test.launch.target", preferredURL: url)
+            )
+        }
+    }
+
+    @MainActor
+    func testWindowlessFlagsAcceptBooleanNumberAndStringValues() throws {
+        try withApplication { url in
+            for key in ["LSUIElement", "LSBackgroundOnly"] {
+                for value: Any in [true, NSNumber(value: 1), "YeS", "TRUE", "1"] {
+                    try writeInfo(at: url, bundleID: "test.launch.target", flags: [key: value])
+                    XCTAssertEqual(
+                        AppLaunchController.resolveLaunchTarget(
+                            bundleID: "test.launch.target",
+                            preferredURL: url
+                        )?.declaresNoWindow,
+                        true,
+                        "\(key)=\(value)"
+                    )
+                }
+                for value: Any in [false, NSNumber(value: 0), "false", "0"] {
+                    try writeInfo(at: url, bundleID: "test.launch.target", flags: [key: value])
+                    XCTAssertEqual(
+                        AppLaunchController.resolveLaunchTarget(
+                            bundleID: "test.launch.target",
+                            preferredURL: url
+                        )?.declaresNoWindow,
+                        false,
+                        "\(key)=\(value)"
+                    )
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testExplicitInstalledPathReadsReplacedMetadataInsteadOfBundleCache() throws {
+        try withApplication { url in
+            try writeInfo(at: url, bundleID: "test.launch.target")
+            let cachedBundle = try XCTUnwrap(Bundle(url: url))
+            XCTAssertEqual(cachedBundle.bundleIdentifier, "test.launch.target")
+            XCTAssertEqual(
+                AppLaunchController.resolveLaunchTarget(
+                    bundleID: "test.launch.target",
+                    preferredURL: url
+                )?.declaresNoWindow,
+                false
+            )
+
+            try writeInfo(at: url, bundleID: "test.launch.target", flags: ["LSUIElement": true])
+            XCTAssertEqual(
+                AppLaunchController.resolveLaunchTarget(
+                    bundleID: "test.launch.target",
+                    preferredURL: url
+                )?.declaresNoWindow,
+                true
+            )
+
+            try writeInfo(at: url, bundleID: "test.launch.replacement")
+            XCTAssertNil(
+                AppLaunchController.resolveLaunchTarget(bundleID: "test.launch.target", preferredURL: url)
+            )
+            XCTAssertEqual(
+                AppLaunchController.resolveLaunchTarget(
+                    bundleID: "test.launch.replacement",
+                    preferredURL: url
+                )?.declaresNoWindow,
+                false
+            )
+        }
+    }
+
+    private func withApplication(_ body: (URL) throws -> Void) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let url = root.appendingPathComponent("Selected.app", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: url.appendingPathComponent("Contents", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        try body(url)
+    }
+
+    private func writeInfo(at url: URL, bundleID: String, flags: [String: Any] = [:]) throws {
+        var info: [String: Any] = ["CFBundleIdentifier": bundleID, "CFBundlePackageType": "APPL"]
+        info.merge(flags) { _, new in new }
+        let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try data.write(to: url.appendingPathComponent("Contents/Info.plist"), options: .atomic)
+    }
 }

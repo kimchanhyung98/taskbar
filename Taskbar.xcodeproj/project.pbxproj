@@ -486,6 +486,8 @@
 		0EDDDE77B79D22D03981B132 /* StartMenuCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F1EC003E1C51B9E0C3BA65 /* StartMenuCatalog.swift */; };
 		D039D725059DD68E6D1BA02E /* DirectoryWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009210 /* DirectoryWatcher.swift */; };
 		E4255DB5A496CE96C040EB2D /* StartMenuCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B1BD4176B6B0776EC1B4921 /* StartMenuCatalogTests.swift */; };
+		5F86E104B5BC8C2E2A8DCCAA /* AppLaunchController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A6285ECC787845382976D52 /* AppLaunchController.swift */; };
+		F82600000000000000000001 /* AppLaunchController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A6285ECC787845382976D52 /* AppLaunchController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -819,6 +821,7 @@
 		F82400000000000000000001 /* AppDisplayNameCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDisplayNameCacheTests.swift; sourceTree = "<group>"; };
 		C4F1EC003E1C51B9E0C3BA65 /* StartMenuCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartMenuCatalog.swift"; sourceTree = "<group>"; };
 		9B1BD4176B6B0776EC1B4921 /* StartMenuCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartMenuCatalogTests.swift"; sourceTree = "<group>"; };
+		0A6285ECC787845382976D52 /* AppLaunchController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppLaunchController.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -901,6 +904,7 @@
 				E90000000000000000000002 /* TaskbarDebugSnapshot.swift */,
 				A00000000000000000000003 /* AppComposition.swift */,
 				C4F1EC003E1C51B9E0C3BA65 /* StartMenuCatalog.swift */,
+				0A6285ECC787845382976D52 /* AppLaunchController.swift */,
 				B10000000000000000000136 /* DisplayTopologyStore.swift */,
 				A0000000000000000000006B /* DrawerStore.swift */,
 				A00000000000000000005010 /* StripOrderStore.swift */,
@@ -1544,6 +1548,7 @@
 				A00000000000000000001C21 /* IconBitmapRenderer.swift in Sources */,
 				F40100000000000000000004 /* AppPresentationResolver.swift in Sources */,
 				5474DCA6D3BBD2C70A0B5CE9 /* StartMenuCatalog.swift in Sources */,
+				5F86E104B5BC8C2E2A8DCCAA /* AppLaunchController.swift in Sources */,
 				A10CF0000000000000000001 /* AppIconFreshness.swift in Sources */,
 				E90000000000000000001030 /* DockStripView+ExternalDrop.swift in Sources */,
 				E90000000000000000001031 /* DockStripView+Projection.swift in Sources */,
@@ -1878,6 +1883,7 @@
 				A10CF0000000000000000002 /* AppIconFreshness.swift in Sources */,
 				F40100000000000000000005 /* AppPresentationResolver.swift in Sources */,
 				0EDDDE77B79D22D03981B132 /* StartMenuCatalog.swift in Sources */,
+				F82600000000000000000001 /* AppLaunchController.swift in Sources */,
 				D039D725059DD68E6D1BA02E /* DirectoryWatcher.swift in Sources */,
 				F40100000000000000000006 /* IconBitmapRenderer.swift in Sources */,
 				A10CF0000000000000000011 /* AppIconStampTests.swift in Sources */,

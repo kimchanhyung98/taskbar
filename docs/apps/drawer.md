@@ -20,10 +20,10 @@ sources:
     resource: taskbar 저장소의 App/Scenes/LauncherChip.swift
     title: 실행 아이콘의 기본 동작과 메뉴
   - id: launch-state
-    resource: taskbar 저장소의 App/Composition/AppComposition.swift 및 Core/Support/LaunchGateDecision.swift
+    resource: taskbar 저장소의 App/Composition/AppLaunchController.swift 및 App/Composition/AppComposition.swift 및 Core/Support/LaunchGateDecision.swift
     title: 실행 세션의 대기와 종료
   - id: launch-target
-    resource: taskbar 저장소의 Core/Support/AppLaunchTargetDecision.swift 및 Tests/Unit/AppLaunchTargetDecisionTests.swift
+    resource: taskbar 저장소의 App/Composition/AppLaunchController.swift 및 Core/Support/AppLaunchTargetDecision.swift 및 Tests/Unit/AppLaunchTargetDecisionTests.swift
     title: 실행할 앱 번들 선택과 OS 열기 설정
   - id: tests
     resource: taskbar 저장소의 Tests/Unit/DrawerOrderStoreTests.swift 및 DrawerAppDropTests.swift 및 DrawerClickAwayTests.swift 및 LaunchGateDecisionTests.swift
@@ -97,6 +97,10 @@ sources:
 빈 번들 ID이거나 후보 URL을 얻지 못하면 요청 거부·경고 로그 기록.[^launch-state]
 아이콘은 요청을 수락한 경우에만 왼쪽 클릭의 서랍 닫기 콜백 호출.[^launcher]
 
+공유 실행 컨트롤러에 설치 경로를 명시하면 해당 경로의 현재 `CFBundleIdentifier`가 요청과 일치해야 수락.[^launch-target]
+일치하면 그 경로를 사용하고, 메타데이터가 없거나 ID가 다르면 시스템 후보로 대체하지 않고 거부.[^launch-target]
+현재 서랍과 고정 아이콘은 경로를 지정하지 않으므로 아래 LaunchServices 선택 규칙 적용.[^launch-state]
+
 1. 전체 후보 뒤에 선호 후보를 추가하고 정규 경로 기준으로 첫 등장만 유지.
 2. 선호 후보가 다른 `.app` 내부에 없고 창 없음 선언도 없으면 선호 후보 선택.
 3. 그렇지 않으면 같은 조건을 갖춘 첫 전체 후보 선택.
@@ -106,6 +110,8 @@ sources:
 상위 경로 구성 요소의 확장자가 대소문자 구분 없이 `app`이면 내부 앱으로 판정.[^launch-target]
 창 없음 선언은 `LSUIElement` 또는 `LSBackgroundOnly`가 참인 경우.[^launch-state]
 참 값은 Bool·NSNumber의 참, 문자열의 대소문자 무관 `1`·`true`·`yes` 허용.[^launch-state]
+두 실행 경로 모두 창 없음 선언을 현재 디스크 메타데이터에서 읽으며 기존 `Bundle` 캐시에 의존하지 않음.[^launch-target]
+설치 경로를 명시한 경우에만 같은 메타데이터의 번들 ID를 요청과 대조. LaunchServices 후보에서는 번들 ID를 다시 검증하지 않음.[^launch-target]
 일반 실행에는 `createsNewApplicationInstance = false`, `allowsRunningApplicationSubstitution = false` 설정.[^launch-target]
 독립된 새 인스턴스 생성을 요청하지 않으며 선택한 앱 URL 대신 다른 실행 앱으로 대체하는 동작도 허용하지 않음.[^launch-target]
 
@@ -138,6 +144,7 @@ OS 완료 콜백에는 반환된 앱·프로세스 세대·명시적 오류 여�
 세션 해제 시 해당 재확인·시간 제한 작업을 취소하고 실행 대기 집합 갱신.[^launch-state]
 뒤늦은 콜백의 토큰이 현재 세션과 다르면 상태 변경 없이 무시.[^launch-state]
 런타임 정지 시 모든 세션과 예약 작업 제거.[^launch-state]
+`AppRuntime`은 스냅샷 조회와 실행 대기 집합 게시를 연결하고, `AppLaunchController`가 세션·콜백·예약 작업의 수명을 소유.[^launch-state]
 실패·프로세스 종료·시간 제한에 따른 해제는 실행 대기 종료이며 OS에서 새 창이 생성되었다는 보장은 아님.[^launch-state]
 
 이미 실행 완료된 비일반 앱의 다시 열기는 세션 없이 같은 URL에 OS 열기 요청만 전송.[^launch-state]
@@ -235,7 +242,8 @@ URL만 받은 경로의 번들 정보 읽기는 작업 큐에서 수행하고, �
 | `DrawerView` | 표시 자격, 실행 상태, 드래그 대상 투영 |
 | `DrawerAppDrop` | 외부 앱의 삽입 위치와 묶음 순서 판단 |
 | `DrawerClickAway` | 닫기 클릭과 드래그 구분 |
-| `AppRuntime`·`LaunchGateDecision` | 실행 요청, 중복 세션 차단, 대기 종료 판단 |
+| `AppRuntime` | 스냅샷 전달과 실행 대기 집합 게시 |
+| `AppLaunchController`·`LaunchGateDecision` | 실행 요청, 중복 세션 차단, 대기 종료 판단 |
 
 각 책임은 서랍 저장·표시·드롭·실행 구성에서 연결.[^drawer-storage][^drawer-view][^external-drop][^click-away][^launch-state]
 
@@ -245,6 +253,7 @@ URL만 받은 경로의 번들 정보 읽기는 작업 큐에서 수행하고, �
 - `DrawerAppDropTests`: 맨 앞·앱 앞뒤·맨 뒤 삽입, 중복 제거, 일반 파일 거부, 미리보기 위치 유지.[^tests]
 - `DrawerClickAwayTests`: 버튼·작업표시줄·바탕화면의 구분과 드래그 뒤 클릭 오인 방지.[^tests]
 - `LaunchGateDecisionTests`: 실제 창 등장, 실패, 프로세스 종료, 창 없는 앱, 시간 초과의 우선순위.[^tests]
+- `AppLaunchTargetDecisionTests`: 시스템 후보 선택과 OS 열기 설정, 임시 번들의 명시 경로·ID 불일치·메타데이터 교체 처리.[^launch-target]
 
 OS 앱 실행과 실제 드래그의 확인 범위는 [검증 기준](/docs/development/verification.md) 참조.
 
@@ -253,6 +262,6 @@ OS 앱 실행과 실제 드래그의 확인 범위는 [검증 기준](/docs/deve
 [^external-drop]: [DrawerAppDrop.swift](/Core/Support/DrawerAppDrop.swift), [PanelCoordinator+PanelSetup.swift](/App/Entry/PanelCoordinator+PanelSetup.swift), [DrawerAppDropReceiver.swift](/App/Scenes/DrawerAppDropReceiver.swift).
 [^click-away]: [DrawerClickAway.swift](/Core/Support/DrawerClickAway.swift).
 [^launcher]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).
-[^launch-state]: [AppComposition.swift](/App/Composition/AppComposition.swift), [LaunchGateDecision.swift](/Core/Support/LaunchGateDecision.swift).
-[^launch-target]: [AppLaunchTargetDecision.swift](/Core/Support/AppLaunchTargetDecision.swift), [AppLaunchTargetDecisionTests.swift](/Tests/Unit/AppLaunchTargetDecisionTests.swift).
+[^launch-state]: [AppLaunchController.swift](/App/Composition/AppLaunchController.swift), [AppComposition.swift](/App/Composition/AppComposition.swift), [LaunchGateDecision.swift](/Core/Support/LaunchGateDecision.swift).
+[^launch-target]: [AppLaunchController.swift](/App/Composition/AppLaunchController.swift), [AppLaunchTargetDecision.swift](/Core/Support/AppLaunchTargetDecision.swift), [AppLaunchTargetDecisionTests.swift](/Tests/Unit/AppLaunchTargetDecisionTests.swift).
 [^tests]: [DrawerOrderStoreTests.swift](/Tests/Unit/DrawerOrderStoreTests.swift), [DrawerAppDropTests.swift](/Tests/Unit/DrawerAppDropTests.swift), [DrawerClickAwayTests.swift](/Tests/Unit/DrawerClickAwayTests.swift), [LaunchGateDecisionTests.swift](/Tests/Unit/LaunchGateDecisionTests.swift).
