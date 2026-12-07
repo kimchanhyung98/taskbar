@@ -3,11 +3,6 @@ import XCTest
 
 @MainActor
 final class WindowPreviewPanelTests: XCTestCase {
-    /// WindowServer에 띄우지 않고 표시 중인 패널의 버튼 동작만 시험.
-    private final class TestPanel: NSPanel {
-        override var isVisible: Bool { true }
-    }
-
     func testOpenPreviewChangesMaterialAndCornersWithoutReplacingControls() {
         let content = WindowPreviewContent(
             frame: CGRect(x: 0, y: 0, width: 180, height: 36),
@@ -32,12 +27,17 @@ final class WindowPreviewPanelTests: XCTestCase {
     func testMouseReleaseMustHitTheSamePreviewButton() throws {
         let app = NSApplication.shared
         let frame = CGRect(x: 0, y: 0, width: 264, height: 192)
-        let panel = TestPanel(
+        let panel = NSPanel(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        panel.alphaValue = 0
+        defer {
+            panel.orderOut(nil)
+            panel.close()
+        }
         var opened = 0
         var closed = 0
         let content = WindowPreviewContent(
@@ -49,7 +49,9 @@ final class WindowPreviewPanelTests: XCTestCase {
             onHover: { _ in }
         )
         panel.contentView = content
+        panel.orderFront(nil)
         content.layoutSubtreeIfNeeded()
+        XCTAssertTrue(panel.isVisible)
         let buttons = content.subviews.compactMap { $0 as? NSButton }
         let body = try XCTUnwrap(buttons.first)
         let close = try XCTUnwrap(buttons.last)
