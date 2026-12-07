@@ -20,7 +20,7 @@ sources:
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 앱 | 89 | 75 | 37 | 1 | 0 | 0 | 202 |
-| 검사 | 37 | 72 | 31 | 1 | 100 | 2 | 243 |
+| 검사 | 38 | 72 | 31 | 1 | 100 | 2 | 244 |
 | WindowLab | 0 | 19 | 11 | 0 | 0 | 4 | 34 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
@@ -71,7 +71,6 @@ App/Entry/PanelCoordinator+Visibility.swift
 App/Entry/PanelCoordinator.swift
 App/Entry/SettingsWindowController.swift
 App/Entry/TaskbarScreenOrchestrator.swift
-App/Scenes/AppMenuFragments.swift
 App/Scenes/ChipBadgeView.swift
 App/Scenes/ChipView.swift
 App/Scenes/ContentView.swift
