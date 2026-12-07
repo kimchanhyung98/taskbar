@@ -27,7 +27,7 @@ final class TabFoldDecisionTests: XCTestCase {
         cg: CGWindowID,
         bounds: CGRect?,
         min: Bool = true,
-        onScreen: Bool = false,
+        onScreen: Bool? = false,
         shadow: Bool = false,
         placed: [TabFoldDecision.PlacedSeat]
     ) -> TabFoldDecision.Verdict {
@@ -84,6 +84,12 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     // MARK: - 洞 1：缩放后几何全过时 → 成员关系兜住
+
+    func testUnknownVisibilityDoesNotFoldMinimizedWindowsBySizeAlone() {
+        let moved = frame.offsetBy(dx: 300, dy: 0)
+        let candidate = verdict(cg: 240522, bounds: frame, onScreen: nil, placed: [seat(cg: 249469, bounds: moved)])
+        XCTAssertEqual(candidate, .newSeat)
+    }
 
     func testResizedWindowSplitsWithoutMembership() {
         // 缩放过的窗口：后台标签坐标和尺寸都过时 → 精确匹配、尺寸兜底双失败。

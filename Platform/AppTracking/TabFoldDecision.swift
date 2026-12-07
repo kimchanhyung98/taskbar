@@ -47,7 +47,7 @@ enum TabFoldDecision {
         candidateCgID: CGWindowID,
         candidateBounds: CGRect?,
         candidateIsMinimized: Bool,
-        candidateIsOnScreen: Bool,
+        candidateIsOnScreen: Bool?,
         candidateIsKnownShadow: Bool,
         placedSeats: [PlacedSeat],
         frameKey: (CGRect?) -> String?
@@ -76,7 +76,7 @@ enum TabFoldDecision {
         }
 
         // 4. 尺寸兜底：屏幕外（非活跃标签）+ 与某已放置的最小化座位宽高相同
-        if !candidateIsOnScreen, let sb = candidateBounds {
+        if candidateIsOnScreen == false, let sb = candidateBounds {
             let matches = placedSeats.filter { seat in
                 guard seat.isMinimized, let pb = seat.bounds else { return false }
                 return abs(pb.size.width - sb.size.width) < 3 && abs(pb.size.height - sb.size.height) < 3

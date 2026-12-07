@@ -103,6 +103,14 @@ final class CGSnapshotReuseDecisionTests: XCTestCase {
         )
     }
 
+    func testUnavailableProbeForcesFreshCaptureEvenIfCacheContainsNoVisibleWindow() {
+        XCTAssertEqual(
+            CGSnapshotReuseDecision.probeVerdict(probe: nil, cachedProbe: []),
+            .captureAndPrime(.probeUnavailable)
+        )
+        XCTAssertEqual(CGSnapshotReuseDecision.probeVerdict(probe: [], cachedProbe: []), .reuse)
+    }
+
     func testProbeChangeCaptures() {
         XCTAssertEqual(
             CGSnapshotReuseDecision.probeVerdict(probe: [1, 2], cachedProbe: [1, 2, 3]),

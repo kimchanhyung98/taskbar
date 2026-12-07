@@ -62,14 +62,14 @@ struct AppTrackerCGWindowSnapshot: Equatable {
         return parse(windowInfo, includeDiagnosticDetails: includeDiagnosticDetails)
     }
 
-    static func captureOnScreenWindowIDs() -> Set<CGWindowID> {
+    static func captureOnScreenWindowIDs() -> Set<CGWindowID>? {
         guard
             let windowInfo = CGWindowListCopyWindowInfo(
                 [.optionOnScreenOnly, .excludeDesktopElements],
                 kCGNullWindowID
             ) as? [[String: Any]]
         else {
-            return []
+            return nil
         }
         return layerZeroWindowIDs(in: windowInfo)
     }

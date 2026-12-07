@@ -188,6 +188,72 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         XCTAssertEqual(probe(tracker)?.nextProbeUptime, 1002)
     }
 
+    func testFailedCGKeepsMinimizedSeatAndTabHistoryWhileApplyingObservedAXTitle() async throws {
+        let (tracker, _) = makeTracker(playerMinimized: true)
+        var app = try XCTUnwrap(tracker.fixtureAppForTesting(pid: pid))
+        app.windowsByID[main]?.title = "Previous title"
+        app.windowsByID[main]?.formerCgIDs = [31]
+        app.windowsByID[player]?.formerCgIDs = [32]
+        app.shadowTabCgIDs = [31, 32]
+        tracker.installFixtureForTesting(app)
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [main])
+        let cache = AXElementCache.shared
+        cache.store(pid: pid, cgWindowID: player, element: AXUIElementCreateApplication(pid))
+        defer { cache.removeAll(pid: pid) }
+
+        tracker.runPeriodicBatchForTesting(cgSnapshot: .failed)
+        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
+
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowOrder, [main, player])
+        XCTAssertEqual(seat(tracker, main)?.title, "哔哩哔哩")
+        XCTAssertEqual(seat(tracker, main)?.formerCgIDs, [31])
+        XCTAssertEqual(seat(tracker, player)?.formerCgIDs, [32])
+        XCTAssertEqual(seat(tracker, player)?.token, app.windowsByID[player]?.token)
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.shadowTabCgIDs, [31, 32])
+        XCTAssertNotNil(cache.element(pid: pid, cgWindowID: player))
+        XCTAssertEqual(
+            tracker.resolveFailedWindowMove(pid: pid, cgWindowID: main, target: "B", previous: "A"),
+            .rolledBack
+        )
+
+        tracker.runPeriodicBatchForTesting(cgSnapshot: .parse([]))
+        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
+
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowOrder, [main])
+        XCTAssertEqual(seat(tracker, main)?.formerCgIDs, [])
+        if AXElementCache.isEnabled { XCTAssertNil(cache.element(pid: pid, cgWindowID: player)) }
+    }
+
+    func testFailedOnScreenQueryKeepsLastKnownVisibilityOnlyWithinCurrentLifecycle() throws {
+        let (tracker, _) = makeTracker(onScreenWindowIDsProvider: { nil })
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [main])
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: nil)
+        XCTAssertEqual(
+            tracker.resolveFailedWindowMove(pid: pid, cgWindowID: main, target: "B", previous: "A"),
+            .rolledBack
+        )
+
+        let app = try XCTUnwrap(tracker.fixtureAppForTesting(pid: pid))
+        tracker.stop()
+        tracker.installFixtureForTesting(app)
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: nil)
+        XCTAssertEqual(
+            tracker.resolveFailedWindowMove(pid: pid, cgWindowID: main, target: "B", previous: "A"),
+            .pinnedToTarget
+        )
+    }
+
+    func testFailedCGAndEmptyAXKeepAllSeatsUntilConfirmedEmptyCG() async {
+        let (tracker, _) = makeTracker(reader: FixedReader(.success([])))
+        tracker.runPeriodicBatchForTesting(cgSnapshot: .failed)
+        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowOrder, [main, player])
+
+        tracker.runPeriodicBatchForTesting(cgSnapshot: .parse([]))
+        await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pid) }
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowOrder, [])
+    }
+
     // MARK: - Fixtures
 
     private func makeTracker(
@@ -195,7 +261,8 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         subscribed: Bool = true,
         playerMinimized: Bool = false,
         prober: FakeProber = FakeProber(element: .dead, spaces: [1]),
-        reader: FixedReader? = nil
+        reader: FixedReader? = nil,
+        onScreenWindowIDsProvider: @escaping @Sendable () -> Set<CGWindowID>? = { [] }
     ) -> (AppTracker, Clock) {
         let clock = Clock(1000)
         let snapshot = cg(onScreen: [main])
@@ -203,6 +270,7 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
             reader: reader ?? FixedReader(.success([axWindow(main)])),
             processProvider: FixedProcessProvider(),
             cgSnapshotProvider: { snapshot },
+            onScreenWindowIDsProvider: onScreenWindowIDsProvider,
             eventAXAsyncEnabled: true,
             absentSeatReleaseEnabled: enabled,
             absentSeatProber: prober,
@@ -332,12 +400,15 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
 
     private func waitUntil(
         timeoutNanoseconds: UInt64 = 2_000_000_000,
+        file: StaticString = #filePath,
+        line: UInt = #line,
         _ condition: @escaping @MainActor () -> Bool
     ) async {
         let start = DispatchTime.now().uptimeNanoseconds
         while !condition(), DispatchTime.now().uptimeNanoseconds - start < timeoutNanoseconds {
             try? await Task.sleep(nanoseconds: 1_000_000)
         }
+        XCTAssertTrue(condition(), "비동기 조건 대기 시간 초과", file: file, line: line)
     }
 }
 
