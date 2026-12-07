@@ -110,7 +110,8 @@ sources:
 상위 경로 구성 요소의 확장자가 대소문자 구분 없이 `app`이면 내부 앱으로 판정.[^launch-target]
 창 없음 선언은 `LSUIElement` 또는 `LSBackgroundOnly`가 참인 경우.[^launch-state]
 참 값은 Bool·NSNumber의 참, 문자열의 대소문자 무관 `1`·`true`·`yes` 허용.[^launch-state]
-번들 ID와 창 없음 선언은 현재 디스크 메타데이터를 읽으므로 같은 경로에 앱이 교체되어도 기존 `Bundle` 캐시에 의존하지 않음.[^launch-target]
+두 실행 경로 모두 창 없음 선언을 현재 디스크 메타데이터에서 읽으며 기존 `Bundle` 캐시에 의존하지 않음.[^launch-target]
+설치 경로를 명시한 경우에만 같은 메타데이터의 번들 ID를 요청과 대조. LaunchServices 후보에서는 번들 ID를 다시 검증하지 않음.[^launch-target]
 일반 실행에는 `createsNewApplicationInstance = false`, `allowsRunningApplicationSubstitution = false` 설정.[^launch-target]
 독립된 새 인스턴스 생성을 요청하지 않으며 선택한 앱 URL 대신 다른 실행 앱으로 대체하는 동작도 허용하지 않음.[^launch-target]
 

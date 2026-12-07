@@ -399,9 +399,9 @@ final class AppLaunchController {
         }
     }
 
-    /// 현재 번들 메타데이터의 불리언·숫자·문자열 값을 읽어 창 없는 앱 선언 판정.
-    private static func bundleDeclaresNoWindow(at appURL: URL) -> Bool {
-        guard let info = CFBundleCopyInfoDictionaryInDirectory(appURL as CFURL) as? [String: Any] else { return false }
+    /// 조회한 번들 메타데이터의 불리언·숫자·문자열 값으로 창 없는 앱 선언 판정.
+    private static func bundleDeclaresNoWindow(in info: [String: Any]?) -> Bool {
+        guard let info else { return false }
         func boolValue(_ key: String) -> Bool {
             if let value = info[key] as? Bool { return value }
             if let value = info[key] as? NSNumber { return value.boolValue }
@@ -419,19 +419,23 @@ final class AppLaunchController {
         if let preferredURL {
             let info = CFBundleCopyInfoDictionaryInDirectory(preferredURL as CFURL) as? [String: Any]
             guard info?["CFBundleIdentifier"] as? String == bundleID else { return nil }
-            return .init(url: preferredURL, declaresNoWindow: bundleDeclaresNoWindow(at: preferredURL))
+            return .init(url: preferredURL, declaresNoWindow: bundleDeclaresNoWindow(in: info))
         }
         let workspace = NSWorkspace.shared
         let preferred = workspace.urlForApplication(withBundleIdentifier: bundleID).map {
             AppLaunchTargetDecision.Candidate(
                 url: $0,
-                declaresNoWindow: bundleDeclaresNoWindow(at: $0)
+                declaresNoWindow: bundleDeclaresNoWindow(
+                    in: CFBundleCopyInfoDictionaryInDirectory($0 as CFURL) as? [String: Any]
+                )
             )
         }
         let candidates = workspace.urlsForApplications(withBundleIdentifier: bundleID).map {
             AppLaunchTargetDecision.Candidate(
                 url: $0,
-                declaresNoWindow: bundleDeclaresNoWindow(at: $0)
+                declaresNoWindow: bundleDeclaresNoWindow(
+                    in: CFBundleCopyInfoDictionaryInDirectory($0 as CFURL) as? [String: Any]
+                )
             )
         }
         return AppLaunchTargetDecision.select(
