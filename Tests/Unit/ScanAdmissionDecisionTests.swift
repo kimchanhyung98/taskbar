@@ -78,7 +78,9 @@ final class ScanAdmissionDecisionTests: XCTestCase {
 
         let empty = ScanAdmissionDecision.prepare(rawWindows: [FakeWindow](), isEligible: isEligible)
         XCTAssertFalse(empty.readFailed)
-        XCTAssertEqual(verdict(empty), .skipNoEligible)
+        XCTAssertEqual(verdict(empty), .admit)
+        XCTAssertEqual(verdict(empty, isRegularNonSelf: false), .skipNotRegular)
+        XCTAssertEqual(verdict(empty, isTerminated: true), .skipTerminated)
     }
 
     // MARK: - 进程代际（pid 复用）
