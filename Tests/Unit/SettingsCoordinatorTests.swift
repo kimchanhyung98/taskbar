@@ -732,13 +732,112 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(registered.last, .edgeAutoHideMode)
     }
 
+    func testStartMenuShortcutAddsChangesAndRemovesWithoutRegisteringADefault() throws {
+        let store = makeStore()
+        var registered: [GlobalHotKeyShortcut?] = []
+        let coordinator = makeCoordinator(
+            store: store,
+            startMenuHotKeys: {
+                registered.append($0)
+                return .registered
+            }
+        )
+        XCTAssertTrue(registered.isEmpty)
+        let first = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        let second = StoredHotKeyShortcut(keyCode: 37, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘L")
+
+        try coordinator.applyStartMenuShortcut(first).get()
+        try coordinator.applyStartMenuShortcut(second).get()
+        XCTAssertEqual(store.startMenuShortcut, second)
+        try coordinator.applyStartMenuShortcut(nil).get()
+
+        XCTAssertNil(store.startMenuShortcut)
+        XCTAssertEqual(
+            registered,
+            [GlobalHotKeyShortcut(startMenu: first), GlobalHotKeyShortcut(startMenu: second), nil]
+        )
+        XCTAssertNil(store.edgeToggleShortcut)
+    }
+
+    func testStartMenuShortcutRejectsInvalidInputAndKeepsPreviousOnRegistrationFailure() {
+        let store = makeStore()
+        let previous = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        store.setStartMenuShortcut(previous)
+        var calls = 0
+        let coordinator = makeCoordinator(
+            store: store,
+            startMenuHotKeys: { _ in
+                calls += 1
+                return .registrationFailed(-9878)
+            }
+        )
+        XCTAssertThrowsError(
+            try coordinator.applyStartMenuShortcut(StoredHotKeyShortcut(keyCode: 0, carbonModifiers: 0, glyphs: "A"))
+                .get()
+        ) { XCTAssertEqual($0 as? HotKeyChangeError, .rejected(.missingPrimaryModifier)) }
+        XCTAssertEqual(calls, 0)
+        let next = StoredHotKeyShortcut(keyCode: 37, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘L")
+        XCTAssertThrowsError(try coordinator.applyStartMenuShortcut(next).get()) {
+            XCTAssertEqual($0 as? HotKeyChangeError, .registrationFailed)
+        }
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(store.startMenuShortcut, previous)
+    }
+
+    func testStartMenuAndAutoHideShortcutsRejectEachOthersCombinationsBeforeRegistration() throws {
+        let store = makeStore()
+        var edgeCalls = 0
+        var startCalls = 0
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { _ in
+                edgeCalls += 1
+                return .registered
+            },
+            startMenuHotKeys: { _ in
+                startCalls += 1
+                return .registered
+            }
+        )
+        let edgeDefault = GlobalHotKeyShortcut.edgeAutoHideMode
+        let sameDefault = StoredHotKeyShortcut(
+            keyCode: edgeDefault.keyCode,
+            carbonModifiers: edgeDefault.carbonModifiers,
+            glyphs: "different display text"
+        )
+        XCTAssertThrowsError(try coordinator.applyStartMenuShortcut(sameDefault).get()) {
+            XCTAssertEqual($0 as? HotKeyChangeError, .conflictsWithTaskbarAction)
+        }
+        XCTAssertEqual(startCalls, 0)
+
+        let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        try coordinator.applyStartMenuShortcut(custom).get()
+        XCTAssertThrowsError(try coordinator.applyEdgeToggleShortcut(custom).get()) {
+            XCTAssertEqual($0 as? HotKeyChangeError, .conflictsWithTaskbarAction)
+        }
+        XCTAssertEqual(edgeCalls, 0)
+        try coordinator.applyStartMenuShortcut(nil).get()
+        try coordinator.applyEdgeToggleShortcut(custom).get()
+        XCTAssertThrowsError(try coordinator.applyStartMenuShortcut(custom).get()) {
+            XCTAssertEqual($0 as? HotKeyChangeError, .conflictsWithTaskbarAction)
+        }
+        XCTAssertEqual(startCalls, 2)
+
+        try coordinator.applyStartMenuShortcut(sameDefault).get()
+        XCTAssertThrowsError(try coordinator.applyEdgeToggleShortcut(nil).get()) {
+            XCTAssertEqual($0 as? HotKeyChangeError, .conflictsWithTaskbarAction)
+        }
+        XCTAssertEqual(edgeCalls, 1)
+    }
+
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
         recent: RecentAppStore? = nil,
         launch: LaunchServiceStub? = nil,
         native: NativeDockPreferencesServicing? = nil,
         updates: UpdateControlStub? = nil,
-        hotKeys: ((GlobalHotKeyShortcut) -> GlobalHotKeyMonitor.RegistrationStatus)? = nil
+        hotKeys: ((GlobalHotKeyShortcut) -> GlobalHotKeyMonitor.RegistrationStatus)? = nil,
+        startMenuHotKeys: ((GlobalHotKeyShortcut?) -> GlobalHotKeyMonitor.RegistrationStatus)? = nil
     ) -> SettingsCoordinator {
         SettingsCoordinator(
             store: store ?? makeStore(),
@@ -746,7 +845,8 @@ final class SettingsCoordinatorTests: XCTestCase {
             launchAtLoginService: launch ?? LaunchServiceStub(state: .off),
             nativeDockPreferencesService: native ?? NativeDockServiceStub(),
             updateService: updates ?? UpdateControlStub(),
-            hotKeyRegistrar: hotKeys ?? { _ in .registered }
+            hotKeyRegistrar: hotKeys ?? { _ in .registered },
+            startMenuHotKeyRegistrar: startMenuHotKeys ?? { _ in .registered }
         )
     }
 

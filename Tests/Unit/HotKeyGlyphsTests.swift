@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import XCTest
 
@@ -45,5 +46,93 @@ final class HotKeyGlyphsTests: XCTestCase {
         XCTAssertNil(
             HotKeyGlyphs.display(keyCode: 9999, carbonModifiers: UInt32(cmdKey), charactersIgnoringModifiers: nil)
         )
+    }
+
+    @MainActor
+    func testRecorderRestoresHotKeysBeforeApplyingTheNewShortcut() {
+        let (window, recorder) = makeRecorderWindow()
+        defer { window.close() }
+        var events: [String] = []
+        recorder.onRecordingChange = { events.append($0 ? "begin" : "end") }
+        recorder.onRecord = {
+            XCTAssertEqual($0.keyCode, UInt32(kVK_ANSI_K))
+            XCTAssertEqual($0.carbonModifiers, UInt32(cmdKey | controlKey))
+            events.append("record")
+        }
+        XCTAssertTrue(window.makeFirstResponder(recorder))
+
+        XCTAssertTrue(
+            recorder.performKeyEquivalent(
+                with: keyEvent(code: kVK_ANSI_K, characters: "k", modifiers: [.command, .control])
+            )
+        )
+
+        XCTAssertEqual(events, ["begin", "end", "record"])
+        window.makeFirstResponder(nil)
+        XCTAssertEqual(events, ["begin", "end", "record"])
+    }
+
+    @MainActor
+    func testRecorderEscapeAndWindowDeactivationCancelWithoutSaving() {
+        let (window, recorder) = makeRecorderWindow()
+        defer { window.close() }
+        var recording: [Bool] = []
+        recorder.onRecordingChange = { recording.append($0) }
+        recorder.onRecord = { _ in XCTFail("cancel must not save a shortcut") }
+        XCTAssertTrue(window.makeFirstResponder(recorder))
+        recorder.keyDown(with: keyEvent(code: kVK_Escape, characters: "\u{1b}"))
+        XCTAssertEqual(recording, [true, false])
+
+        XCTAssertTrue(window.makeFirstResponder(recorder))
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        XCTAssertEqual(recording, [true, false, true, false])
+    }
+
+    @MainActor
+    func testRemovingRecorderRestoresHotKeysWithoutSaving() {
+        let (window, recorder) = makeRecorderWindow()
+        defer { window.close() }
+        var recording: [Bool] = []
+        recorder.onRecordingChange = { recording.append($0) }
+        recorder.onRecord = { _ in XCTFail("removing the recorder must cancel") }
+        XCTAssertTrue(window.makeFirstResponder(recorder))
+
+        window.contentView = nil
+
+        XCTAssertEqual(recording, [true, false])
+    }
+
+    @MainActor
+    private func makeRecorderWindow() -> (NSWindow, HotKeyRecorderNSView) {
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 60),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let recorder = HotKeyRecorderNSView(frame: .zero)
+        window.contentView = recorder
+        return (window, recorder)
+    }
+
+    private func keyEvent(
+        code: Int,
+        characters: String,
+        modifiers: NSEvent.ModifierFlags = []
+    ) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: UInt16(code)
+        )!
     }
 }

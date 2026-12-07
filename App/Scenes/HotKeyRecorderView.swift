@@ -14,12 +14,14 @@ struct HotKeyRecorder: NSViewRepresentable {
     let onRecord: (StoredHotKeyShortcut) -> Void
     /// 主键不可展示（表里没有的功能键等）时报给上层弹提示。
     let onRejectKey: () -> Void
+    var onRecordingChange: (Bool) -> Void = { _ in }
 
     func makeNSView(context: Context) -> HotKeyRecorderNSView {
         let view = HotKeyRecorderNSView()
         view.idleGlyphs = currentGlyphs
         view.onRecord = onRecord
         view.onRejectKey = onRejectKey
+        view.onRecordingChange = onRecordingChange
         return view
     }
 
@@ -27,6 +29,7 @@ struct HotKeyRecorder: NSViewRepresentable {
         view.idleGlyphs = currentGlyphs
         view.onRecord = onRecord
         view.onRejectKey = onRejectKey
+        view.onRecordingChange = onRecordingChange
     }
 }
 
@@ -36,9 +39,11 @@ final class HotKeyRecorderNSView: NSView {
     }
     var onRecord: ((StoredHotKeyShortcut) -> Void)?
     var onRejectKey: (() -> Void)?
+    var onRecordingChange: ((Bool) -> Void)?
 
     private let label = NSTextField(labelWithString: "")
     private var isRecording = false
+    private var windowObserver: NSObjectProtocol?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -76,7 +81,9 @@ final class HotKeyRecorderNSView: NSView {
     }
 
     override func becomeFirstResponder() -> Bool {
+        guard !isRecording else { return true }
         isRecording = true
+        onRecordingChange?(true)
         showPrompt()
         refreshChrome()
         return true
@@ -85,6 +92,31 @@ final class HotKeyRecorderNSView: NSView {
     override func resignFirstResponder() -> Bool {
         endRecording()
         return true
+    }
+
+    /// 설정 탭 전환·창 닫기 때도 임시 해제한 전역 단축키 복원.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { endRecording() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
+        windowObserver = nil
+        guard let window else { return }
+        windowObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.isRecording else { return }
+            self.window?.makeFirstResponder(nil)
+        }
+    }
+
+    deinit {
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
     }
 
     override func flagsChanged(with event: NSEvent) {
@@ -144,6 +176,7 @@ final class HotKeyRecorderNSView: NSView {
         isRecording = false
         label.stringValue = idleGlyphs
         refreshChrome()
+        onRecordingChange?(false)
     }
 
     private func showPrompt() {

@@ -119,6 +119,7 @@ final class AppSettingsStore: ObservableObject {
     /// 自定义显隐任务条快捷键；nil = 默认 ⌥⇧⌘D。**只由 `SettingsCoordinator.applyEdgeToggleShortcut`
     /// 在注册成功后写入**——先落盘再注册失败会让存的键和实际生效的键分家。
     @Published private(set) var edgeToggleShortcut: StoredHotKeyShortcut?
+    @Published private(set) var startMenuShortcut: StoredHotKeyShortcut?
     /// See `AppearanceMode`. Missing or unrecognised stored value = `system`.
     @Published private(set) var appearanceMode: AppearanceMode
     /// 任务条显示位置。默认 `.followMouse` = 现状（底边停留切屏）；`.pinned` 固定到某屏。
@@ -209,6 +210,7 @@ final class AppSettingsStore: ObservableObject {
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
         // 有意不 register：缺键即 nil = 默认 ⌥⇧⌘D；坏数据（手改过、类型不对）也回落 nil。
         edgeToggleShortcut = Self.storedHotKeyShortcut(defaults.dictionary(forKey: Keys.edgeToggleShortcut))
+        startMenuShortcut = Self.storedHotKeyShortcut(defaults.dictionary(forKey: Keys.startMenuShortcut))
         // Read only, never written back here: a missing key keeps meaning "follow the system".
         appearanceMode = AppearanceMode(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .default
         // 有意不 register：缺键即 followMouse = 现状行为，老用户升级无感。
@@ -330,6 +332,24 @@ final class AppSettingsStore: ObservableObject {
                 "glyphs": value.glyphs,
             ],
             forKey: Keys.edgeToggleShortcut
+        )
+    }
+
+    /// 기본 단축키는 등록하지 않으며 해제할 때 저장 키도 제거.
+    func setStartMenuShortcut(_ value: StoredHotKeyShortcut?) {
+        guard startMenuShortcut != value else { return }
+        startMenuShortcut = value
+        guard let value else {
+            defaults.removeObject(forKey: Keys.startMenuShortcut)
+            return
+        }
+        defaults.set(
+            [
+                "keyCode": Int(value.keyCode),
+                "modifiers": Int(value.carbonModifiers),
+                "glyphs": value.glyphs,
+            ],
+            forKey: Keys.startMenuShortcut
         )
     }
 
@@ -518,12 +538,12 @@ final class AppSettingsStore: ObservableObject {
     private static func storedHotKeyShortcut(_ dict: [String: Any]?) -> StoredHotKeyShortcut? {
         guard let dict,
             let keyCode = dict["keyCode"] as? Int, keyCode >= 0, keyCode <= 0xFFFF,
-            let modifiers = dict["modifiers"] as? Int, modifiers >= 0,
+            let rawModifiers = dict["modifiers"] as? Int, let modifiers = UInt32(exactly: rawModifiers),
             let glyphs = dict["glyphs"] as? String, !glyphs.isEmpty
         else { return nil }
         return StoredHotKeyShortcut(
             keyCode: UInt32(keyCode),
-            carbonModifiers: UInt32(modifiers),
+            carbonModifiers: modifiers,
             glyphs: glyphs
         )
     }
@@ -753,6 +773,7 @@ private enum Keys {
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
     /// 自定义显隐快捷键（字典：keyCode / modifiers / glyphs）。缺键 = 默认 ⌥⇧⌘D。
     static let edgeToggleShortcut = "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
+    static let startMenuShortcut = "io.github.kimchanhyung98.taskbar.hotKey.startMenu"
     /// 작업표시줄 배치. 이전 displayMode 키는 읽지 않으며, 누락은 followMouse로 처리.
     static let taskbarScreenMode = "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"
     static let displayButtonScope = "io.github.kimchanhyung98.taskbar.taskbarScreen.buttonScope"

@@ -52,8 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateService: updateService,
         // 改键的真实注册入口。临时副本没有 monitor（也进不了设置窗口），兜底报失败。
         hotKeyRegistrar: { [weak self] shortcut in
-            self?.edgeToggleHotKey?.update(shortcut: shortcut) ?? .monitorUnavailable
-        }
+            guard let self, !self.hotKeysReleased, !self.isRecordingHotKey else { return .monitorUnavailable }
+            return self.edgeToggleHotKey?.update(shortcut: shortcut) ?? .monitorUnavailable
+        },
+        startMenuHotKeyRegistrar: { [weak self] in self?.updateStartMenuHotKey($0) ?? .monitorUnavailable },
+        hotKeyRecordingChanged: { [weak self] in self?.setHotKeyRecording($0) }
     )
     private lazy var settingsWindowController = SettingsWindowController(
         store: settingsStore,
@@ -79,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 常驻切换全局快捷键。回调只切设置（经 settingsStore），不经过 panelCoordinator——
     /// 后者在权限引导完成前是 nil，settingsStore 从 AppDelegate 构造起即存在。
     private var edgeToggleHotKey: GlobalHotKeyMonitor?
+    private var startMenuHotKey: GlobalHotKeyMonitor?
+    private var hotKeysReleased = false
+    private var isRecordingHotKey = false
     private var terminationTask: Task<Void, Never>?
     private var debugWindow: NSWindow?
     /// 只在 `DOCK_HOVER_TRACE=1` 时存在，见 `startMainLoopStallProbeIfTracing`。
@@ -214,6 +220,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     .warning("常驻切换全局快捷键注册失败：\(String(describing: hotKeyStatus), privacy: .public)，本次启动不重试")
             }
 
+            if let stored = settingsStore.startMenuShortcut,
+                case .failure(let error) = settingsCoordinator.applyStartMenuShortcut(stored)
+            {
+                Logger(subsystem: TaskbarIdentity.bundleID, category: "hotkey")
+                    .warning("시작 메뉴 단축키 등록 실패: \(String(describing: error), privacy: .public)")
+            }
+
             _ = statusMenuController
 
             // 自动更新只在正常安装的副本上跑。挂载在 DMG 里的临时副本更新自己毫无意义
@@ -297,7 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateNow
         }
         // 창 복원을 기다리는 동안에도 이벤트 루프는 동작하므로 단축키 입력과 권한 복구 작업을 먼저 중단.
-        edgeToggleHotKey?.stop()
+        releaseHotKey()
         permissionCoordinator?.terminationRequested()
 
         guard terminationTask == nil else { return .terminateLater }
@@ -326,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         IssueLog.shared.flush()
-        edgeToggleHotKey?.stop()
+        releaseHotKey()
         permissionCoordinator?.terminationRequested()
         windowLiftAvoidanceController?.stop()
         // 私有空间进程一死 WindowServer 自会回收，这里只是不留垃圾空间。
@@ -722,9 +735,47 @@ extension AppDelegate: PermissionEffectHandler {
         NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications", isDirectory: true))
     }
 
-    func releaseHotKey() { edgeToggleHotKey?.stop() }
+    func releaseHotKey() {
+        hotKeysReleased = true
+        edgeToggleHotKey?.stop()
+        startMenuHotKey?.stop()
+    }
 
-    func registerHotKey() { _ = edgeToggleHotKey?.start() }
+    func registerHotKey() {
+        hotKeysReleased = false
+        guard !isRecordingHotKey else { return }
+        _ = edgeToggleHotKey?.start()
+        _ = startMenuHotKey?.start()
+    }
+
+    /// 기록 종료 시 현재 모니터의 조합을 복원하며 권한 복구·종료 중에는 재등록하지 않음.
+    private func setHotKeyRecording(_ isRecording: Bool) {
+        isRecordingHotKey = isRecording
+        if isRecording {
+            edgeToggleHotKey?.stop()
+            startMenuHotKey?.stop()
+        } else if !hotKeysReleased {
+            _ = edgeToggleHotKey?.start()
+            _ = startMenuHotKey?.start()
+        }
+    }
+
+    /// 설정이 없는 동안은 모니터도 만들지 않고, 등록에 성공한 시작 메뉴 조합만 유지.
+    private func updateStartMenuHotKey(_ shortcut: GlobalHotKeyShortcut?) -> GlobalHotKeyMonitor.RegistrationStatus {
+        guard let shortcut else {
+            startMenuHotKey?.stop()
+            startMenuHotKey = nil
+            return .registered
+        }
+        guard edgeToggleHotKey != nil, !hotKeysReleased, !isRecordingHotKey else { return .monitorUnavailable }
+        if let startMenuHotKey { return startMenuHotKey.update(shortcut: shortcut) }
+        let monitor = GlobalHotKeyMonitor(shortcut: shortcut) { [weak self] in
+            self?.panelCoordinator?.toggleStartMenu()
+        }
+        let status = monitor.start()
+        if status == .registered { startMenuHotKey = monitor }
+        return status
+    }
 
     func terminateSelf() { NSApp.terminate(nil) }
 

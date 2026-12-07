@@ -122,6 +122,11 @@ struct SettingsWindowContent: View {
                             Spacer(minLength: 12)
                             hotKeyControls
                         }
+                        HStack {
+                            Text("Open Start menu")
+                            Spacer(minLength: 12)
+                            startMenuHotKeyControls
+                        }
                     } header: {
                         Text("Keyboard Shortcuts")
                     }
@@ -181,6 +186,12 @@ struct SettingsWindowContent: View {
                             Text("Show/hide taskbar")
                         } control: {
                             hotKeyControls
+                        }
+                        Divider().opacity(0.5)
+                        groupRow {
+                            Text("Open Start menu")
+                        } control: {
+                            startMenuHotKeyControls
                         }
                     }
                 }
@@ -647,7 +658,30 @@ struct SettingsWindowContent: View {
                         title: String(localized: "Can’t Use This Shortcut"),
                         message: String(localized: "This key can’t be used as the shortcut key.")
                     )
-                }
+                },
+                onRecordingChange: coordinator.setHotKeyRecording
+            )
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private var startMenuHotKeyControls: some View {
+        HStack(spacing: 10) {
+            if store.startMenuShortcut != nil {
+                Button("Remove Shortcut") { applyStartMenuShortcut(nil) }
+            }
+            HotKeyRecorder(
+                currentGlyphs: store.startMenuShortcut?.glyphs
+                    ?? String(localized: "Not set"),
+                onRecord: { applyStartMenuShortcut($0) },
+                onRejectKey: {
+                    presentedAlert = SettingsAlert(
+                        title: String(localized: "Can’t Use This Shortcut"),
+                        message: String(localized: "This key can’t be used as the shortcut key.")
+                    )
+                },
+                onRecordingChange: coordinator.setHotKeyRecording
             )
             .fixedSize()
         }
@@ -726,6 +760,12 @@ struct SettingsWindowContent: View {
                 hotKeyError: error,
                 attemptedGlyphs: stored?.glyphs ?? GlobalHotKeyShortcut.edgeAutoHideMode.displayGlyphs
             )
+        }
+    }
+
+    private func applyStartMenuShortcut(_ stored: StoredHotKeyShortcut?) {
+        if case .failure(let error) = coordinator.applyStartMenuShortcut(stored) {
+            presentedAlert = SettingsAlert(hotKeyError: error, attemptedGlyphs: stored?.glyphs ?? "")
         }
     }
 
@@ -958,6 +998,11 @@ private struct SettingsAlert: Identifiable {
             self.init(
                 title: String(localized: "Can’t Use This Shortcut"),
                 message: String(localized: "Escape and Delete can’t be the key.")
+            )
+        case .conflictsWithTaskbarAction:
+            self.init(
+                title: String(localized: "Can’t Use This Shortcut"),
+                message: String(localized: "This shortcut is already used by another Taskbar action.")
             )
         case .registrationFailed:
             self.init(

@@ -319,6 +319,7 @@
 		F1A0000000000000000000B1 /* HotKeyGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000B0 /* HotKeyGlyphs.swift */; };
 		F1A0000000000000000000B2 /* HotKeyGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000B0 /* HotKeyGlyphs.swift */; };
 		F1A0000000000000000000C1 /* HotKeyRecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000C0 /* HotKeyRecorderView.swift */; };
+		A8DFB468CCC548F2AA5CF73F /* HotKeyRecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000C0 /* HotKeyRecorderView.swift */; };
 		F1A0000000000000000000D1 /* HotKeyShortcutValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000D0 /* HotKeyShortcutValidationTests.swift */; };
 		F1A0000000000000000000E1 /* HotKeyGlyphsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0000000000000000000E0 /* HotKeyGlyphsTests.swift */; };
 		A00000000000000000009F11 /* GlobalHotKeyMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009F10 /* GlobalHotKeyMonitorTests.swift */; };
@@ -1690,6 +1691,7 @@
 				A00000000000000000009F02 /* GlobalHotKeyMonitor.swift in Sources */,
 				F1A0000000000000000000A2 /* HotKeyShortcutValidation.swift in Sources */,
 				F1A0000000000000000000B2 /* HotKeyGlyphs.swift in Sources */,
+				A8DFB468CCC548F2AA5CF73F /* HotKeyRecorderView.swift in Sources */,
 				F1C0000000000000000000A2 /* WindowListMenuPlan.swift in Sources */,
 				F1F0000000000000000000A2 /* AppLanguageOption.swift in Sources */,
 				F3A0000000000000000000A2 /* DiagnosticReport.swift in Sources */,
