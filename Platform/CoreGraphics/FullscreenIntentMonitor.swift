@@ -12,7 +12,7 @@ import os.lock
 /// （`PanelCoordinator` 的「常驻所有桌面」成员资格修复是第二个消费者，故不再是 private。）
 enum ManagedSpaceLayoutReader {
     private typealias MainConnectionIDFn = @convention(c) () -> Int32
-    private typealias CopySpacesFn = @convention(c) (Int32) -> CFArray?
+    private typealias CopySpacesFn = @convention(c) (Int32) -> Unmanaged<CFArray>?
 
     private static let symbols: (cid: Int32, copy: CopySpacesFn)? = {
         guard
@@ -42,7 +42,7 @@ enum ManagedSpaceLayoutReader {
 
     static func layout(forDisplayUUID uuid: String) -> SpaceLayoutSnapshot? {
         guard let symbols,
-            let displays = symbols.copy(symbols.cid) as? [[String: Any]]
+            let displays = symbols.copy(symbols.cid)?.takeRetainedValue() as? [[String: Any]]
         else { return nil }
         for display in displays {
             guard display["Display Identifier"] as? String == uuid,
@@ -69,6 +69,22 @@ enum ManagedSpaceLayoutReader {
         return nil
     }
 
+    static func currentSpaceIDsByDisplay(connectedUUIDs: Set<String>, separateSpaces: Bool) -> [String: Int] {
+        guard let symbols,
+            let displays = symbols.copy(symbols.cid)?.takeRetainedValue() as? [[String: Any]]
+        else { return [:] }
+        var result: [String: Int] = [:]
+        for display in displays {
+            guard let current = display["Current Space"] as? [String: Any], let id = spaceID(current) else { continue }
+            let identifier = display["Display Identifier"] as? String
+            if displays.count == 1 && (!separateSpaces || (identifier == "Main" && connectedUUIDs.count == 1)) {
+                return Dictionary(uniqueKeysWithValues: connectedUUIDs.map { ($0, id) })
+            }
+            if let identifier, connectedUUIDs.contains(identifier) { result[identifier] = id }
+        }
+        return result
+    }
+
     private static func spaceID(_ dict: [String: Any]) -> Int? {
         (dict["ManagedSpaceID"] as? Int) ?? (dict["id64"] as? Int)
     }
@@ -82,7 +98,7 @@ enum ManagedSpaceLayoutReader {
 /// 与空间切换时调，不在事件路径上。
 enum WindowSpaceMembershipReader {
     private typealias MainConnectionIDFn = @convention(c) () -> Int32
-    private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> CFArray?
+    private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
 
     private static let symbols: (cid: Int32, copy: CopySpacesForWindowsFn)? = {
         guard
@@ -106,7 +122,7 @@ enum WindowSpaceMembershipReader {
                 symbols.cid,
                 0x7,
                 [NSNumber(value: windowNumber)] as CFArray
-            ) as? [NSNumber]
+            )?.takeRetainedValue() as? [NSNumber]
         else { return nil }
         return raw.map(\.intValue)
     }

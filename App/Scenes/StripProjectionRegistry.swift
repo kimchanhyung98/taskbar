@@ -48,6 +48,7 @@ final class StripProjectionRegistry {
     /// 표시 목록에서 제외된 창의 사유를 화면·데스크톱·앱 대표 항목 순서로 판별.
     static func exclusion(token: String, cgID: UInt32, bundleID: String?, in projection: StripProjection) -> String {
         if projection.otherDisplayIDs.contains(token) { return "otherDisplay" }
+        if projection.otherDesktopIDs.contains(token) { return "otherDesktop" }
         if projection.snapshotItems.contains(where: { $0.bundleIdentifier == bundleID && $0.isAppLevelFallback }) {
             return "appLevelFallback"
         }

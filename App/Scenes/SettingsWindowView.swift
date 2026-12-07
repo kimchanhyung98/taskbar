@@ -364,6 +364,12 @@ struct SettingsWindowContent: View {
             )
         }
         Picker(
+            "Windows to show",
+            selection: binding(get: { store.taskbarDesktopScope }, set: store.setTaskbarDesktopScope)
+        ) {
+            ForEach(TaskbarDesktopScope.allCases, id: \.self) { Text($0.displayName).tag($0) }
+        }
+        Picker(
             "When tasks don’t fit",
             selection: binding(get: { store.taskbarOverflowMode }, set: store.setTaskbarOverflowMode)
         ) {

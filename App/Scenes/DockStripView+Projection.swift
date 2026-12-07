@@ -15,6 +15,7 @@ extension DockStripView {
             snapshotItems: items,
             pinnedBundleIDs: keptAppStore.bundleIDs,
             displayFilter: filter,
+            hiddenDesktopWindowIDs: runtime.hiddenDesktopWindowIDs,
             noWindowHome: runtime.noWindowHomeByBundle,
             heldTitles: runtime.heldLabelTitlesByChipID,
             frontWindowChipIDs: FrontWindowIndicatorDecision.frontWindowChipIDs(

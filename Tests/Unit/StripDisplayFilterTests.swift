@@ -91,3 +91,231 @@ final class StripDisplayFilterTests: XCTestCase {
         XCTAssertTrue(filter.shows(.launcher))
     }
 }
+
+final class TaskbarDesktopFilterTests: XCTestCase {
+    private func window(
+        _ group: String,
+        _ cgID: CGWindowID?,
+        display: String? = "A",
+        status: WindowStatus = .inactive
+    ) -> StripItem {
+        StripItem(record: record(group, cgID, display: display, status: status))
+    }
+
+    private func record(_ group: String, _ cgID: CGWindowID?, display: String?, status: WindowStatus) -> WindowRecord {
+        WindowRecord(
+            id: WindowID(rawValue: cgID.map { "cgw-\($0)" } ?? group),
+            appID: AppID(rawValue: "editor"),
+            pid: 10,
+            bundleIdentifier: "editor",
+            title: group,
+            bounds: nil,
+            status: status,
+            cgWindowID: cgID,
+            groupID: group,
+            displayUUID: display
+        )
+    }
+
+    func testReturningFromAllDesktopsPreservesContinuouslySuspendedMembership() {
+        for status in [WindowStatus.minimized, .hidden] {
+            var filter = TaskbarDesktopFilter()
+            _ = filter.hiddenWindowIDs(items: [window("editor", 3)], currentSpaceByDisplay: ["A": 11]) { _ in [11] }
+            let items = [window("editor", 3, status: status)]
+            filter.retainSuspendedMembership(items: items)
+            filter.retainSuspendedMembership(items: items)
+            XCTAssertEqual(
+                filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: ["A": 12]) { _ in
+                    XCTFail("The continuously suspended window already has a known Space")
+                    return nil
+                },
+                ["editor"]
+            )
+        }
+    }
+
+    func testAllDesktopsForgetsGroupsThatReopenOrDisappearBeforeTheyAreSuspendedAgain() {
+        let ordinary = window("editor", 3)
+        let suspended = [window("editor", 3, status: .minimized)]
+        for interim in [[ordinary], []] {
+            var filter = TaskbarDesktopFilter()
+            _ = filter.hiddenWindowIDs(items: [ordinary], currentSpaceByDisplay: ["A": 11]) { _ in [11] }
+            filter.retainSuspendedMembership(items: interim)
+            filter.retainSuspendedMembership(items: suspended)
+            var reads = 0
+            let hidden = filter.hiddenWindowIDs(items: suspended, currentSpaceByDisplay: ["A": 12]) { _ in
+                reads += 1
+                return nil
+            }
+            XCTAssertEqual(reads, 1)
+            XCTAssertTrue(hidden.isEmpty)
+        }
+    }
+
+    func testEachWindowUsesItsOwnDisplaysCurrentSpaceIncludingMultiSpaceWindows() {
+        var filter = TaskbarDesktopFilter()
+        let items = [
+            window("editor", 1), window("other-space", 2), window("multi-space", 3),
+            window("browser", 4, display: "B"),
+        ]
+        let memberships: [CGWindowID: [Int]] = [1: [11], 2: [21], 3: [11, 12], 4: [21]]
+        let hidden = filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: ["A": 11, "B": 21]) { memberships[$0] }
+        XCTAssertEqual(hidden, ["other-space"])
+
+        let switched = filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: ["A": 12, "B": 21]) {
+            memberships[$0]
+        }
+        XCTAssertEqual(switched, ["editor", "other-space"])
+    }
+
+    func testUnknownDisplayOrMembershipAndAppFallbackRemainVisible() {
+        var filter = TaskbarDesktopFilter()
+        let items = [
+            window("missing-display", 1, display: nil), window("unread-display", 2, display: "B"),
+            window("missing-membership", 3), window("empty-membership", 4),
+            window("no-window-id", nil), window("app-editor", nil),
+        ]
+        let memberships: [CGWindowID: [Int]] = [1: [12], 2: [12], 4: []]
+        let hidden = filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: ["A": 11]) { memberships[$0] }
+        XCTAssertTrue(hidden.isEmpty)
+    }
+
+    func testUnreadMembershipOnAnOrdinaryWindowDoesNotKeepItHidden() {
+        var filter = TaskbarDesktopFilter()
+        let items = [window("group", 5)]
+        let current = ["A": 11]
+        XCTAssertEqual(filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: current) { _ in [12] }, ["group"])
+        XCTAssertTrue(filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: current) { _ in [] }.isEmpty)
+    }
+
+    func testMinimizedAndHiddenGroupsKeepTheirLastSpaceAcrossDesktopAndTabChanges() {
+        for status in [WindowStatus.minimized, .hidden] {
+            var filter = TaskbarDesktopFilter()
+            let original = [window("tab-group", 1)]
+            XCTAssertTrue(
+                filter.hiddenWindowIDs(items: original, currentSpaceByDisplay: ["A": 11]) { _ in [11] }.isEmpty
+            )
+            let suspended = [window("tab-group", 2, status: status)]
+            XCTAssertEqual(
+                filter.hiddenWindowIDs(items: suspended, currentSpaceByDisplay: ["A": 12]) { _ in [12] },
+                ["tab-group"]
+            )
+            XCTAssertTrue(
+                filter.hiddenWindowIDs(items: suspended, currentSpaceByDisplay: ["A": 11]) { _ in [] }.isEmpty
+            )
+            XCTAssertTrue(
+                filter.hiddenWindowIDs(items: [window("tab-group", 2)], currentSpaceByDisplay: ["A": 12]) { _ in [12] }
+                    .isEmpty
+            )
+        }
+    }
+
+    func testInitiallyMinimizedWindowSeedsMembershipAndPrunesItWhenWindowCloses() {
+        var filter = TaskbarDesktopFilter()
+        let items = [window("group", 5, status: .minimized)]
+        let current = ["A": 11]
+        XCTAssertEqual(filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: current) { _ in [12] }, ["group"])
+        XCTAssertEqual(filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: current) { _ in nil }, ["group"])
+        _ = filter.hiddenWindowIDs(items: [], currentSpaceByDisplay: current) { _ in nil }
+        XCTAssertTrue(filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: current) { _ in nil }.isEmpty)
+    }
+
+    func testSuspendedWindowMovedBetweenDisplaysDoesNotReuseSourceSpace() {
+        for status in [WindowStatus.minimized, .hidden] {
+            var filter = TaskbarDesktopFilter()
+            let current = ["A": 11, "B": 21]
+            _ = filter.hiddenWindowIDs(items: [window("group", 5)], currentSpaceByDisplay: current) { _ in [11] }
+            let moved = [window("group", 5, display: "B")]
+            _ = filter.hiddenWindowIDs(items: moved, currentSpaceByDisplay: current) { _ in nil }
+
+            let suspended = [window("group", 5, display: "B", status: status)]
+            XCTAssertTrue(filter.hiddenWindowIDs(items: suspended, currentSpaceByDisplay: current) { _ in nil }.isEmpty)
+            XCTAssertEqual(
+                filter.hiddenWindowIDs(items: suspended, currentSpaceByDisplay: current) { _ in [22] },
+                ["group"]
+            )
+            XCTAssertTrue(
+                filter.hiddenWindowIDs(items: suspended, currentSpaceByDisplay: ["A": 11, "B": 22]) { _ in nil }.isEmpty
+            )
+        }
+    }
+
+    func testSuspendedWindowsFollowTheDropDesktopWithAndWithoutPriorMembership() {
+        for status in [WindowStatus.minimized, .hidden] {
+            for hasPriorMembership in [true, false] {
+                var filter = TaskbarDesktopFilter()
+                if hasPriorMembership {
+                    _ = filter.hiddenWindowIDs(items: [window("group", 5)], currentSpaceByDisplay: ["A": 11]) { _ in
+                        [11]
+                    }
+                }
+                var moves = SuspendedWindowDesktopMoves()
+                moves.record(groupID: "group", displayUUID: "B", spaceID: 21)
+                let moved = record("group", 5, display: "B", status: status)
+                moves.reconcile(with: DockSnapshot(windows: [moved.id: moved], orderedWindowIDs: [moved.id]))
+                let items = [StripItem(record: moved)]
+                XCTAssertTrue(
+                    filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: ["A": 11, "B": 21], moves: moves) { _ in
+                        [11]
+                    }.isEmpty
+                )
+                XCTAssertEqual(
+                    filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: ["A": 11, "B": 22], moves: moves) { _ in
+                        [11]
+                    },
+                    ["group"]
+                )
+            }
+        }
+    }
+
+    func testUnknownDropDesktopKeepsSuspendedWindowVisibleDespiteOldMembership() {
+        var filter = TaskbarDesktopFilter()
+        _ = filter.hiddenWindowIDs(items: [window("group", 5)], currentSpaceByDisplay: ["A": 11]) { _ in [11] }
+        var moves = SuspendedWindowDesktopMoves()
+        moves.record(groupID: "group", displayUUID: "B", spaceID: nil)
+        let items = [window("group", 5, display: "B", status: .minimized)]
+        let hidden = filter.hiddenWindowIDs(items: items, currentSpaceByDisplay: ["B": 21], moves: moves) { _ in [11] }
+        XCTAssertTrue(hidden.isEmpty)
+    }
+
+    func testRestoringAWindowEndsTheDropDesktopOverrideForLaterMinimizations() {
+        var filter = TaskbarDesktopFilter()
+        var moves = SuspendedWindowDesktopMoves()
+        moves.record(groupID: "group", displayUUID: "B", spaceID: 21)
+        let restored = record("group", 5, display: "B", status: .active)
+        moves.reconcile(with: DockSnapshot(windows: [restored.id: restored], orderedWindowIDs: [restored.id]))
+        let visible = [StripItem(record: restored)]
+        XCTAssertEqual(
+            filter.hiddenWindowIDs(items: visible, currentSpaceByDisplay: ["B": 21], moves: moves) { _ in [22] },
+            ["group"]
+        )
+        let minimized = [window("group", 5, display: "B", status: .minimized)]
+        XCTAssertTrue(
+            filter.hiddenWindowIDs(items: minimized, currentSpaceByDisplay: ["B": 22], moves: moves) { _ in nil }
+                .isEmpty
+        )
+    }
+
+    func testVisibleRepresentativeTabClearsTheDropDesktopDespiteAMinimizedSibling() {
+        let backgroundTab = record("tab-group", 5, display: "B", status: .minimized)
+        let representative = record("tab-group", 6, display: "B", status: .inactive)
+        let snapshot = DockSnapshot(
+            windows: [backgroundTab.id: backgroundTab, representative.id: representative],
+            orderedWindowIDs: [backgroundTab.id, representative.id]
+        )
+        var moves = SuspendedWindowDesktopMoves()
+        moves.record(groupID: "tab-group", displayUUID: "B", spaceID: 21)
+        moves.reconcile(with: snapshot)
+
+        var filter = TaskbarDesktopFilter()
+        let visible = StripItem.items(from: snapshot)
+        XCTAssertEqual(visible.map(\.cgWindowID), [6])
+        _ = filter.hiddenWindowIDs(items: visible, currentSpaceByDisplay: ["B": 22], moves: moves) { _ in [22] }
+        let minimized = [window("tab-group", 6, display: "B", status: .minimized)]
+        XCTAssertTrue(
+            filter.hiddenWindowIDs(items: minimized, currentSpaceByDisplay: ["B": 22], moves: moves) { _ in nil }
+                .isEmpty
+        )
+    }
+}
