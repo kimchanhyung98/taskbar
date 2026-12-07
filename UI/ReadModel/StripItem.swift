@@ -85,6 +85,10 @@ struct StripItem: Hashable {
     /// so「关闭窗口」can close the whole group (2026-06-14 拍板「整组关闭」).
     let memberWindowIDs: [String]
 
+    var isMinimizedOrHidden: Bool {
+        status == WindowStatus.minimized.rawValue || status == WindowStatus.hidden.rawValue
+    }
+
     /// Builds a chip from one or more window records. ≥2 records means a 原生标签组
     /// (same app + identical frame) collapsed into a single chip.
     init(members: [WindowRecord], sameAppCardCount: Int = 1) {

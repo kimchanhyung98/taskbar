@@ -135,6 +135,7 @@ final class StripProjectionTests: XCTestCase {
         _ snapshot: [StripItem],
         pins: [String],
         display: StripDisplayFilter = .unfiltered,
+        hiddenDesktopWindowIDs: Set<String> = [],
         home: [String: String] = [:],
         reverse: Bool = false,
         groupTasksByApp: Bool = false
@@ -143,6 +144,7 @@ final class StripProjectionTests: XCTestCase {
             snapshotItems: snapshot,
             pinnedBundleIDs: pins,
             displayFilter: display,
+            hiddenDesktopWindowIDs: hiddenDesktopWindowIDs,
             noWindowHome: home,
             heldTitles: [:],
             frontWindowChipIDs: [],
@@ -186,6 +188,32 @@ final class StripProjectionTests: XCTestCase {
         let unpinned = project(items, pins: [], reverse: true)
         XCTAssertEqual(unpinned.tasks, project(items, pins: ["chat"], reverse: true).tasks)
         XCTAssertEqual(unpinned.badgeEntryIDByBundle, ["chat": "two"])
+    }
+
+    func testCurrentDesktopKeepsPinsAndWindowlessAppsWhilePreservingSharedOrder() {
+        let items = [
+            item("elsewhere", app: "editor", display: "A"),
+            item("current", app: "editor", display: "A"),
+            item("second-screen", app: "chat", display: "B"),
+            item("app-browser", app: "browser", display: "A"),
+        ]
+        let display = StripDisplayFilter(scope: "A", connectedUUIDs: ["A", "B"], primaryUUID: "A")
+        let pins = ["editor", "offline"]
+        let all = project(items, pins: pins, display: display, reverse: true)
+        let current = project(
+            items,
+            pins: pins,
+            display: display,
+            hiddenDesktopWindowIDs: ["elsewhere", "second-screen", "app-browser"],
+            reverse: true
+        )
+        XCTAssertEqual(all.tasks.map(\.id), ["app-browser", "current", "elsewhere"])
+        XCTAssertEqual(current.tasks.map(\.id), ["app-browser", "current"])
+        XCTAssertEqual(current.pinnedBundleIDs, pins)
+        XCTAssertEqual(current.liveOrderIDs, items.map(\.id))
+        XCTAssertEqual(current.appKeyByChipID, all.appKeyByChipID)
+        XCTAssertEqual(current.otherDisplayIDs, ["second-screen"])
+        XCTAssertEqual(current.otherDesktopIDs, ["elsewhere"])
     }
 
     func testUnpinnedFinderHidesOnlyItsWindowlessTask() {
@@ -261,5 +289,26 @@ final class StripProjectionTests: XCTestCase {
         XCTAssertEqual(projection.tasks.map(\.id), ["a2", "b1", "b2", "c1"])
         XCTAssertEqual(projection.liveOrderIDs, items.map(\.id))
         XCTAssertEqual(projection.otherDisplayIDs, ["a1"])
+    }
+
+    func testAppGroupingPrecedesDisplayAndDesktopFilters() {
+        let items = [
+            item("a1", app: "editor", display: "A"), item("b1", app: "browser", display: "B"),
+            item("a2", app: "editor", display: "B"), item("b2", app: "browser", display: "B"),
+            item("c1", app: "chat", display: "B"),
+        ]
+        let filter = StripDisplayFilter(scope: "B", connectedUUIDs: ["A", "B"], primaryUUID: "A")
+        let projection = project(
+            items,
+            pins: [],
+            display: filter,
+            hiddenDesktopWindowIDs: ["b2"],
+            groupTasksByApp: true
+        )
+
+        XCTAssertEqual(projection.tasks.map(\.id), ["a2", "b1", "c1"])
+        XCTAssertEqual(projection.liveOrderIDs, items.map(\.id))
+        XCTAssertEqual(projection.otherDisplayIDs, ["a1"])
+        XCTAssertEqual(projection.otherDesktopIDs, ["b2"])
     }
 }

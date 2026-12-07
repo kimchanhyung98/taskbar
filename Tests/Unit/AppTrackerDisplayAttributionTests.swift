@@ -1,4 +1,5 @@
 import ApplicationServices
+import Combine
 import CoreGraphics
 import XCTest
 
@@ -58,6 +59,30 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertFalse(changed, "同屏内移动不能触发重建（指纹只含粗粒度键，不含坐标）")
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
         XCTAssertEqual(tracker.snapshot, before)
+    }
+
+    func testTrackedWindowVisibilityChangesEvenWhenTheInventoryStaysTheSame() {
+        let tracker = makeTracker()
+        let unrelated: CGWindowID = 999
+        tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [cgWindow])
+        let initial = tracker.snapshot
+        var changes = 0
+        let subscription = tracker.trackedWindowVisibilityDidChange.sink { changes += 1 }
+        defer { subscription.cancel() }
+
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [cgWindow, unrelated])
+        XCTAssertEqual(changes, 0)
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [unrelated])
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(tracker.snapshot, initial)
+
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [unrelated])
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [])
+        XCTAssertEqual(changes, 1)
+        tracker.rebuildSnapshotForTesting(onScreenCGIDs: [cgWindow])
+        XCTAssertEqual(changes, 2)
+        XCTAssertEqual(tracker.snapshot, initial)
     }
 
     func testMinimizedSeatKeepsItsLastVisibleDisplay() {

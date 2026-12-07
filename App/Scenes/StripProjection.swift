@@ -97,6 +97,7 @@ struct StripProjection {
     let liveOrderIDs: [String]
     let appKeyByChipID: [String: String]
     let otherDisplayIDs: Set<String>
+    let otherDesktopIDs: Set<String>
     let labelTitleByChipID: [String: String]
     let badgeEntryIDByBundle: [String: String]
     let frontWindowChipIDs: Set<String>
@@ -106,6 +107,7 @@ struct StripProjection {
         snapshotItems: [StripItem],
         pinnedBundleIDs: [String],
         displayFilter: StripDisplayFilter,
+        hiddenDesktopWindowIDs: Set<String> = [],
         noWindowHome: [String: String],
         heldTitles: [String: String],
         frontWindowChipIDs: Set<String>,
@@ -127,6 +129,7 @@ struct StripProjection {
         let byID = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0) })
         let ordered = order(liveOrderIDs, appKeyByChipID).compactMap { byID[$0] }
         var otherDisplay: Set<String> = []
+        var otherDesktop: Set<String> = []
         tasks = ordered.filter { item in
             let home = item.bundleIdentifier.flatMap { noWindowHome[$0] } ?? item.displayUUID
             guard
@@ -138,9 +141,14 @@ struct StripProjection {
                 otherDisplay.insert(item.id)
                 return false
             }
+            if !item.isAppLevelFallback && hiddenDesktopWindowIDs.contains(item.id) {
+                otherDesktop.insert(item.id)
+                return false
+            }
             return true
         }
         otherDisplayIDs = otherDisplay
+        otherDesktopIDs = otherDesktop
 
         var groups: [String: [(id: String, title: String)]] = [:]
         var badges: [String: String] = [:]

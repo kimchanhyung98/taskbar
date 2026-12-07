@@ -540,7 +540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         recentAppStore.start()
         startMenuCatalog.start()
-        runtime.start()
+        runtime.start(settingsStore: settingsStore)
 
         runningApplicationStore.$runningBundleIDs
             .removeDuplicates()

@@ -4,6 +4,29 @@ import XCTest
 
 @MainActor
 final class AppSettingsStoreTests: XCTestCase {
+    func testDesktopScopeDefaultsAndStoredChoicesPersist() {
+        let defaults = makeDefaults()
+        let key = TaskbarIdentity.releaseID + ".taskbarDesktopScope"
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.taskbarDesktopScope, .allDesktops)
+        XCTAssertNil(defaults.object(forKey: key))
+
+        store.setTaskbarDesktopScope(.currentDesktop)
+        XCTAssertEqual(defaults.string(forKey: key), "currentDesktop")
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.taskbarDesktopScope, .currentDesktop)
+        reloaded.setTaskbarDesktopScope(.allDesktops)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarDesktopScope, .allDesktops)
+    }
+
+    func testUnknownDesktopScopeUsesDefaultAndPreservesStoredValue() {
+        let defaults = makeDefaults()
+        let key = TaskbarIdentity.releaseID + ".taskbarDesktopScope"
+        defaults.set("futureScope", forKey: key)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarDesktopScope, .allDesktops)
+        XCTAssertEqual(defaults.string(forKey: key), "futureScope")
+    }
+
     func testRecentAppPreferencesPersistWithoutCouplingDisplayAndRecording() {
         let suite = "RecentAppPreferencesTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

@@ -26,6 +26,20 @@ enum AppearanceMode: String, CaseIterable {
     }
 }
 
+enum TaskbarDesktopScope: String, CaseIterable, Codable {
+    case allDesktops
+    case currentDesktop
+
+    static let `default` = TaskbarDesktopScope.allDesktops
+
+    var displayName: String {
+        switch self {
+        case .allDesktops: return String(localized: "All desktops")
+        case .currentDesktop: return String(localized: "Current desktop only")
+        }
+    }
+}
+
 struct StoredHotKeyShortcut: Equatable {
     let keyCode: UInt32
     let carbonModifiers: UInt32
@@ -73,6 +87,7 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var taskbarCombineMode: TaskbarCombineMode
     @Published private(set) var taskbarAlignment: TaskbarAlignment
     @Published private(set) var taskbarOverflowMode: TaskbarOverflowMode
+    @Published private(set) var taskbarDesktopScope: TaskbarDesktopScope
     @Published private(set) var usesGlassBackground: Bool
     @Published private(set) var groupTasksByApp: Bool
     @Published private(set) var showsTaskTitles: Bool
@@ -169,6 +184,8 @@ final class AppSettingsStore: ObservableObject {
         taskbarAlignment = TaskbarAlignment(rawValue: defaults.string(forKey: Keys.taskbarAlignment) ?? "") ?? .center
         taskbarOverflowMode =
             TaskbarOverflowMode(rawValue: defaults.string(forKey: Keys.taskbarOverflowMode) ?? "") ?? .default
+        taskbarDesktopScope =
+            TaskbarDesktopScope(rawValue: defaults.string(forKey: Keys.taskbarDesktopScope) ?? "") ?? .default
         usesGlassBackground = defaults.bool(forKey: Keys.usesGlassBackground)
         groupTasksByApp = defaults.bool(forKey: Keys.groupTasksByApp)
         showsTaskTitles = defaults.bool(forKey: Keys.showsTaskTitles)
@@ -368,6 +385,12 @@ final class AppSettingsStore: ObservableObject {
         guard taskbarAlignment != value else { return }
         taskbarAlignment = value
         defaults.set(value.rawValue, forKey: Keys.taskbarAlignment)
+    }
+
+    func setTaskbarDesktopScope(_ value: TaskbarDesktopScope) {
+        guard taskbarDesktopScope != value else { return }
+        taskbarDesktopScope = value
+        defaults.set(value.rawValue, forKey: Keys.taskbarDesktopScope)
     }
 
     func setTaskbarOverflowMode(_ value: TaskbarOverflowMode) {
@@ -696,6 +719,7 @@ private enum Keys {
     static let taskbarTransparency = "io.github.kimchanhyung98.taskbar.taskbarTransparency"
     static let taskbarCombineMode = "io.github.kimchanhyung98.taskbar.taskbarCombineMode"
     static let taskbarAlignment = "io.github.kimchanhyung98.taskbar.taskbarAlignment"
+    static let taskbarDesktopScope = "io.github.kimchanhyung98.taskbar.taskbarDesktopScope"
     static let taskbarOverflowMode = "io.github.kimchanhyung98.taskbar.taskbarOverflowMode"
     static let usesGlassBackground = "io.github.kimchanhyung98.taskbar.usesGlassBackground"
     static let groupTasksByApp = "io.github.kimchanhyung98.taskbar.groupTasksByApp"

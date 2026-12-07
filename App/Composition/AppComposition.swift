@@ -23,6 +23,7 @@ final class DebugRuntimeState: ObservableObject {
 @MainActor
 final class AppRuntime: ObservableObject {
     @Published private(set) var snapshot: DockSnapshot = .empty
+    @Published private(set) var hiddenDesktopWindowIDs: Set<String> = []
     @Published private(set) var hasRequiredPermissions: Bool = false
     let debugState: DebugRuntimeState
     /// 乐观状态 overlay（见 OptimisticWindowState 注释）。UI 渲染与 toggle 规划
@@ -70,6 +71,9 @@ final class AppRuntime: ObservableObject {
     private let actionExecutor = PlatformActionExecutor()
     private let isAccessibilityTrusted: () -> Bool
     private var snapshotSubscription: AnyCancellable?
+    private var desktopFilterSubscription: AnyCancellable?
+    private var suspendedDesktopMoves = SuspendedWindowDesktopMoves()
+    private let desktopSpaceQueue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).desktop-spaces")
     private var feedbackTimer: Timer?
     private var startedAt: Date?
     var onToggleStartMenu: (() -> Void)?
@@ -104,17 +108,20 @@ final class AppRuntime: ObservableObject {
         self.isAccessibilityTrusted = isAccessibilityTrusted
     }
 
-    func start() {
+    func start(settingsStore: AppSettingsStore) {
         guard snapshotSubscription == nil else { return }
         startedAt = Date()
         hasRequiredPermissions = isAccessibilityTrusted()
         tracker.start()
 
         snapshotSubscription = tracker.$snapshot
+            .handleEvents(receiveOutput: { [weak self] in self?.suspendedDesktopMoves.reconcile(with: $0) })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] newSnapshot in
                 self?.handleSnapshotUpdate(newSnapshot)
             }
+
+        observeDesktopScope(settingsStore)
 
         // 计时器不在这里起：启动瞬间反馈态和乐观态都是空的，没有任何要对账的东西。
         // 它的存亡统一由 updateFeedbackTimer() 决定（见该方法注释）。
@@ -130,6 +137,9 @@ final class AppRuntime: ObservableObject {
         tracker.stop()
         snapshotSubscription?.cancel()
         snapshotSubscription = nil
+        desktopFilterSubscription = nil
+        suspendedDesktopMoves = SuspendedWindowDesktopMoves()
+        if !hiddenDesktopWindowIDs.isEmpty { hiddenDesktopWindowIDs = [] }
         feedbackTimer?.invalidate()
         feedbackTimer = nil
         titleSettleTimer?.invalidate()
@@ -143,6 +153,65 @@ final class AppRuntime: ObservableObject {
         pendingAppearanceFind = nil
         appearanceGeneration &+= 1
         appLauncher.stopLaunchSessions()
+    }
+
+    private func observeDesktopScope(_ settingsStore: AppSettingsStore) {
+        let changes = Publishers.Merge(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification),
+            NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ).map { _ in () }
+            .merge(with: tracker.trackedWindowVisibilityDidChange)
+            .receive(on: DispatchQueue.main)
+            .prepend(())
+
+        desktopFilterSubscription = $snapshot.combineLatest(
+            changes,
+            settingsStore.$taskbarDesktopScope.removeDuplicates()
+        )
+        .compactMap { [weak self] snapshot, _, scope -> DesktopFilterInput? in
+            guard let self else { return nil }
+            return (
+                snapshot, self.displayTableProvider().connectedUUIDs, NSScreen.screensHaveSeparateSpaces,
+                self.suspendedDesktopMoves, scope
+            )
+        }
+        .receive(on: desktopSpaceQueue)
+        .map(Self.makeDesktopWindowFilter())
+        .removeDuplicates()
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] hidden in
+            guard let self, self.hiddenDesktopWindowIDs != hidden else { return }
+            self.hiddenDesktopWindowIDs = hidden
+        }
+    }
+
+    private typealias DesktopFilterInput = (
+        DockSnapshot, Set<String>, Bool, SuspendedWindowDesktopMoves, TaskbarDesktopScope
+    )
+
+    /// 직렬 큐의 필터 상태를 유지해 숨긴 창을 다른 화면으로 옮긴 기록 보존.
+    private nonisolated static func makeDesktopWindowFilter() -> (DesktopFilterInput) -> Set<String> {
+        var filter = TaskbarDesktopFilter()
+        return { input in
+            let (snapshot, connected, separate, moves, scope) = input
+            let items = StripItem.items(from: snapshot)
+            // 전체 데스크톱 표시 중에도 숨긴 창의 Space 기록은 후속 전환을 위해 유지.
+            guard scope == .currentDesktop else {
+                filter.retainSuspendedMembership(items: items)
+                return []
+            }
+            let currentSpaces = ManagedSpaceLayoutReader.currentSpaceIDsByDisplay(
+                connectedUUIDs: connected,
+                separateSpaces: separate
+            )
+            return filter.hiddenWindowIDs(
+                items: items,
+                currentSpaceByDisplay: currentSpaces,
+                moves: moves
+            ) {
+                WindowSpaceMembershipReader.spaceIDs(forWindowNumber: Int($0))
+            }
+        }
     }
 
     deinit {
@@ -248,13 +317,13 @@ final class AppRuntime: ObservableObject {
         // `item` 是起拖那一刻拍下的；拖动途中座位的当前标签可能换了（切标签 / 顶替），按座位 token
         // （`StripItem.id`）在**此刻**的快照里找现在的 cgWindowID，找不到才用起拖时那个——否则
         // `noteWindowMoved` 找不到座位就整个不搬，卡落地后弹回来源条。
-        let liveRecord = snapshot.windows.values.first { $0.groupID == item.id && ($0.cgWindowID ?? 0) != 0 }
-        guard let cgWindowID = liveRecord?.cgWindowID ?? item.cgWindowID, cgWindowID != 0 else { return }
+        let representative = StripItem.items(from: tracker.snapshot).first { $0.id == item.id } ?? item
+        guard let cgWindowID = representative.cgWindowID, cgWindowID != 0 else { return }
         let table = displayTableProvider()
         guard let target = table.displays.first(where: { $0.uuid == uuid }) else { return }
         let source = table.displays.first { $0.uuid == item.displayUUID }
         let pid = pid_t(item.pid)
-        let previous = liveRecord?.displayUUID ?? item.displayUUID
+        let previous = representative.displayUUID ?? item.displayUUID
         let noted = tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid)
         if Self.displayTraceEnabled {
             displayTraceLogger.info(
@@ -262,6 +331,13 @@ final class AppRuntime: ObservableObject {
             )
         }
         guard noted else { return }
+        if previous != uuid, representative.isMinimizedOrHidden {
+            let spaces = ManagedSpaceLayoutReader.currentSpaceIDsByDisplay(
+                connectedUUIDs: table.connectedUUIDs,
+                separateSpaces: NSScreen.screensHaveSeparateSpaces
+            )
+            suspendedDesktopMoves.record(groupID: item.id, displayUUID: uuid, spaceID: spaces[uuid])
+        }
         let trace = Self.displayTraceEnabled ? displayTraceLogger : nil
         Self.actionQueue.async { [weak self] in
             let reader = AXWindowReader()

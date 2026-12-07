@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Combine
 import CoreGraphics
 import Foundation
 import os
@@ -110,6 +111,7 @@ struct LiveAppTrackerProcessProvider: AppTrackerProcessProviding {
 @MainActor
 final class AppTracker: ObservableObject {
     @Published private(set) var snapshot: DockSnapshot = .empty
+    let trackedWindowVisibilityDidChange = PassthroughSubject<Void, Never>()
 
     private var apps: [pid_t: AppEntry] = [:]
     private(set) var lastAdmissionVerdictByPID: [pid_t: DiagnosticAdmissionRecord] = [:]
@@ -2474,7 +2476,10 @@ final class AppTracker: ObservableObject {
         // Snapshot CG window state once for the entire reconcile pass.
         let cgSnapshot = cgSnapshotProvider()
         // AX 조회를 생략한 PID까지 포함하여 모든 가시 좌석의 화면 귀속 갱신.
-        if !cgSnapshot.captureFailed, refreshDisplayAttributionFromCG(cgSnapshot) { changed = true }
+        if !cgSnapshot.captureFailed {
+            updateOnScreenWindowIDs(cgSnapshot.onScreenWindowIDs)
+            if refreshDisplayAttributionFromCG(cgSnapshot) { changed = true }
+        }
 
         if let timeout = periodicReconcileTimeout, eventAXAsyncEnabled {
             // 死进程清扫的删除立即上屏，不等批读落地。
@@ -2866,6 +2871,17 @@ final class AppTracker: ObservableObject {
 
     // MARK: - Snapshot Building
 
+    private func updateOnScreenWindowIDs(_ current: Set<CGWindowID>) {
+        let previous = lastOnScreenCGIDs
+        guard previous != current else { return }
+        lastOnScreenCGIDs = current
+        for record in snapshot.windows.values {
+            guard let id = record.cgWindowID, previous.contains(id) != current.contains(id) else { continue }
+            trackedWindowVisibilityDidChange.send()
+            return
+        }
+    }
+
     private func rebuildSnapshot(after cgSnapshot: AppTrackerCGWindowSnapshot) {
         rebuildSnapshot(onScreenCGIDs: cgSnapshot.captureFailed ? lastOnScreenCGIDs : cgSnapshot.onScreenWindowIDs)
     }
@@ -2873,7 +2889,7 @@ final class AppTracker: ObservableObject {
     private func rebuildSnapshot(onScreenCGIDs: Set<CGWindowID>? = nil) {
         // Read frontmost PID once; passed to windowStatus to determine active highlight
         let frontmostPID = currentFrontmostPID()
-        lastOnScreenCGIDs = onScreenCGIDs ?? onScreenWindowIDsProvider() ?? lastOnScreenCGIDs
+        let onScreen = onScreenCGIDs ?? onScreenWindowIDsProvider() ?? lastOnScreenCGIDs
 
         var windows: [WindowID: WindowRecord] = [:]
         var orderedWindowIDs: [WindowID] = []
@@ -2953,8 +2969,12 @@ final class AppTracker: ObservableObject {
         }
 
         let next = DockSnapshot(windows: windows, orderedWindowIDs: orderedWindowIDs)
-        guard next != snapshot else { return }
-        snapshot = next
+        if next == snapshot {
+            updateOnScreenWindowIDs(onScreen)
+        } else {
+            lastOnScreenCGIDs = onScreen
+            snapshot = next
+        }
     }
 
     private func windowStatus(
