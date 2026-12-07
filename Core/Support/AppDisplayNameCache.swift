@@ -41,11 +41,9 @@ final class AppDisplayNameCache {
         let metadataChanged = ["CFBundleDisplayName", "CFBundleName", "CFBundleIdentifier", "CFBundleExecutable"]
             .contains { (cached?[$0] as? String) != (info?[$0] as? String) }
         let cachedLocalized = bundle?.localizedInfoDictionary
-        let localizedChanged =
-            localized != nil && cachedLocalized != nil
-            && ["CFBundleDisplayName", "CFBundleName"].contains {
-                (cachedLocalized?[$0] as? String) != (localized?[$0] as? String)
-            }
+        let localizedChanged = ["CFBundleDisplayName", "CFBundleName"].contains {
+            (cachedLocalized?[$0] as? String) != (localized?[$0] as? String)
+        }
         // Spotlight 이름은 캐시와 디스크의 번들 메타데이터가 일치할 때만 사용.
         if !metadataChanged, !localizedChanged, let item = spotlightItem,
             let spotlight = sanitizedDisplayName(MDItemCopyAttribute(item, kMDItemDisplayName) as? String)

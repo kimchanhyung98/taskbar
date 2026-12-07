@@ -83,6 +83,29 @@ final class AppDisplayNameCacheTests: XCTestCase {
         XCTAssertEqual(displayNameWithoutSpotlight(at: url), "Table Name")
     }
 
+    func testInstalledDisplayNameKeepsSpotlightPriorityForUnchangedMetadata() throws {
+        let url = try makeBundle(name: "Base", localized: "Local")
+        XCTAssertEqual(Bundle(url: url)?.localizedInfoDictionary?["CFBundleName"] as? String, "Local")
+        let item = try XCTUnwrap(MDItemCreateWithURL(nil, url as CFURL))
+        let spotlightName = try XCTUnwrap(MDItemCopyAttribute(item, kMDItemDisplayName) as? String)
+
+        XCTAssertEqual(
+            AppDisplayNameCache.installedDisplayName(at: url),
+            (spotlightName as NSString).deletingPathExtension
+        )
+    }
+
+    func testInstalledDisplayNameReadsNewLocalizedStringsAfterAnEmptyCache() throws {
+        let url = try makeBundle(name: "Base")
+        XCTAssertNil(Bundle(url: url)?.localizedInfoDictionary)
+        try writePlist(
+            ["CFBundleName": "New Local"],
+            to: url.appendingPathComponent("Contents/Resources/en.lproj/InfoPlist.strings")
+        )
+
+        XCTAssertEqual(AppDisplayNameCache.installedDisplayName(at: url), "New Local")
+    }
+
     func testInstalledDisplayNameDoesNotReuseDeletedLocalizedStrings() throws {
         let url = try makeBundle(name: "Base", localized: "Old Local")
         XCTAssertEqual(Bundle(url: url)?.localizedInfoDictionary?["CFBundleName"] as? String, "Old Local")
@@ -90,7 +113,7 @@ final class AppDisplayNameCacheTests: XCTestCase {
             at: url.appendingPathComponent("Contents/Resources/en.lproj/InfoPlist.strings")
         )
 
-        XCTAssertEqual(displayNameWithoutSpotlight(at: url), "Base")
+        XCTAssertEqual(AppDisplayNameCache.installedDisplayName(at: url), "Base")
     }
 
     func testInstalledDisplayNameSanitizesNamesAndFallsBackToFilename() throws {
