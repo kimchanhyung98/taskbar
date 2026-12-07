@@ -981,6 +981,40 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.edgeToggleShortcut, custom, "跨启动往返")
     }
 
+    func testStartMenuShortcutStartsUnsetAndPersistsOnlyUntilRemoved() {
+        let defaults = makeDefaults()
+        let key = "io.github.kimchanhyung98.taskbar.hotKey.startMenu"
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertNil(store.startMenuShortcut)
+        XCTAssertNil(defaults.object(forKey: key))
+
+        let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: 4352, glyphs: "⌃⌘K")
+        store.setStartMenuShortcut(custom)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).startMenuShortcut, custom)
+        XCTAssertNil(store.edgeToggleShortcut)
+
+        store.setStartMenuShortcut(nil)
+        XCTAssertNil(defaults.object(forKey: key))
+        XCTAssertNil(AppSettingsStore(defaults: defaults).startMenuShortcut)
+
+        defaults.set(["keyCode": 99999, "modifiers": 4352, "glyphs": "⌃⌘K"], forKey: key)
+        XCTAssertNil(AppSettingsStore(defaults: defaults).startMenuShortcut)
+    }
+
+    func testStoredShortcutsRejectModifiersOutsideUInt32WithoutChangingStoredData() {
+        let defaults = makeDefaults()
+        for key in ["hotKey.edgeAutoHideMode", "hotKey.startMenu"] {
+            let storageKey = "io.github.kimchanhyung98.taskbar." + key
+            for modifiers in [-1, Int(UInt32.max) + 1, Int.max] {
+                defaults.set(["keyCode": 40, "modifiers": modifiers, "glyphs": "⌃⌘K"], forKey: storageKey)
+                let store = AppSettingsStore(defaults: defaults)
+                XCTAssertNil(key == "hotKey.startMenu" ? store.startMenuShortcut : store.edgeToggleShortcut)
+                XCTAssertEqual(defaults.dictionary(forKey: storageKey)?["modifiers"] as? Int, modifiers)
+            }
+            defaults.removeObject(forKey: storageKey)
+        }
+    }
+
     func testEdgeToggleShortcutResetRemovesKeyAndMalformedFallsBackToNil() {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)

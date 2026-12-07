@@ -5,7 +5,7 @@ description: 설치 앱 검색·고정·최근 기록·키보드 탐색과 앱 �
 tags: [apps, start-menu, launcher]
 sources:
   - id: view
-    resource: taskbar 저장소의 App/Scenes/StartMenuView.swift 및 App/Entry/PanelCoordinator+StartMenu.swift
+    resource: taskbar 저장소의 App/Scenes/StartMenuView.swift, App/Entry/PanelCoordinator+StartMenu.swift 및 TaskbarScreenOrchestrator.swift
     title: 시작 메뉴 표시와 입력
   - id: storage
     resource: taskbar 저장소의 App/Composition/DrawerStore.swift
@@ -43,6 +43,11 @@ sources:
 메뉴를 열 때도 카탈로그 갱신 요청. 카탈로그의 목록·검색·감시 계약은 [앱 구성](/docs/apps/membership.md#설치-앱-카탈로그) 참조.[^view]
 
 ## 키보드와 닫기
+
+General → Keyboard Shortcuts의 **시작 메뉴 열기**에서 전역 단축키를 지정. 기본값은 미설정이며, 같은 단축키로 메뉴를 열고 닫음.
+다른 화면에 메뉴가 열려 있으면 먼저 닫고, 열린 메뉴가 없으면 포인터가 있는 작업표시줄에서 열기.[^view]
+**단축키 해제**를 선택하면 등록과 저장값 제거. 자동 숨김 전환과 같은 조합은 거절하고, 등록 실패 시 이전 저장값 유지.
+기록 취소·등록 수명과 기존 조합 복원의 한계는 [입력과 초기 안내](/docs/system/input.md) 참조.
 
 검색 필드가 입력 포커스를 유지하면서 방향키로 결과 또는 격자를 이동.
 Tab·Shift-Tab은 검색 필드와 비어 있지 않은 전체 앱·고정·최근 영역 사이를 이동.

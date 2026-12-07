@@ -6,9 +6,10 @@ struct NativeDockApplyOutcome {
     let error: Error?
 }
 
-/// 改显隐快捷键失败的两种形态：纯校验拒绝（带理由）/ Carbon 注册失败（组合被别的应用占用等）。
+/// 단축키 변경 실패: 조합 검사 거절, 다른 동작과의 충돌, Carbon 등록 실패.
 enum HotKeyChangeError: Error, Equatable {
     case rejected(HotKeyShortcutRejection)
+    case conflictsWithTaskbarAction
     case registrationFailed
 }
 
@@ -53,6 +54,8 @@ final class SettingsCoordinator: ObservableObject {
     /// 改键时的真实注册入口（AppDelegate 手里的 `GlobalHotKeyMonitor.update(shortcut:)`）。
     /// 闭包注入：monitor 归 AppDelegate 持有，临时副本（DMG）根本没有它。
     private let hotKeyRegistrar: (GlobalHotKeyShortcut) -> GlobalHotKeyMonitor.RegistrationStatus
+    private let startMenuHotKeyRegistrar: (GlobalHotKeyShortcut?) -> GlobalHotKeyMonitor.RegistrationStatus
+    private let hotKeyRecordingChanged: (Bool) -> Void
     /// Injected by AppDelegate while the taskbar runs; both callbacks capture it weakly.
     var layoutSessionBeginHandler: ((TaskbarLayoutKind) -> UInt64)?
     var layoutSessionEndHandler: ((UInt64?) -> Void)?
@@ -72,7 +75,11 @@ final class SettingsCoordinator: ObservableObject {
         launchAtLoginService: LaunchAtLoginServicing,
         nativeDockPreferencesService: NativeDockPreferencesServicing,
         updateService: any UpdateControlling,
-        hotKeyRegistrar: @escaping (GlobalHotKeyShortcut) -> GlobalHotKeyMonitor.RegistrationStatus
+        hotKeyRegistrar: @escaping (GlobalHotKeyShortcut) -> GlobalHotKeyMonitor.RegistrationStatus,
+        startMenuHotKeyRegistrar: @escaping (GlobalHotKeyShortcut?) -> GlobalHotKeyMonitor.RegistrationStatus = { _ in
+            .monitorUnavailable
+        },
+        hotKeyRecordingChanged: @escaping (Bool) -> Void = { _ in }
     ) {
         self.store = store
         self.recentAppStore = recentAppStore
@@ -80,6 +87,8 @@ final class SettingsCoordinator: ObservableObject {
         self.nativeDockPreferencesService = nativeDockPreferencesService
         self.updateService = updateService
         self.hotKeyRegistrar = hotKeyRegistrar
+        self.startMenuHotKeyRegistrar = startMenuHotKeyRegistrar
+        self.hotKeyRecordingChanged = hotKeyRecordingChanged
         // **镜像只作首帧种子，不是真值来源。** `SMAppService.mainApp.status` 是 XPC，
         // 放在 init 里同步读会把开销带进每一次界面构造；而每个展示入口（菜单 `menuWillOpen`、
         // 设置窗口 `present()`、`applicationDidBecomeActive`）都会立刻异步刷新，
@@ -196,11 +205,43 @@ final class SettingsCoordinator: ObservableObject {
         } else {
             target = .edgeAutoHideMode
         }
+        if let startMenu = store.startMenuShortcut,
+            target.keyCode == startMenu.keyCode,
+            target.carbonModifiers == startMenu.carbonModifiers
+        {
+            return .failure(.conflictsWithTaskbarAction)
+        }
         guard hotKeyRegistrar(target) == .registered else {
             return .failure(.registrationFailed)
         }
         store.setEdgeToggleShortcut(stored)
         return .success(())
+    }
+
+    /// 시작 메뉴 단축키는 유효한 조합만 등록하고 nil이면 등록을 해제.
+    func applyStartMenuShortcut(_ stored: StoredHotKeyShortcut?) -> Result<Void, HotKeyChangeError> {
+        if let stored {
+            if let rejection = HotKeyShortcutValidation.validate(
+                keyCode: stored.keyCode,
+                carbonModifiers: stored.carbonModifiers
+            ) {
+                return .failure(.rejected(rejection))
+            }
+            let edge = store.edgeToggleShortcut.map(GlobalHotKeyShortcut.init(stored:)) ?? .edgeAutoHideMode
+            if stored.keyCode == edge.keyCode, stored.carbonModifiers == edge.carbonModifiers {
+                return .failure(.conflictsWithTaskbarAction)
+            }
+        }
+        guard startMenuHotKeyRegistrar(stored.map(GlobalHotKeyShortcut.init(startMenu:))) == .registered else {
+            return .failure(.registrationFailed)
+        }
+        store.setStartMenuShortcut(stored)
+        return .success(())
+    }
+
+    /// 기록 중에는 자사 전역 단축키 대신 기록 필드가 입력을 받도록 전환.
+    func setHotKeyRecording(_ isRecording: Bool) {
+        hotKeyRecordingChanged(isRecording)
     }
 
     // MARK: 시스템 Dock

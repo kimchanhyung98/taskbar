@@ -21,7 +21,7 @@ struct GlobalHotKeyShortcut: Equatable {
         keyCode: UInt32(kVK_ANSI_D),
         carbonModifiers: UInt32(optionKey | shiftKey | cmdKey),
         displayGlyphs: "⌥⇧⌘D",
-        signature: 0x5467_4567,  // 'TgEg'
+        signature: 0x5473_4272,  // 'TsBr'
         id: 1
     )
 
@@ -41,6 +41,17 @@ extension GlobalHotKeyShortcut {
             displayGlyphs: stored.glyphs,
             signature: Self.edgeAutoHideMode.signature,
             id: Self.edgeAutoHideMode.id
+        )
+    }
+
+    /// 시작 메뉴는 자동 숨김과 다른 Carbon 식별자로 등록.
+    init(startMenu stored: StoredHotKeyShortcut) {
+        self.init(
+            keyCode: stored.keyCode,
+            carbonModifiers: stored.carbonModifiers,
+            displayGlyphs: stored.glyphs,
+            signature: Self.edgeAutoHideMode.signature,
+            id: 2
         )
     }
 }

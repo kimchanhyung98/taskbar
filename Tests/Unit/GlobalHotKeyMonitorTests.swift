@@ -60,6 +60,40 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(backend.registeredExclusive, true, "独占注册是被锁住的行为：组合键被他人持有时必须确定性失败")
     }
 
+    func testStartMenuRegistrationDispatchesOnlyItsOwnActionAndKeepsIdentityAfterChangingKeys() {
+        let stored = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        let startShortcut = GlobalHotKeyShortcut(startMenu: stored)
+        let edgeBackend = FakeHotKeyBackend()
+        let startBackend = FakeHotKeyBackend()
+        var edgeFired = 0
+        var startFired = 0
+        let edge = GlobalHotKeyMonitor(shortcut: shortcut, backend: edgeBackend) { edgeFired += 1 }
+        let start = GlobalHotKeyMonitor(shortcut: startShortcut, backend: startBackend) { startFired += 1 }
+        XCTAssertEqual(edge.start(), .registered)
+        XCTAssertEqual(start.start(), .registered)
+        XCTAssertNotEqual(startShortcut.id, shortcut.id)
+
+        let edgeEvent = HotKeyEvent.pressed(signature: shortcut.signature, id: shortcut.id)
+        let startEvent = HotKeyEvent.pressed(signature: startShortcut.signature, id: startShortcut.id)
+        XCTAssertFalse(startBackend.send(edgeEvent))
+        XCTAssertTrue(edgeBackend.send(edgeEvent))
+        XCTAssertFalse(edgeBackend.send(startEvent))
+        XCTAssertTrue(startBackend.send(startEvent))
+        drainMainQueue()
+        XCTAssertEqual(edgeFired, 1)
+        XCTAssertEqual(startFired, 1)
+
+        let changed = GlobalHotKeyShortcut(
+            startMenu: StoredHotKeyShortcut(keyCode: 37, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘L")
+        )
+        XCTAssertEqual(start.update(shortcut: changed), .registered)
+        XCTAssertEqual(startBackend.registeredHotKeyID?.id, startShortcut.id)
+        XCTAssertTrue(startBackend.send(startEvent))
+        drainMainQueue()
+        XCTAssertEqual(startFired, 2)
+        XCTAssertEqual(edgeFired, 1)
+    }
+
     func testStartAfterDeliberateStopReRegistersForReal() {
         let backend = FakeHotKeyBackend()
         let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
