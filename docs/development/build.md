@@ -153,7 +153,8 @@ en ko ja
 
 SwiftUI의 `alert` 제목도 사용자 문자열 키 수집에 포함.
 
-연결하지 않은 디버그 화면 `App/Scenes/ContentView.swift`는 문자열 수집 예외.[^localization]
+Debug 설정창에서 여는 개발 콘솔 `App/Scenes/ContentView.swift`는 문자열 수집 예외.[^localization]
+실행 연결은 [타깃별 소스 구성](/docs/development/targets.md) 참조.
 검사 통과를 위해 원문 키·번역 placeholder의 타입과 순서를 유지.
 번역 문구의 자연스러움은 자동 키 검사와 별도 검토 대상.
 
