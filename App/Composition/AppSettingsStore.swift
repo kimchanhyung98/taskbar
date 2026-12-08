@@ -210,9 +210,12 @@ final class AppSettingsStore: ObservableObject {
             defaults.data(forKey: Keys.startMenuPreferences).flatMap {
                 try? JSONDecoder().decode(StartMenuPreferences.self, from: $0)
             }?.sanitized() ?? StartMenuPreferences()
-        showFrequentApps =
-            defaults.object(forKey: Keys.showFrequentApps) as? Bool
+        let storedFrequentApps = defaults.object(forKey: Keys.showFrequentApps) as? Bool
+        let initialFrequentApps =
+            storedFrequentApps
             ?? (storedTheme == .windows10 && defaults.bool(forKey: Keys.showRecentApps))
+        showFrequentApps = initialFrequentApps
+        if storedFrequentApps == nil { defaults.set(initialFrequentApps, forKey: Keys.showFrequentApps) }
         recentAppLimit = Self.storedInteger(defaults, Keys.recentAppLimit, range: 1...10, fallback: 5)
         showRecentApps = defaults.bool(forKey: Keys.showRecentApps)
         recordsAppUsage = defaults.bool(forKey: Keys.recordsAppUsage)

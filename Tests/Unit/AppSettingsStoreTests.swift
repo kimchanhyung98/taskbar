@@ -2008,6 +2008,22 @@ final class AppSettingsStoreTests: XCTestCase {
         }
     }
 
+    func testFrequentAppVisibilityMigratesOnceBeforeRecentVisibilityChanges() {
+        for showsRecent in [false, true] {
+            let defaults = makeDefaults()
+            let prefix = TaskbarIdentity.releaseID + "."
+            defaults.set(TaskbarTheme.windows10.rawValue, forKey: prefix + "startMenuStyle")
+            defaults.set(showsRecent, forKey: prefix + "showRecentApps")
+            let store = AppSettingsStore(defaults: defaults)
+            XCTAssertEqual(store.showFrequentApps, showsRecent)
+
+            store.setShowRecentApps(!showsRecent)
+            let reloaded = AppSettingsStore(defaults: defaults)
+            XCTAssertEqual(reloaded.showRecentApps, !showsRecent)
+            XCTAssertEqual(reloaded.showFrequentApps, showsRecent)
+        }
+    }
+
     func testStartMenuRatiosAreClampedAndPersisted() {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
