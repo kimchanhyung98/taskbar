@@ -88,11 +88,11 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 |---|---|
 | Basic | `app`, `macOS`, hardware model, `language`, `appearance` |
 | 접근성 표시 진단 | `reduceTransparency`, `increaseContrast`의 0/1 |
-| 렌더링 상태 진단 | `glass path`, `composite`, `refresh`, `tint`, `variants`, `panels`, `panels at first activation` |
 | Permissions | `accessibility` Bool |
-| Settings | `placement`, `autoHide`, `wakeDelay`, `height` |
-| 추가 Settings | `windowLift`, `fullscreenIntent`, `language`, `selection` |
-| 소속 개수 | `kept`, `drawer` |
+| 작업표시줄 설정 | `placement`, `autoHide`, `wakeDelay`, `desktopScope`, `groupTasksByApp`, `displayButtons`, `combine`, `alignment`, `height`, `taskWidth`, `titleSize`, `transparency`, `showsTaskTitles`, `overflow`, `windowPreviews` |
+| 표시·창 설정 | `customized`, `glass`, `badges`, `badgeAttention`, `windowLift`, `generalWindowLift`, `fullscreenIntent` |
+| 시작 메뉴 설정 | `theme`, `scale`, `fontSize`, `columns`, `showRecent`, `recentLimit`, `showFrequent` |
+| 언어·고정 앱 | `language`, `selection`, `kept` |
 | display | 전체 UUID, 화면 폭×높이, `scale`, `builtIn`, `main`, `visibleInsetBottom` |
 | unit | 작업표시줄 surface ID, 화면 UUID·크기, `visible`, 숨김 `reasons`, `fullscreen`, 판정 `source` |
 | 표시 이력 | epoch 초 `at`, `unit`, `screen`, `visible`, `reasons`, `source` |
@@ -111,20 +111,14 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 일반 Bool은 Swift 문자열 true/false, `DiagnosticText.flag`를 거친 값은 1/0/? 사용.
 `?`는 확인되지 않은 상태이며 false와 구분.[^diagnostic-collector][^diagnostic-report]
 
-Strip entry 종류는 window, keptApp.
-divider와 externalDropGhost는 기록 제외.
-앱과 연결할 수 없는 항목는 추가 항목으로 기록.
+Strip entry 종류는 `task`, `pinnedApp`.
+앱과 연결할 수 없는 항목은 추가 항목으로 기록.
 같은 surface 안에서 같은 PID·CG ID가 반복되면 중복 후보.
 다른 화면에 같은 창이 표시된 것만으로 중복으로 분류하지 않음.[^diagnostic-collector]
 
 표시 이력은 최대 40개 메모리 기록.
 같은 unit의 visible이 달라질 때만 기록하며 reasons·source만 바뀐 경우는 추가하지 않음.
 기록은 진단 수집 당시의 최근 이력이며 영구 사용자 동작 이력이 아님.[^diagnostic-collector]
-
-렌더링 읽기 결과는 active·inactive·unmatched·undecidable로 분류 가능.
-활성·비활성 참조의 비교 서명에서 `R`로 시작하는 값은 제외.
-두 참조 서명이 같으면 어느 상태인지 확정하지 않음.
-미수집·읽기 불가·참조 없음은 별도 표시하며 렌더링 값으로 권한 상태를 추정하지 않음.[^diagnostic-report]
 
 ## 수집과 상태 해석
 

@@ -495,7 +495,6 @@ struct DockStripView: View {
             stripOrderStore.isInventoryLogEnabled
             ? InventoryOrderProjectionSample(
                 currentLiveIDs: projection.liveOrderIDs,
-                drawerBundleIDs: [],
                 appKeyByChipID: projection.appKeyByChipID
             )
             : nil

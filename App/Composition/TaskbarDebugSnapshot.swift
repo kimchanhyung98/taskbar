@@ -17,9 +17,9 @@ enum TaskbarDebugSnapshotExporter {
         let data = try encoder.encode(report)
         let timestamp = fileTimestamp.string(from: generatedAt)
         let url = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("Taskbar-debug-snapshot-\(timestamp).json")
+            .appendingPathComponent("taskbar-debug-snapshot-\(timestamp).json")
         let latestURL = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("Taskbar-debug-snapshot-latest.json")
+            .appendingPathComponent("taskbar-debug-snapshot-latest.json")
         try data.write(to: url, options: .atomic)
         try data.write(to: latestURL, options: .atomic)
         return url

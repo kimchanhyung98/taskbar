@@ -298,14 +298,13 @@ struct InventoryOrderProjectionChangedPayload: Codable, Equatable {
 /// 构造它本身有成本（整份 appKey 字典 + 三个数组），所以**只在日志开着时才构造**。
 struct InventoryOrderProjectionSample: Equatable {
     let currentLiveIDs: [String]
-    let drawerBundleIDs: [String]
     let appKeyByChipID: [String: String]
 
     func payload(previousLiveIDs: [String]) -> InventoryOrderProjectionChangedPayload {
         InventoryOrderProjectionChangedPayload(
             previousLiveIDs: previousLiveIDs,
             currentLiveIDs: currentLiveIDs,
-            drawerBundleIDs: drawerBundleIDs,
+            drawerBundleIDs: [],
             appKeyByChipID: appKeyByChipID
         )
     }
