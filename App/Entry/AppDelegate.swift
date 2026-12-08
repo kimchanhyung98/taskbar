@@ -910,6 +910,7 @@ extension AppDelegate: PermissionEffectHandler {
         badgeSubscriptions.removeAll()
         runtime.onToggleStartMenu = nil
         panelCoordinator?.suspendAndRelease()
+        panelCoordinator?.overlaySpaceHost?.tearDown()
         panelCoordinator = nil
         badgeStore.stop()
         startMenuHistorySubscription = nil
