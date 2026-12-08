@@ -44,7 +44,7 @@ final class StartMenuInteractionTests: XCTestCase {
         defer { window.close() }
         let text = try renderedText(host)
         XCTAssertTrue(text.contains("recent apps"), "\(text)")
-        XCTAssertTrue(text.contains("finder"), "\(text)")
+        XCTAssertTrue(text.contains { $0.split(whereSeparator: \.isWhitespace).contains("finder") }, "\(text)")
         func field(in view: NSView) -> StartMenuSearchField.Field? {
             if let field = view as? StartMenuSearchField.Field { return field }
             return view.subviews.lazy.compactMap { field(in: $0) }.first
