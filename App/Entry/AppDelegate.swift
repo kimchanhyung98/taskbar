@@ -546,10 +546,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startTaskbarRuntime() {
         runningApplicationStore.start()
         startMenuHistorySubscription = settingsStore.$recentAppLimit
-            .combineLatest(settingsStore.$recordsAppUsage)
-            .sink { [recentAppStore] limit, recording in
+            .combineLatest(settingsStore.$theme, settingsStore.$showFrequentApps, settingsStore.$recordsAppUsage)
+            .sink { [recentAppStore] limit, theme, showFrequent, recording in
                 recentAppStore.setRecordingEnabled(recording)
                 recentAppStore.setLimit(limit)
+                recentAppStore.setTracksFrequency(theme == .windows10 && showFrequent)
             }
         recentAppStore.start()
         startMenuCatalog.start()

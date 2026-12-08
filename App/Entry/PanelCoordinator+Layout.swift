@@ -44,7 +44,9 @@ extension PanelCoordinator {
                 if active { self?.dismissWindowTitleTooltip(suppressCurrentUntilExit: true) }
                 self?.setAutoHideInhibitor(.dragging, active: active)
             }.store(in: &subscriptions)
-        settingsStore.$taskbarAlignment.removeDuplicates().dropFirst()
+        settingsStore.$startMenuScale.removeDuplicates()
+            .combineLatest(settingsStore.$theme.removeDuplicates(), settingsStore.$taskbarAlignment.removeDuplicates())
+            .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.layoutStartMenu() }
             .store(in: &subscriptions)

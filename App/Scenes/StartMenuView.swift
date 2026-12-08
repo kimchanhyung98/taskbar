@@ -10,26 +10,56 @@ struct StartMenuView: View {
     @ObservedObject var taskbarPins: KeptAppStore
     @ObservedObject var settings: AppSettingsStore
     @ObservedObject var search: StartMenuSearch
+    let frequentAppIDs: [String]
     let onOpen: (StartMenuApp) -> Void
     let onClose: () -> Void
 
+    @State private var showsAllCatalog = false
+    @State private var listDragOrigin: Double?
+    @State private var pinsDragOrigin: Double?
     @State private var selection: StartMenuSelection?
     @State private var hoveredID: String?
     @State private var pinDrag: (source: String, token: UUID)?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private let scale: CGFloat = 1
-    private let fontSize: CGFloat = 13
+    private var scale: CGFloat { CGFloat(settings.startMenuScale) / 100 }
+    private var fontSize: CGFloat { CGFloat(settings.startMenuFontSize) }
+    private var usesTiles: Bool { settings.theme == .windows10 }
     private var searching: Bool { !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var preferences: StartMenuPreferences { settings.startMenuPreferences }
+    private var historySection: StartMenuSection { usesTiles ? .frequent : .recent }
+    private var recentCandidates: [StartMenuApp] {
+        recent.visibleApps(resolving: catalog.application(bundleID:))
+    }
+
+    private var historyApps: [StartMenuApp] {
+        if usesTiles {
+            guard settings.showFrequentApps else { return [] }
+            return Array(frequentAppIDs.lazy.compactMap(catalog.application(bundleID:)).prefix(3))
+        }
+        guard settings.showRecentApps else { return [] }
+        return recentCandidates
+    }
 
     var body: some View {
-        let pinned = catalog.pinnedApplications(pins.bundleIDs)
-        let history = settings.showRecentApps ? recent.visibleApps(resolving: catalog.application(bundleID:)) : []
-        let results = catalog.matching(search.query, including: pinned.compactMap(\.application) + history)
+        let pinned = preferences.showsPins ? catalog.pinnedApplications(pins.bundleIDs) : []
+        let visibleHistory = historyApps
+        let recentSearchApps: [StartMenuApp] =
+            usesTiles && searching && settings.showRecentApps
+            ? recent.visibleApps(resolving: catalog.application(bundleID:)) : []
+        let matches = catalog.matching(
+            search.query,
+            including: pinned.compactMap(\.application) + visibleHistory + recentSearchApps
+        )
+        let results = orderedResults(matches)
         GeometryReader { bounds in
-            let listWidth = floor(bounds.size.width * 0.4)
-            let columns = pinnedColumns(pinned, width: max(0, bounds.size.width - listWidth - 8))
-            let sections = navigationSections(pinned, history: history, results: results, columns: columns)
+            let hasListPane = preferences.showsAllApps || (usesTiles && !visibleHistory.isEmpty)
+            let listWidth = floor(bounds.size.width * preferences.listFraction)
+            let pinnedWidth =
+                settings.theme != .windows11 && hasListPane
+                ? max(0, bounds.size.width - listWidth - 8) : bounds.size.width
+            let columns = pinnedColumns(pinned, width: pinnedWidth)
+            let sections = navigationSections(pinned, history: visibleHistory, results: results, columns: columns)
             VStack(spacing: 0) {
                 StartMenuSearchField(
                     text: $search.query,
@@ -48,30 +78,63 @@ struct StartMenuView: View {
                     },
                     submit: {
                         let app: StartMenuApp?
-                        if selection?.section == .pinned {
+                        switch selection?.section {
+                        case .catalogNavigation:
+                            toggleCatalog()
+                            return
+                        case .pinned:
                             app = pinned.first(where: { $0.id == selection?.bundleID })?.application
-                        } else if selection?.section == .recent {
-                            app = history.first(where: { $0.bundleID == selection?.bundleID })
-                        } else if selection?.section == .all {
+                        case .frequent, .recent:
+                            app = visibleHistory.first(where: { $0.bundleID == selection?.bundleID })
+                        case .all:
                             app = results.first(where: { $0.bundleID == selection?.bundleID })
-                        } else {
+                        case nil:
                             app = searching ? results.first : nil
                         }
-                        if let app { onOpen(app) }
+                        if let app {
+                            onOpen(app)
+                        }
                     },
                     focusSearch: { selection = nil },
                     cancel: { marked in search.cancel(hasMarkedText: marked, dismiss: onClose) }
                 )
-                .frame(height: 30)
+                .frame(height: max(26, 30 * scale))
                 .padding(EdgeInsets(top: 12, leading: 14, bottom: 10, trailing: 14))
                 if searching {
-                    appList(results).id(search.query)
+                    appList(results, historyApps: [], columns: columns).id(search.query)
+                } else if settings.theme == .windows11 {
+                    if showsAllCatalog && preferences.showsAllApps {
+                        HStack {
+                            catalogNavigationButton
+                            Spacer()
+                        }.padding(.horizontal, 14)
+                        appList(results, historyApps: [], columns: columns)
+                    } else {
+                        if preferences.showsAllApps {
+                            HStack {
+                                Spacer()
+                                catalogNavigationButton
+                            }.padding(.horizontal, 14)
+                        }
+                        rightSections(pinned, history: visibleHistory, columns: columns)
+                    }
                 } else {
                     HStack(alignment: .top, spacing: 0) {
-                        appList(results).frame(width: listWidth)
-                        Rectangle().fill(Color.primary.opacity(0.12))
-                            .frame(width: 1).frame(width: 8)
-                        rightSections(pinned, history: history, columns: columns)
+                        if hasListPane {
+                            appList(
+                                results,
+                                historyApps: usesTiles ? visibleHistory : [],
+                                columns: columns
+                            )
+                            .frame(
+                                width: preferences.showsPins || (!usesTiles && settings.showRecentApps)
+                                    ? listWidth : bounds.size.width
+                            )
+                        }
+                        if preferences.showsPins || (!usesTiles && settings.showRecentApps) {
+                            if hasListPane { resizeDivider(vertical: true, extent: bounds.size.width) }
+                            rightSections(pinned, history: usesTiles ? [] : visibleHistory, columns: columns)
+                        }
                     }
                 }
             }
@@ -84,13 +147,13 @@ struct StartMenuView: View {
             }
         }
         .background {
-            if !reduceTransparency {
+            if settings.usesGlassBackground && !reduceTransparency {
                 Rectangle().fill(.regularMaterial)
             } else {
                 Color(nsColor: .windowBackgroundColor)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: usesTiles ? 0 : 12 * scale, style: .continuous))
     }
 
     private func navigationSections(
@@ -99,63 +162,130 @@ struct StartMenuView: View {
         results: [StartMenuApp],
         columns: Int
     ) -> [StartMenuNavigationSection] {
-        let all = StartMenuNavigationSection(section: .all, ids: results.map(\.bundleID))
+        let all = StartMenuNavigationSection(
+            section: .all,
+            ids: results.map(\.bundleID),
+            columns: settings.theme == .windows11 && preferences.catalogView == .grid && !searching ? columns : 1
+        )
         guard !searching else { return [all] }
-        return [
-            all,
-            StartMenuNavigationSection(
-                section: .pinned,
-                ids: pinned.map { $0.application?.bundleID },
-                columns: columns
-            ),
-            StartMenuNavigationSection(section: .recent, ids: history.map(\.bundleID)),
-        ]
+        let catalogNavigation = StartMenuNavigationSection(section: .catalogNavigation, ids: ["catalog"])
+        if settings.theme == .windows11 && showsAllCatalog && preferences.showsAllApps {
+            return [catalogNavigation, all]
+        }
+        let pinnedSection = StartMenuNavigationSection(
+            section: .pinned,
+            ids: preferences.showsPins ? pinned.map { $0.application?.bundleID } : [],
+            columns: columns
+        )
+        let historySection = StartMenuNavigationSection(
+            section: historySection,
+            ids: history.map(\.bundleID)
+        )
+        if settings.theme == .windows11 {
+            return [pinnedSection, historySection] + (preferences.showsAllApps ? [catalogNavigation] : [])
+        }
+        let listSection = StartMenuNavigationSection(
+            section: .all,
+            ids: preferences.showsAllApps ? results.map(\.bundleID) : []
+        )
+        return usesTiles ? [historySection, listSection, pinnedSection] : [listSection, pinnedSection, historySection]
     }
 
-    private func appList(_ results: [StartMenuApp]) -> some View {
+    private var catalogNavigationButton: some View {
+        Button(showsAllCatalog ? String(localized: "Back") : String(localized: "All apps"), action: toggleCatalog)
+            .padding(4)
+            .background(highlight(selection?.section == .catalogNavigation))
+            .accessibilityAddTraits(selection?.section == .catalogNavigation ? .isSelected : [])
+    }
+
+    private func toggleCatalog() {
+        showsAllCatalog.toggle()
+        selection = nil
+    }
+
+    private func appList(
+        _ results: [StartMenuApp],
+        historyApps: [StartMenuApp],
+        columns: Int
+    ) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    sectionHeading(String(localized: "All apps"))
-                    if results.isEmpty { emptyRow(String(localized: "No matching apps")) }
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(results.enumerated()), id: \.element.bundleID) { index, app in
-                            if index == 0 || results[index - 1].heading != app.heading {
-                                sectionHeading(app.heading)
+                    if !searching && !historyApps.isEmpty {
+                        historyList(historyApps)
+                    }
+                    if searching || preferences.showsAllApps {
+                        sectionHeading(String(localized: "All apps"))
+                        if results.isEmpty {
+                            emptyRow(String(localized: "No matching apps"))
+                        }
+                        if settings.theme == .windows11 && !searching && preferences.catalogView == .grid {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: columns), spacing: 8) {
+                                ForEach(results) { app in
+                                    Button {
+                                        onOpen(app)
+                                    } label: {
+                                        VStack(spacing: 5) {
+                                            StartMenuAppIcon(app: app, size: 30 * scale)
+                                            Text(app.name).font(.system(size: max(10, fontSize - 1))).lineLimit(1)
+                                        }.frame(maxWidth: .infinity).padding(8)
+                                    }.buttonStyle(.plain)
+                                        .background(
+                                            highlight(
+                                                selection == StartMenuSelection(section: .all, bundleID: app.bundleID)
+                                            )
+                                        )
+                                        .id(StartMenuSelection(section: .all, bundleID: app.bundleID).scrollID)
+                                        .contextMenu { menu(for: app, recentItem: false) }
+                                }
+                            }.padding(.horizontal, 10)
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(results.enumerated()), id: \.element.bundleID) { index, app in
+                                    let heading = catalogHeading(app)
+                                    if index == 0 || catalogHeading(results[index - 1]) != heading {
+                                        sectionHeading(heading)
+                                    }
+                                    row(app, section: .all)
+                                }
                             }
-                            row(app, section: .all)
                         }
                     }
-                }.padding(.bottom, 8)
+                }
+                .padding(.bottom, 8)
             }
             .onChange(of: selection) { value in
-                if let value, value.section == .all { proxy.scrollTo(value.scrollID) }
+                if let value, value.section != .pinned { proxy.scrollTo(value.scrollID) }
             }
         }
     }
 
     private func rightSections(_ pinned: [StartMenuPin], history: [StartMenuApp], columns: Int) -> some View {
         GeometryReader { geometry in
+            let hasHistory =
+                !usesTiles && settings.showRecentApps
+                && (settings.theme != .windows11 || !history.isEmpty)
             VStack(spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView { VStack(alignment: .leading) { pinnedSection(pinned, columns: columns) } }
-                        .onChange(of: selection) {
-                            if let value = $0, value.section == .pinned { proxy.scrollTo(value.scrollID) }
-                        }
-                }.frame(
-                    height: settings.showRecentApps
-                        ? max(60, (geometry.size.height - 8) * 0.65) : geometry.size.height
-                )
-                if settings.showRecentApps {
-                    Rectangle().fill(Color.primary.opacity(0.12))
-                        .frame(height: 1).frame(height: 8)
+                if preferences.showsPins {
+                    ScrollViewReader { proxy in
+                        ScrollView { VStack(alignment: .leading) { pinnedSection(pinned, columns: columns) } }
+                            .onChange(of: selection) {
+                                if let value = $0, value.section == .pinned { proxy.scrollTo(value.scrollID) }
+                            }
+                    }.frame(
+                        height: hasHistory
+                            ? max(60, (geometry.size.height - 8) * preferences.pinsFraction) : geometry.size.height
+                    )
+                }
+                if hasHistory {
+                    if preferences.showsPins { resizeDivider(vertical: false, extent: geometry.size.height - 8) }
                     ScrollViewReader { proxy in
                         ScrollView {
                             VStack(alignment: .leading, spacing: 2) {
-                                sectionHeading(String(localized: "Recent apps"))
-                                if history.isEmpty {
-                                    emptyRow(String(localized: "No recent apps"))
+                                if settings.theme != .windows11 {
+                                    historyList(history)
                                 } else {
+                                    sectionHeading(String(localized: "Recent apps"))
                                     ForEach(history) { app in row(app, section: .recent) }
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -168,8 +298,51 @@ struct StartMenuView: View {
         }
     }
 
+    private func resizeDivider(vertical: Bool, extent: CGFloat) -> some View {
+        Rectangle().fill(Color.primary.opacity(0.12))
+            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+            .frame(width: vertical ? 8 : nil, height: vertical ? nil : 8)
+            .contentShape(Rectangle())
+            .help(
+                preferences.locked ? String(localized: "Section sizes are locked") : String(localized: "Drag to resize")
+            )
+            .gesture(
+                DragGesture(minimumDistance: 1).onChanged { value in
+                    guard !preferences.locked, extent > 0 else { return }
+                    var next = preferences
+                    if vertical {
+                        if listDragOrigin == nil { listDragOrigin = preferences.listFraction }
+                        next.listFraction = (listDragOrigin ?? 0.4) + value.translation.width / extent
+                    } else {
+                        if pinsDragOrigin == nil { pinsDragOrigin = preferences.pinsFraction }
+                        next.pinsFraction = (pinsDragOrigin ?? 0.65) + value.translation.height / extent
+                    }
+                    settings.setStartMenuPreferences(next)
+                }.onEnded { _ in
+                    listDragOrigin = nil
+                    pinsDragOrigin = nil
+                }
+            )
+    }
+
+    private func orderedResults(_ apps: [StartMenuApp]) -> [StartMenuApp] {
+        guard settings.theme == .windows11, preferences.catalogView == .categories, !searching else { return apps }
+        return apps.sorted {
+            let lhs = catalogHeading($0)
+            let rhs = catalogHeading($1)
+            return lhs == rhs
+                ? StartMenuApp.orderedByName($0, $1) : lhs.localizedStandardCompare(rhs) == .orderedAscending
+        }
+    }
+    private func catalogHeading(_ app: StartMenuApp) -> String {
+        guard settings.theme == .windows11, preferences.catalogView == .categories, !searching else {
+            return app.heading
+        }
+        return app.categoryDisplayName
+    }
+
     private func pinnedColumns(_ pinned: [StartMenuPin], width: CGFloat) -> Int {
-        let spacing: CGFloat = 2
+        let spacing: CGFloat = usesTiles ? 4 : 2
         var minimumWidth = 36 * scale
         if pinned.contains(where: { $0.application == nil }) {
             let text = String(localized: "Not installed")
@@ -183,12 +356,12 @@ struct StartMenuView: View {
         }
         return max(
             1,
-            min(5, Int((max(0, width - 20) + spacing) / (minimumWidth + spacing)))
+            min(settings.startMenuColumns, Int((max(0, width - 20) + spacing) / (minimumWidth + spacing)))
         )
     }
 
     private func pinnedSection(_ pinned: [StartMenuPin], columns: Int) -> some View {
-        let spacing: CGFloat = 2
+        let spacing: CGFloat = usesTiles ? 4 : 2
         return Group {
             sectionHeading(String(localized: "Pinned apps"))
             if pinned.isEmpty {
@@ -227,6 +400,7 @@ struct StartMenuView: View {
             GeometryReader { geometry in
                 let text = Text(verbatim: name)
                     .font(.system(size: labelSize))
+                    .foregroundColor(usesTiles && hoveredID == key ? .accentColor : nil)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
                 if (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: labelSize)]).width
@@ -247,6 +421,7 @@ struct StartMenuView: View {
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 6 * scale)
+        .frame(minHeight: usesTiles ? 68 * scale : nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
         return Group {
@@ -261,7 +436,7 @@ struct StartMenuView: View {
                 label.accessibilityElement(children: .combine)
             }
         }
-        .background(highlight((hoveredID == key) || selection?.scrollID == key))
+        .background(highlight((!usesTiles && hoveredID == key) || selection?.scrollID == key))
         .id(key)
         .onHover { hover(key, inside: $0) }
         .contextMenu {
@@ -297,6 +472,20 @@ struct StartMenuView: View {
         }
     }
 
+    private static let pinType = UTType(exportedAs: "io.github.kimchanhyung98.taskbar.start-menu-pin")
+
+    private func historyList(_ apps: [StartMenuApp]) -> some View {
+        Group {
+            sectionHeading(usesTiles ? String(localized: "Frequently used apps") : String(localized: "Recent apps"))
+            if apps.isEmpty {
+                emptyRow(String(localized: "No recent apps"))
+            } else {
+                ForEach(apps) { app in row(app, section: historySection) }
+            }
+            Divider().padding(.vertical, 4)
+        }
+    }
+
     private func row(_ app: StartMenuApp, section: StartMenuSection) -> some View {
         let key = StartMenuSelection(section: section, bundleID: app.bundleID).scrollID
         return Button {
@@ -306,6 +495,7 @@ struct StartMenuView: View {
                 StartMenuAppIcon(app: app, size: 22 * scale)
                 Text(verbatim: app.name)
                     .font(.system(size: fontSize))
+                    .foregroundColor(usesTiles && hoveredID == key ? .accentColor : nil)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -314,14 +504,12 @@ struct StartMenuView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(highlight((hoveredID == key) || selection?.scrollID == key))
+        .background(highlight((!usesTiles && hoveredID == key) || selection?.scrollID == key))
         .id(key)
         .onHover { hover(key, inside: $0) }
         .contextMenu { menu(for: app, recentItem: section == .recent) }
         .padding(.horizontal, 6)
     }
-
-    private static let pinType = UTType(exportedAs: "io.github.kimchanhyung98.taskbar.start-menu-pin")
 
     @ViewBuilder
     private func menu(for app: StartMenuApp, recentItem: Bool) -> some View {
@@ -370,13 +558,12 @@ struct StartMenuView: View {
     }
 
     private func highlight(_ active: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 5).fill(active ? Color.primary.opacity(0.11) : .clear)
+        RoundedRectangle(cornerRadius: usesTiles ? 0 : 5).fill(active ? Color.primary.opacity(0.11) : .clear)
     }
 
     private func hover(_ key: String, inside: Bool) {
         if inside { hoveredID = key } else if hoveredID == key { hoveredID = nil }
     }
-
 }
 
 @MainActor

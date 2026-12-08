@@ -95,6 +95,12 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var launchAtLogin: Bool
     @Published private(set) var showsBadges: Bool
     @Published private(set) var badgeAttentionEnabled: Bool
+    @Published private(set) var theme: TaskbarTheme
+    @Published private(set) var startMenuScale: Int
+    @Published private(set) var startMenuFontSize: Int
+    @Published private(set) var startMenuColumns: Int
+    @Published private(set) var startMenuPreferences: StartMenuPreferences
+    @Published private(set) var showFrequentApps: Bool
     @Published private(set) var recentAppLimit: Int
     @Published private(set) var showRecentApps: Bool
     @Published private(set) var recordsAppUsage: Bool
@@ -195,6 +201,18 @@ final class AppSettingsStore: ObservableObject {
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
         showsBadges = defaults.bool(forKey: Keys.showsBadges)
         badgeAttentionEnabled = defaults.bool(forKey: Keys.badgeAttentionEnabled)
+        let storedTheme = TaskbarTheme(rawValue: defaults.string(forKey: Keys.startMenuStyle) ?? "") ?? .windows11
+        theme = storedTheme
+        startMenuScale = Self.storedInteger(defaults, Keys.startMenuScale, range: 70...150, fallback: 100)
+        startMenuFontSize = Self.storedInteger(defaults, Keys.startMenuFontSize, range: 10...18, fallback: 13)
+        startMenuColumns = Self.storedInteger(defaults, Keys.startMenuColumns, range: 3...6, fallback: 5)
+        startMenuPreferences =
+            defaults.data(forKey: Keys.startMenuPreferences).flatMap {
+                try? JSONDecoder().decode(StartMenuPreferences.self, from: $0)
+            }?.sanitized() ?? StartMenuPreferences()
+        showFrequentApps =
+            defaults.object(forKey: Keys.showFrequentApps) as? Bool
+            ?? (storedTheme == .windows10 && defaults.bool(forKey: Keys.showRecentApps))
         recentAppLimit = Self.storedInteger(defaults, Keys.recentAppLimit, range: 1...10, fallback: 5)
         showRecentApps = defaults.bool(forKey: Keys.showRecentApps)
         recordsAppUsage = defaults.bool(forKey: Keys.recordsAppUsage)
@@ -362,6 +380,40 @@ final class AppSettingsStore: ObservableObject {
     ) -> Int {
         guard let value = DefaultsValueParsing.finiteNumericValue(defaults.object(forKey: key)) else { return fallback }
         return Int(min(max(value.rounded(), Double(range.lowerBound)), Double(range.upperBound)))
+    }
+
+    func setStartMenuScale(_ value: Int) {
+        let clamped = min(max(value, 70), 150)
+        guard startMenuScale != clamped else { return }
+        startMenuScale = clamped
+        defaults.set(clamped, forKey: Keys.startMenuScale)
+    }
+
+    func setStartMenuFontSize(_ value: Int) {
+        let clamped = min(max(value, 10), 18)
+        guard startMenuFontSize != clamped else { return }
+        startMenuFontSize = clamped
+        defaults.set(clamped, forKey: Keys.startMenuFontSize)
+    }
+
+    func setStartMenuColumns(_ value: Int) {
+        let clamped = min(max(value, 3), 6)
+        guard startMenuColumns != clamped else { return }
+        startMenuColumns = clamped
+        defaults.set(clamped, forKey: Keys.startMenuColumns)
+    }
+
+    func setStartMenuPreferences(_ value: StartMenuPreferences) {
+        let value = value.sanitized()
+        guard value != startMenuPreferences, let data = try? JSONEncoder().encode(value) else { return }
+        startMenuPreferences = value
+        defaults.set(data, forKey: Keys.startMenuPreferences)
+    }
+
+    func setShowFrequentApps(_ value: Bool) {
+        guard showFrequentApps != value else { return }
+        showFrequentApps = value
+        defaults.set(value, forKey: Keys.showFrequentApps)
     }
 
     func setRecentAppLimit(_ value: Int) {
@@ -754,6 +806,12 @@ private enum Keys {
     static let showsTaskTitles = "io.github.kimchanhyung98.taskbar.showsTaskTitles"
     static let marksWindowState = "io.github.kimchanhyung98.taskbar.marksWindowState"
 
+    static let startMenuStyle = "io.github.kimchanhyung98.taskbar.startMenuStyle"
+    static let startMenuScale = "io.github.kimchanhyung98.taskbar.startMenuScale"
+    static let startMenuFontSize = "io.github.kimchanhyung98.taskbar.startMenuFontSize"
+    static let startMenuColumns = "io.github.kimchanhyung98.taskbar.startMenuColumns"
+    static let startMenuPreferences = "io.github.kimchanhyung98.taskbar.startMenuPreferences"
+    static let showFrequentApps = "io.github.kimchanhyung98.taskbar.showFrequentApps"
     static let recentAppLimit = "io.github.kimchanhyung98.taskbar.recentAppLimit"
     static let showRecentApps = "io.github.kimchanhyung98.taskbar.showRecentApps"
     static let recordsAppUsage = "io.github.kimchanhyung98.taskbar.recordsAppUsage"
