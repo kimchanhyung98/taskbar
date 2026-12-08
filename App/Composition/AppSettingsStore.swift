@@ -93,6 +93,7 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var showsTaskTitles: Bool
     @Published private(set) var marksWindowState: Bool
     @Published private(set) var launchAtLogin: Bool
+    @Published private(set) var showMenuBarIcon: Bool
     @Published private(set) var showsBadges: Bool
     @Published private(set) var badgeAttentionEnabled: Bool
     @Published private(set) var theme: TaskbarTheme
@@ -178,6 +179,7 @@ final class AppSettingsStore: ObservableObject {
             Keys.showsTaskTitles: true,
             Keys.marksWindowState: true,
             Keys.launchAtLogin: false,
+            Keys.showMenuBarIcon: true,
             Keys.showsBadges: true,
             Keys.showRecentApps: true,
             Keys.recordsAppUsage: true,
@@ -201,6 +203,7 @@ final class AppSettingsStore: ObservableObject {
         showsTaskTitles = defaults.bool(forKey: Keys.showsTaskTitles)
         marksWindowState = defaults.bool(forKey: Keys.marksWindowState)
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
+        showMenuBarIcon = defaults.bool(forKey: Keys.showMenuBarIcon)
         showsBadges = defaults.bool(forKey: Keys.showsBadges)
         badgeAttentionEnabled = defaults.bool(forKey: Keys.badgeAttentionEnabled)
         let storedTheme = TaskbarTheme(rawValue: defaults.string(forKey: Keys.startMenuStyle) ?? "") ?? .windows11
@@ -511,6 +514,12 @@ final class AppSettingsStore: ObservableObject {
         guard marksWindowState != value else { return }
         marksWindowState = value
         defaults.set(value, forKey: Keys.marksWindowState)
+    }
+
+    func setShowMenuBarIcon(_ value: Bool) {
+        guard showMenuBarIcon != value else { return }
+        showMenuBarIcon = value
+        defaults.set(value, forKey: Keys.showMenuBarIcon)
     }
 
     func setShowsBadges(_ value: Bool) {
@@ -834,6 +843,7 @@ private enum Keys {
     static let showRecentApps = "io.github.kimchanhyung98.taskbar.showRecentApps"
     static let recordsAppUsage = "io.github.kimchanhyung98.taskbar.recordsAppUsage"
     static let launchAtLogin = "io.github.kimchanhyung98.taskbar.launchAtLogin"
+    static let showMenuBarIcon = "io.github.kimchanhyung98.taskbar.showMenuBarIcon"
     /// Continuous bar height in points (since the drag-to-resize release).
     static let dockPanelHeight = "io.github.kimchanhyung98.taskbar.dockPanelHeight"
     static let windowLabelWidth = "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"

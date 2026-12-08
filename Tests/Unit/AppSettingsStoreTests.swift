@@ -4,6 +4,24 @@ import XCTest
 
 @MainActor
 final class AppSettingsStoreTests: XCTestCase {
+    func testMenuBarVisibilityDefaultsOnAndPersistsWithoutChangingTaskbarVisibility() {
+        let suite = "MenuBarVisibilityTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSettingsStore(defaults: defaults)
+        let taskbarDelay = store.edgeAutoHideDelay
+        XCTAssertTrue(store.showMenuBarIcon)
+
+        store.setShowMenuBarIcon(false)
+        let hidden = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(hidden.showMenuBarIcon)
+        XCTAssertEqual(hidden.edgeAutoHideDelay, taskbarDelay)
+        hidden.setShowMenuBarIcon(true)
+        let visible = AppSettingsStore(defaults: defaults)
+        XCTAssertTrue(visible.showMenuBarIcon)
+        XCTAssertEqual(visible.edgeAutoHideDelay, taskbarDelay)
+    }
+
     func testDesktopScopeDefaultsAndStoredChoicesPersist() {
         let defaults = makeDefaults()
         let key = TaskbarIdentity.releaseID + ".taskbarDesktopScope"

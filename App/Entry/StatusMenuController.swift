@@ -30,6 +30,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private var edgeDelaySubscription: AnyCancellable?
     /// 待装新版的提示：图标上那个点要在菜单关着时也能亮起来，所以单独订阅。
     private var pendingUpdateSubscription: AnyCancellable?
+    private var menuBarVisibilitySubscription: AnyCancellable?
     private var systemTruthRefreshTask: Task<Void, Never>?
     private var isMenuOpen = false
     private var isPreparedForTaskbarPresentation = false
@@ -155,6 +156,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         edgeSliderView = PreferenceSliderMenuItemView(accessibilityTitle: String(localized: "Taskbar wake delay"))
         super.init()
         configureStatusItem()
+        menuBarVisibilitySubscription = store.$showMenuBarIcon
+            .removeDuplicates()
+            .sink { [weak self] isVisible in
+                self?.statusItem.isVisible = isVisible
+            }
         configureMenu()
         refreshCheckmarks()
         refreshUpdateItem()

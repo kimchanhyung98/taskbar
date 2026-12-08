@@ -639,6 +639,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 窗口图标固定文件夹」不可行,已按预案砍掉,拖入固定区只走真实文件 URL（系统拖放）。
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings(nil)
+        return false
+    }
+
     /// 设置窗口的存在前提是「任务条正常在跑」。
     ///
     /// 临时副本、还没授权、以及权限丢失后的恢复态，此刻用户唯一该做的事都是处理引导窗口——
