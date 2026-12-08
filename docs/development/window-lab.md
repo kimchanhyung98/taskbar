@@ -300,9 +300,9 @@ PID 일치와 아래 앱 일치 조건 필요.[^identity]
 이 표에서 `appeared`의 `isMinimized`는 상태를 덮어쓰지 않음.[^lifecycle]
 
 닫기 추적은 ID별 요청 시각 1개를 저장하며 같은 ID 재등록 시 덮어쓰기.[^lifecycle]
-`disappeared`가 요청 시각으로부터 2초 이내면 요청을 소비하고 새 상태를 `closedPending`으로 덮어쓰기.[^lifecycle]
-음수 시간 차이도 2초 이내 비교를 통과.[^lifecycle]
-2초를 넘으면 원래 `disappeared` 유지.[^lifecycle]
+`disappeared`의 관측 시각이 요청 시각부터 2초 뒤까지의 범위에 있으면 요청을 한 번 소비하고 새 상태를 `closedPending`으로 덮어쓰기.[^lifecycle]
+정확히 0초와 2초는 허용.[^lifecycle]
+요청 전 관측이나 2초를 넘긴 관측은 요청을 소비하지 않고 원래 `disappeared` 유지.[^lifecycle]
 별도 `expire(at:)`는 오래된 요청을 제거하지만 현재 CLI와 파이프라인에서 호출하지 않음.[^entry][^pipeline][^lifecycle]
 
 배치는 `closedPending` ID만 순서에서 제거.[^placement]
