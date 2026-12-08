@@ -22,6 +22,9 @@ sources:
   - id: geometry
     resource: taskbar 저장소의 App/Composition/PanelGeometry.swift
     title: 크기와 제목 폭 범위
+  - id: configuration
+    resource: taskbar 저장소의 App/Composition/TaskbarConfiguration.swift, StartupConfiguration.swift, App/Entry/ConfigurationCommand.swift 및 App/Scenes/ConfigurationFileControls.swift
+    title: JSON 구성 파일과 적용
   - id: setting-tests
     resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, SettingsCoordinatorTests.swift, LaunchAtLoginServiceTests.swift 및 AccessoryWindowPresentationTests.swift
     title: 설정 저장과 시스템 상태 처리 테스트
@@ -157,6 +160,56 @@ General의 기본 구성에서 추천·Windows 10·Windows 11을 선택한 뒤 �
 권한 안내나 앱 재실행으로 중단돼도 테마 선택 대기를 유지.
 테마가 없는 기존 설치는 Windows 11 배치와 기존 미리보기·사용자 설정 유지.
 설정창에서 프리셋을 적용하면 대기 중인 첫 테마 선택도 완료.[^settings-store]
+
+## 사용자 구성 저장·불러오기
+
+일반 탭의 **구성 파일 → 저장 / 불러오기**로 JSON 파일 관리.
+불러오기는 확인창에서 적용을 눌러야 실행.
+구성 파일의 버전·값 범위·단축키·PNG를 먼저 검사하고 오류가 있으면 기존 설정 유지.
+앱이 활성화된 상태에서는 두 단축키 등록에 성공한 뒤 나머지 값 적용.
+등록 실패 시 이전 단축키 복원을 시도하며 저장값은 유지.
+정지 중에는 OS 단축키 등록 없이 적용.
+
+- 포함: 작업표시줄·시작 메뉴·화면 배치 설정, 언어 선택, 단축키, 시작 버튼 PNG, 고정 앱과 순서, 앱 사용 기록 수집 여부.
+- 제외: 앱 활성화 상태, 실제 사용 기록, 접근 권한, 로그인 항목, macOS Dock 설정, 업데이트·진단 설정.
+- 언어 변경은 다음 실행부터 적용. 다른 Mac에 없는 고정 앱은 설치 후 표시된다. 연결되지 않은 고정 디스플레이는 기존 규칙에 따라 주 화면을 임시로 사용한다.
+- 파일 버전은 `1`. 키를 정렬한 JSON이며 PNG는 Base64로 저장한다. 알 수 없는 버전·열거값과 범위 밖 숫자는 거부한다. 최대 파일 크기는 8MiB다. PNG는 설정 창의 파일 선택과 같은 제한을 적용한다. 원본은 5MiB 이하·각 변 8192픽셀 이하만 허용하고, 가져오기·자동 적용·내보내기 전에 비율을 유지하며 긴 변을 최대 256픽셀로 줄인다.[^configuration]
+
+구현: [구성 형식](/App/Composition/TaskbarConfiguration.swift), [적용 조정자](/App/Composition/SettingsCoordinator.swift), [파일 선택 UI](/App/Scenes/ConfigurationFileControls.swift).
+
+### 시작 시 구성 파일 자동 적용
+
+`~/.config/taskbar/settings.json`에 구성 파일을 두면 다음 앱 실행 시 자동으로 읽는다. 별도의 가져오기 명령이나 설정 창 조작은 필요 없다.
+
+- 파일을 처음 발견하거나 마지막 적용 이후 내용이 바뀌면 전체 구성을 적용한다. 공백·줄바꿈 변경도 내용 변경에 포함한다.
+- 파일이 같으면 건너뛴다. 따라서 앱에서 변경한 설정은 다음 실행에도 유지된다.
+- 적용은 언어와 설정 저장소 초기화 전에 수행한다. 새 Mac에서도 초기 구성 선택이나 기본 고정 앱 추가가 가져온 값을 덮어쓰지 않는다. macOS 권한 승인은 별도다.
+- 파일이 없거나 삭제되었으면 기존 설정으로 실행한다. 같은 내용으로 다시 생성하면 재적용하지 않는다.
+- 잘못된 JSON, 지원하지 않는 버전, 잘못된 값, 8MiB 초과 파일은 적용하지 않는다. 기존 설정을 유지하고 설정 창에 오류를 표시한다. 파일을 고치고 다시 실행하면 재시도한다.
+- 일반 파일과 심볼릭 링크를 지원한다. 앱은 원본을 읽기만 하며 적용한 내용의 SHA-256을 앱 환경설정에 저장한다. 개발·배포 앱의 적용 이력은 서로 독립적이다.
+- 실행 중에는 파일 변경을 감시하지 않는다. 앱을 완전히 종료한 뒤 다시 실행해야 적용된다. 같은 앱의 다른 인스턴스가 실행 중이거나 임시 설치 위치에서 실행하면 적용을 보류한다.
+- Debug의 `--reset-taskbar-settings` 인수는 자동 구성 파일이 없고 첫 테마 선택이 끝난 경우에만 기본값을 복원한다. Xcode 실행 구성에 이 인수를 포함하며 오류가 있는 자동 구성 파일도 초기화에서 보호한다.
+
+구현: [시작 시 구성 적용](/App/Composition/StartupConfiguration.swift), [앱 진입점](/App/Entry/TaskbarApp.swift). 검증: [자동 적용 테스트](/Tests/Unit/StartupConfigurationTests.swift).
+
+### 터미널 사용
+
+앱 실행 파일에 `config` 명령을 제공한다. `export`와 `validate`는 앱이 실행 중이어도 사용할 수 있다. `import`는 앱을 종료한 상태에서 사용한다. 실행 중이면 오류를 반환하며 설정을 쓰지 않는다. 실행 중에 적용하려면 설정 창의 불러오기를 사용한다.
+
+```sh
+taskbar_bin="/Applications/Taskbar.app/Contents/MacOS/Taskbar"
+mkdir -p "$HOME/.config/taskbar"
+"$taskbar_bin" config export "$HOME/.config/taskbar/settings.json"
+
+# 다른 Mac에서는 이 경로에 같은 파일을 배치한 뒤 앱 실행
+# 검증 명령은 선택 사항
+"$taskbar_bin" config validate "$HOME/.config/taskbar/settings.json"
+open /Applications/Taskbar.app
+```
+
+`config export` 또는 `config export -`는 JSON만 표준 출력으로 내보낸다. 오류는 표준 오류와 종료 코드 1로 반환한다. 잘못된 명령은 종료 코드 2를 사용한다. 개발 앱은 해당 앱 번들의 실행 파일 경로를 지정한다. 개발·배포 앱은 각자의 환경설정 도메인을 사용한다. CLI는 앱 창, 권한 요청, 창 추적, Dock 변경을 시작하지 않는다. [CLI 진입점](/App/Entry/ConfigurationCommand.swift)
+
+chezmoi 등으로 위 경로의 파일을 배치해도 같은 규칙으로 자동 적용된다. dotfiles 구성과 적용 스크립트는 별도로 관리한다. 임의 경로의 JSON을 즉시 가져오거나 같은 파일을 강제로 재적용하려면 앱을 종료한 뒤 `"$taskbar_bin" config import /path/to/settings.json`을 실행한다.
 
 ## 설정 창
 
@@ -385,6 +438,7 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 |---|---|---|
 | `AppSettingsStore` | 앱 설정 저장·기본값·이전 값 해석 | 잘못된 제목 폭 보정, 새 설치 숨김 기본값, 기존 사용자의 창 조정 선택 보존 |
 | `SettingsCoordinator` | 시스템 설정 적용과 비동기 결과 조정 | 로그인 쓰기 실패 시 저장값 유지, Dock 부분 실패 결과 재조회, 이전 조회 무효화 |
+| `TaskbarConfiguration`·`StartupConfiguration` | 전체 검증·PNG 정규화·변경된 시작 파일 적용 | JSON 왕복, 잘못된 입력의 부분 적용 방지, 해시 유지, 심볼릭 링크, 기존 설정 보존 |
 | `LaunchAtLoginService` | OS별 로그인 항목 연결 | 현재 앱 경로 일치, 중복 등록 방지, 같은 앱의 중복 항목 해제 |
 | `SettingsCoordinator.applyEdgeToggleShortcut` | 단축키 검증·등록·저장 | 거부된 조합은 등록하지 않음, 실행 중에는 등록 성공 후 저장, 정지 중에는 검증 후 등록 없이 저장, 복원 시 사용자 키 제거 |
 
@@ -398,3 +452,4 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 [^language]: [AppLanguageOption](/Core/Support/AppLanguageOption.swift).
 [^geometry]: [PanelGeometry](/App/Composition/PanelGeometry.swift).
 [^setting-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift), [LaunchAtLoginServiceTests](/Tests/Unit/LaunchAtLoginServiceTests.swift), [AccessoryWindowPresentationTests](/Tests/Unit/AccessoryWindowPresentationTests.swift).
+[^configuration]: [구성 검사](/Tests/Unit/TaskbarConfigurationTests.swift), [시작 파일 검사](/Tests/Unit/StartupConfigurationTests.swift).
