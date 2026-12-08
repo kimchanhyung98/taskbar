@@ -1708,7 +1708,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 화면 전환 시 즉시 숨기기"
+            "value": "전체 화면 전환을 예측해 작업표시줄 깜박임 방지"
           }
         }
       }
@@ -1719,7 +1719,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Record Shortcut"
+            "value": "Press new shortcut…"
           }
         },
         "ja": {
@@ -3157,7 +3157,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "알림 시 깜박임"
+            "value": "배지가 생기거나 늘어나면 앱 강조"
           }
         }
       }
