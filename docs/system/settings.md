@@ -11,7 +11,7 @@ sources:
     resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift, StartButtonIcon.swift, App/Entry/SettingsWindowController.swift 및 Core/Support/AccessoryWindowPresentation.swift
     title: 설정 창과 탭
   - id: status-menu
-    resource: taskbar 저장소의 App/Entry/StatusMenuController.swift
+    resource: taskbar 저장소의 App/Entry/StatusMenuController.swift 및 AppDelegate.swift
     title: 메뉴 막대와 작업표시줄 메뉴
   - id: system-settings
     resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, LaunchAtLoginService.swift, LegacyLoginItemBackend.swift, NativeDockPreferencesService.swift 및 AutoHideToggleMenuModel.swift
@@ -35,6 +35,11 @@ sources:
 taskbar의 제품 범위와 릴리스 결정은 [제품 범위](/docs/product/overview.md) 참조.
 
 ## 메뉴 막대
+
+General의 메뉴 막대 아이콘 표시 선택은 즉시 적용·저장하며 기본값은 켜기.
+아이콘을 숨겨도 앱과 작업표시줄은 계속 실행.
+시작 버튼을 우클릭하거나 Taskbar를 다시 열면 설정에 접근 가능.
+권한·설치 안내가 필요한 상태에서 다시 열면 기존 안내 창을 표시.[^settings-store][^settings-ui][^status-menu]
 
 작업표시줄에서 여는 메뉴와 메뉴 막대 아이콘은 같은 메뉴 인스턴스 사용.[^status-menu]
 
@@ -68,6 +73,7 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 | 설정 | 기본값·조건 |
 |---|---|
 | 로그인 시 실행 | 끄기, 실제 상태는 macOS에서 다시 조회 |
+| 메뉴 막대 아이콘 표시 | 켜기, 숨겨도 작업표시줄 실행과 독립 |
 | 작업표시줄 숨김 | 항상 표시 |
 | 숨김으로 전환할 때 사용할 지연 | 이전 선택이 없으면 0.1초 |
 | 전체 화면 전환 예측 | 켜기 |
@@ -105,7 +111,7 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 
 | 탭 | 구성 |
 |---|---|
-| General | 언어, 화면 모양, 배지·알림 강조, 시작 아이콘·최근 앱·사용 기록, 전역 단축키, 초기 안내 다시 열기 |
+| General | 언어, 화면 모양, 메뉴 막대 아이콘 표시, 배지·알림 강조, 시작 아이콘·최근 앱·사용 기록, 전역 단축키, 초기 안내 다시 열기 |
 | Advanced | 전체 화면 전환 예측, 일반 창 겹침 방지, 창 미리보기·권한 안내, 바 정렬·높이·투명도·유리, 결합·제목·상태·넘침·데스크톱 범위 |
 | Diagnostics | 진단 수집·복사, 창 제목 포함 여부, 최근 문제 목록 |
 | About | 버전, 수동 업데이트 확인, 자동 확인·다운로드 설정 |

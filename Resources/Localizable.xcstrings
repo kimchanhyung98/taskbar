@@ -6270,6 +6270,52 @@
           }
         }
       }
+    },
+    "Show menu bar icon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show menu bar icon"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メニューバーにアイコンを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메뉴 막대 아이콘 표시"
+          }
+        }
+      }
+    },
+    "Hiding the icon keeps the app running. Right-click the Start button or reopen Taskbar to access settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiding the icon keeps the app running. Right-click the Start button or reopen Taskbar to access settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アイコンを非表示にしてもアプリは動作します。スタートボタンを右クリックするか、Taskbarを再度開くと設定を表示できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이콘을 숨겨도 앱은 실행됩니다. 시작 버튼을 우클릭하거나 Taskbar를 다시 열면 설정을 열 수 있습니다."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

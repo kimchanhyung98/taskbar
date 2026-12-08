@@ -97,6 +97,7 @@ struct SettingsWindowContent: View {
                             Spacer(minLength: 12)
                             appearanceCards
                         }
+                        showMenuBarIconToggle.toggleStyle(.switch)
                     }
                     // Headers as `Text`: Scripts/check_localization.py scans `Text(` literals,
                     // not `Section(`.
@@ -152,6 +153,8 @@ struct SettingsWindowContent: View {
                     } control: {
                         appearanceCards
                     }
+                    Divider().opacity(0.5)
+                    showMenuBarIconToggle.toggleStyle(.switch).controlSize(.small)
                 }
                 settingsSection("Taskbar") {
                     settingsGroup {
@@ -796,6 +799,16 @@ struct SettingsWindowContent: View {
                     )
                 }
         }
+    }
+
+    private var showMenuBarIconToggle: some View {
+        Toggle("Show menu bar icon", isOn: binding(get: { store.showMenuBarIcon }, set: store.setShowMenuBarIcon))
+            .help(
+                String(
+                    localized:
+                        "Hiding the icon keeps the app running. Right-click the Start button or reopen Taskbar to access settings."
+                )
+            )
     }
 
     private var showsBadgesToggle: some View {
