@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Download / 下载
-    url: https://tungstenedge.app
-    about: Builds live on the official website, not on GitHub Releases. / 安装包在官网发布，GitHub 上只有源码。
-  - name: First launch & Accessibility permission / 首次启动与权限
-    url: https://github.com/moonbai-studio/tungsten-edge#grant-accessibility-permission
-    about: Signed and notarized since v0.9.0 — it opens with a plain double-click, but it needs Accessibility permission. Read this first. / v0.9.0 起已签名公证，双击即可打开，但需要辅助功能权限，请先看这里。
+  - name: Taskbar 빌드 및 실행
+    url: https://github.com/kimchanhyung98/taskbar/blob/main/docs/development/build.md
+    about: macOS 요구 사항과 소스에서 앱을 빌드하고 실행하는 방법을 확인하세요.
+  - name: 손쉬운 사용 권한
+    url: https://github.com/kimchanhyung98/taskbar/blob/main/docs/system/permissions.md
+    about: 첫 실행에서 권한을 부여하거나 실행 중 권한을 복구하는 방법을 확인하세요.

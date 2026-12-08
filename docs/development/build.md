@@ -89,6 +89,8 @@ AppKit·SwiftUI·Combine·ApplicationServices·CoreGraphics 등은 OS SDK 모듈
 npm 패키지는 앱 런타임에 포함하지 않음.[^commands]
 새 의존성 추가에는 명확한 필요 근거가 필요한 프로젝트 규칙 적용.[^policy]
 
+진단 전송은 사용자 동의 뒤 Foundation으로 PostHog Capture v1 호출. Debug·개발 버전의 테스트 토큰 조건과 전송 필드는 [외부 연동](/docs/system/integrations.md#진단-전송) 참조.
+
 ## 앱 번들
 
 | 항목 | 현재 값 |
@@ -102,21 +104,26 @@ npm 패키지는 앱 런타임에 포함하지 않음.[^commands]
 | 현지화 표시 이름 | 모든 지원 언어에서 `Taskbar` |
 | 앱 아이콘 | asset 이름 `AppIcon` |
 | principal class | `NSApplication` |
-| 저작권·라이선스 표시 | Moonbai Studio, GPL-3.0-or-later |
+| 라이선스 표시 | GPL-3.0-or-later, 앱 리소스의 LICENSE 안내 |
 
 버전값은 Debug·Release 앱과 CLI 설정에서 관리.
 Info.plist의 짧은 버전과 빌드는 빌드 변수로 치환.[^project][^resources]
 검사 타깃은 Info.plist 자동 생성.[^project]
 
-앱 Copy Bundle Resources의 네 항목:
+앱 Copy Bundle Resources의 여섯 항목:
 
 - `Resources/Assets.xcassets`.
 - `Resources/AppIcon.icon`.
 - `Resources/Localizable.xcstrings`.
 - `Resources/InfoPlist.xcstrings`.
+- `LICENSE`.
+- `TRADEMARK.md`.
 
 아이콘·이미지 원본은 리소스 파일이 필요.
 문서에는 시각 디자인 세부를 싣지 않는 프로젝트 규칙 적용.[^policy][^resources]
+
+작업표시줄 고정·작업·시작 메뉴 고정의 내부 드래그는 각각 `io.github.kimchanhyung98.taskbar.reorder.pin`, `.reorder.task`, `.start-menu-pin` UTI를 내보냄.
+화면 기록 사용 목적은 `NSScreenCaptureUsageDescription`에 정의하며 실제 권한 상태와 별개.[^resources]
 
 Apple Events 안내는 `NSAppleEventsUsageDescription`에 정의.
 현재 entitlement 파일은 `Resources/Taskbar.entitlements`.
@@ -138,7 +145,7 @@ en ko ja
 ```
 
 `Localizable.xcstrings`의 현재 항목 수는 현지화 검사 출력으로 확인.
-`InfoPlist.xcstrings`의 현재 항목은 표시 이름·이름·Apple Events 안내의 3개.[^resources]
+`InfoPlist.xcstrings`의 현재 항목은 표시 이름·이름·Apple Events·화면 기록 안내의 4개.[^resources]
 지원 언어는 카탈로그·Xcode `knownRegions`·`AppLanguageOption`·검사 스크립트의 `LANGUAGES`를 함께 맞추는 계약.[^localization]
 동작별 언어 선택·재시작 처리·저장값은 [설정](/docs/system/settings.md) 참조.
 

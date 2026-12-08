@@ -96,7 +96,7 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | `titleFontSize` | Int | 12, 10–16 | 잘못된 타입은 기본값, 범위 제한 |
 | `taskbarTransparency` | Int | 50, 0–100 | 잘못된 타입은 기본값, 범위 제한 |
 | `taskbarCombineMode` | String | `always`, `whenFull`, `never` | 미저장·알 수 없는 값은 `never` |
-| `taskbarAlignment` | String | `left`, `center` | 미저장·알 수 없는 값은 `center` |
+| `taskbarAlignment` | String | `left`, `center` | 미저장·알 수 없는 값은 저장된 테마의 정렬. 테마도 없으면 Windows 11의 가운데 |
 | `taskbarOverflowMode` | String | `scroll`, `menu` | 미저장·알 수 없는 값은 `scroll` |
 | `usesGlassBackground` | Bool | `true` | 등록 기본값 |
 | `groupTasksByApp` | Bool | `false` | 일반·묶음 순서는 별도 저장 |
@@ -135,13 +135,13 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | 이전 `allScreensPerDisplay` | `allScreens`로 다시 저장. 표시 범위 문자열이 없을 때만 `owningDisplay` 기록 |
 | 다른 화면 모드 선택 | 기존 pinned 사전과 창 버튼 표시 범위 보존 |
 | 화면 모드 명시 선택 | 값이 같아도 대기 중 새 설치 seed를 먼저 `false`로 소비 |
-| 단축키 사전 | `keyCode`는 Int 0–65535, `modifiers`는 음수가 아닌 Int, `glyphs`는 비어 있지 않은 String |
+| 단축키 사전 | `keyCode`는 Int 0–65535, `modifiers`는 UInt32 범위의 Int, `glyphs`는 비어 있지 않은 String |
 | 단축키 초기화 | 위 형식 검사를 통과하지 못하면 기본 조합 사용, 저장된 사전은 그대로 유지 |
 | 단축키 기본값 복원 | 기본 조합 등록 성공 후 사용자 사전 키 제거 |
 
 단축키 저장 판독은 수정자 비트의 허용 조합 검사와 별개.
-판독 함수는 `modifiers`의 UInt32 상한을 별도로 검사하지 않고 변환.
-수동으로 손상시킨 모든 정수 입력을 안전하게 처리한다는 보장은 없음.[^app-settings]
+판독 함수는 `keyCode`의 UInt16 범위와 `modifiers`의 UInt32 범위를 확인한 뒤 변환.
+범위를 벗어난 값은 저장된 단축키로 사용하지 않으며 원래 사전은 보존.[^app-settings]
 정상 UI의 조합 검증과 등록 순서는 [입력과 초기 안내](/docs/system/input.md) 참조.
 
 ## 숨김 지연의 직렬화
@@ -199,7 +199,7 @@ V3·V2가 모두 없으면 `keptAppBundleIDs`, `pinnedAppBundleIDs`, `drawerBund
 
 배지 조회 대상은 보이는 작업표시줄의 표시 앱과 실행 앱의 교집합이며, 기존 메신저 목록과 관계없음.
 이전 목록은 고정 앱 이관에만 사용하고, 기존 제외 키는 읽거나 삭제하지 않음.
-조회·표시 조건은 [앱 배지와 알림 강조](/docs/apps/messaging.md) 참조.[^memberships]
+조회·표시 조건은 [앱 배지와 알림 강조](/docs/apps/membership.md#앱-배지와-알림-강조) 참조.[^memberships]
 
 Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 true로 기록한 후 Finder 추가.
 한 번 seed가 끝난 뒤 수동으로 제거한 Finder는 다시 추가하지 않음.
@@ -208,7 +208,7 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 `drawerBundleIDs`는 시작 메뉴의 고정 ID 배열이며 `drawerDisplayOrder`를 적용해 표시 순서 복원.
 기존 목록과 이전 즐겨찾기를 합칠 때 빈 ID·중복을 제거하고 이전 즐겨찾기 키 제거.
 두 목록이 모두 없을 때만 macOS Dock 앱 목록을 한 번 가져옴. 읽기 실패는 다음 실행에서 재시도하고, 저장한 빈 목록은 유지.
-상세 이관·추가·제거·이동 계약은 [시작 메뉴](/docs/apps/drawer.md#고정-목록-저장) 참조.[^memberships]
+상세 이관·추가·제거·이동 계약은 [시작 메뉴](/docs/apps/start-menu.md#고정-목록-저장) 참조.[^memberships]
 
 ## 앱 사용 기록 키
 
@@ -228,14 +228,14 @@ Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계�
 최근 항목의 개별 제거는 즉시 저장하며, 기록 중지와 `stop()`도 남은 변경분 저장.
 빈도 집계가 꺼져 있을 때 최근 기록 변경은 즉시 저장.
 전체 삭제는 예약 저장을 취소하고 두 키를 제거해 이전 예약이 기록을 복원하지 않도록 처리.[^app-usage]
-정렬·중지·재개 계약은 [시작 메뉴](/docs/apps/drawer.md#최근-앱사용-빈도-저장-계층) 참조.
+정렬·중지·재개 계약은 [시작 메뉴](/docs/apps/start-menu.md#최근-앱사용-빈도-저장-계층) 참조.
 
 ## 순서의 수명
 
 `stripLiveOrder`는 `[String]` 카드 ID 순서, `stripLiveOrderBootTime`은 부팅 시각의 Int 초.
 부팅 시각은 `kern.boottime` 조회이며 실패 시 0 사용.
 동일 여부 비교는 0을 별도로 배제하지 않으므로 0으로 저장된 기록도 현재 값이 0이면 일치 가능.
-실시간 저장 대상은 `tabgrp-*`와 고정 앱의 `app-*`이며 임시 앱 fallback은 제외.
+실시간 저장 대상은 비어 있지 않은 `tabgrp-*`와 `app-*`. 창 없는 앱도 고정 여부와 무관하게 포함하고 임시 `cgw-*`는 제외.
 부팅 시각이 일치하지 않으면 저장된 카드 ID 순서를 사용하지 않음.[^ordering]
 `stripKeptAppOrderV1`은 `[String]` 고정 앱 번들 ID 순위.
 실제 대상은 stableKeptOrderProvider가 제공하며 현재 화면에서 보이지 않는 고정 앱도 포함 가능.

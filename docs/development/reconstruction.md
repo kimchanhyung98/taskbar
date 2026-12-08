@@ -25,7 +25,7 @@ sources:
 
 문서의 계약으로 구성 요소를 구현하고, 입력별 기대 결과로 동작을 확인하는 절차.
 제품 목표·현재 구현·미정 사항을 분리하는 기준은 [제품 범위](/docs/product/overview.md).
-현재 구현에 없는 시작 버튼·시작 메뉴를 기존 기능으로 추가하지 않는 범위.[^policy][^composition]
+시작 버튼은 작업표시줄에서 설치 앱 검색·고정·최근 항목의 시작 메뉴로 연결.[^composition]
 
 문서별 책임:
 
@@ -65,8 +65,8 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 6. [AX 읽기·제어](/docs/windows/accessibility.md)와 [창 추적](/docs/windows/tracking.md) 구현.
 7. [앱 소속](/docs/apps/membership.md)과 실행 앱 상태를 창 목록과 별도로 구성.
 8. [카드 투영](/docs/taskbar/overview.md)과 [작업 실행](/docs/taskbar/interaction.md) 연결.
-9. [순서·드래그](/docs/taskbar/ordering.md)와 [시작 메뉴](/docs/apps/drawer.md) 연결.
-10. [메신저 분류와 배지 감시](/docs/apps/messaging.md) 연결.
+9. [순서·드래그](/docs/taskbar/ordering.md)와 [시작 메뉴](/docs/apps/start-menu.md) 연결.
+10. [표시 앱의 배지와 알림 강조](/docs/apps/membership.md#앱-배지와-알림-강조) 연결.
 11. [화면 배치](/docs/windows/displays.md), [패널](/docs/taskbar/panels.md), [전체 화면](/docs/windows/fullscreen.md) 연결.
 12. [입력](/docs/system/input.md)·[진단](/docs/system/diagnostics.md)·[외부 연동](/docs/system/integrations.md) 연결.
 13. [WindowLab](/docs/development/window-lab.md)의 별도 관찰·시나리오 경로 구성.
@@ -85,10 +85,10 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | OS 창 실행 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, Finder 창 열기 | [손쉬운 사용](/docs/windows/accessibility.md) |
 | 동작 계획·피드백 | `LifecycleActionPlanner`, `IntentPipeline`, 예상 상태·중복 요청·실행 대기 | [작업 실행](/docs/taskbar/interaction.md) |
 | 앱 소속·실행 상태 | `KeptAppStore`, 보존·시작 메뉴 저장소, `RunningApplicationStore` | [앱 보존과 배치](/docs/apps/membership.md) |
-| 메신저 배지 | 기존 메신저 분류, Dock 배지 읽기 | [메신저 배지](/docs/apps/messaging.md) |
+| 앱 배지 | 표시 중인 실행 앱의 Dock 배지·새 알림 강조 | [배지](/docs/apps/membership.md#앱-배지와-알림-강조) |
 | 일반 표시 | `StripItem`, `StripProjection`, 제목·전면 표시·흡수·필터 | [카드와 영역](/docs/taskbar/overview.md) |
 | 순서·드래그 | 순서 저장소, `DragController`, 블록 착지·교차 화면·영역별 내부 드롭 | [순서와 드래그](/docs/taskbar/ordering.md) |
-| 시작 메뉴·앱 실행 | 검색·정렬·앱 메뉴·실행 URL 선택·창 생성 대기 | [시작 메뉴](/docs/apps/drawer.md) |
+| 시작 메뉴·앱 실행 | 검색·정렬·앱 메뉴·실행 URL 선택·창 생성 대기 | [시작 메뉴](/docs/apps/start-menu.md) |
 | 화면 구성 | `DisplayTopologyStore`, `TaskbarScreenOrchestrator`, 화면 귀속·이동·창 피하기 | [화면 배치](/docs/windows/displays.md) |
 | 패널 수명 | `PanelCoordinator`, 숨김 이유·입력 감시·시작 메뉴·팝업·커서·툴팁 | [패널과 자동 숨김](/docs/taskbar/panels.md) |
 | 전체 화면 | 입력 의도·CG/AX 분류·Space 전환·별도 overlay Space | [전체 화면](/docs/windows/fullscreen.md) |
@@ -121,10 +121,10 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | Finder 대체 카드 클릭 | 숨기기 대신 창 열기·포커스 경로 | 계획·OS |
 | 최소화·활성화 연속 요청 | 예상 상태로 다음 클릭 계획, 닫기·종료의 중복 잠금과 분리 | 실행 |
 | 보존 앱의 마지막 창 닫힘·프로세스 유지 | 실행 표시를 창 목록 부재만으로 종료 처리하지 않음 | 실행 앱 상태 |
-| 보존 앱 종료·재실행 | 종료 아이콘 유지 후 실제 카드로 전환, 사용자 앱 순서 유지 | 소속·순서 |
+| 보존 앱 종료·재실행 | 고정 아이콘·순서 유지, 결합 모드에서는 그 버튼에서 창 선택 | 소속·순서 |
 | 작업표시줄·시작 메뉴에 모두 고정한 앱 | 두 위치에 독립 표시 | 소속·투영 |
 | 시작 메뉴 고정 앱 제거 | 미설치 자리를 유지하고 실행 비활성화 | 시작 메뉴 |
-| 메신저의 추가 창 생성 | 각 창을 일반 영역에 표시, 가장 왼쪽 앱 카드에 배지 표시 | 투영 |
+| 실행 앱의 추가 창 생성 | 결합·화면 범위에 따라 표시하고 고정 아이콘 또는 첫 작업 한 곳에 배지 표시 | 투영 |
 | 화면별 분리 모드에서 유효 화면 UUID가 있는 창 분산 | 각 귀속 화면에 표시 | 화면·투영 |
 | 실행 중인 창 없는 일반 보존 앱, 화면별 분리 모드 | 하나의 화면에 표시 | 화면·투영 |
 | 종료한 일반 보존 앱, 여러 작업표시줄 표시 | 종료 아이콘을 모든 작업표시줄에 표시 | 화면·투영 |

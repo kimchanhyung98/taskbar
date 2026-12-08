@@ -53,6 +53,9 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 
 오프라인에서도 한 집계 구간의 종류별 횟수는 최대 100만 회, 전송 대기열은 최대 64건·7일이다. 이벤트마다 최초 전송을 포함해 최대 세 번 시도한다. 재시도는 최소 60초, 다음은 300초를 기다린다. 서버의 `Retry-After`가 더 길면 그 시간을 따른다. 재시도에는 같은 이벤트 UUID·요청 ID·발생 시각·배치 생성 시각을 사용한다.[^diagnostic-sharing]
 
+개발 빌드의 스냅샷 내보내기는 사용자 임시 디렉터리에 `taskbar-debug-snapshot-<UTC 시각>.json`과 `taskbar-debug-snapshot-latest.json` 기록.
+[스냅샷 내보내기](/App/Composition/TaskbarDebugSnapshot.swift)는 진단 공유와 별도의 사용자 명령.
+
 ## 사용자 흐름
 
 1. 설정 창에서 정보 영역 열기.
