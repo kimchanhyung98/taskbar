@@ -180,7 +180,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "미러링된 작업 표시줄"
+            "value": "미러링된 작업표시줄"
           }
         }
       }
@@ -203,7 +203,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디스플레이마다 별도 작업 표시줄"
+            "value": "디스플레이마다 별도 작업표시줄"
           }
         }
       }
@@ -339,7 +339,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항상 보임"
+            "value": "항상 표시"
           }
         }
       }
@@ -350,19 +350,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appearance"
+            "value": "Theme"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "外観モード"
+            "value": "テーマ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "화면 모드"
+            "value": "테마"
           }
         }
       }
@@ -485,19 +485,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check for Updates…"
+            "value": "Check for Updates"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アップデートを確認…"
+            "value": "アップデートを確認"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "업데이트 확인…"
+            "value": "업데이트 확인"
           }
         }
       }
@@ -609,7 +609,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock 설정을 변경할 수 없음"
+            "value": "Dock 설정 변경 실패"
           }
         }
       }
@@ -631,7 +631,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘로그인 시 열기’를 변경할 수 없음"
+            "value": "로그인 설정 변경 실패"
           }
         }
       }
@@ -654,7 +654,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "단축키를 등록할 수 없음"
+            "value": "단축키 등록 실패"
           }
         }
       }
@@ -677,7 +677,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "진단 정보를 수집할 수 없습니다. 다시 수집해 주세요."
+            "value": "진단 정보 수집에 실패했습니다. 다시 시도하세요."
           }
         }
       }
@@ -823,7 +823,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock wake delay"
+            "value": "Dock reveal delay"
           }
         },
         "ja": {
@@ -835,7 +835,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock 깨우기 지연"
+            "value": "표시 지연"
           }
         }
       }
@@ -881,7 +881,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "포인터를 따라감"
+            "value": "포인터 따라가기"
           }
         }
       }
@@ -1060,7 +1060,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "윈도우 제목 포함"
+            "value": "보고서에 창 제목 포함"
           }
         }
       }
@@ -1082,7 +1082,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최대화된 윈도우를 작업 표시줄 위에 유지"
+            "value": "최대화 창 겹침 방지"
           }
         }
       }
@@ -1286,7 +1286,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar가 현재 인식하는 윈도우, 권한 및 설정입니다. 홈 디렉토리는 ~로 표시됩니다."
+            "value": "현재 앱이 인식하는 창·권한·설정 정보입니다. 홈 폴더는 ~로 표시합니다."
           }
         }
       }
@@ -1308,7 +1308,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "깨우지 않음"
+            "value": "자동 표시 안 함"
           }
         }
       }
@@ -1353,7 +1353,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar가 지난 2주 동안 이상을 감지하지 않았습니다."
+            "value": "최근 2주 동안 감지된 문제가 없습니다."
           }
         }
       }
@@ -1495,19 +1495,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Login Items Settings…"
+            "value": "Login Items Settings"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ログイン項目の設定を開く…"
+            "value": "ログイン項目の設定"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로그인 항목 설정 열기…"
+            "value": "로그인 항목 설정"
           }
         }
       }
@@ -1517,7 +1517,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open System Settings"
+            "value": "System Settings"
           }
         },
         "ja": {
@@ -1529,7 +1529,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시스템 설정 열기"
+            "value": "시스템 설정"
           }
         }
       }
@@ -1551,7 +1551,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시스템 설정을 열고 ‘데스크탑 및 Dock’(macOS 12에서는 ‘Dock 및 메뉴 막대’) 패널로 이동하십시오."
+            "value": "시스템 설정의 ‘데스크탑 및 Dock’을 여세요. macOS 12에서는 ‘Dock 및 메뉴 막대’입니다."
           }
         }
       }
@@ -1574,7 +1574,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로그인 시 열기"
+            "value": "로그인 시 실행"
           }
         }
       }
@@ -1596,7 +1596,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로그인 시 열기(승인 대기 중)"
+            "value": "로그인 시 실행 (승인 대기)"
           }
         }
       }
@@ -1618,7 +1618,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로그인 시 열기(사용할 수 없음)"
+            "value": "로그인 시 실행 (사용 불가)"
           }
         }
       }
@@ -1640,7 +1640,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에서는 ‘로그인 시 열기’를 사용할 수 없습니다."
+            "value": "이 Mac에서는 로그인 시 실행을 사용할 수 없습니다."
           }
         }
       }
@@ -1708,7 +1708,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 화면 전환을 예측하여 작업 표시줄 깜박임 방지"
+            "value": "전체 화면 전환 시 즉시 숨기기"
           }
         }
       }
@@ -1719,19 +1719,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Press new shortcut…"
+            "value": "Record Shortcut"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新しいショートカットを押す…"
+            "value": "ショートカットを入力"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 단축키 누르기…"
+            "value": "단축키 입력"
           }
         }
       }
@@ -1911,7 +1911,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본값으로 재설정"
+            "value": "기본값 복원"
           }
         }
       }
@@ -2112,7 +2112,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업 표시줄 보기/가리기"
+            "value": "작업표시줄 표시 전환"
           }
         }
       }
@@ -2151,7 +2151,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "システムに合わせる"
+            "value": "システム"
           }
         },
         "ko": {
@@ -2232,7 +2232,7 @@
       }
     },
     "Taskbar": {
-      "comment": "Taskbar自己的窗口在窗口列表里的标题兜底（WindowDisplayTitle）",
+      "comment": "작업 표시줄 설정 탭의 현지화된 이름.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2249,7 +2249,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업 표시줄"
+            "value": "작업표시줄"
           }
         }
       }
@@ -2272,7 +2272,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업 표시줄 크기"
+            "value": "높이"
           }
         }
       }
@@ -2340,7 +2340,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "언어 변경은 Taskbar를 재실행한 후에 적용됩니다."
+            "value": "언어는 앱을 다시 실행하면 적용됩니다."
           }
         }
       }
@@ -2459,7 +2459,7 @@
       }
     },
     "Taskbar app name": {
-      "comment": "Taskbar组的分组标题（热键未注册时）。中文界面带品牌后缀「Taskbar」，英文只用产品名。",
+      "comment": "모든 언어에서 동일하게 표시하는 제품명.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2599,7 +2599,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar wake delay"
+            "value": "Taskbar reveal delay"
           }
         },
         "ja": {
@@ -2611,7 +2611,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar 깨우기 지연"
+            "value": "표시 지연"
           }
         }
       }
@@ -2724,7 +2724,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Command, Control 또는 Option 중 하나 이상을 사용하십시오."
+            "value": "Command, Control, Option 중 하나 이상을 포함하세요."
           }
         }
       }
@@ -2864,7 +2864,7 @@
       }
     },
     "Download and install updates automatically": {
-      "comment": "设置窗口「关于」区，「自动检查更新」下面。关掉就回到每次先问再下载；「并安装」不能省：下好的更新在退出Taskbar时一定会装上。",
+      "comment": "업데이트를 자동으로 내려받고 앱 종료 시 설치하는 설정.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -2882,7 +2882,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동으로 업데이트 다운로드 및 설치"
+            "value": "자동 다운로드 및 설치"
           }
         }
       }
@@ -3157,7 +3157,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "배지가 생기거나 개수가 늘면 앱 강조"
+            "value": "알림 시 깜박임"
           }
         }
       }
