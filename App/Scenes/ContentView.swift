@@ -122,7 +122,7 @@ struct ContentView: View {
     // 转圈；feedback 文字行保留（pending/success/failure 是诊断信息）。
     @ViewBuilder
     private func taskStripChip(_ item: StripItem) -> some View {
-        let feedback = feedbackEntriesByWindowID[item.id]
+        let feedback = feedbackEntriesByWindowID[item.actionWindowID]
 
         Group {
             if item.sameAppCardCount >= 2 {
@@ -131,7 +131,7 @@ struct ContentView: View {
                 compactTaskStripChip(item, feedback: feedback)
             }
         }
-        .help(localizedTitle(item))
+        .help(item.title)
         .contextMenu {
             taskStripContextMenu(item)
         }
@@ -145,7 +145,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 appIcon(for: item)
-                Text(localizedTitle(item))
+                Text(item.title)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -186,24 +186,24 @@ struct ContentView: View {
 
             HStack(spacing: 8) {
                 actionButton(label: "激活") {
-                    onActivate(item.id)
+                    onActivate(item.actionWindowID)
                 }
 
                 if item.canHide {
                     actionButton(label: "隐藏") {
-                        onHide(item.id)
+                        onHide(item.actionWindowID)
                     }
                 }
 
                 if item.canMinimize {
                     actionButton(label: "最小化") {
-                        onMinimize(item.id)
+                        onMinimize(item.actionWindowID)
                     }
                 }
 
                 if item.canClose {
                     actionButton(label: "关闭") {
-                        onClose(item.id)
+                        for windowID in item.memberWindowIDs { onClose(windowID) }
                     }
                 }
             }
@@ -221,7 +221,7 @@ struct ContentView: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture {
-            onToggle(item.id)
+            onToggle(item.actionWindowID)
         }
     }
 
@@ -245,32 +245,32 @@ struct ContentView: View {
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .transition(.opacity.combined(with: .scale(scale: 0.92)))
             .onTapGesture {
-                onToggle(item.id)
+                onToggle(item.actionWindowID)
             }
     }
 
     @ViewBuilder
     private func taskStripContextMenu(_ item: StripItem) -> some View {
         Button("激活") {
-            onActivate(item.id)
+            onActivate(item.actionWindowID)
         }
 
         if item.canHide {
             Button("隐藏") {
-                onHide(item.id)
+                onHide(item.actionWindowID)
             }
         }
 
         if item.canMinimize {
             Button("最小化") {
-                onMinimize(item.id)
+                onMinimize(item.actionWindowID)
             }
         }
 
         if item.canClose {
             Divider()
             Button("关闭") {
-                onClose(item.id)
+                for windowID in item.memberWindowIDs { onClose(windowID) }
             }
         }
     }
@@ -302,7 +302,7 @@ struct ContentView: View {
                 .offset(x: 2, y: 2)
         }
         .frame(width: 32, height: 32)
-        .accessibilityLabel("\(localizedTitle(item)) 应用图标")
+        .accessibilityLabel("\(item.title) 应用图标")
     }
 
     private func statusColor(_ status: String) -> Color {
@@ -385,15 +385,6 @@ struct ContentView: View {
             case .newWindow:
                 return "没能新建窗口"
             }
-        }
-    }
-
-    private func localizedTitle(_ item: StripItem) -> String {
-        switch item.title {
-        case "Taskbar":
-            return "任务条调试台"
-        default:
-            return item.title
         }
     }
 

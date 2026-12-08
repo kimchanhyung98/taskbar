@@ -7,6 +7,9 @@ sources:
   - id: project
     resource: taskbar 저장소의 Taskbar.xcodeproj/project.pbxproj
     title: Sources Build Phase
+  - id: debug-console
+    resource: taskbar 저장소의 App/Scenes/InformationSettingsView.swift, ContentView.swift 및 App/Entry/AppDelegate.swift
+    title: 개발 콘솔 실행 경로
 ---
 
 # 타깃별 소스 구성
@@ -32,7 +35,8 @@ sources:
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
 헤더·리소스·테스트·WindowLab 소스는 이 193개 목록에 포함하지 않음.
-미연결 `ContentView`나 WindowLab에서도 쓰는 순수 엔진이 컴파일된다는 사실만으로 실제 UI 실행 경로에 연결되었다고 해석하지 않는 계약.
+컴파일 포함 여부와 실제 UI 실행 경로는 별도로 확인.
+`ContentView`는 Debug 설정창의 Debug Console 버튼에서 `AppDelegate.showDebugConsole`과 `DebugConsoleView`를 거쳐 열림.[^debug-console]
 
 ## 검사 타깃
 
@@ -160,3 +164,4 @@ AppKit 앱 구성 루트·설정 화면·패널 소스는 포함하지 않음.
 소스 추가·삭제 또는 타깃 멤버십 변경 시 이 목록과 Xcode Sources Build Phase 함께 갱신.[^project]
 
 [^project]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj).
+[^debug-console]: [정보 설정](/App/Scenes/InformationSettingsView.swift), [앱 연결](/App/Entry/AppDelegate.swift), [개발 콘솔](/App/Scenes/ContentView.swift).
