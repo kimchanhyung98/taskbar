@@ -168,9 +168,15 @@ struct DockStripView: View {
     }
 
     private var startButton: some View {
-        let iconSize: CGFloat = 22
+        // 꽉 찬 Windows 로고와 투명 여백이 있는 앱 아이콘의 시각 크기 보정. 클릭 영역은 바 높이 유지.
+        let iconSize: CGFloat
+        switch settingsStore.startIcon {
+        case "win10", "win11": iconSize = 16
+        case "apps": iconSize = ChipPillMetrics.iconSlot
+        default: iconSize = 22
+        }
         return Button(action: onToggleStartMenu) {
-            Image("MenuBarIcon").renderingMode(.template).resizable().scaledToFit()
+            StartButtonIcon(key: settingsStore.startIcon, png: settingsStore.startIconPNG)
                 .foregroundStyle(.primary)
                 .frame(width: iconSize * scale, height: iconSize * scale)
                 .frame(width: height, height: height)

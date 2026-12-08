@@ -447,6 +447,10 @@
 		A3B497077DE05B95807F9158 /* WindowPreviewCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20226D3827545E048CA7E5D6 /* WindowPreviewCapture.swift */; };
 		6152588A49672E6051B6264E /* StartMenuPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */; };
 		FBA446D785A9A87EDA614C8B /* StartMenuPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */; };
+		85D28464B5BC2E121FBF28B0 /* StartButtonIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B1C70DCE3655A4C15FD55B /* StartButtonIcon.swift */; };
+		CFDA228954E961FD0D77EB3D /* TaskbarConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BEB216B7237AEB001BB872 /* TaskbarConfiguration.swift */; };
+		D958BEACFA337B0FEA9C811E /* TaskbarConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BEB216B7237AEB001BB872 /* TaskbarConfiguration.swift */; };
+		B6E749271E7A6C9E42902E14 /* TaskbarConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ED8BC2E65332480AA4DD5B9 /* TaskbarConfigurationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -745,6 +749,9 @@
 		D9298650B7BA5E6EBE70073F /* WindowPreviewSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPreviewSessionTests.swift; sourceTree = "<group>"; };
 		0ED1DF48CD145C058F5E1193 /* WindowPreviewCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPreviewCaptureTests.swift; sourceTree = "<group>"; };
 		3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StartMenuPreferences.swift; path = "Core/Support/StartMenuPreferences.swift"; sourceTree = SOURCE_ROOT; };
+		83B1C70DCE3655A4C15FD55B /* StartButtonIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartButtonIcon.swift; sourceTree = "<group>"; };
+		72BEB216B7237AEB001BB872 /* TaskbarConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskbarConfiguration.swift; sourceTree = "<group>"; };
+		8ED8BC2E65332480AA4DD5B9 /* TaskbarConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskbarConfigurationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -855,6 +862,7 @@
 				A00000000000000000009510 /* RunningApplicationStore.swift */,
 				A00000000000000000000028 /* IntentPipeline */,
 				F30000000000000000008010 /* TaskbarTheme.swift */,
+				72BEB216B7237AEB001BB872 /* TaskbarConfiguration.swift */,
 				8AEEB4F5A1B2799E35AFD8BD /* SystemArrowCursor.swift */,
 				DFBDD8FA24FC5400BCE7B832 /* WindowPreviewSession.swift */,
 				3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */,
@@ -893,6 +901,7 @@
 				F2A0000000000000000000A0 /* SettingsTab.swift */,
 				D1A000000000000000000012 /* StripProjectionRegistry.swift */,
 				D10000000000000000000002 /* SettingsWindowView.swift */,
+				83B1C70DCE3655A4C15FD55B /* StartButtonIcon.swift */,
 				B12200000000000000000001 /* WindowLabelWidthSlider.swift */,
 				A00000000000000000000067 /* DockStripView.swift */,
 				A00000000000000000009D00 /* WindowTitleTooltip.swift */,
@@ -1209,6 +1218,7 @@
 				A00000000000000000000058 /* FinderP0Tests.swift */,
 				A0000000000000000000B060 /* PermissionOnboardingTests.swift */,
 				A00000000000000000008040 /* AppSettingsStoreTests.swift */,
+				8ED8BC2E65332480AA4DD5B9 /* TaskbarConfigurationTests.swift */,
 				D10000000000000000000007 /* SettingsCoordinatorTests.swift */,
 				D10000000000000000000009 /* AccessoryWindowPresentationTests.swift */,
 				D10000000000000000000042 /* StripContextMenuZoneTests.swift */,
@@ -1472,6 +1482,7 @@
 					A00000000000000000001040 /* AppDelegate.swift in Sources */,
 					D20000000000000000000001 /* SettingsWindowController.swift in Sources */,
 					D20000000000000000000002 /* SettingsWindowView.swift in Sources */,
+				85D28464B5BC2E121FBF28B0 /* StartButtonIcon.swift in Sources */,
 					B12200000000000000000002 /* WindowLabelWidthSlider.swift in Sources */,
 					D20000000000000000000003 /* SettingsCoordinator.swift in Sources */,
 					D20000000000000000000004 /* AutoHideToggleMenuModel.swift in Sources */,
@@ -1598,6 +1609,7 @@
 				B10000000000000000000011 /* CGSnapshotReuseDecision.swift in Sources */,
 				B10000000000000000000005 /* ScanProbeGateDecision.swift in Sources */,
 				F30000000000000000008011 /* TaskbarTheme.swift in Sources */,
+				CFDA228954E961FD0D77EB3D /* TaskbarConfiguration.swift in Sources */,
 				327A142E58DBCF87531C7412 /* SystemArrowCursor.swift in Sources */,
 				D4045D9F8038577DAC276ACC /* PanelCoordinator+WindowPreview.swift in Sources */,
 					C52054D56EA45CE197E26CB2 /* WindowPreviewPanel.swift in Sources */,
@@ -1701,6 +1713,7 @@
 				D2000000000000000000006D /* StripWheelScrollTests.swift in Sources */,
 				D2000000000000000000006A /* StripBlockLandingTests.swift in Sources */,
 				A00000000000000000008041 /* AppSettingsStoreTests.swift in Sources */,
+				B6E749271E7A6C9E42902E14 /* TaskbarConfigurationTests.swift in Sources */,
 				A00000000000000000009F02 /* GlobalHotKeyMonitor.swift in Sources */,
 				F1A0000000000000000000A2 /* HotKeyShortcutValidation.swift in Sources */,
 				F1A0000000000000000000B2 /* HotKeyGlyphs.swift in Sources */,
@@ -1872,6 +1885,7 @@
 					A0000000000000000000103D /* StripItem.swift in Sources */,
 					A000000000000000000019D5 /* LauncherMembershipItem.swift in Sources */,
 				F30000000000000000008031 /* TaskbarTheme.swift in Sources */,
+				D958BEACFA337B0FEA9C811E /* TaskbarConfiguration.swift in Sources */,
 				8BB6139BC26AE2B5A822C29F /* TaskbarPinOrderTests.swift in Sources */,
 				6DA9F3FDA7D703ED740D1E39 /* StripProjectionTests.swift in Sources */,
 				A00000000000000000009731 /* DragControllerTests.swift in Sources */,
