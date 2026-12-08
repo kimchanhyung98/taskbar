@@ -637,7 +637,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             displayTopologyStore: displayTopologyStore
         )
         panelCoordinator = coordinator
-        runtime.onToggleStartMenu = { [weak coordinator] in coordinator?.toggleStartMenu() }
         // Menu height slider ↔ every bar's grip-drag transaction. Weak: the orchestrator is
         // dropped on permission loss.
         settingsCoordinator.layoutSessionBeginHandler = { [weak coordinator] kind in
@@ -949,7 +948,6 @@ extension AppDelegate: PermissionEffectHandler {
     private func stopTaskbarRuntime() {
         windowLiftSettingSubscription = nil
         badgeSubscriptions.removeAll()
-        runtime.onToggleStartMenu = nil
         panelCoordinator?.suspendAndRelease()
         panelCoordinator?.overlaySpaceHost?.tearDown()
         panelCoordinator = nil
