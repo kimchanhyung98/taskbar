@@ -75,6 +75,9 @@ verify_release_binary() {
 # 스테이징한 앱의 Sparkle 실행 파일부터 바깥 번들 순으로 서명.
 sign_release_app() {
   local app="$1" identity="$2" entitlements="$3" timestamp="${4:---timestamp=none}"
+  local signing_options=runtime
+  # ad hoc 서명에는 Team ID가 없어 library validation으로 자체 framework도 로드 불가.
+  if [[ "$identity" == - ]]; then signing_options=0; fi
   local framework="$app/Contents/Frameworks/Sparkle.framework"
   local version="$framework/Versions/Current" nested signed_entitlements app_details framework_details app_team framework_team
   [[ -d "$framework" ]] || { echo "Sparkle.framework가 없습니다." >&2; return 1; }
@@ -82,16 +85,18 @@ sign_release_app() {
   rm -rf "$version/XPCServices" || return 1
   for nested in "$version/Updater.app" "$version/Autoupdate" "$framework"; do
     [[ -e "$nested" ]] || { printf 'Sparkle 실행 파일이 없습니다: %s\n' "$nested" >&2; return 1; }
-    codesign --force --sign "$identity" --options runtime "$timestamp" "$nested" || return 1
+    codesign --force --sign "$identity" --options "$signing_options" "$timestamp" "$nested" || return 1
   done
-  codesign --force --sign "$identity" --options runtime "$timestamp" --entitlements "$entitlements" "$app" || return 1
+  codesign --force --sign "$identity" --options "$signing_options" "$timestamp" --entitlements "$entitlements" "$app" || return 1
   codesign --verify --deep --strict "$app" || return 1
   app_details="$(codesign -dvvv "$app" 2>&1)" || return 1
   framework_details="$(codesign -dvvv "$framework" 2>&1)" || return 1
   app_team="$(sed -n 's/^TeamIdentifier=//p' <<<"$app_details")"
   framework_team="$(sed -n 's/^TeamIdentifier=//p' <<<"$framework_details")"
   [[ -n "$app_team" && "$app_team" == "$framework_team" ]] || { echo "앱과 Sparkle의 Team ID가 다릅니다." >&2; return 1; }
-  grep -Eq '^CodeDirectory .*flags=[^ ]*runtime' <<<"$app_details" || { echo "앱 서명에 hardened runtime이 없습니다." >&2; return 1; }
+  if [[ "$identity" != - ]]; then
+    grep -Eq '^CodeDirectory .*flags=[^ ]*runtime' <<<"$app_details" || { echo "앱 서명에 hardened runtime이 없습니다." >&2; return 1; }
+  fi
   signed_entitlements="$(codesign -d --entitlements - --xml "$app" 2>/dev/null)" || return 1
   if ! python3 -c 'import plistlib, sys; sys.exit(plistlib.loads(sys.stdin.buffer.read()).get("com.apple.security.automation.apple-events") is not True)' <<<"$signed_entitlements"; then
     echo "서명에 Finder 자동화 권한이 없습니다." >&2

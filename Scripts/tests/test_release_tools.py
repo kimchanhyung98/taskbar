@@ -1,10 +1,11 @@
-"""임시 파일과 명령 대역으로 패키징·서명·설치의 보호 조건 검사."""
+"""임시 파일·명령 대역과 실제 ad hoc 서명으로 패키징·설치 보호 조건 검사."""
 
 import hashlib
 import os
 import plistlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -73,7 +74,11 @@ class ReleaseToolTests(unittest.TestCase):
         stub = r'''
 source "$1"
 codesign() {
-  if [[ "$1" == --force ]]; then printf '%s\n' "${@: -1}" >> "$SIGN_LOG"; return 0; fi
+  if [[ "$1" == --force ]]; then
+    [[ " $* " == *' --options runtime '* ]] || return 1
+    printf '%s\n' "${@: -1}" >> "$SIGN_LOG"
+    return 0
+  fi
   if [[ "$1" == --verify ]]; then return 0; fi
   if [[ "$1" == -dvvv ]]; then
     if [[ "$CASE" == team && "$2" == *.framework ]]; then echo 'TeamIdentifier=OTHER'; else echo 'TeamIdentifier=TEAM'; fi
@@ -86,7 +91,7 @@ codesign() {
     echo '<plist version="1.0"><dict><key>com.apple.security.automation.apple-events</key><true/></dict></plist>'
   fi
 }
-sign_release_app "$2" - "$3" || exit 1
+sign_release_app "$2" 'Developer ID Application: Test (TEAM)' "$3" || exit 1
 '''
         for case in ("framework", "nested", "team", "runtime", "entitlement", "valid"):
             with self.subTest(case=case):
@@ -106,6 +111,55 @@ sign_release_app "$2" - "$3" || exit 1
                                      list(map(str, (version / "Updater.app", version / "Autoupdate", framework, app))))
                 else:
                     self.assertNotEqual(result.returncode, 0, case)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS codesign과 dyld 필요")
+    def test_adhoc_signed_app_can_load_its_framework(self):
+        app = self.root / "Taskbar.app"
+        framework = app / "Contents/Frameworks/Sparkle.framework"
+        version = framework / "Versions/A"
+        updater = version / "Updater.app"
+        for bundle, executable, package_type, identifier in (
+            (app, "Taskbar", "APPL", "test.taskbar.signing"),
+            (updater, "Updater", "APPL", "test.taskbar.signing.updater"),
+        ):
+            (bundle / "Contents/MacOS").mkdir(parents=True)
+            (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleExecutable": executable, "CFBundleIdentifier": identifier,
+                "CFBundlePackageType": package_type, "CFBundleVersion": "1",
+            }))
+        (version / "Resources").mkdir()
+        (version / "Resources/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleExecutable": "Sparkle", "CFBundleIdentifier": "test.taskbar.signing.sparkle",
+            "CFBundlePackageType": "FMWK", "CFBundleVersion": "1",
+        }))
+        (framework / "Versions/Current").symlink_to("A")
+        (framework / "Sparkle").symlink_to("Versions/Current/Sparkle")
+        (framework / "Resources").symlink_to("Versions/Current/Resources")
+        library = self.root / "library.c"
+        library.write_text("int probe_value(void) { return 42; }\n")
+        main = self.root / "main.c"
+        main.write_text('#include <dlfcn.h>\n#include <stdio.h>\n'
+                        'int main(int argc, char **argv) {\n'
+                        'void *h = dlopen(argv[1], RTLD_NOW);\n'
+                        'if (!h) { fprintf(stderr, "%s\\n", dlerror()); return 1; }\n'
+                        'int (*value)(void) = dlsym(h, "probe_value");\n'
+                        'return value && value() == 42 ? 0 : 2; }\n')
+        binary = app / "Contents/MacOS/Taskbar"
+        subprocess.run(["xcrun", "clang", "-dynamiclib", str(library), "-o", str(version / "Sparkle")],
+                       check=True, capture_output=True)
+        subprocess.run(["xcrun", "clang", str(main), "-o", str(binary)], check=True, capture_output=True)
+        shutil.copy2(binary, updater / "Contents/MacOS/Updater")
+        shutil.copy2(binary, version / "Autoupdate")
+        subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", str(binary)],
+                       check=True, capture_output=True)
+        entitlements = self.root / "entitlements.plist"
+        entitlements.write_bytes(plistlib.dumps({"com.apple.security.automation.apple-events": True}))
+        result = subprocess.run(["bash", "-c", 'source "$1"; sign_release_app "$2" - "$3"', "test",
+                                 str(SCRIPTS / "lib/release_binary.sh"), str(app), str(entitlements)],
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run([str(binary), str(framework / "Sparkle")], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_install_rejects_other_app_and_symlink_before_build_and_preserves_destination(self):
         project = self.root / "project"
