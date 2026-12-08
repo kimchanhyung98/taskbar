@@ -402,9 +402,12 @@
 		F40100000000000000000006 /* IconBitmapRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000001C20 /* IconBitmapRenderer.swift */; };
 		F82400000000000000000002 /* AppDisplayNameCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F82400000000000000000001 /* AppDisplayNameCacheTests.swift */; };
 		5474DCA6D3BBD2C70A0B5CE9 /* StartMenuCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F1EC003E1C51B9E0C3BA65 /* StartMenuCatalog.swift */; };
+		0DABB64DFA8CB2D2F40A5C35 /* StartMenuFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3DE4E19C4B90B78B178CFCE /* StartMenuFileStore.swift */; };
 		0EDDDE77B79D22D03981B132 /* StartMenuCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F1EC003E1C51B9E0C3BA65 /* StartMenuCatalog.swift */; };
+		56C6BB10C9861F5BDAA73BA2 /* StartMenuFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3DE4E19C4B90B78B178CFCE /* StartMenuFileStore.swift */; };
 		D039D725059DD68E6D1BA02E /* DirectoryWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009210 /* DirectoryWatcher.swift */; };
 		E4255DB5A496CE96C040EB2D /* StartMenuCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B1BD4176B6B0776EC1B4921 /* StartMenuCatalogTests.swift */; };
+		8D579A62490FE0CDD6FFA0C9 /* StartMenuFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5FEF3CFE8250991F832AA3 /* StartMenuFileStoreTests.swift */; };
 		5F86E104B5BC8C2E2A8DCCAA /* AppLaunchController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A6285ECC787845382976D52 /* AppLaunchController.swift */; };
 		F82600000000000000000001 /* AppLaunchController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A6285ECC787845382976D52 /* AppLaunchController.swift */; };
 		A00000000000000000001044 /* StartMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000006A /* StartMenuView.swift */; };
@@ -714,7 +717,9 @@
 		F40100000000000000000003 /* AppPresentationResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPresentationResolver.swift; sourceTree = "<group>"; };
 		F82400000000000000000001 /* AppDisplayNameCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDisplayNameCacheTests.swift; sourceTree = "<group>"; };
 		C4F1EC003E1C51B9E0C3BA65 /* StartMenuCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartMenuCatalog.swift"; sourceTree = "<group>"; };
+		E3DE4E19C4B90B78B178CFCE /* StartMenuFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartMenuFileStore.swift"; sourceTree = "<group>"; };
 		9B1BD4176B6B0776EC1B4921 /* StartMenuCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartMenuCatalogTests.swift"; sourceTree = "<group>"; };
+		0F5FEF3CFE8250991F832AA3 /* StartMenuFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartMenuFileStoreTests.swift"; sourceTree = "<group>"; };
 		0A6285ECC787845382976D52 /* AppLaunchController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppLaunchController.swift"; sourceTree = "<group>"; };
 		A0000000000000000000006A /* StartMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartMenuView.swift; sourceTree = "<group>"; };
 		08812F2B64914BB09CBEEB51 /* StartMenuSearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartMenuSearchField.swift; sourceTree = "<group>"; };
@@ -821,6 +826,7 @@
 				E90000000000000000000002 /* TaskbarDebugSnapshot.swift */,
 				A00000000000000000000003 /* AppComposition.swift */,
 				C4F1EC003E1C51B9E0C3BA65 /* StartMenuCatalog.swift */,
+				E3DE4E19C4B90B78B178CFCE /* StartMenuFileStore.swift */,
 				9461C7CA1024178E52CE9529 /* RecentAppStore.swift */,
 				FA0000010000000000000003 /* FrequentAppUsage.swift */,
 				0A6285ECC787845382976D52 /* AppLaunchController.swift */,
@@ -1216,6 +1222,7 @@
 				A00000000000000000009410 /* LauncherMenuPlanTests.swift */,
 				F82400000000000000000001 /* AppDisplayNameCacheTests.swift */,
 				9B1BD4176B6B0776EC1B4921 /* StartMenuCatalogTests.swift */,
+				0F5FEF3CFE8250991F832AA3 /* StartMenuFileStoreTests.swift */,
 				BB0DAF56616A2B0B5A3A6F5B /* RecentAppStoreTests.swift */,
 				A0000000000000000000EA10 /* FrontWindowIndicatorDecisionTests.swift */,
 				A0000000000000000000FF10 /* LaunchGateDecisionTests.swift */,
@@ -1431,6 +1438,7 @@
 				A00000000000000000001C21 /* IconBitmapRenderer.swift in Sources */,
 				F40100000000000000000004 /* AppPresentationResolver.swift in Sources */,
 				5474DCA6D3BBD2C70A0B5CE9 /* StartMenuCatalog.swift in Sources */,
+				0DABB64DFA8CB2D2F40A5C35 /* StartMenuFileStore.swift in Sources */,
 				01E0C74E6262F9B15C625BD8 /* RecentAppStore.swift in Sources */,
 				FA0000010000000000000001 /* FrequentAppUsage.swift in Sources */,
 				5F86E104B5BC8C2E2A8DCCAA /* AppLaunchController.swift in Sources */,
@@ -1720,6 +1728,7 @@
 				A10CF0000000000000000002 /* AppIconFreshness.swift in Sources */,
 				F40100000000000000000005 /* AppPresentationResolver.swift in Sources */,
 				0EDDDE77B79D22D03981B132 /* StartMenuCatalog.swift in Sources */,
+				56C6BB10C9861F5BDAA73BA2 /* StartMenuFileStore.swift in Sources */,
 				AFC84906F2E22A205F3152B4 /* RecentAppStore.swift in Sources */,
 				FA0000010000000000000002 /* FrequentAppUsage.swift in Sources */,
 				F82600000000000000000001 /* AppLaunchController.swift in Sources */,
@@ -1753,6 +1762,7 @@
 				A00000000000000000009411 /* LauncherMenuPlanTests.swift in Sources */,
 				F82400000000000000000002 /* AppDisplayNameCacheTests.swift in Sources */,
 				E4255DB5A496CE96C040EB2D /* StartMenuCatalogTests.swift in Sources */,
+				8D579A62490FE0CDD6FFA0C9 /* StartMenuFileStoreTests.swift in Sources */,
 				4CD861EB7115848AA62A0047 /* RecentAppStoreTests.swift in Sources */,
 				A0000000000000000000EA11 /* FrontWindowIndicatorDecisionTests.swift in Sources */,
 				A0000000000000000000FF11 /* LaunchGateDecisionTests.swift in Sources */,

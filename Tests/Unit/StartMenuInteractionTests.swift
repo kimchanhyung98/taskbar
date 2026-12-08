@@ -15,6 +15,61 @@ final class StartMenuInteractionTests: XCTestCase {
         }
     }
 
+    func testFileFallbackUsesDownloadsHeadingInActualMenu() throws {
+        let query = StartMenuFileQueryStub()
+        let files = StartMenuFileStore(metadata: query)
+        let (window, host) = makeMenuHost(theme: .windows11, source: .files, fileStore: files)
+        defer { window.close() }
+        _ = try renderedText(host)
+        query.complete(0, files: [])
+        query.complete(1, files: [StartMenuFile(url: URL(fileURLWithPath: "/test/Report.txt"), date: Date())])
+        let text = try renderedText(host)
+        XCTAssertTrue(text.contains("downloads"), "\(text)")
+        XCTAssertTrue(text.contains("report.txt"), "\(text)")
+        XCTAssertFalse(text.contains("recent files"), "\(text)")
+    }
+
+    func testFileFallbackRecentAppCanBeSelectedWithKeyboard() throws {
+        let query = StartMenuFileQueryStub()
+        query.canStart = false
+        let files = StartMenuFileStore(metadata: query, readDownloads: { _, _ in [] })
+        var opened: String?
+        let (window, host) = makeMenuHost(
+            theme: .windows11,
+            source: .files,
+            fileStore: files,
+            recentIDs: ["com.apple.finder"],
+            onOpen: { opened = $0.bundleID }
+        )
+        defer { window.close() }
+        let text = try renderedText(host)
+        XCTAssertTrue(text.contains("recent apps"), "\(text)")
+        XCTAssertTrue(text.contains("finder"), "\(text)")
+        func field(in view: NSView) -> StartMenuSearchField.Field? {
+            if let field = view as? StartMenuSearchField.Field { return field }
+            return view.subviews.lazy.compactMap { field(in: $0) }.first
+        }
+        let search = try XCTUnwrap(field(in: host))
+        let delegate = try XCTUnwrap(search.delegate as? StartMenuSearchField.Coordinator)
+        let editor = NSTextView()
+        XCTAssertTrue(delegate.control(search, textView: editor, doCommandBy: #selector(NSResponder.insertTab(_:))))
+        _ = try renderedText(host)
+        XCTAssertTrue(delegate.control(search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        XCTAssertEqual(opened, "com.apple.finder")
+    }
+
+    func testEmptyFileAndAppHistoryCollapsesTheRecentPane() throws {
+        let query = StartMenuFileQueryStub()
+        query.canStart = false
+        let files = StartMenuFileStore(metadata: query, readDownloads: { _, _ in [] })
+        let (window, host) = makeMenuHost(theme: .windows11, source: .files, fileStore: files)
+        defer { window.close() }
+        let text = try renderedText(host)
+        XCTAssertFalse(files.isLoading)
+        XCTAssertTrue(text.contains("pinned apps"), "\(text)")
+        XCTAssertFalse(text.contains(where: { $0.contains("recent") || $0 == "downloads" }), "\(text)")
+    }
+
     func testKeyboardCanOpenAndLeaveWindows11Catalog() throws {
         let (window, host) = makeMenuHost(theme: .windows11)
         defer { window.close() }
@@ -53,6 +108,8 @@ final class StartMenuInteractionTests: XCTestCase {
 
     private func makeMenuHost(
         theme: TaskbarTheme,
+        source: StartMenuRecentSource = .apps,
+        fileStore: StartMenuFileStore? = nil,
         recentIDs: [String] = [],
         onOpen: @escaping (StartMenuApp) -> Void = { _ in }
     ) -> (NSWindow, NSHostingView<StartMenuView>) {
@@ -61,6 +118,9 @@ final class StartMenuInteractionTests: XCTestCase {
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         defaults.set(theme.rawValue, forKey: TaskbarIdentity.releaseID + ".startMenuStyle")
         let settings = AppSettingsStore(defaults: defaults)
+        var preferences = settings.startMenuPreferences
+        preferences.recentSource = source
+        settings.setStartMenuPreferences(preferences)
         let recent = RecentAppStore(defaults: defaults)
         for id in recentIDs.reversed() { recent.record(id) }
         let host = NSHostingView(
@@ -73,7 +133,8 @@ final class StartMenuInteractionTests: XCTestCase {
                 search: StartMenuSearch(),
                 frequentAppIDs: [],
                 onOpen: onOpen,
-                onClose: {}
+                onClose: {},
+                files: fileStore ?? StartMenuFileStore()
             )
         )
         let window = NSPanel(

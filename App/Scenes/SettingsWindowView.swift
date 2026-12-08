@@ -729,6 +729,9 @@ struct SettingsWindowContent: View {
         Toggle("Show pinned apps", isOn: startMenuPreference(\.showsPins))
         Toggle("Show all apps", isOn: startMenuPreference(\.showsAllApps))
         if store.theme == .windows11 {
+            Picker("Recent Items", selection: startMenuPreference(\.recentSource)) {
+                ForEach(StartMenuRecentSource.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }.disabled(!store.showRecentApps)
             Picker("All Apps View", selection: startMenuPreference(\.catalogView)) {
                 ForEach(StartMenuCatalogView.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }.disabled(!store.startMenuPreferences.showsAllApps)
@@ -753,7 +756,10 @@ struct SettingsWindowContent: View {
     }
 
     private var showRecentAppsToggle: some View {
-        Toggle("Show recent apps", isOn: binding(get: { store.showRecentApps }, set: store.setShowRecentApps))
+        Toggle(
+            store.theme == .windows11 ? String(localized: "Show recent items") : String(localized: "Show recent apps"),
+            isOn: binding(get: { store.showRecentApps }, set: store.setShowRecentApps)
+        )
     }
 
     private var recentAppLimitPicker: some View {
