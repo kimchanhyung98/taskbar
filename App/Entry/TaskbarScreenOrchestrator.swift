@@ -166,6 +166,26 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             // Only interactive drag sessions hold a wake inhibitor; single-shot commits skip waking a hidden bar.
             self.layoutSession.change(kind, mutation: mutation)
         }
+        settingsStore.themeLayoutHandler = { [weak self] apply in
+            guard let self, self.started, !self.isSuspended else {
+                apply()
+                return
+            }
+            self.endLayoutSession()
+            self.dragController.cancelDrag()
+            for unit in self.units {
+                unit.coordinator.closeStartMenu()
+                unit.coordinator.dismissWindowTitleTooltip(suppressCurrentUntilExit: true)
+            }
+            let previous = self.units
+            apply()
+            self.rebuildUnits(reason: "theme", snapshot: self.displayTopologyStore.latestSnapshot)
+            // 새 패널에는 생성 시 배치가 적용되므로 재사용한 패널만 갱신.
+            for unit in self.units where previous.contains(where: { $0.coordinator === unit.coordinator }) {
+                unit.coordinator.screenParametersChanged()
+            }
+            self.reconcileHoverMouseMonitors()
+        }
     }
 
     deinit {
@@ -191,6 +211,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         placementSubscription = settingsStore.$taskbarScreenPlacement
             .removeDuplicates()
             .dropFirst()
+            .filter { [weak settingsStore] _ in settingsStore?.isApplyingThemeLayout == false }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }

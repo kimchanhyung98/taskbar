@@ -54,7 +54,7 @@ extension PanelCoordinator {
             anchorVisibleRect: request.anchorVisibleRect,
             on: screen,
             level: max(.floating, dockPanel?.level ?? .floating),
-            theme: .default,
+            theme: settingsStore.theme,
             usesGlass: settingsStore.usesGlassBackground,
             groupMembers: request.groupMembers,
             onSelectMember: { [weak self] member in

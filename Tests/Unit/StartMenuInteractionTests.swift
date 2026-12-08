@@ -116,8 +116,8 @@ final class StartMenuInteractionTests: XCTestCase {
         let suite = "StartMenuRenderingTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(theme.rawValue, forKey: TaskbarIdentity.releaseID + ".startMenuStyle")
         let settings = AppSettingsStore(defaults: defaults)
+        settings.applyThemeDefaults(theme)
         var preferences = settings.startMenuPreferences
         preferences.recentSource = source
         settings.setStartMenuPreferences(preferences)

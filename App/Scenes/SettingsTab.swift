@@ -32,6 +32,9 @@ enum SettingsTab: String, CaseIterable {
 @MainActor
 final class SettingsTabState: ObservableObject {
     @Published var selected: SettingsTab = .general
+    @Published var pendingTheme: TaskbarTheme?
+
+    func discardDrafts() { pendingTheme = nil }
 }
 
 @MainActor

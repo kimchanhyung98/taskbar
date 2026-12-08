@@ -2167,29 +2167,6 @@
         }
       }
     },
-    "Press ⌥⌘D at any time — that’s macOS’s own shortcut for showing and hiding the Dock. You can also change this later from the Taskbar menu bar item.": {
-      "comment": "⚠️ ⌥⌘D 归 macOS 所有，Taskbar只把它当纯文字写、绝不注册成 keyEquivalent（会抢掉系统的）。Taskbar自己的全局热键是 ⌥⇧⌘D，别写混。",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Press ⌥⌘D at any time — that’s macOS’s own shortcut for showing and hiding the Dock. You can also change this later from the Taskbar menu bar item."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "いつでも⌥⌘Dを押せば呼び戻せます。これはmacOS標準のDock表示/非表示のショートカットです。あとからTaskbarのメニューバー項目で変更することもできます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "언제든지 ⌥⌘D를 누르십시오. macOS에서 Dock을 보이거나 가리는 기본 단축키입니다. Dock 표시 방식은 나중에 Taskbar 메뉴 막대 항목에서도 변경할 수 있습니다."
-          }
-        }
-      }
-    },
     "Problems Taskbar doesn't notice itself, such as an extra cell, won't appear here. If you see one, click Copy Report while it's still on screen.": {
       "extractionState": "manual",
       "localizations": {
@@ -6313,6 +6290,555 @@
           "stringUnit": {
             "state": "translated",
             "value": "아이콘을 숨겨도 앱은 실행됩니다. 시작 버튼을 우클릭하거나 Taskbar를 다시 열면 설정을 열 수 있습니다."
+          }
+        }
+      }
+    },
+    "Apply %@ theme defaults?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply the %@ configuration?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ テーマの初期設定を適用しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기존 설정을 ‘%@’ 구성으로 초기화할까요?"
+          }
+        }
+      }
+    },
+    "Apply Configuration…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Apply Preset"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "new",
+            "value": "構成を適用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성 적용"
+          }
+        }
+      }
+    },
+    "Base Configuration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Base Configuration"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基本構成"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 구성"
+          }
+        }
+      }
+    },
+    "Centered taskbar with icons and a grid of pinned apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Centered taskbar with icons and a grid of pinned apps."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーのアイコンは中央に並び、スタートメニューのピン留めアプリはグリッドで表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄에는 아이콘이 가운데 모이고, 시작 메뉴에는 고정 앱이 격자로 표시됩니다."
+          }
+        }
+      }
+    },
+    "Centered · 40 pt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Centered · 40 pt"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中央揃え・40pt"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가운데 정렬 · 40pt"
+          }
+        }
+      }
+    },
+    "Couldn’t Reset Taskbar Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Reset Taskbar Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーの設定をリセットできませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 초기화 실패"
+          }
+        }
+      }
+    },
+    "Current configuration: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Current configuration: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在の構成：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 구성: %@"
+          }
+        }
+      }
+    },
+    "Custom settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタム設定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용자 설정"
+          }
+        }
+      }
+    },
+    "Left aligned · 30 pt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Left aligned · 30 pt"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左揃え・30pt"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼쪽 정렬 · 30pt"
+          }
+        }
+      }
+    },
+    "Left-aligned taskbar on the main display, with window previews off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left-aligned taskbar on the main display, with window previews off."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインディスプレイにタスクバーを左揃えで表示し、ウインドウのプレビューをオフにします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주 디스플레이에 작업표시줄을 왼쪽 정렬로 표시하고 창 미리보기는 끕니다."
+          }
+        }
+      }
+    },
+    "Left-aligned taskbar with grouped apps and Start menu tiles.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left-aligned taskbar with grouped apps and Start menu tiles."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーを左揃えにし、アプリごとにボタンをまとめます。スタートメニューにはタイルを表示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄을 왼쪽에 정렬하고 앱별로 버튼을 결합합니다. 시작 메뉴에는 타일을 표시합니다."
+          }
+        }
+      }
+    },
+    "Main display · Previews off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Main display · Previews off"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メイン画面・プレビューなし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주 화면 · 미리보기 끔"
+          }
+        }
+      }
+    },
+    "Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Off"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끔"
+          }
+        }
+      }
+    },
+    "On": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "On"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켬"
+          }
+        }
+      }
+    },
+    "Press ⌥⌘D to show or hide the Dock. You can also change this in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press ⌥⌘D to show or hide the Dock. You can also change this in Settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥⌘D キーで Dock の表示と非表示を切り替えられます。「設定」でも変更できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥⌘D를 눌러 Dock을 표시하거나 숨길 수 있습니다. 설정에서도 변경할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Recommended": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おすすめ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추천 설정"
+          }
+        }
+      }
+    },
+    "Start Button Icon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Start Button Icon"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スタートボタンのアイコン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작 버튼 아이콘"
+          }
+        }
+      }
+    },
+    "Taskbar and Start menu appearance, behavior, shortcuts, and the recent app limit will return to this theme’s defaults. Your pinned apps and recent app history are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar and Start menu appearance, behavior, shortcuts, and the recent app limit will return to this theme’s defaults. Your pinned apps and recent app history are kept."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーとスタートメニューの外観、動作、ショートカット、最近使ったアプリの表示件数を、このテーマの初期設定に戻します。ピン留めしたアプリと最近使ったアプリの履歴は保持されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄과 시작 메뉴의 모양·동작·단축키·최근 앱 개수를 선택한 구성의 기본값으로 되돌립니다. 고정 앱과 최근 앱 기록은 유지합니다."
+          }
+        }
+      }
+    },
+    "Taskbar and Start menu settings and shortcuts will be reset. Language, usage recording, pinned apps, history, and system settings are kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar and Start menu settings and shortcuts will be reset. Language, usage recording, pinned apps, history, and system settings are kept."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーとスタートメニューの設定、ショートカットをリセットします。言語、履歴の記録設定、固定アプリ、使用履歴、システム設定は保持します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄·시작 메뉴 설정과 단축키를 초기화합니다. 언어, 기록 수집 설정, 고정 앱, 사용 기록, 시스템 설정은 유지합니다."
+          }
+        }
+      }
+    },
+    "Taskbar displays": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar displays"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーを表示するディスプレイ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄 표시 화면"
+          }
+        }
+      }
+    },
+    "Taskbar theme": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar theme"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーのテーマ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 구성"
+          }
+        }
+      }
+    },
+    "The keyboard shortcuts could not be reset. Your theme and saved settings have been kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keyboard shortcuts could not be reset. Your theme and saved settings have been kept."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーボードショートカットをリセットできませんでした。テーマと保存済みの設定は保持されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 초기화하지 못했습니다. 기존 구성과 설정은 유지됩니다."
+          }
+        }
+      }
+    },
+    "Windows 10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 10"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 10"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 10"
+          }
+        }
+      }
+    },
+    "Windows 11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 11"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 11"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 11"
           }
         }
       }

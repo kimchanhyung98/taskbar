@@ -44,6 +44,7 @@ final class SettingsCoordinator: ObservableObject {
     /// 菜单与设置窗口先显示这份缓存，再异步刷新。
     @Published private(set) var launchAtLoginState: LaunchAtLoginState
     private let store: AppSettingsStore
+    private let drawerStore: DrawerStore
     private let recentAppStore: RecentAppStore?
     private let launchAtLoginService: LaunchAtLoginServicing
     private let nativeDockPreferencesService: NativeDockPreferencesServicing
@@ -71,6 +72,7 @@ final class SettingsCoordinator: ObservableObject {
 
     init(
         store: AppSettingsStore,
+        drawerStore: DrawerStore,
         recentAppStore: RecentAppStore? = nil,
         launchAtLoginService: LaunchAtLoginServicing,
         nativeDockPreferencesService: NativeDockPreferencesServicing,
@@ -82,6 +84,7 @@ final class SettingsCoordinator: ObservableObject {
         hotKeyRecordingChanged: @escaping (Bool) -> Void = { _ in }
     ) {
         self.store = store
+        self.drawerStore = drawerStore
         self.recentAppStore = recentAppStore
         self.launchAtLoginService = launchAtLoginService
         self.nativeDockPreferencesService = nativeDockPreferencesService
@@ -242,6 +245,37 @@ final class SettingsCoordinator: ObservableObject {
     /// 기록 중에는 자사 전역 단축키 대신 기록 필드가 입력을 받도록 전환.
     func setHotKeyRecording(_ isRecording: Bool) {
         hotKeyRecordingChanged(isRecording)
+    }
+
+    /// 기본 단축키 등록에 성공한 뒤 테마를 적용하고 실패하면 이전 등록을 복구.
+    func applyTheme(_ theme: TaskbarTheme) -> Result<Void, HotKeyChangeError> {
+        let previousStart = store.startMenuShortcut.map(GlobalHotKeyShortcut.init(startMenu:))
+        let previousEdge = store.edgeToggleShortcut
+        let defaultEdge = GlobalHotKeyShortcut.edgeAutoHideMode
+        // 시작 메뉴가 기본 키를 쓰고 있을 때만 먼저 해제한다. 다른 조합은 기본 키가 확보될 때까지 유지한다.
+        let releaseStartFirst =
+            previousEdge != nil && previousStart?.keyCode == defaultEdge.keyCode
+            && previousStart?.carbonModifiers == defaultEdge.carbonModifiers
+        if releaseStartFirst, startMenuHotKeyRegistrar(nil) != .registered {
+            return .failure(.registrationFailed)
+        }
+        if previousEdge != nil, hotKeyRegistrar(defaultEdge) != .registered {
+            if releaseStartFirst { _ = startMenuHotKeyRegistrar(previousStart) }
+            return .failure(.registrationFailed)
+        }
+        if previousStart != nil, !releaseStartFirst, startMenuHotKeyRegistrar(nil) != .registered {
+            if let previousEdge { _ = hotKeyRegistrar(GlobalHotKeyShortcut(stored: previousEdge)) }
+            return .failure(.registrationFailed)
+        }
+        store.setEdgeToggleShortcut(nil)
+        store.setStartMenuShortcut(nil)
+        endLayoutEditing()
+        store.applyThemeDefaults(theme)
+        return .success(())
+    }
+
+    func resetTaskbarSettings() -> Result<Void, HotKeyChangeError> {
+        applyTheme(store.theme).map { _ = drawerStore.restoreFromDock() }
     }
 
     // MARK: 시스템 Dock

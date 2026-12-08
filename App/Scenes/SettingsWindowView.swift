@@ -57,6 +57,7 @@ struct SettingsWindowContent: View {
         // **不许写死宽度**：外面套着 ScrollView，刚性宽度在可视区变窄时会被居中 = 整页平移。
         // 弹性宽度下左边缘恒在 padding 处，最多重排换行。测高探针给的仍是 contentWidth 的提案。
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onReceive(store.objectWillChange) { tabState.pendingTheme = nil }
         .alert(item: $presentedAlert) { alert in
             guard let actionTitle = alert.actionTitle, let action = alert.action else {
                 return Alert(
@@ -82,8 +83,17 @@ struct SettingsWindowContent: View {
     /// Taskbar, Keyboard Shortcuts; label leading, control trailing — with the setup-guide
     /// entry under them. Rows carry no grey note; the one
     /// disclosure this page owes (scroll reversal) sits behind that row's help button.
-    @ViewBuilder
     private var generalPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            GeneralSettingsPane(store: store, coordinator: coordinator, session: tabState)
+                .padding(.horizontal, Self.paneMargin)
+                .padding(.top, Self.paneMargin)
+            generalControls
+        }
+    }
+
+    @ViewBuilder
+    private var generalControls: some View {
         if #available(macOS 13.0, *) {
             VStack(alignment: .trailing, spacing: 0) {
                 systemForm {
@@ -1036,7 +1046,7 @@ private struct AppearanceModeCards: View {
     }
 }
 
-private struct SettingsAlert: Identifiable {
+struct SettingsAlert: Identifiable {
     let id = UUID()
     let title: String
     let message: String

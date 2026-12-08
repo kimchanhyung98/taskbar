@@ -8,7 +8,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift
     title: 앱 설정과 기본값
   - id: settings-ui
-    resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift, StartButtonIcon.swift, App/Entry/SettingsWindowController.swift 및 Core/Support/AccessoryWindowPresentation.swift
+    resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, GeneralSettingsView.swift, SettingsTab.swift, StartButtonIcon.swift, App/Entry/SettingsWindowController.swift 및 Core/Support/AccessoryWindowPresentation.swift
     title: 설정 창과 탭
   - id: status-menu
     resource: taskbar 저장소의 App/Entry/StatusMenuController.swift 및 AppDelegate.swift
@@ -68,7 +68,8 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 ## 주요 기본값
 
 저장값이 있으면 기존 선택 유지.
-아래 값은 설정 미저장 상태 기준.[^settings-store]
+아래 표는 기존 설치에서 해당 설정을 저장하지 않은 경우의 값.
+새 설치에는 다음 절의 추천 테마를 적용.[^settings-store]
 
 | 설정 | 기본값·조건 |
 |---|---|
@@ -105,19 +106,49 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 
 기본값과 새 설치 판정은 `AppSettingsStore`, 제목 폭은 `PanelGeometry` 기준.[^settings-store][^geometry]
 
+## 테마 프리셋과 기본값 복원
+
+General의 기본 구성에서 추천·Windows 10·Windows 11을 선택한 뒤 구성 적용으로 확인창 표시.
+카드를 선택하는 동안에는 설정을 변경하지 않으며 확인창에서 주요 현재값과 적용 후 값을 비교.
+취소하면 기존 설정 유지.
+테마 기본값과 다른 설정이 있으면 사용자 설정으로 표시하고, 같은 테마를 다시 적용해 복원 가능.[^settings-store][^settings-ui]
+
+| 설정 | 추천 | Windows 10 | Windows 11 |
+|---|---|---|---|
+| 높이·정렬 | 30pt·왼쪽 | 30pt·왼쪽 | 40pt·가운데 |
+| 표시 화면 | 주 화면 | 모든 화면 | 모든 화면 |
+| 창 미리보기 | 끄기 | 켜기 | 켜기 |
+| 넘침 처리 | 더 보기 메뉴 | 가로 스크롤 | 더 보기 메뉴 |
+| 고정 앱 열 | 5열 | 3열 | 5열 |
+| 시작 아이콘 | 앱 격자 | Windows 10 | Windows 11 |
+| 자주 쓰는 앱 | 끄기 | 켜기 | 끄기 |
+
+세 테마 모두 앱별 창 결합·현재 데스크톱 표시를 사용하고 창 제목·상태 표시는 끄기.
+최대화 창 겹침 방지·전체 화면 전환 예측·배지·배지 강조는 켜고 일반 창 겹침 방지는 끄기.
+작업표시줄은 항상 표시, 전역 단축키는 `⌥⇧⌘D`, 시작 메뉴 단축키는 설정 안 함으로 복원.
+최근 표시는 켜고 개수는 5개로 복원하며 저장된 기록은 유지.
+언어·사용 기록 수집 여부·고정 앱과 순서·로그인·업데이트·시스템 Dock의 설정과 복원 기록은 유지.
+단축키 등록에 실패하면 오류를 표시하고 테마·저장값은 바꾸지 않음.[^settings-store][^system-settings]
+
+새 설치에는 추천 테마를 적용하고 첫 안내에서 다른 테마를 선택 가능.
+권한 안내나 앱 재실행으로 중단돼도 테마 선택 대기를 유지.
+테마가 없는 기존 설치는 Windows 11 배치와 기존 미리보기·사용자 설정 유지.
+설정창에서 프리셋을 적용하면 대기 중인 첫 테마 선택도 완료.[^settings-store]
+
 ## 설정 창
 
 현재 탭은 네 개.[^settings-ui]
 
 | 탭 | 구성 |
 |---|---|
-| General | 언어, 화면 모양, 메뉴 막대 아이콘 표시, 배지·알림 강조, 시작 아이콘·최근 앱·사용 기록, 전역 단축키, 초기 안내 다시 열기 |
+| General | 테마 프리셋 선택·복원, 언어, 화면 모양, 메뉴 막대 아이콘 표시, 배지·알림 강조, 시작 아이콘·최근 앱·사용 기록, 전역 단축키, 초기 안내 다시 열기 |
 | Advanced | 전체 화면 전환 예측, 일반 창 겹침 방지, 창 미리보기·권한 안내, 바 정렬·높이·투명도·유리, 결합·제목·상태·넘침·데스크톱 범위 |
 | Diagnostics | 진단 수집·복사, 창 제목 포함 여부, 최근 문제 목록 |
 | About | 버전, 수동 업데이트 확인, 자동 확인·다운로드 설정 |
 
 설정 탭 선택은 실행 중에만 기억.
-진단 보고서는 설정 창을 닫으면 폐기하며 창 제목 포함 선택도 해제.[^settings-ui]
+진단 보고서는 설정 창을 닫으면 폐기하며 창 제목 포함 선택도 해제.
+적용하지 않은 테마 선택도 창을 닫으면 폐기.[^settings-ui]
 진단 수집 범위는 [진단과 로그](/docs/system/diagnostics.md), 업데이트 조건은 [외부 연동](/docs/system/integrations.md) 참조.
 
 ### 시작 아이콘
@@ -208,6 +239,11 @@ Dock 설정 페이지를 여는 기능은 이 쓰기 제한과 별개.[^system-s
 기본값 복원도 기본 단축키 등록 성공 후 저장된 사용자 조합 제거.[^system-settings]
 
 ### 시스템 Dock 명령과 실제 상태
+
+새 설치의 Dock 숨김은 성공한 사용자 요청과 구분해 예약.
+손쉬운 사용 권한이 있으면 시작 시 적용하고 권한 안내 중에는 기존 기록 복원만 수행.
+첫 안내에서 Dock 숨김 제안을 해제하거나 건너뛰면 아직 적용하지 않은 예약만 취소.
+이미 적용한 명시적 요청과 기존 설치의 선택은 유지.[^settings-store][^system-settings]
 
 | 요청 | `com.apple.dock` 쓰기 |
 |---|---|
@@ -324,7 +360,7 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 테스트는 주입한 서비스와 별도 `UserDefaults`로 위 계약 확인.[^setting-tests]
 실제 시스템 권한·단축키 충돌·Dock 재시작 확인 범위는 [개발 검증](/docs/development/verification.md) 참조.
 
-[^settings-store]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
+[^settings-store]: [테마 기본값](/App/Composition/TaskbarTheme.swift), [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
 [^settings-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift), [AccessoryWindowPresentation](/Core/Support/AccessoryWindowPresentation.swift).
 [^status-menu]: [StatusMenuController](/App/Entry/StatusMenuController.swift).
 [^system-settings]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [LaunchAtLoginService](/App/Composition/LaunchAtLoginService.swift), [NativeDockPreferencesService](/App/Composition/NativeDockPreferencesService.swift), [LegacyLoginItemBackend](/App/Composition/LegacyLoginItemBackend.swift), [AutoHideToggleMenuModel](/App/Composition/AutoHideToggleMenuModel.swift).

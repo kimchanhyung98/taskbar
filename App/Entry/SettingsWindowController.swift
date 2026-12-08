@@ -83,6 +83,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         guard let window, notification.object as? NSWindow === window else { return }
         coordinator.endLayoutEditing()
         closedFrame = window.frame
+        tabState.discardDrafts()
         diagnosticsSession?.close()
         diagnosticsSession = nil
         sessionSubscriptions.removeAll()
