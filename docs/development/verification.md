@@ -45,7 +45,7 @@ sources:
 
 | 명령 | 수행 내용 |
 |---|---|
-| `make lint` | 현지화 키·번역 카탈로그, 디버그 스위치 등록 검사 |
+| `make lint` | 현지화 키·번역 카탈로그, 디버그 스위치 등록과 배포 도구 검사 |
 | `make test` | 서명 없는 단위 테스트와 macOS 가용성 경고 검사 |
 | `make check` | lint·format-check·test 순서로 실행 |
 | `make build` | 서명 없는 앱 컴파일 확인 |
@@ -120,12 +120,13 @@ CI는 `main` push와 `main` 대상 PR에서 아래 개별 검사 단계 실행.[
 | Swift format check | `make format-check` |
 | Localization catalog check | `python3 Scripts/check_localization.py` |
 | Debug-switch registry check | `python3 Scripts/check_debug_switches.py` |
+| Release logic tests | `python3 -m unittest discover -s Scripts/tests -p 'test_release_*.py'` |
 | Unit tests | `xcodebuild test` |
 | Cross-version conformance check | `python3 Scripts/check_availability_warnings.py build/xcodebuild-test.log` |
 
 CI의 단위 테스트 단계는 파이프라인 실패를 전달하고 전체 `TEST SUCCEEDED` 표식 확인.[^ci]
 `TEST_RUNNER_CI`로 CI 환경값을 테스트 프로세스에 전달해 기존 화면 갱신 의존 테스트의 제외 조건 적용.[^ci]
-CI에 서명·공증·배포 단계 없음.[^ci]
+일반 CI에는 서명·공증·배포 단계 없음. 별도 [Release 워크플로](/docs/development/release.md)는 태그 또는 수동 요청으로 실행.[^ci]
 태그 생성·릴리스는 버전 제안 뒤 오너의 명시적 승인 필요.[^policy]
 
 ## 도메인별 검증 경계

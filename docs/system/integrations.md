@@ -79,7 +79,8 @@ Debug 또는 버전에 `dev`가 포함된 개발 빌드는 `TASKBAR_POSTHOG_TEST
 
 Release는 `SUFeedURL`의 HTTPS 주소와 `SUPublicEDKey`의 Base64 32바이트 Ed25519 키를 함께 검증.
 기본 `Info.plist`에는 두 값이 없으므로 업데이터 시작·수동 확인 모두 비활성화. Debug는 배포 설정 유무와 관계없이 비활성화.
-환경변수로 피드를 덮어쓰는 기능은 제거.[^updater]
+앱 실행 시 환경변수로 피드를 덮어쓰는 기능은 제거.[^updater]
+공개 패키징은 서명 전에 번들에 피드와 공개키를 넣음. 입력·검증 조건은 [배포](/docs/development/release.md) 참조.
 
 ### 상태와 전이
 

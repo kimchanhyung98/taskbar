@@ -16,9 +16,10 @@ help: ## 사용 가능한 명령어 목록 출력
 
 check: lint format-check test ## Python·Swift 포맷 검사와 단위 테스트 실행
 
-lint: ## 현지화·디버그 스위치 검사
+lint: ## 현지화·디버그 스위치·배포 로직 검사
 	python3 Scripts/check_localization.py
 	python3 Scripts/check_debug_switches.py
+	python3 -m unittest discover -s Scripts/tests -p 'test_release_*.py'
 
 test: SHELL := /bin/bash
 test: ## 단위 테스트 실행(서명 없음)과 가용성 경고 검사

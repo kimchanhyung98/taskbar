@@ -1,451 +1,276 @@
 #!/usr/bin/env bash
-# Build, sign, notarize, and package Taskbar for public distribution.
+# 기본 실행은 로컬 패키지 생성. --notarize는 앱과 DMG를 Apple에 제출해 공증.
+# TASKBAR_SPARKLE_ACCOUNT와 TASKBAR_SPARKLE_FEED_URL을 함께 지정하면
+# 공개 패키지에 해당 계정의 공개 키를 넣고 최종 ZIP의 업데이트 서명을 출력.
 set -euo pipefail
+# 호출 환경의 umask와 무관하게 다른 계정에서도 앱·설치 파일을 읽고 실행하도록 생성.
+umask 022
 
+notarize=false
+if [[ ${1:-} == --notarize ]]; then notarize=true; shift; fi
+[[ $# -le 1 && ${1:-} != -* ]] || { echo "usage: $0 [--notarize] [output-directory]" >&2; exit 2; }
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="$ROOT/Taskbar.xcodeproj"
-SCHEME="Taskbar"
-ENTITLEMENTS="$ROOT/Resources/Taskbar.entitlements"
-LICENSE_FILE="$ROOT/LICENSE"
-
-APP_NAME="Taskbar"
-VOL_NAME="Taskbar"
-
+DIST="${1:-$ROOT/dist}"
 DD="$ROOT/build/ReleaseDD"
-DIST="$ROOT/dist"
-PRODUCTS="$DD/Build/Products/Release"
-BUILD_LOG="${TMPDIR:-/tmp}/tungsten-edge-package-build.log"
-TEST_LOG="${TMPDIR:-/tmp}/tungsten-edge-package-tests.log"
+ENTITLEMENTS="$ROOT/Resources/Taskbar.entitlements"
+IDENTITY="${TASKBAR_SIGNING_IDENTITY:--}"
+APP_ID=io.github.kimchanhyung98.taskbar
+TEST_LOG="$DD/taskbar-package-tests.log"
+BUILD_LOG="$DD/taskbar-package-build.log"
 
-DEVELOPER_ID_APPLICATION="${DEVELOPER_ID_APPLICATION:-Developer ID Application: Suzhou Mubai Creativity Design Co., Ltd. (DRPT2MJQD5)}"
-NOTARY_KEYCHAIN_PROFILE="${NOTARY_KEYCHAIN_PROFILE:-tungsten-edge-notary}"
-
-TEMP_ROOT=""
-
-cleanup() {
-  if [[ -n "$TEMP_ROOT" && -d "$TEMP_ROOT" ]]; then
-    rm -rf "$TEMP_ROOT"
-  fi
-}
-trap cleanup EXIT
-
-die() {
-  printf 'error: %s\n' "$*" >&2
-  exit 1
-}
-
-require_command() {
-  command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
-}
-
-# strip_release_binary / verify_release_binary, shared with install_local_release.sh.
+# shellcheck source=Scripts/lib/release_binary.sh
 source "$ROOT/Scripts/lib/release_binary.sh"
 
-build_setting() {
-  local key="$1"
-  awk -F ' = ' -v key="$key" '
-    {
-      name = $1
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
-      if (name == key) {
-        print $2
-        exit
-      }
-    }
-  ' <<<"$BUILD_SETTINGS"
-}
+# 검증 실패 메시지를 출력하고 패키징 중단.
+die() { echo "error: $*" >&2; exit 1; }
+# 빌드된 번들의 메타데이터를 기준으로 결과물 이름과 식별자 검증.
+plist_value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1"; }
+# 아키텍처별 UUID를 정렬해 실행 파일과 dSYM의 동일 빌드 여부 비교.
+uuids() { xcrun dwarfdump --uuid "$1" | awk '/^UUID:/ { print $2, $3 }' | sort; }
 
-require_resolved_value() {
-  local label="$1"
-  local value="$2"
-  if [[ -z "$value" || "$value" == *'$('* || "$value" == *'<'* || "$value" == *'>'* ]]; then
-    die "$label is empty or unresolved: ${value:-<empty>}"
+timestamp=--timestamp=none
+notary_profile="${TASKBAR_NOTARY_PROFILE:-}"
+sparkle_account="${TASKBAR_SPARKLE_ACCOUNT:-}"
+sparkle_feed="${TASKBAR_SPARKLE_FEED_URL:-}"
+sparkle_key_file="${TASKBAR_SPARKLE_PRIVATE_KEY_FILE:-}"
+release_version="${TASKBAR_RELEASE_VERSION:-}"
+release_build="${TASKBAR_RELEASE_BUILD:-}"
+# 태그 빌드만 버전과 빌드 번호를 함께 지정. 평소 로컬 빌드는 프로젝트 설정 사용.
+if [[ -n "$release_version" || -n "$release_build" ]]; then
+  [[ "$release_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ && "$release_build" =~ ^[1-9][0-9]*$ ]] || die "set a version X.Y.Z or X.Y.Z-beta.N and a positive release build together"
+fi
+if [[ "$notarize" == true ]]; then
+  identity_pattern='^Developer ID Application: .+ \(([A-Z0-9]{10})\)$'
+  [[ "$IDENTITY" =~ $identity_pattern ]] || die "--notarize requires a Developer ID Application name in TASKBAR_SIGNING_IDENTITY"
+  team_id="${BASH_REMATCH[1]}"
+  [[ -n "$notary_profile" ]] || die "--notarize requires TASKBAR_NOTARY_PROFILE"
+  identities="$(security find-identity -v -p codesigning)"
+  grep -Fq "\"$IDENTITY\"" <<<"$identities" || die "Developer ID Application identity unavailable"
+  timestamp=--timestamp
+fi
+if [[ -n "$sparkle_account" || -n "$sparkle_feed" || -n "$sparkle_key_file" ]]; then
+  [[ "$notarize" == true && -n "$sparkle_account" ]] || die "Sparkle packaging requires --notarize and TASKBAR_SPARKLE_ACCOUNT"
+  [[ -z "$sparkle_key_file" || -f "$sparkle_key_file" ]] || die "Sparkle private key file is missing"
+  python3 - "$sparkle_feed" <<'PYFEED' || die "TASKBAR_SPARKLE_FEED_URL must be a valid HTTPS feed URL"
+import sys
+from urllib.parse import urlsplit
+
+url = sys.argv[1]
+parts = urlsplit(url)
+sys.exit(not (parts.scheme == "https" and parts.hostname and not any(c.isspace() for c in url)))
+PYFEED
+fi
+
+# 공개 산출물의 서명자는 포크 운영자가 지정한 Developer ID여야 함.
+verify_identity() {
+  local target="$1" runtime="$2" details requirement
+  details="$(codesign -dvvv "$target" 2>&1)"
+  grep -Fxq "Authority=$IDENTITY" <<<"$details" || die "signing authority mismatch: $target"
+  grep -Fxq "TeamIdentifier=$team_id" <<<"$details" || die "signing team mismatch: $target"
+  grep -q '^Timestamp=.' <<<"$details" || die "secure timestamp missing: $target"
+  if [[ "$runtime" == true ]]; then
+    grep -Eq '^CodeDirectory .*flags=[^ ]*runtime' <<<"$details" || die "hardened runtime missing: $target"
   fi
+  requirement="$(codesign -d -r- "$target" 2>&1)"
+  [[ "$requirement" == *'designated =>'* && "$requirement" != *cdhash* ]] || die "unstable designated requirement: $target"
 }
 
-# The secure timestamp comes from Apple's timestamp server, which intermittently answers
-# "The timestamp service is not available." from this network. Only that answer is
-# retried; any other codesign failure stops the run as before.
-codesign_with_timestamp() {
-  local output attempt
+# Apple의 공증 응답이 Accepted일 때만 다음 패키징 단계 진행.
+notarize_file() {
+  local target="$1" submission receipt id attempt
+  submission="$DD/taskbar-notary-$(basename "$target")-submit.json"
+  receipt="$DD/taskbar-notary-$(basename "$target")-result.json"
   for attempt in 1 2 3; do
-    if output="$(codesign "$@" 2>&1)"; then
-      [[ -z "$output" ]] || printf '%s\n' "$output"
-      return 0
-    fi
-    printf '%s\n' "$output" >&2
-    [[ "$output" == *"The timestamp service is not available."* ]] || die "codesign failed: ${*: -1}"
-    [[ "$attempt" -lt 3 ]] || die "timestamp service unavailable after 3 attempts: ${*: -1}"
-    echo "    timestamp service unavailable (attempt $attempt); retrying"
-    sleep 5
-  done
-}
-
-notarize_and_require_acceptance() {
-  local artifact="$1"
-  local receipt="$2"
-  local label="$3"
-  local submission="${receipt%.json}-submit.json"
-  local id status
-
-  echo "==> Notarizing $label"
-  # Submit and wait are two steps on purpose. With a single `submit --wait` the
-  # submission id only exists inside the JSON that has not been written yet, so
-  # a run that looks hung cannot be inspected without `notarytool history`.
-  # A team's first-ever submission really can take ~45 minutes (measured
-  # 2026-08-19); later ones land in about a minute.
-  # The upload to Apple's S3 bucket aborts intermittently from this network
-  # (`abortedUpload ... deadlineExceeded`, with or without the local proxy), so
-  # only the upload is retried. A verdict other than Accepted is never retried.
-  local attempt
-  for attempt in 1 2 3; do
-    if xcrun notarytool submit "$artifact" \
-      --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" \
-      --output-format json >"$submission"; then
+    if xcrun notarytool submit "$target" --keychain-profile "$notary_profile" --output-format json >"$submission"; then
       break
     fi
-    [[ ! -s "$submission" ]] || cat "$submission" >&2
-    [[ "$attempt" -lt 3 ]] || die "$label notarization request failed after 3 upload attempts"
-    echo "    upload attempt $attempt failed; retrying"
+    [[ "$attempt" -lt 3 ]] || die "notarization upload failed after 3 attempts: $target"
+    echo "Notarization upload attempt $attempt failed; retrying" >&2
   done
-
-  id="$(plutil -extract id raw -o - "$submission" 2>/dev/null || true)"
-  if [[ -z "$id" ]]; then
-    cat "$submission" >&2
-    die "$label notarization returned no submission id"
-  fi
-  echo "    submission id: $id"
-  echo "    waiting for Apple; from another shell you can follow it with:"
-  echo "      xcrun notarytool wait $id --keychain-profile $NOTARY_KEYCHAIN_PROFILE"
-
-  if ! xcrun notarytool wait "$id" \
-    --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" \
-    --output-format json >"$receipt"; then
-    [[ ! -s "$receipt" ]] || cat "$receipt" >&2
-    die "$label notarization wait failed (submission $id)"
-  fi
-
-  status="$(plutil -extract status raw -o - "$receipt" 2>/dev/null || true)"
-  if [[ "$status" != "Accepted" ]]; then
+  id="$(plutil -extract id raw -o - "$submission")"
+  [[ -n "$id" ]] || die "notarization returned no submission id: $target"
+  echo "Notarization submission ID: $id"
+  if ! xcrun notarytool wait "$id" --keychain-profile "$notary_profile" --output-format json >"$receipt"; then
     cat "$receipt" >&2
-    # Apple's reason for a rejection lives only in the log, not in the receipt.
-    xcrun notarytool log "$id" --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" >&2 2>&1 || true
-    die "$label notarization status was ${status:-unknown}, expected Accepted (submission $id)"
+    die "notarization wait failed (submission $id)"
+  fi
+  if [[ "$(plutil -extract status raw -o - "$receipt")" != Accepted ]]; then
+    cat "$receipt" >&2
+    die "notarization did not return Accepted: $target"
   fi
 }
 
-verify_developer_id_signature() {
-  local artifact="$1"
-  local label="$2"
-  local require_runtime="$3"
-  local details requirement team_id flags authority timestamp
+mkdir -p "$DD" "$DIST"
+DIST="$(cd "$DIST" && pwd)"
+xcode_args=(-project "$ROOT/Taskbar.xcodeproj" -scheme Taskbar -derivedDataPath "$DD"
+  -clonedSourcePackagesDirPath "$ROOT/build/DerivedData/SourcePackages"
+  -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO)
+release_args=("${xcode_args[@]}")
+if [[ -n "$release_version" ]]; then
+  release_args+=(MARKETING_VERSION="${release_version%%-*}" CURRENT_PROJECT_VERSION="$release_build")
+fi
 
-  details="$(codesign -dvvv "$artifact" 2>&1)"
-  team_id="$(sed -n 's/^TeamIdentifier=//p' <<<"$details")"
-  flags="$(sed -n 's/^CodeDirectory .* flags=\([^ ]*\).*/\1/p' <<<"$details")"
-  authority="$(sed -n 's/^Authority=//p' <<<"$details" | head -n 1)"
-  timestamp="$(sed -n 's/^Timestamp=//p' <<<"$details")"
-  [[ "$authority" == "$DEVELOPER_ID_APPLICATION" ]] || die "$label authority is '$authority', expected '$DEVELOPER_ID_APPLICATION'"
-  [[ "$team_id" == "$EXPECTED_TEAM_ID" ]] || die "$label TeamIdentifier is '${team_id:-not set}', expected '$EXPECTED_TEAM_ID'"
-  [[ -n "$timestamp" ]] || die "$label is missing a secure timestamp"
-  if [[ "$require_runtime" == "yes" && "$flags" != *runtime* ]]; then
-    die "$label is missing the hardened runtime flag"
+python3 "$ROOT/Scripts/check_localization.py"
+python3 "$ROOT/Scripts/check_debug_switches.py"
+echo "==> Debug tests ($TEST_LOG)"
+if ! xcodebuild test "${xcode_args[@]}" -configuration Debug -destination 'platform=macOS' >"$TEST_LOG" 2>&1; then
+  tail -n 25 "$TEST_LOG" >&2
+  die "unit tests failed: $TEST_LOG"
+fi
+python3 "$ROOT/Scripts/check_availability_warnings.py" "$TEST_LOG"
+grep -E 'Executed [1-9][0-9]* tests?, with 0 failures' "$TEST_LOG" | tail -n 1
+
+echo "==> Universal Release build ($BUILD_LOG)"
+if ! xcodebuild "${release_args[@]}" -configuration Release -destination 'generic/platform=macOS' \
+  ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO CLANG_COVERAGE_MAPPING=NO clean build >"$BUILD_LOG" 2>&1; then
+  tail -n 25 "$BUILD_LOG" >&2
+  die "release build failed: $BUILD_LOG"
+fi
+python3 "$ROOT/Scripts/check_availability_warnings.py" "$BUILD_LOG"
+
+PRODUCTS="$DD/Build/Products/Release"
+BUILT_APP="$PRODUCTS/Taskbar.app"
+DSYM="$PRODUCTS/Taskbar.app.dSYM"
+BUNDLE_VERSION="$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleShortVersionString)"
+VERSION="${release_version:-$BUNDLE_VERSION}"
+BUILD="$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleVersion)"
+[[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ && "$BUILD" =~ ^[1-9][0-9]*$ ]] || die "unexpected version $VERSION ($BUILD)"
+[[ "$BUNDLE_VERSION" == "${VERSION%%-*}" ]] || die "bundle and release version mismatch"
+[[ "$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleIdentifier)" == "$APP_ID" ]] || die "unexpected app identifier"
+[[ -d "$DSYM" ]] || die "missing debug symbols: $DSYM"
+
+stem="Taskbar-$VERSION"
+files=("$stem.zip" "$stem.dmg" "$stem.app.dSYM.zip" "$stem.sha256")
+if [[ -n "$sparkle_account" ]]; then files+=("$stem.release.json"); fi
+for name in "${files[@]}"; do
+  if [[ -e "$DIST/$name" || -L "$DIST/$name" ]]; then
+    die "$DIST/$name already exists; choose another output directory"
   fi
-
-  requirement="$(codesign -d -r- "$artifact" 2>&1)"
-  grep -Fq 'designated =>' <<<"$requirement" || die "$label has no designated requirement"
-  if grep -Eiq 'cdhash' <<<"$requirement"; then
-    die "$label designated requirement is CDHash-bound"
-  fi
-
-  printf '    %s: TeamIdentifier=%s, flags=%s, secure timestamp present\n' "$label" "$team_id" "$flags"
-}
-
-# Read the Sparkle keys back OUT of the signed app, the same way the entitlements check
-# does. A missing feed URL or public key does not fail the build, it ships an app that
-# silently never updates - and every user who installs it is stuck until they notice.
-verify_sparkle_configuration() {
-  local app="$1"
-  local plist="$app/Contents/Info.plist"
-  local feed key
-
-  feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$plist" 2>/dev/null || true)"
-  key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$plist" 2>/dev/null || true)"
-  [[ "$feed" == https://* ]] || die "signed app has no https SUFeedURL (got: ${feed:-<missing>})"
-  [[ -n "$key" ]] || die "signed app has no SUPublicEDKey"
-
-  # The updater must be signed by us too, or Sparkle refuses to launch it.
-  local updater="$app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app"
-  [[ -d "$updater" ]] || die "signed app is missing Sparkle's Updater.app"
-  verify_developer_id_signature "$updater" "Sparkle Updater.app" yes
-
-  printf '    Sparkle: feed=%s, public key present\n' "$feed"
-}
-
-verify_app() {
-  local app="$1"
-  local bundle_version bundle_build archs
-  local signed_entitlements="$TEMP_ROOT/signed-entitlements.plist"
-
-  codesign --verify --deep --strict --verbose=2 "$app"
-  verify_developer_id_signature "$app" "signed app" yes
-
-  if ! codesign -d --entitlements - --xml "$app" >"$signed_entitlements" 2>/dev/null; then
-    die "could not read entitlements from signed app"
-  fi
-  if [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.automation.apple-events' "$signed_entitlements" 2>/dev/null || true)" != "true" ]]; then
-    die "signed app is missing the Apple Events automation entitlement"
-  fi
-
-  bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
-  bundle_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist" 2>/dev/null || true)"
-  [[ "$bundle_version" == "$VERSION" ]] || die "app version is $bundle_version, expected $VERSION"
-  [[ "$bundle_build" == "$BUILD_NUMBER" ]] || die "app build is $bundle_build, expected $BUILD_NUMBER"
-
-  archs="$(lipo -archs "$app/Contents/MacOS/$EXECUTABLE_NAME")"
-  [[ " $archs " == *' arm64 '* ]] || die "app executable is missing arm64"
-  [[ " $archs " == *' x86_64 '* ]] || die "app executable is missing x86_64"
-  verify_release_binary "$app/Contents/MacOS/$EXECUTABLE_NAME" \
-    || die "app executable carries coverage instrumentation or a symbol table"
-  cmp -s "$LICENSE_FILE" "$app/Contents/Resources/LICENSE" || die "app bundle is missing the exact GPL license text"
-
-  printf '    signed app: archs=%s, GPL license present\n' "$archs"
-}
-
-verify_app_gatekeeper() {
-  local app="$1"
-  xcrun stapler validate -v "$app"
-  spctl --assess --type execute --verbose=4 "$app"
-}
-
-verify_zip() {
-  local zip="$1"
-  local extracted="$TEMP_ROOT/zip-verification"
-
-  rm -rf "$extracted"
-  mkdir -p "$extracted"
-  ditto -x -k "$zip" "$extracted"
-  [[ -d "$extracted/$APP_NAME.app" ]] || die "final ZIP does not contain $APP_NAME.app"
-  verify_app "$extracted/$APP_NAME.app"
-  verify_app_gatekeeper "$extracted/$APP_NAME.app"
-}
-
-verify_dmg() {
-  local dmg="$1"
-  codesign --verify --strict --verbose=2 "$dmg"
-  verify_developer_id_signature "$dmg" "signed DMG" no
-  xcrun stapler validate -v "$dmg"
-  spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
-}
-
-# Credential checks intentionally happen before clean/build or replacing dist/.
-for command_name in awk cmp codesign ditto grep hdiutil lipo nm plutil security sed shasum size spctl xcodebuild xcrun; do
-  require_command "$command_name"
 done
-[[ -f "$PROJECT/project.pbxproj" ]] || die "Xcode project not found: $PROJECT"
-[[ -f "$ENTITLEMENTS" ]] || die "entitlements file not found: $ENTITLEMENTS"
-[[ -f "$LICENSE_FILE" ]] || die "GPL license file not found: $LICENSE_FILE"
-plutil -lint "$ENTITLEMENTS" >/dev/null || die "invalid entitlements plist: $ENTITLEMENTS"
-if [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.automation.apple-events' "$ENTITLEMENTS" 2>/dev/null || true)" != "true" ]]; then
-  die "entitlements must enable com.apple.security.automation.apple-events"
+
+work="$(mktemp -d "$DIST/.taskbar-package.XXXXXX")"
+# 검증 중단 또는 같은 버전의 동시 실행 시 이번 실행에서 연결한 파일만 되돌림.
+complete=false
+cleanup() {
+  if [[ "$complete" != true ]]; then
+    for name in "${files[@]}"; do
+      if [[ "$work/$name" -ef "$DIST/$name" ]]; then rm -f "$DIST/$name"; fi
+    done
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+app="$work/stage/Taskbar.app"
+mkdir -p "$work/stage" "$work/dmg-stage" "$work/check-zip"
+ditto "$BUILT_APP" "$app"
+if [[ -n "$sparkle_account" ]]; then
+  sparkle_bin="$ROOT/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
+  # -p는 이미 저장된 공개 키만 조회. 키 생성 및 기본 Keychain 계정 사용 금지.
+  public_key="$("$sparkle_bin/generate_keys" --account "$sparkle_account" -p)" || die "Sparkle account has no existing key"
+  [[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || die "Sparkle account returned an invalid Ed25519 public key"
+  if [[ -n "${TASKBAR_SPARKLE_PUBLIC_KEY:-}" ]]; then
+    [[ "$public_key" == "$TASKBAR_SPARKLE_PUBLIC_KEY" ]] || die "Sparkle private/public key mismatch"
+  fi
+  sparkle_sign_args=(--account "$sparkle_account")
+  if [[ -n "$sparkle_key_file" ]]; then
+    # CI에서 서명 도구의 키체인 확인 창 방지. 공개 키를 조회한 계정과 같은 개인 키인지 대조.
+    (umask 077; "$sparkle_bin/generate_keys" --account "$sparkle_account" -x "$work/check-key")
+    python3 - "$sparkle_key_file" "$work/check-key" <<'PYKEY' || die "Sparkle key file differs from the selected account"
+import base64
+import pathlib
+import sys
+keys = [base64.b64decode(pathlib.Path(path).read_bytes().strip(), validate=True) for path in sys.argv[1:]]
+sys.exit(keys[0] != keys[1])
+PYKEY
+    rm "$work/check-key"
+    sparkle_sign_args=(--ed-key-file "$sparkle_key_file")
+  fi
+  plutil -replace SUFeedURL -string "$sparkle_feed" "$app/Contents/Info.plist"
+  plutil -replace SUPublicEDKey -string "$public_key" "$app/Contents/Info.plist"
 fi
+strip_release_binary "$app/Contents/MacOS/Taskbar"
+sign_release_app "$app" "$IDENTITY" "$ENTITLEMENTS" "$timestamp"
 
-[[ "$DEVELOPER_ID_APPLICATION" == 'Developer ID Application: '* ]] || die "DEVELOPER_ID_APPLICATION must name a Developer ID Application certificate"
-EXPECTED_TEAM_ID="${DEVELOPER_ID_APPLICATION##*(}"
-EXPECTED_TEAM_ID="${EXPECTED_TEAM_ID%)}"
-[[ "$EXPECTED_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || die "could not parse a 10-character Team ID from DEVELOPER_ID_APPLICATION"
-IDENTITIES="$(security find-identity -v -p codesigning 2>&1)"
-grep -Fq "\"$DEVELOPER_ID_APPLICATION\"" <<<"$IDENTITIES" || die "Developer ID Application identity is not installed or not valid: $DEVELOPER_ID_APPLICATION"
-
-[[ -n "$NOTARY_KEYCHAIN_PROFILE" ]] || die "NOTARY_KEYCHAIN_PROFILE is required"
-if ! NOTARY_PREFLIGHT="$(xcrun notarytool history --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" --output-format json 2>&1)"; then
-  die "notarytool profile '$NOTARY_KEYCHAIN_PROFILE' is missing, invalid, or unavailable"
-fi
-unset NOTARY_PREFLIGHT
-
-# -derivedDataPath must match the build below. Without it xcodebuild resolves the
-# Swift package dependencies into the *default* DerivedData, which has nothing to do
-# with this build: on a cold default location that means cloning Sparkle from GitHub
-# while holding the SwiftPM cache lock, and the preflight hangs for minutes and then
-# dies with "could not resolve Release build settings" (2026-08-25, v0.9.7).
-BUILD_SETTINGS="$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
-  -derivedDataPath "$DD" -showBuildSettings 2>/dev/null)" \
-  || die "could not resolve Release build settings"
-VERSION="$(build_setting MARKETING_VERSION)"
-BUILD_NUMBER="$(build_setting CURRENT_PROJECT_VERSION)"
-FULL_PRODUCT_NAME="$(build_setting FULL_PRODUCT_NAME)"
-EXECUTABLE_NAME="$(build_setting EXECUTABLE_NAME)"
-require_resolved_value MARKETING_VERSION "$VERSION"
-require_resolved_value CURRENT_PROJECT_VERSION "$BUILD_NUMBER"
-require_resolved_value FULL_PRODUCT_NAME "$FULL_PRODUCT_NAME"
-require_resolved_value EXECUTABLE_NAME "$EXECUTABLE_NAME"
-echo "==> Release $VERSION ($BUILD_NUMBER)"
-echo "==> Signing identity: $DEVELOPER_ID_APPLICATION"
-echo "==> Notary profile: $NOTARY_KEYCHAIN_PROFILE"
-
-# Release gates (2026-09-05). Both run before anything is built or replaced, and neither
-# has a skip switch on purpose: a missing zh-Hans key is invisible at compile time and
-# already cost a version number (v0.9.8), and nothing else ever ran the unit tests
-# before a tag. Same -derivedDataPath as the Release build so SwiftPM resolves once.
-echo "==> Gate: localization catalog"
-require_command python3
-python3 "$ROOT/Scripts/check_localization.py" || die "localization check failed - fix the catalog before packaging"
-echo "==> Gate: debug-switch registry"
-python3 "$ROOT/Scripts/check_debug_switches.py" || die "debug-switch registry check failed - register every DOCK_* switch in Core/Support/DebugSwitch.swift"
-
-echo "==> Gate: unit tests (log: $TEST_LOG)"
-if ! xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
-  -derivedDataPath "$DD" -destination 'platform=macOS' \
-  CODE_SIGNING_ALLOWED=NO >"$TEST_LOG" 2>&1; then
-  grep -E 'error: -\[|Executed [0-9]+ tests' "$TEST_LOG" | tail -n 20 >&2 || true
-  die "unit tests failed - see $TEST_LOG"
-fi
-grep -E 'Executed [0-9]+ tests, with 0 failures' "$TEST_LOG" | tail -n 1
-python3 "$ROOT/Scripts/check_availability_warnings.py" "$TEST_LOG" \
-  || die "build log has cross-version conformance warnings - they crash at launch on the minimum supported macOS"
-
-TEMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-edge-release.XXXXXX")"
-STAGE="$TEMP_ROOT/stage"
-DMG_STAGE="$TEMP_ROOT/dmg-stage"
-NEW_DIST="$TEMP_ROOT/dist"
-mkdir -p "$STAGE" "$DMG_STAGE" "$NEW_DIST"
-
-echo "==> Building unsigned universal Release (x86_64 + arm64)"
-# CLANG_COVERAGE_MAPPING=NO: the scheme's test action otherwise instruments this build
-# too (see Scripts/lib/release_binary.sh). The unit-test gate above keeps coverage.
-if ! xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
-  -derivedDataPath "$DD" \
-  ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO \
-  CLANG_COVERAGE_MAPPING=NO \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-  clean build >"$BUILD_LOG" 2>&1; then
-  die "Release build failed; see $BUILD_LOG"
-fi
-
-# The authoritative pass: this is the only clean build in the run, so every file is
-# recompiled and every conformance-availability warning is printed. A warning here means
-# the app segfaults at launch on the deployment target - it shipped that way in 0.11.0-0.11.2.
-python3 "$ROOT/Scripts/check_availability_warnings.py" "$BUILD_LOG" \
-  || die "Release build log has cross-version conformance warnings - fix them before packaging"
-
-BUILT_APP="$PRODUCTS/$FULL_PRODUCT_NAME"
-[[ -d "$BUILT_APP" ]] || die "built app not found: $BUILT_APP"
-APP="$STAGE/$APP_NAME.app"
-ditto "$BUILT_APP" "$APP"
-
-# GPL-3.0 requires the license text to accompany the binary. It must be added
-# before signing because modifying a signed bundle invalidates its signature.
-cp "$LICENSE_FILE" "$APP/Contents/Resources/LICENSE"
-
-# Strip the staged copy only; the DerivedData original and its dSYM stay untouched.
-echo "==> Stripping the main executable"
-strip_release_binary "$APP/Contents/MacOS/$EXECUTABLE_NAME" || die "could not strip the main executable"
-verify_release_binary "$APP/Contents/MacOS/$EXECUTABLE_NAME" \
-  || die "main executable carries coverage instrumentation or a symbol table"
-
-# Sparkle ships nested code inside its framework. A single codesign of the outer app
-# does NOT reach it, and notarization rejects unsigned nested Mach-O outright, so the
-# framework has to be signed from the inside out before the app itself.
-SPARKLE_FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
-if [[ -d "$SPARKLE_FRAMEWORK" ]]; then
-  # The two XPC services only exist for sandboxed hosts (SUEnableDownloaderService /
-  # SUEnableInstallerLauncherService). This app is not sandboxed, so they are dead weight
-  # and two more things to sign and notarize. Removing them must happen BEFORE the
-  # framework is signed, or the seal no longer matches its own contents.
-  rm -rf "$SPARKLE_FRAMEWORK/Versions/B/XPCServices"
-
-  echo "==> Signing Sparkle's nested code (inside out)"
-  # Order matters: every nested bundle first, the framework last. Do not use --deep;
-  # it is deprecated and applies the wrong entitlements to nested code.
-  for nested in \
-    "$SPARKLE_FRAMEWORK/Versions/B/Updater.app" \
-    "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"; do
-    [[ -e "$nested" ]] || die "Sparkle is missing expected nested code: $nested"
-    codesign_with_timestamp --force \
-      --sign "$DEVELOPER_ID_APPLICATION" \
-      --options runtime \
-      --timestamp \
-      "$nested"
+# 스테이징 사본과 압축 해제 사본에 동일한 서명·번들·실행 파일 검증 적용.
+verify_app() {
+  local candidate="$1" info="$1/Contents/Info.plist"
+  codesign --verify --deep --strict "$candidate"
+  [[ "$(plist_value "$info" CFBundleIdentifier)" == "$APP_ID" ]] || die "unexpected bundle identifier"
+  [[ "$(plist_value "$info" CFBundleExecutable)" == "Taskbar" ]] || die "unexpected executable name"
+  [[ "$(plist_value "$info" CFBundleShortVersionString)" == "$BUNDLE_VERSION" ]] || die "version mismatch"
+  [[ "$(plist_value "$info" CFBundleVersion)" == "$BUILD" ]] || die "build number mismatch"
+  verify_release_binary "$candidate/Contents/MacOS/Taskbar"
+  local notice updater="$candidate/Contents/Frameworks/Sparkle.framework/Versions/Current/Updater.app"
+  for notice in LICENSE TRADEMARK.md; do
+    cmp "$ROOT/$notice" "$candidate/Contents/Resources/$notice"
   done
-  codesign_with_timestamp --force \
-    --sign "$DEVELOPER_ID_APPLICATION" \
-    --options runtime \
-    --timestamp \
-    "$SPARKLE_FRAMEWORK"
-else
-  die "Sparkle.framework is not embedded in the built app"
+  if [[ "$notarize" == true ]]; then
+    verify_identity "$candidate" true
+    verify_identity "$updater" true
+  fi
+  if [[ -n "$sparkle_account" ]]; then
+    [[ "$(plist_value "$info" SUFeedURL)" == "$sparkle_feed" ]] || die "Sparkle feed mismatch"
+    [[ "$(plist_value "$info" SUPublicEDKey)" == "$public_key" ]] || die "Sparkle public key mismatch"
+  fi
+}
+
+verify_app "$app"
+app_uuids="$(uuids "$app/Contents/MacOS/Taskbar")"
+dsym_uuids="$(uuids "$DSYM")"
+[[ -n "$app_uuids" && "$app_uuids" == "$dsym_uuids" ]] || die "debug symbols do not match the executable"
+
+if [[ "$notarize" == true ]]; then
+  ditto -c -k --keepParent "$app" "$work/notarization.zip"
+  notarize_file "$work/notarization.zip"
+  xcrun stapler staple "$app"
 fi
 
-echo "==> Signing app with hardened runtime and secure timestamp"
-codesign_with_timestamp --force \
-  --sign "$DEVELOPER_ID_APPLICATION" \
-  --options runtime \
-  --timestamp \
-  --entitlements "$ENTITLEMENTS" \
-  "$APP"
-verify_app "$APP"
-verify_sparkle_configuration "$APP"
+ditto -c -k --keepParent "$app" "$work/$stem.zip"
+ditto -x -k "$work/$stem.zip" "$work/check-zip"
+verify_app "$work/check-zip/Taskbar.app"
+if [[ "$notarize" == true ]]; then
+  xcrun stapler validate "$work/check-zip/Taskbar.app"
+  spctl --assess --type execute --verbose=4 "$work/check-zip/Taskbar.app"
+fi
 
-NOTARY_ZIP="$TEMP_ROOT/Tungsten-Edge-$VERSION-notarization.zip"
-ditto -c -k --keepParent "$APP" "$NOTARY_ZIP"
-notarize_and_require_acceptance "$NOTARY_ZIP" "$TEMP_ROOT/app-notary.json" "app archive"
+ditto "$app" "$work/dmg-stage/Taskbar.app"
+cp "$ROOT/LICENSE" "$ROOT/TRADEMARK.md" "$work/dmg-stage/"
+ln -s /Applications "$work/dmg-stage/Applications"
+hdiutil create -volname Taskbar -srcfolder "$work/dmg-stage" -format UDZO "$work/$stem.dmg" >/dev/null
+codesign --force --sign "$IDENTITY" "$timestamp" "$work/$stem.dmg"
+if [[ "$notarize" == true ]]; then
+  verify_identity "$work/$stem.dmg" false
+  notarize_file "$work/$stem.dmg"
+  xcrun stapler staple "$work/$stem.dmg"
+  xcrun stapler validate "$work/$stem.dmg"
+  spctl --assess --type open --context context:primary-signature --verbose=4 "$work/$stem.dmg"
+fi
+codesign --verify --strict "$work/$stem.dmg"
+hdiutil verify "$work/$stem.dmg"
 
-echo "==> Stapling and assessing app"
-xcrun stapler staple -v "$APP"
-verify_app "$APP"
-verify_app_gatekeeper "$APP"
+ditto -c -k --sequesterRsrc --keepParent "$DSYM" "$work/$stem.app.dSYM.zip"
+(cd "$work" && shasum -a 256 "$stem.zip" "$stem.dmg" "$stem.app.dSYM.zip" >"$stem.sha256")
+"$ROOT/Scripts/verify_release_hashes.sh" "$VERSION" "$work"
 
-echo "==> Creating final Homebrew ZIP"
-ZIP="$NEW_DIST/Tungsten-Edge-$VERSION.zip"
-(cd "$STAGE" && ditto -c -k --keepParent "$APP_NAME.app" "$ZIP")
-verify_zip "$ZIP"
+if [[ -n "$sparkle_account" ]]; then
+  signature="$("$sparkle_bin/sign_update" "${sparkle_sign_args[@]}" -p "$work/$stem.zip")"
+  "$sparkle_bin/sign_update" "${sparkle_sign_args[@]}" --verify "$work/$stem.zip" "$signature"
+  printf 'sparkle:edSignature="%s" length="%s"\n' "$signature" "$(stat -f %z "$work/$stem.zip")"
+  python3 "$ROOT/Scripts/release_feed.py" manifest --version "$VERSION" --build "$BUILD" \
+    --archive "$work/$stem.zip" --minimum-system-version "$(plist_value "$app/Contents/Info.plist" LSMinimumSystemVersion)" \
+    --public-key "$public_key" --signature "$signature" --output "$work/$stem.release.json"
+fi
 
-echo "==> Creating and signing DMG"
-ditto "$APP" "$DMG_STAGE/$APP_NAME.app"
-cp "$LICENSE_FILE" "$DMG_STAGE/LICENSE"
-ln -s /Applications "$DMG_STAGE/Applications"
-cmp -s "$LICENSE_FILE" "$DMG_STAGE/LICENSE" || die "DMG stage is missing the exact GPL license text"
-DMG="$NEW_DIST/Tungsten-Edge-$VERSION.dmg"
-# ULMO (LZMA) opens on macOS 10.15+; the deployment target is 12. The ZIP stays as is.
-hdiutil create -volname "$VOL_NAME" -srcfolder "$DMG_STAGE" -ov -format ULMO "$DMG" >/dev/null
-codesign_with_timestamp --force --sign "$DEVELOPER_ID_APPLICATION" --timestamp "$DMG"
-codesign --verify --strict --verbose=2 "$DMG"
+# 기존 일반 파일과 심볼릭 링크 모두 보존. 모든 아카이브가 준비된 후 검증 목록을 마지막으로 공개.
+python3 - "$work" "$DIST" "${files[@]}" <<'PYLINK'
+import os
+import sys
 
-notarize_and_require_acceptance "$DMG" "$TEMP_ROOT/dmg-notary.json" "DMG"
-
-echo "==> Stapling and assessing DMG"
-xcrun stapler staple -v "$DMG"
-verify_dmg "$DMG"
-
-echo "==> Checksums"
-(cd "$NEW_DIST" && shasum -a 256 ./*.dmg ./*.zip)
-
-# The appcast entry needs an EdDSA signature over the exact zip we just produced.
-# The private key lives only in the login keychain of whoever runs this script; if it is
-# gone, every already-installed copy loses auto-update permanently (a new key means a new
-# SUPublicEDKey, which only reaches users through a manual reinstall). See Docs/29.
-echo "==> Sparkle update signature (paste into appcast.xml)"
-SIGN_UPDATE="$(find "$DD/SourcePackages/artifacts" -name sign_update -type f 2>/dev/null | head -n 1)"
-[[ -x "$SIGN_UPDATE" ]] || die "sign_update not found under $DD/SourcePackages/artifacts (was the Sparkle package resolved?)"
-"$SIGN_UPDATE" "$ZIP" || die "sign_update failed - is the Sparkle EdDSA private key in this keychain?"
-
-# Replace published artifacts only after every verification has passed.
-rm -rf "$DIST"
-mv "$NEW_DIST" "$DIST"
-
-# Archive the dSYM next to the appcast staging zips. A user crash report can only be read
-# with the dSYM whose UUID matches the shipped binary, and build/ReleaseDD is wiped by the
-# next clean build - after that the report is just hex addresses. See Docs/29.
-DSYM="$PRODUCTS/$FULL_PRODUCT_NAME.dSYM"
-[[ -d "$DSYM" ]] || die "dSYM not found at $DSYM - crash reports from this build could never be symbolicated"
-DSYM_UUIDS="$(dwarfdump --uuid "$DSYM" | awk '{print $2}' | sort)"
-APP_UUIDS="$(dwarfdump --uuid "$APP/Contents/MacOS/$EXECUTABLE_NAME" | awk '{print $2}' | sort)"
-[[ "$DSYM_UUIDS" == "$APP_UUIDS" ]] || die "dSYM UUIDs do not match the signed app - the archive would be useless"
-DSYM_ARCHIVE_DIR="${TUNGSTEN_DSYM_DIR:-$HOME/tungsten-edge-appcast/dsym}"
-mkdir -p "$DSYM_ARCHIVE_DIR"
-DSYM_ZIP="$DSYM_ARCHIVE_DIR/Tungsten-Edge-$VERSION.app.dSYM.zip"
-ditto -c -k --sequesterRsrc --keepParent "$DSYM" "$DSYM_ZIP"
-echo "==> dSYM archived: $DSYM_ZIP"
-
-echo "==> Done. Artifacts in: $DIST"
-ls -la "$DIST"
+staging, destination, *files = sys.argv[1:]
+for filename in files:
+    os.link(os.path.join(staging, filename), os.path.join(destination, filename))
+PYLINK
+complete=true
+printf '==> %s\n' "$DIST/$stem.sha256"
