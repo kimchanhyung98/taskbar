@@ -40,6 +40,36 @@ final class TaskbarConfigurationTests: XCTestCase {
         }
     }
 
+    func testImportWithoutPNGRemovesPreviousImageFromMemoryStorageAndExport() throws {
+        try withStore { store, defaults in
+            store.applyThemeDefaults(.recommended)
+            let value = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+            XCTAssertNil(value.startIconPNG)
+            let png = try imageData(width: 64, height: 32)
+
+            for appliesWhileStopped in [false, true] {
+                store.setStartIcon("png", png: png)
+                store.setStartIcon("apple")
+                XCTAssertEqual(store.startIconPNG, png)
+                if appliesWhileStopped {
+                    try value.applyWhileStopped(defaults: defaults)
+                } else {
+                    store.applyConfiguration(value)
+                    XCTAssertNil(store.startIconPNG)
+                }
+                let reloaded = AppSettingsStore(defaults: defaults)
+                XCTAssertNil(reloaded.startIconPNG)
+                XCTAssertEqual(reloaded.startIcon, value.preferences.startIcon)
+                let exported = try TaskbarConfiguration(
+                    store: reloaded,
+                    startPins: [],
+                    taskbarPins: []
+                ).encoded()
+                XCTAssertNil(try TaskbarConfiguration.decode(exported).startIconPNG)
+            }
+        }
+    }
+
     func testRejectsWrongVersionRangesUnknownEnumsAndOversizedPayloadBeforeApplying() throws {
         try withStore { store, _ in
             store.applyThemeDefaults(.recommended)

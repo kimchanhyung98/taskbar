@@ -688,6 +688,11 @@ final class AppSettingsStore: ObservableObject {
             self.restorePreferences(for: value.theme, preset: value.preferences)
             self.setStartMenuPreferences(value.startMenu)
             self.setStartIcon(value.preferences.startIcon, png: value.startIconPNG)
+            // 일반 아이콘 선택과 달리 구성 교체에서는 누락된 PNG도 제거.
+            if value.startIconPNG == nil {
+                self.startIconPNG = nil
+                self.defaults.removeObject(forKey: Keys.startIconPNG)
+            }
             self.setEdgeToggleShortcut(value.taskbarShortcut)
             self.setStartMenuShortcut(value.startMenuShortcut)
             self.setRecordsAppUsage(value.recordsAppUsage)
