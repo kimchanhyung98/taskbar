@@ -5,68 +5,6 @@ import CoreGraphics
 import Foundation
 import os
 
-struct AppEntry {
-    let pid: pid_t
-    let bundleIdentifier: String?
-    let appName: String
-    let activationPolicy: NSApplication.ActivationPolicy
-    let executablePath: String?
-    var windowsByID: [CGWindowID: WindowEntry]
-    var windowOrder: [CGWindowID]
-    var isHidden: Bool
-    /// 影子标签池：上一轮対账时「在 CG 全列表(本 pid, layer 0)、却不在 AXWindows」的窗口 id——
-    /// order-out 后台标签的签名。(Not unique: a window on another Space also leaves AXWindows while
-    /// staying in CG — seated ids are kept out of the pool for that reason.)
-    /// Pass B 折叠判定第二级用它兜住「成员历史被 dock 重启清零」的缺口；每轮从活信号重建，
-    /// 不依赖持久化。判定用上一轮的池（最小化爆发瞬间所有标签涌进 AX，本轮现算会是空的）。
-    var shadowTabCgIDs: Set<CGWindowID> = []
-    /// 这个 app 的窗口最后在哪块屏（display UUID）。窗口全关后「在运行但没窗口」的兜底卡落在这儿
-    ///（多屏 ④：有圆点的图标只在一条上，owner 2026-09-02）；把那张卡拖到另一块屏的条上也写这里
-    ///（`noteNoWindowHome`）。会话内记忆，不持久化；nil → 投影层落主屏。
-    var lastWindowDisplayUUID: String? = nil
-}
-
-/// 一个**物理窗口座位**（单座位模型）。`cgWindowID` 是它**当前**的可见标签（= 动作落点），会随
-/// 切标签而变；`token` 是座位的稳定身份，一旦分配**永不变**（即使 activeCgID 被顶替）——这就是
-/// 切标签/最小化时卡片不跳不裂的根。后台标签【不】单独占座位。
-struct WindowEntry {
-    var cgWindowID: CGWindowID  // 当前可见标签的 cgID（动作落点），切标签时被顶替
-    let token: String  // 物理座位稳定身份（tabgrp-<pid>-<种子cgID>），永不变
-    var title: String
-    var bounds: CGRect?
-    var isMinimized: Bool
-    var isFocused: Bool
-    /// min/隐藏保留分支里的 AX 连续缺席起始时刻。
-    /// 只喂给幽灵座位自愈判定（PhantomSeatDecision，五门槛），重新在 AX 出现随 make() 自然清零。
-    var minAbsentSince: Date? = nil
-    /// 仅用于诊断：与 `minAbsentSince` 同时置位/清除，标识一次连续 AX 缺席 episode。
-    /// 不参与座位签名、折叠或自愈判断。
-    var absenceEpisodeID: UUID? = nil
-    /// 这个座位是否曾以 min=false 出现在 AX 里（座位延续时继承）。真窗口几乎必然可见过；
-    /// 幽灵座位（折叠失手时从 min=true 爆发候选裂出来的）永远是 false——自愈判定的头号门槛，
-    /// 同时保护 Safari 式「一最小化就整个离开 AX」的真窗口不被自愈误删。
-    var everSeenVisible: Bool = false
-    /// 曾经当过这个座位 activeCgID 的标签（切标签被顶替时记入；折叠成功且归属唯一时也学习记入）。
-    /// 标签创建即成为活跃标签 ⇒ 每个后台标签都在所属座位历史里。Pass B 折叠优先按此成员关系
-    /// 判定，与几何、min 标志无关——豁免「窗口移动/缩放后后台标签 AX 几何过时」与「min 滞后
-    /// 竞态」两类折叠失效（分裂 bug 根治）。防 cgID 复用误折叠：真销毁(tombstone)时全局清除、
-    /// 每轮对账与 CG 全列表求交集；拽出(tear-out)被赶走的标签【不】记入（它是独立窗口了）。
-    var formerCgIDs: Set<CGWindowID> = []
-    /// 窗口在哪块屏（display UUID，粗粒度归属键，`WindowDisplayAttribution`）。**只在座位可见时更新**
-    /// （AX 读到 min=false 且 app 未隐藏；5s tick 的 CG bounds 遍历；屏参数变化时按已存帧重算），
-    /// 最小化 / ⌘H 期间冻结在最后可见的屏（多屏 ④「最小化的卡留在原屏」）。进 `seatSignature`，
-    /// **坐标本身永不进指纹**——否则每移动一像素都重建整条。
-    var displayUUID: String? = nil
-    /// 跨屏拖窗的乐观更新后**冻结**归属键：AX 写帧还在动作队列上飞，这期间落地的读（前台
-    /// 轮询 / tick 的 CG 遍历）看到的还是旧位置，不冻结就会把卡弹回来源屏再跳回去。
-    /// `.distantFuture` = 钉死到它下次在 AX 里可见为止（AX 拿不到句柄、搬不动的离屏 / 幽灵窗口：
-    /// 拖到别的条上就当「改住址」，CG 里那份旧坐标不作数）。
-    var displayUUIDHoldUntil: Date? = nil
-    /// Absence fallback for a window hidden without a destroy notification (`AbsentSeatReleaseDecision`).
-    var absentProbe: AbsentSeatProbeState? = nil
-    var createdAt = Date()
-}
-
 struct DiagnosticAdmissionRecord: Equatable {
     let verdict: String
     let source: String
@@ -2886,108 +2824,28 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot(onScreenCGIDs: cgSnapshot.captureFailed ? lastOnScreenCGIDs : cgSnapshot.onScreenWindowIDs)
     }
 
+    /// 물리 좌석과 창 없는 실행 항목을 표시 순서대로 투영하고 변경 시 게시.
     private func rebuildSnapshot(onScreenCGIDs: Set<CGWindowID>? = nil) {
-        // Read frontmost PID once; passed to windowStatus to determine active highlight
+        // 전면 PID는 한 번만 조회하여 모든 창의 활성 강조 판단에 공유.
         let frontmostPID = currentFrontmostPID()
         let onScreen = onScreenCGIDs ?? onScreenWindowIDsProvider() ?? lastOnScreenCGIDs
 
-        var windows: [WindowID: WindowRecord] = [:]
-        var orderedWindowIDs: [WindowID] = []
-        let fallbackByPID = Dictionary(
-            uniqueKeysWithValues: AppFallbackChipDecision.fallbacks(
-                for: appOrder.compactMap { pid in
-                    apps[pid].map { app in
-                        AppFallbackChipDecision.Process(
-                            pid: pid,
-                            bundleID: app.bundleIdentifier,
-                            appName: app.appName,
-                            hasSeats: !app.windowOrder.isEmpty,
-                            isFrontmost: pid == frontmostPID
-                        )
-                    }
-                }
-            ).map { ($0.pid, $0) }
-        )
-
-        // 记住每个 app 的窗口最后在哪块屏：有座位时跟着第一个有归属键的座位走，没座位时保留。
+        // 좌석이 있으면 첫 화면 UUID를 앱에 기록하고 창이 없으면 마지막 화면 유지.
         for pid in appOrder {
             guard let app = apps[pid],
-                let home = app.windowOrder.compactMap({ app.windowsByID[$0]?.displayUUID }).first,
+                let home = app.windowOrder.lazy.compactMap({ app.windowsByID[$0]?.displayUUID }).first,
                 home != app.lastWindowDisplayUUID
             else { continue }
             apps[pid]?.lastWindowDisplayUUID = home
         }
 
-        for pid in appOrder {
-            guard let app = apps[pid] else { continue }
-
-            if app.windowOrder.isEmpty {
-                guard let fallback = fallbackByPID[pid] else { continue }
-                let id = WindowID(rawValue: fallback.windowID)
-                windows[id] = WindowRecord(
-                    id: id,
-                    appID: AppID(rawValue: app.bundleIdentifier ?? app.appName),
-                    pid: pid,
-                    bundleIdentifier: app.bundleIdentifier,
-                    title: app.appName,
-                    bounds: nil,
-                    status: app.isHidden ? .hidden : .inactive,
-                    isOnDesktop: pid == frontmostPID,
-                    groupID: id.rawValue,  // 兜底卡自成一组，永不并入别人
-                    displayUUID: app.lastWindowDisplayUUID
-                )
-                orderedWindowIDs.append(id)
-            } else {
-                // 单座位模型：一个座位 = 一个物理窗口 = 一张卡。卡片稳定身份 = 座位 token（不随
-                // 当前标签 cgID 变）；动作落点 = 当前 activeCgID。可见性直接用座位状态（当前标签
-                // 离开 AX 即被新标签顶替，不会留陈旧 min；真最小化座位标 isMinimized）。
-                for cgID in app.windowOrder {
-                    guard let seat = app.windowsByID[cgID] else { continue }
-                    let id = WindowID(rawValue: "cgw-\(cgID)")
-                    windows[id] = WindowRecord(
-                        id: id,
-                        appID: AppID(rawValue: app.bundleIdentifier ?? app.appName),
-                        pid: pid,
-                        bundleIdentifier: app.bundleIdentifier,
-                        title: seat.title,
-                        bounds: seat.bounds,
-                        status: windowStatus(
-                            isHidden: app.isHidden,
-                            isMinimized: seat.isMinimized,
-                            isFocused: seat.isFocused,
-                            pid: pid,
-                            frontmostPID: frontmostPID
-                        ),
-                        cgWindowID: cgID,
-                        isOnDesktop: !seat.isMinimized && !app.isHidden,
-                        groupID: seat.token,
-                        displayUUID: seat.displayUUID
-                    )
-                    orderedWindowIDs.append(id)
-                }
-            }
-        }
-
-        let next = DockSnapshot(windows: windows, orderedWindowIDs: orderedWindowIDs)
+        let next = AppWindowInventory.snapshot(apps: apps, appOrder: appOrder, frontmostPID: frontmostPID)
         if next == snapshot {
             updateOnScreenWindowIDs(onScreen)
         } else {
             lastOnScreenCGIDs = onScreen
             snapshot = next
         }
-    }
-
-    private func windowStatus(
-        isHidden: Bool,
-        isMinimized: Bool,
-        isFocused: Bool,
-        pid: pid_t,
-        frontmostPID: pid_t?
-    ) -> WindowStatus {
-        if isHidden { return .hidden }
-        if isMinimized { return .minimized }
-        if isFocused && pid == frontmostPID { return .active }
-        return .inactive
     }
 
     private func isRegularNonSelf(_ app: NSRunningApplication) -> Bool {
