@@ -9,7 +9,6 @@ enum DiagnosticSnapshotCollector {
         orchestrator: TaskbarScreenOrchestrator?,
         store: AppSettingsStore,
         kept: KeptAppStore,
-        drawer: DrawerStore,
         appVersion: String?,
         includeTitles: Bool,
         completion: @escaping (String) -> Void
@@ -40,22 +39,8 @@ enum DiagnosticSnapshotCollector {
         let cg = AppTrackerCGWindowSnapshot.capture(includeDiagnosticDetails: true)
         let projections = StripProjectionRegistry.shared.snapshot()
         let history = DiagnosticVisibilityRecorder.shared.history.changes
-        let basic = DiagnosticReport.collect(appVersion: appVersion).text
-        let placement: String
-        switch store.taskbarScreenPlacement {
-        case .followMouse: placement = "followMouse"
-        case .pinned: placement = "pinned"
-        case .allScreens: placement = "allScreens"
-        case .mainDisplay: placement = "mainDisplay"
-        }
-        let settingLines = [
-            "placement=\(placement) autoHide=\(store.edgeAutoHideEnabled) wakeDelay=\(store.edgeAutoHideDelay)",
-            "height=\(store.dockPanelHeight)",
-            "windowPreviews=\(store.windowPreviewsEnabled)",
-            "windowLift=\(store.windowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled)",
-            "language=\(DiagnosticText.clean(Bundle.main.preferredLocalizations.first ?? "en")) selection=\(DiagnosticText.clean((CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesCurrentApplication) as? [String])?.joined(separator: ",") ?? "system"))",
-            "kept=\(kept.bundleIDs.count) drawer=\(drawer.bundleIDs.count)",
-        ]
+        let basic = basicReport(appVersion: appVersion).text
+        let settingLines = settingsLines(for: store, keptCount: kept.bundleIDs.count)
         var panelLines = NSScreen.screens.enumerated().map { index, screen in
             let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
             let builtIn = number.map { CGDisplayIsBuiltin(CGDirectDisplayID($0.uint32Value)) != 0 }
@@ -78,6 +63,7 @@ enum DiagnosticSnapshotCollector {
         let keptIDs = Set(kept.bundleIDs)
         let capturedApps = apps
         let capturedPanels = panelLines
+        let deliver: @MainActor @Sendable (String) -> Void = { completion($0) }
         AppRuntime.actionQueue.async {
             let recentIssues = IssueLog.shared.reportLines()
             let permissionLines = [
@@ -215,10 +201,26 @@ enum DiagnosticSnapshotCollector {
                 )
                 AppRuntime.actionQueue.async {
                     let text = report.text
-                    DispatchQueue.main.async { completion(text) }
+                    DispatchQueue.main.async { deliver(text) }
                 }
             }
         }
+    }
+
+    static func settingsLines(for store: AppSettingsStore, keptCount: Int) -> [String] {
+        let placement = store.taskbarScreenPlacement.mode.rawValue
+        return [
+            "placement=\(placement) autoHide=\(store.edgeAutoHideEnabled) wakeDelay=\(store.edgeAutoHideDelay)",
+            "desktopScope=\(store.taskbarDesktopScope.rawValue) groupTasksByApp=\(store.groupTasksByApp)",
+            "displayButtons=\(store.displayButtonScope.rawValue) combine=\(store.taskbarCombineMode.rawValue) alignment=\(store.taskbarAlignment.rawValue)",
+            "height=\(store.dockPanelHeight.points) taskWidth=\(store.windowLabelWidth.points) titleSize=\(store.titleFontSize) transparency=\(store.taskbarTransparency)",
+            "showsTaskTitles=\(store.showsTaskTitles) overflow=\(store.taskbarOverflowMode.rawValue) windowPreviews=\(store.windowPreviewsEnabled)",
+            "customized=\(store.isThemeCustomized) glass=\(store.usesGlassBackground) badges=\(store.showsBadges) badgeAttention=\(store.badgeAttentionEnabled)",
+            "windowLift=\(store.windowLiftEnabled) generalWindowLift=\(store.generalWindowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled)",
+            "theme=\(store.theme.rawValue) scale=\(store.startMenuScale) fontSize=\(store.startMenuFontSize) columns=\(store.startMenuColumns) showRecent=\(store.showRecentApps) recentLimit=\(store.recentAppLimit) showFrequent=\(store.showFrequentApps)",
+            "language=\(DiagnosticText.clean(Bundle.main.preferredLocalizations.first ?? "en")) selection=\(DiagnosticText.clean((CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesCurrentApplication) as? [String])?.joined(separator: ",") ?? "system"))",
+            "kept=\(keptCount)",
+        ]
     }
 
     private static func identity(_ seat: WindowEntry) -> DiagnosticSeatIdentity {
@@ -244,12 +246,8 @@ enum DiagnosticSnapshotCollector {
         return
             "titleRules finderGeneric=\(FinderWindowRules.matchesGenericTitle(title)) filtered=\(DockWindowEligibilityPolicy.matchesFilteredTitle(title))"
     }
-}
 
-extension DiagnosticReport {
-    /// Main thread, from a user action only — the variant read-back builds throwaway windows,
-    /// which must not happen inside a SwiftUI update.
-    static func collect(appVersion: String?) -> DiagnosticReport {
+    private static func basicReport(appVersion: String?) -> DiagnosticReport {
         let workspace = NSWorkspace.shared
         let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         return DiagnosticReport(
@@ -262,13 +260,7 @@ extension DiagnosticReport {
             increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast,
             displays: NSScreen.screens.map {
                 "\(Int($0.frame.width))x\(Int($0.frame.height))@\(Int($0.backingScaleFactor))x"
-            },
-            glassPath: "standard visual effect",
-            glassComposite: "single panel",
-            glassRefresh: "not used",
-            glassTint: nil,
-            glassVariants: [],
-            glassPanels: []
+            }
         )
     }
 

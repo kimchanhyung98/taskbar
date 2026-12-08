@@ -89,7 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 orchestrator: self.panelCoordinator,
                 store: self.settingsStore,
                 kept: self.keptAppStore,
-                drawer: self.drawerStore,
                 appVersion: self.settingsCoordinator.versionTitle,
                 includeTitles: includesTitles,
                 completion: completion
