@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""核对 DOCK_* 环境变量开关是否全部登记在 Core/Support/DebugSwitch.swift。
+"""DOCK_* 환경 변수와 DebugSwitch 등록·사용 위치 일치 여부 검사.
 
-用法：python3 Scripts/check_debug_switches.py
+실행: python3 Scripts/check_debug_switches.py
 
-三条规则，任一违反退出码 1：
-1. App/ Core/ Platform/ 源码里（登记表本身除外）不得出现 "DOCK_…" 字符串字面量——读开关一律走 DebugSwitch；
-2. Tests/ Tools/ Scripts/ 里出现的每个 DOCK_… 名字都必须在登记表里（防止测试 / 脚本引用已删掉的开关）；
-3. 登记表里的每个 case 都要在 App/ Core/ Platform/ 里被 `DebugSwitch.<case>` 引用过——没人读的开关就是死开关。
+App/Core/Platform의 직접 문자열 접근, 보조 파일의 미등록 이름, 사용하지 않는 case를 실패 처리.
+등록 파일 자체의 문자열은 검사에서 제외.
 """
 import pathlib, re, sys
 
@@ -21,11 +19,13 @@ NAME = re.compile(r'\bDOCK_[A-Z0-9_]+\b')
 
 
 def swift_files(dirs):
+    """지정한 프로젝트 디렉터리 아래의 Swift 파일 순회."""
     for d in dirs:
         yield from (ROOT / d).rglob('*.swift')
 
 
 def main() -> int:
+    """등록값과 사용 위치를 대조하고 불일치가 있으면 종료 코드 1 반환."""
     text = REGISTRY.read_text()
     registered = {raw: case for case, raw in CASE.findall(text)}
     if not registered:
@@ -33,7 +33,7 @@ def main() -> int:
         return 1
     problems = []
 
-    # 1. 源码里不许有字面量
+    # 제품 코드의 환경 변수 접근을 DebugSwitch로 제한.
     for f in swift_files(SRC_DIRS):
         if f == REGISTRY:
             continue
@@ -41,7 +41,7 @@ def main() -> int:
             for raw in LITERAL.findall(line):
                 problems.append(f'{f.relative_to(ROOT)}:{i}: 直接用了 "{raw}" —— 改成 DebugSwitch.{registered.get(raw, "<先登记>")}')
 
-    # 2. 测试 / 工具 / 脚本引用的名字必须已登记
+    # 테스트·도구·스크립트가 삭제되거나 미등록된 스위치를 참조하는지 확인.
     for d in AUX_DIRS:
         for f in (ROOT / d).rglob('*'):
             if not f.is_file() or f.suffix not in ('.swift', '.sh', '.py') or f.name == 'check_debug_switches.py':
@@ -51,7 +51,7 @@ def main() -> int:
                     if raw not in registered:
                         problems.append(f'{f.relative_to(ROOT)}:{i}: {raw} 未登记（删掉的开关？）')
 
-    # 3. 登记了没人读 = 死开关
+    # 등록돼 있지만 제품 코드에서 읽지 않는 스위치 검출.
     src = '\n'.join(f.read_text() for f in swift_files(SRC_DIRS) if f != REGISTRY)
     for raw, case in registered.items():
         if f'DebugSwitch.{case}' not in src:

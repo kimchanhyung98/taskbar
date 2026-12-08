@@ -1,9 +1,6 @@
-# CI: main push·PR에서 현지화·디버그 스위치 검사, 단위 테스트, 가용성 경고 검사.
+# CI: main push·PR에서 Swift 포맷·현지화·디버그 스위치·단위 테스트·가용성 경고 검사.
 # 서명·공증·배포 없음.
 #
-# Runner: macos-26 (arm64). The code targets the macOS 26 SDK (Liquid Glass path uses
-# NSGlassEffectView behind #available(macOS 26.0, *)), so the macos-15 image's Xcode 16
-# cannot compile it.
 name: CI
 
 on:
@@ -26,7 +23,8 @@ jobs:
 
       - name: Select newest Xcode 26
         run: |
-          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          XCODE="$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          test -d "$XCODE"
           echo "Using $XCODE"
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
@@ -57,10 +55,8 @@ jobs:
             2>&1 | tee build/xcodebuild-test.log | grep -E 'error:|warning: unre|Executed [0-9]+ tests|\*\* TEST'
           grep -F '** TEST SUCCEEDED **' build/xcodebuild-test.log
 
-      # Conformance-availability warnings do not fail a build, but they crash at launch on
-      # the deployment target (macOS 12): CGRect/CGPoint/CGSize Hashable is macOS 15+, and
-      # a Set<CGRect> shipped that way in 0.11.0-0.11.2. The runner compiles from a fresh
-      # checkout, so this log carries every warning.
+      # 새 SDK에서만 제공하는 프로토콜 준수는 macOS 12 실행 시 충돌 가능.
+      # 새 checkout의 전체 컴파일 로그로 가용성 경고 확인.
       - name: Cross-version conformance check
         run: python3 Scripts/check_availability_warnings.py build/xcodebuild-test.log
 

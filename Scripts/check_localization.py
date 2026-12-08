@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""核对本地化 key 与 Localizable.xcstrings 是否一一对应，并统计还剩多少中文没翻。
+"""소스의 현지화 키와 번역 카탈로그 대조. 한자가 포함된 문자열은 별도 집계.
 
-用法：python3 Scripts/check_localization.py [--remaining]
+실행: python3 Scripts/check_localization.py [--remaining]
 
-漏一条 = 非英文用户在那个位置突然看到英文，编译期完全不报错。
-每种语言都要有值：LANGUAGES 与 `AppLanguageOption.localizationIdentifier`、
-`knownRegions` 三处同步，加语言时三处一起改。
+누락된 번역은 컴파일 오류 없이 영어로 표시되므로 모든 지원 언어의 값 확인 필요.
+언어 추가 시 LANGUAGES, AppLanguageOption.localizationIdentifier, knownRegions를 함께 갱신.
 """
 import json, pathlib, re, sys
 
@@ -13,26 +12,27 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'Resources/Localizable.xcstrings'
 INFOPLIST_CATALOG = ROOT / 'Resources/InfoPlist.xcstrings'
 DIRS = ['App', 'Core', 'Platform', 'UI']
-# 英文也要有显式值：源语言块缺失时 String Catalog 不生成 en.lproj/Localizable.strings，
-# 系统设置里逐 App 语言那一栏会灰掉（规则见 .claude/rules/localization.md）。
+# 원문 영어도 명시해 en.lproj/Localizable.strings 생성과 시스템의 앱별 언어 선택 지원.
 LANGUAGES = ['en', 'ko', 'ja']
 
 STR = r'"((?:[^"\\]|\\.)*)"'
-# 全文匹配（允许构造器后换行），用 match.start() 反查行号
+# 생성자 내부 줄바꿈을 허용하고 일치 위치로 원본 행 번호 계산.
 RE_LOCALIZED = re.compile(r'String\(\s*localized:\s*(?!""")' + STR)
 RE_SWIFTUI = re.compile(r'\b(?:Text|Button|Toggle|Label|Picker|TextField|alert)\(\s*' + STR)
-# 用户可见的中文字面量（用来统计剩余工作量）
+# UI 문구·로그·앱 이름의 문자열을 함께 추출. 한자 포함 여부는 scan()에서 판별.
 RE_CHINESE = re.compile(STR)
 
-SKIP_FILES = {'App/Scenes/ContentView.swift'}   # 未接线的调试台，按方案不翻
+# 개발 빌드의 메뉴에서 여는 디버그 콘솔은 현지화 검사 대상에서 제외.
+SKIP_FILES = {'App/Scenes/ContentView.swift'}
 
 
 def unescape(s):
+    """Swift 문자열에서 사용하는 따옴표·줄바꿈·역슬래시 이스케이프 복원."""
     return s.replace('\\"', '"').replace('\\n', '\n').replace('\\\\', '\\')
 
 
 def strip_comments(text):
-    """把注释行整行变成空白，保留行数（这样行号仍然准）。"""
+    """주석 행을 빈 행으로 바꿔 검사에서 제외하고 원본 행 번호 유지."""
     out = []
     in_block = False
     for line in text.splitlines():
@@ -55,16 +55,18 @@ def strip_comments(text):
 
 
 def lineno_of(text, pos):
+    """문자 위치를 1부터 시작하는 원본 행 번호로 변환."""
     return text.count('\n', 0, pos) + 1
 
 
 def eval_multiline(block_lines, closing_indent):
+    """닫는 구분자의 들여쓰기와 행 끝 연결 규칙을 적용해 다중 행 키 복원."""
     out = []
     for line in block_lines:
         line = line[closing_indent:] if len(line) >= closing_indent else line.lstrip()
         out.append(line)
     text = '\n'.join(out)
-    # 行尾续行符：\ + 换行 → 直接拼接
+    # 행 끝 역슬래시와 줄바꿈을 제거해 Swift의 행 연결 결과 재현.
     text = re.sub(r'\\\n', '', text)
     return text
 
@@ -86,6 +88,7 @@ def extract_multiline(path):
 
 
 def scan():
+    """제품 소스에서 현지화 키의 사용 위치와 한자가 포함된 문자열 수집."""
     used, chinese = {}, []
     for d in DIRS:
         for f in sorted((ROOT / d).rglob('*.swift')):
@@ -97,7 +100,7 @@ def scan():
                 for m in rx.finditer(text):
                     key = unescape(m.group(1))
                     if rx is RE_SWIFTUI and re.fullmatch(r'[a-z0-9]+(?:\.[a-z0-9]+)+', key):
-                        continue   # SF Symbol 名，如 folder.badge.plus
+                        continue   # folder.badge.plus 형태의 SF Symbol 이름 제외.
                     used.setdefault(key, []).append(f'{rel}:{lineno_of(text, m.start())}')
             for key in extract_multiline(f):
                 used.setdefault(key, []).append(rel)
@@ -108,6 +111,7 @@ def scan():
 
 
 def value_of(entry, lang):
+    """지정 언어의 번역값 반환. 없는 값은 누락 검사에서 처리."""
     return entry.get('localizations', {}).get(lang, {}).get('stringUnit', {}).get('value')
 
 
@@ -115,7 +119,7 @@ RE_PLACEHOLDER = re.compile(r'%(?:\d+\$)?(?:@|d|lld|ld|u|f|s|%)')
 
 
 def placeholder_mismatches(catalog):
-    """每种语言的占位符必须与英文同数同序——多一个 %@ 是运行时崩溃，少一个是信息丢失。"""
+    """영어와 각 번역의 서식 인자 개수·순서를 대조해 실행 오류와 정보 누락 검출."""
     out = []
     for key, entry in catalog.items():
         expected = RE_PLACEHOLDER.findall(value_of(entry, 'en') or key)
@@ -130,6 +134,7 @@ def placeholder_mismatches(catalog):
 
 
 def main():
+    """키·언어별 값·서식 인자를 검사하고 불일치가 있으면 종료 코드 1 반환."""
     catalog = json.loads(CATALOG.read_text(encoding='utf-8'))['strings']
     used, chinese = scan()
 
@@ -141,7 +146,7 @@ def main():
     placeholder_drift = placeholder_mismatches(catalog)
     chinese_key = [k for k in used if re.search(r'[一-龥]', k)]
 
-    print(f'代码引用 {len(used)} 个 key ｜ catalog {len(catalog)} 条 × {len(LANGUAGES)} 种语言 ｜ 源码剩余中文字面量 {len(chinese)} 处\n')
+    print(f'소스 키 {len(used)}개 | 카탈로그 {len(catalog)}개 × {len(LANGUAGES)}개 언어 | 한자 포함 문자열 {len(chinese)}개\n')
 
     ok = True
     shared_text = {'OK', 'Taskbar app name', 'Windows 10', 'Windows 11', 'CFBundleDisplayName', 'CFBundleName'}
@@ -156,42 +161,42 @@ def main():
                     print(f'❌ {name}: {lang} 번역에 영어 원문이 남음: {key}')
     if missing:
         ok = False
-        print(f'❌ catalog 缺 {len(missing)} 条（非英文用户会看到英文）：')
+        print(f'❌ 카탈로그 키 {len(missing)}개 누락:')
         for k, locs in sorted(missing.items()):
             print(f'   {k[:70]!r}  ← {locs[0]}')
     for lang, keys in untranslated.items():
         if keys:
             ok = False
-            print(f'\n❌ {len(keys)} 条没有 {lang} 翻译：')
+            print(f'\n❌ {lang} 번역 {len(keys)}개 누락:')
             for k in keys:
                 print(f'   {k[:70]!r}')
     for lang, keys in infoplist_untranslated.items():
         if keys:
             ok = False
-            print(f'\n❌ InfoPlist.xcstrings 里 {len(keys)} 条没有 {lang} 值：{keys}')
+            print(f'\n❌ InfoPlist.xcstrings의 {lang} 값 {len(keys)}개 누락: {keys}')
     if placeholder_drift:
         ok = False
-        print(f'\n❌ {len(placeholder_drift)} 处译文的占位符与英文不一致（运行时 String(format:) 会崩或串位）：')
+        print(f'\n❌ 번역 서식 인자가 영어와 다른 항목 {len(placeholder_drift)}개:')
         for k, lang, expected, actual in placeholder_drift:
             print(f'   [{lang}] {k[:60]!r}  en={expected}  {lang}={actual}')
     if chinese_key:
         ok = False
-        print(f'\n❌ {len(chinese_key)} 个 key 本身是中文（源语言应为英文）：')
+        print(f'\n❌ 영어가 아닌 현지화 키 {len(chinese_key)}개:')
         for k in chinese_key:
             print(f'   {k[:70]!r}  ← {used[k][0]}')
     if unused:
         ok = False
-        print(f'\n❌ catalog 里 {len(unused)} 条没被引用（死条目或扫描盲区，两种都要查）：')
+        print(f'\n❌ 카탈로그에 참조되지 않은 키 {len(unused)}개:')
         for k in unused:
             print(f'   {k[:70]!r}')
 
     if '--remaining' in sys.argv and chinese:
-        print(f'\n--- 剩余中文字面量 {len(chinese)} 处 ---')
+        print(f'\n--- 한자 포함 문자열 {len(chinese)}개 ---')
         for loc, s in chinese:
             print(f'   {loc}  {s[:60]}')
 
     print()
-    print('✅ 全部对上' if ok else '⛔ 有问题，见上')
+    print('✅ 현지화 검사 통과' if ok else '⛔ 위 오류 확인 필요')
     return 0 if ok else 1
 
 

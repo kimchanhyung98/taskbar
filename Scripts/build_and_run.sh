@@ -4,128 +4,170 @@ set -euo pipefail
 MODE="${1:-run}"
 APP_NAME="Taskbar"
 CLI_NAME="window-lab"
-PROJECT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/Taskbar.xcodeproj"
-DERIVED_DATA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/DerivedData"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+PROJECT_PATH="$ROOT/Taskbar.xcodeproj"
+DERIVED_DATA_DIR="$ROOT/build/DerivedData"
+BUILD_LOG="$ROOT/build/taskbar-debug-build.log"
 APP_BUNDLE="$DERIVED_DATA_DIR/Build/Products/Debug/$APP_NAME.app"
 APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
-# 必须和 install_local_release.sh 用同一张证书：开发构建与已安装包 bundle id 相同，
-# 共用一条辅助功能授权记录，两边身份不一致就会互相作废。
-DEVELOPER_ID="${DEVELOPER_ID_APPLICATION:-Developer ID Application: Suzhou Mubai Creativity Design Co., Ltd. (DRPT2MJQD5)}"
-FALLBACK_SIGNING_IDENTITY="macos-dock-cc Local Code Signing"
+DEBUG_BUNDLE_ID="io.github.kimchanhyung98.taskbar.debug"
+RESET_SETTINGS_ARG="--reset-taskbar-settings"
+INSTALLED_APP="/Applications/Taskbar.app"
 
+# 명시한 인증서가 없을 때만 로컬 키체인의 유일한 유효 인증서를 선택.
+debug_signing_identity() {
+  if [[ -n "${TASKBAR_SIGNING_IDENTITY:-}" ]]; then
+    printf '%s\n' "$TASKBAR_SIGNING_IDENTITY"
+    return
+  fi
+  local identities
+  identities="$(/usr/bin/security find-identity -v -p codesigning |
+    /usr/bin/awk '/^[[:space:]]*[0-9]+\)/ { print $2 }')" || return 1
+  if [[ "$identities" == *$'\n'* ]]; then
+    echo "유효한 코드 서명 인증서가 여러 개입니다. TASKBAR_SIGNING_IDENTITY에 이름이나 SHA-1을 지정하세요." >&2
+    return 1
+  fi
+  printf '%s\n' "${identities:--}"
+}
+
+# 지정한 식별자로 Debug 앱을 빌드하고 번들 ID·서명 유지 여부 검증.
 build_app() {
-  # Force the universal product to be re-created on every build. After an `xcodebuild test` has
-  # already relinked the per-arch binaries, a plain build can skip CreateUniversalBinary and leave
-  # the previous executable in the .app (re-signed below, so its mtime looks fresh) — the launched
-  # app then runs old code while the build log says BUILD SUCCEEDED.
+  local identity="$1"
+  if [[ "$identity" == "-" ]]; then
+    echo "Debug 앱을 ad hoc으로 서명합니다. 재빌드 후 macOS가 권한을 다시 요청할 수 있습니다." >&2
+  fi
+  # 서명 없이 컴파일한 이전 산출물이 있으면 Xcode가 범용 실행 파일을 다시 만들도록 함.
   rm -f "$APP_EXECUTABLE"
-  xcodebuild -project "$PROJECT_PATH" -scheme "$APP_NAME" -configuration Debug -derivedDataPath "$DERIVED_DATA_DIR" build >/tmp/Taskbar-build.log 2>&1
+  mkdir -p "$ROOT/build"
+  if ! xcodebuild -project "$PROJECT_PATH" -scheme "$APP_NAME" -configuration Debug \
+    -derivedDataPath "$DERIVED_DATA_DIR" CODE_SIGN_IDENTITY="$identity" OTHER_CODE_SIGN_FLAGS="--timestamp=none" \
+    build >"$BUILD_LOG" 2>&1; then
+    echo "Debug 빌드 실패. $BUILD_LOG" >&2
+    return 1
+  fi
+  local bundle_id
+  bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_BUNDLE/Contents/Info.plist")"
+  if [[ "$bundle_id" != "$DEBUG_BUNDLE_ID" ]]; then
+    echo "예상한 Debug 번들 ID는 $DEBUG_BUNDLE_ID 입니다. 빌드된 ID는 $bundle_id 입니다." >&2
+    return 1
+  fi
+  /usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
+  if [[ "$identity" != "-" ]]; then
+    local requirement
+    requirement="$(/usr/bin/codesign -d -r- "$APP_BUNDLE" 2>&1)"
+    if [[ "$requirement" != *"designated =>"* || "$requirement" == *cdhash* ]]; then
+      echo "Debug 앱의 서명 식별 조건이 재빌드 후에도 유지되는지 확인하세요." >&2
+      return 1
+    fi
+  fi
 }
 
-sign_app() {
-  local identities identity
-  identities="$(security find-identity -v -p codesigning 2>&1)"
-  if grep -Fq "\"$DEVELOPER_ID\"" <<<"$identities"; then
-    identity="$DEVELOPER_ID"
-  elif grep -Fq "\"$FALLBACK_SIGNING_IDENTITY\"" <<<"$identities"; then
-    identity="$FALLBACK_SIGNING_IDENTITY"
-  else
-    echo "warning: no signing identity found; keeping Xcode's build signature" >&2
-    return 0
-  fi
-  # 刻意不加 --options runtime / --entitlements。hardened runtime 会挡住调试器附加
-  # （我们的 entitlements 文件会整个替换掉 Xcode 给 Debug 自动注入的 get-task-allow），
-  # --debug 模式下的 lldb 就废了。TCC 认的是证书链 + bundle id，跟 runtime 标志无关，
-  # 所以只要证书一致，授权就和日常包共用。
-  #
-  # 自 Sparkle 落地起 bundle 里**不再只有一个可执行文件**：Sparkle.framework 里还有
-  # Updater.app 和 Autoupdate。Xcode 在 Debug 构建时用的是项目里配的本地证书，
-  # 这里若只重签外层，框架和外层就会挂着两张不同的证书——Sparkle 会因为更新器与宿主
-  # 签名不一致而拒绝启动它。所以嵌套代码也要跟着重签一遍，顺序同样由内向外。
-  # 依旧不加 --deep：该参数已被苹果废弃，且会把外层的签名选项错误地套到嵌套代码上。
-  local framework="$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
-  if [[ -d "$framework" ]]; then
-    for nested in "$framework/Versions/B/Updater.app" "$framework/Versions/B/Autoupdate"; do
-      [[ -e "$nested" ]] && /usr/bin/codesign --force --sign "$identity" "$nested" >>/tmp/Taskbar-codesign.log 2>&1
-    done
-    /usr/bin/codesign --force --sign "$identity" "$framework" >>/tmp/Taskbar-codesign.log 2>&1
-  fi
-  /usr/bin/codesign --force --sign "$identity" "$APP_BUNDLE" >>/tmp/Taskbar-codesign.log 2>&1
-}
-
+# 현재 소스의 WindowLab을 빌드한 뒤 전달받은 인자로 실행.
 run_cli() {
-  xcodebuild -project "$PROJECT_PATH" -scheme "$CLI_NAME" -configuration Debug -derivedDataPath "$DERIVED_DATA_DIR" build >/tmp/Taskbar-build.log 2>&1
+  mkdir -p "$ROOT/build"
+  xcodebuild -project "$PROJECT_PATH" -scheme "$CLI_NAME" -configuration Debug -derivedDataPath "$DERIVED_DATA_DIR" build >"$BUILD_LOG" 2>&1
   "$DERIVED_DATA_DIR/Build/Products/Debug/$CLI_NAME" "$@"
 }
 
-# 先确认旧进程真的退干净了再启动。原先这里用 `open -n`（强制再开一个新实例），
-# 只要 pkill 慢一拍或有别处启动的实例没被 pkill 覆盖到，屏幕上就会出现两条一模一样
-# 的任务条，验收时根本分不清测的是哪个版本。
-wait_for_exit() {
-  local attempt
-  for attempt in $(seq 1 25); do
-    pgrep -x "$APP_NAME" >/dev/null 2>&1 || return 0
-    sleep 0.2
-  done
-  echo "warning: 旧实例 5 秒内未退出，强制结束" >&2
-  pkill -9 -x "$APP_NAME" >/dev/null 2>&1 || true
-  sleep 0.3
+# comm 필드는 실행 파일 경로만 포함. 공백이 포함된 경로도 전체 문자열로 비교.
+pids_for_executable() {
+  /bin/ps -axww -o pid=,comm= | /usr/bin/awk -v executable="$1" '
+    { pid = $1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0 == executable) print pid }
+  '
 }
 
+# 설치된 Release 앱이 실행 중이면 개발 앱과의 동시 실행 중단.
+check_installed_app() {
+  [[ -d "$INSTALLED_APP" ]] || return 0
+  local executable pids
+  executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INSTALLED_APP/Contents/Info.plist")"
+  pids="$(pids_for_executable "$INSTALLED_APP/Contents/MacOS/$executable")"
+  if [[ -n "$pids" ]]; then
+    echo "$INSTALLED_APP 종료 후 다시 실행하세요." >&2
+    return 1
+  fi
+}
+
+# 같은 경로의 개발 앱에만 정상 종료 요청. 종료 콜백이 끝나지 않으면 빌드 중단.
+stop_previous_build() {
+  local pids attempt
+  pids="$(pids_for_executable "$APP_EXECUTABLE")"
+  [[ -n "$pids" ]] || return 0
+
+  # NSRunningApplication에 정상 종료를 요청해 앱의 종료 콜백을 실행.
+  /usr/bin/osascript -l JavaScript - "$APP_EXECUTABLE" <<'JXA'
+ObjC.import("AppKit");
+function run(argv) {
+  const applications = $.NSWorkspace.sharedWorkspace.runningApplications;
+  for (let i = 0; i < applications.count; i++) {
+    const app = applications.objectAtIndex(i);
+    if (ObjC.unwrap(app.executableURL.path) === argv[0]) app.terminate;
+  }
+}
+JXA
+  for ((attempt = 0; attempt < 25; attempt++)); do
+    pids="$(pids_for_executable "$APP_EXECUTABLE")"
+    [[ -z "$pids" ]] && return 0
+    sleep 0.2
+  done
+  echo "이전 개발 앱이 5초 안에 종료되지 않았습니다. $APP_EXECUTABLE" >&2
+  return 1
+}
+
+# 서명 설정 확인 후 이전 개발 앱을 종료하고 새 실행 파일 준비.
+prepare_app() {
+  local identity
+  identity="$(debug_signing_identity)"
+  check_installed_app
+  stop_previous_build
+  build_app "$identity"
+  check_installed_app
+}
+
+# 현재 테마의 기본값을 재현하도록 개발 앱에 설정 재설정 인자를 전달.
 open_app() {
-  wait_for_exit
-  /usr/bin/open "$APP_BUNDLE"
+  /usr/bin/open "$APP_BUNDLE" --args "$RESET_SETTINGS_ARG"
 }
 
+# 정확한 개발 실행 파일 경로의 프로세스가 나타나는지 제한 시간 동안 확인.
 wait_for_app() {
-  local attempt
-  for attempt in $(seq 1 20); do
-    if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
-      return 0
-    fi
+  local pids attempt
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    pids="$(pids_for_executable "$APP_EXECUTABLE")"
+    [[ -n "$pids" ]] && return 0
     sleep 0.2
   done
+  echo "실행한 개발 앱을 찾을 수 없습니다. $APP_EXECUTABLE" >&2
   return 1
 }
 
 case "$MODE" in
   run)
-    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
-    build_app
-    sign_app
+    prepare_app
     open_app
     ;;
   --debug|debug)
-    build_app
-    lldb -- "$APP_EXECUTABLE"
+    prepare_app
+    lldb -- "$APP_EXECUTABLE" "$RESET_SETTINGS_ARG"
     ;;
   --logs|logs)
-    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
-    build_app
-    sign_app
+    prepare_app
     open_app
     /usr/bin/log stream --info --style compact --predicate "process == \"$APP_NAME\""
     ;;
   --telemetry|telemetry)
-    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
-    build_app
-    sign_app
+    prepare_app
     open_app
-    /usr/bin/log stream --info --style compact --predicate "subsystem == \"io.github.kimchanhyung98.taskbar.debug\""
+    /usr/bin/log stream --info --style compact --predicate "subsystem == \"io.github.kimchanhyung98.taskbar\" OR subsystem == \"$DEBUG_BUNDLE_ID\""
     ;;
   --launch-trace|launch-trace)
-    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
-    build_app
-    sign_app
-    wait_for_exit
-    DOCK_LAUNCH_TRACE=1 "$APP_EXECUTABLE" > /tmp/launch-trace.log 2>&1 &
+    prepare_app
+    DOCK_LAUNCH_TRACE=1 "$APP_EXECUTABLE" "$RESET_SETTINGS_ARG" > /tmp/launch-trace.log 2>&1 &
     wait_for_app
     echo "launch trace: /tmp/launch-trace.log"
     ;;
   --verify|verify)
-    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
-    build_app
-    sign_app
+    prepare_app
     open_app
     wait_for_app
     ;;

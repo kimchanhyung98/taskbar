@@ -1,28 +1,24 @@
 #!/usr/bin/env python3
-"""在构建日志里找「一致性只在更高版本的 macOS 上可用」这类警告，找到就失败。
+"""최소 지원 macOS보다 높은 버전을 요구하는 API·프로토콜 준수 경고 검출.
 
-用法：python3 Scripts/check_availability_warnings.py <构建日志> [更多日志...]
+실행: python3 Scripts/check_availability_warnings.py <빌드 로그> [추가 로그...]
 
-为什么需要这道闸（2026-09-08 加，起因是三个版本连着发坏）：
-新 SDK 把 `CGRect` / `CGPoint` / `CGSize` / `CGVector` 的 `Hashable`、`Codable` 一致性标成
-macOS 15+，而本项目最低部署目标是 macOS 12。`Set<CGRect>` 这种写法**编译只给警告**
-（Swift 6 语言模式下才是错误），构建照样成功、单测在新系统上照样全绿，
-到 macOS 14 及更早的机器上却是运行时找不到见证表 → 启动即段错误。
-0.11.0 / 0.11.1 / 0.11.2 就是这样在老系统上全部打不开的。
-
-日志必须来自一次**完整**编译（clean build 或全新 checkout）：增量构建不重编的文件不会再打印警告。
+새 SDK의 CGRect 등 Hashable·Codable 준수는 macOS 15 이상에서만 제공.
+macOS 12 배포 대상에서 컴파일 경고를 무시하면 이전 OS에서 실행 시 충돌 가능.
+증분 빌드는 변경하지 않은 파일의 경고를 생략하므로 전체 컴파일 로그 사용 필요.
 """
 import pathlib
 import re
 import sys
 
-# 编译器原话：conformance of 'CGRect' to 'Hashable' is only available in macOS 15.0 or newer
+# 컴파일러의 API·프로토콜 가용성 진단 문구와 일치 여부 검사.
 PATTERN = re.compile(r'is only available in macOS')
-# 我们自己的源码路径才算数：SDK / 依赖包里的同类警告不该拦发版。
-OURS = re.compile(r'/(App|Core|Platform|Tests|UI)/[^ ]*\.swift')
+# 프로젝트의 앱·테스트·CLI 소스만 검사. SDK와 외부 의존성은 제외.
+OURS = re.compile(r'/(App|Core|Platform|Tests|UI|Tools)/[^ ]*\.swift')
 
 
 def main() -> int:
+    """모든 입력 로그를 읽고 프로젝트 소스의 가용성 경고가 있으면 실패 처리."""
     logs = [pathlib.Path(a) for a in sys.argv[1:]]
     if not logs:
         print(__doc__)

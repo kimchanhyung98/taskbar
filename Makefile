@@ -4,7 +4,7 @@
 
 PROJECT := Taskbar.xcodeproj
 SCHEME := Taskbar
-DERIVED_DATA := build/DerivedData
+DERIVED_DATA := build/VerificationDerivedData
 TEST_LOG := build/xcodebuild-test.log
 SWIFT_SOURCE_DIRS := App Core Platform UI Tools Tests
 NPM_CACHE ?= /tmp/taskbar-npm-cache
@@ -42,7 +42,7 @@ build: ## 앱 빌드(서명 없음, 컴파일 확인용)
 		-derivedDataPath $(DERIVED_DATA) \
 		CODE_SIGNING_ALLOWED=NO
 
-run: ## 빌드·서명 후 앱 실행(Scripts/build_and_run.sh). 실행 전 Taskbar 종료 필요
+run: ## 개발 앱 재빌드·실행(자동 구성 파일이 없으면 현재 테마 기본값 복원)
 	Scripts/build_and_run.sh run
 
 format: ## 지정한 Swift 파일 포매팅(FILES 필수)
