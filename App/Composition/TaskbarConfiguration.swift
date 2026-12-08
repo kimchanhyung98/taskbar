@@ -100,7 +100,7 @@ struct TaskbarConfiguration: Codable, Equatable {
             else { throw ConfigurationError.invalid }
         }
         for key in [taskbarShortcut, startMenuShortcut].compactMap({ $0 }) {
-            guard !key.glyphs.isEmpty, key.glyphs.count <= 64,
+            guard key.keyCode <= 0xFFFF, !key.glyphs.isEmpty, key.glyphs.count <= 64,
                 HotKeyShortcutValidation.validate(keyCode: key.keyCode, carbonModifiers: key.carbonModifiers) == nil
             else { throw ConfigurationError.invalidShortcut }
         }

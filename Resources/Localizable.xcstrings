@@ -7405,6 +7405,28 @@
           }
         }
       }
+    },
+    "The configuration’s keyboard shortcuts could not be registered. Your settings have been kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configuration’s keyboard shortcuts could not be registered. Your settings have been kept."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성의 단축키를 등록하지 못했습니다. 기존 설정은 유지됩니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構成のキーボードショートカットを登録できませんでした。既存の設定は保持されています。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

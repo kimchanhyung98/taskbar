@@ -99,6 +99,8 @@ final class TaskbarConfigurationTests: XCTestCase {
             store.applyThemeDefaults(.recommended)
             store.setStartIcon("png", png: Data("not a png".utf8))
             XCTAssertThrowsError(try TaskbarConfiguration(store: store, startPins: [], taskbarPins: []).validate())
+        }
+        try withStore { store, _ in
             store.setStartIcon("apps")
             let edge = GlobalHotKeyShortcut.edgeAutoHideMode
             store.setStartMenuShortcut(
@@ -108,7 +110,42 @@ final class TaskbarConfigurationTests: XCTestCase {
                     glyphs: edge.displayGlyphs
                 )
             )
-            XCTAssertThrowsError(try TaskbarConfiguration(store: store, startPins: [], taskbarPins: []).validate())
+            XCTAssertThrowsError(try TaskbarConfiguration(store: store, startPins: [], taskbarPins: []).validate()) {
+                guard case ConfigurationError.invalidShortcut = $0 else {
+                    return XCTFail("단축키 충돌 오류가 필요함: \($0)")
+                }
+            }
+        }
+    }
+
+    func testImportedShortcutKeyCodesRespectThePersistenceLimit() throws {
+        try withStore { store, defaults in
+            let config = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+            let baseline = try XCTUnwrap(JSONSerialization.jsonObject(with: config.encoded()) as? [String: Any])
+            for field in ["taskbarShortcut", "startMenuShortcut"] {
+                for code: UInt32 in [40, 0xFFFF, 0x10000, .max] {
+                    var json = baseline
+                    json[field] = [
+                        "keyCode": code,
+                        "carbonModifiers": GlobalHotKeyShortcut.edgeAutoHideMode.carbonModifiers,
+                        "glyphs": "⌥⇧⌘K",
+                    ]
+                    let data = try JSONSerialization.data(withJSONObject: json)
+                    if code <= 0xFFFF {
+                        try TaskbarConfiguration.decode(data).applyWhileStopped(defaults: defaults)
+                        let reloaded = AppSettingsStore(defaults: defaults)
+                        let shortcut =
+                            field == "taskbarShortcut" ? reloaded.edgeToggleShortcut : reloaded.startMenuShortcut
+                        XCTAssertEqual(shortcut?.keyCode, code)
+                    } else {
+                        XCTAssertThrowsError(try TaskbarConfiguration.decode(data)) {
+                            guard case ConfigurationError.invalidShortcut = $0 else {
+                                return XCTFail("저장 범위 밖 단축키 거절이 필요함: \($0)")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

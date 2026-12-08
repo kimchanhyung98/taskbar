@@ -76,8 +76,11 @@ struct ConfigurationFileControls: View {
             let oldLanguage = coordinator.configuration().language
             try coordinator.importConfiguration(value)
             importedLanguageChanged = value.language != oldLanguage
-        } catch let error as HotKeyChangeError {
-            errorMessage = SettingsAlert(hotKeyError: error, attemptedGlyphs: "").message
+        } catch is HotKeyChangeError {
+            errorMessage = String(
+                localized:
+                    "The configuration’s keyboard shortcuts could not be registered. Your settings have been kept."
+            )
         } catch { errorMessage = error.localizedDescription }
     }
 }
