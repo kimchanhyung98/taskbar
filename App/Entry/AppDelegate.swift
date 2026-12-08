@@ -651,6 +651,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         guard hasStartedApp else { return }
+        for unit in panelCoordinator?.units ?? [] { unit.coordinator.closeStartMenu() }
         settingsWindowController.present()
     }
 
