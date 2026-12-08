@@ -170,8 +170,10 @@ final class AppSettingsStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard, persistentDomainName: String? = nil) {
         self.defaults = defaults
-        self.persistentDomainName =
+        let domainName =
             persistentDomainName ?? (defaults === UserDefaults.standard ? Bundle.main.bundleIdentifier : nil)
+        self.persistentDomainName = domainName
+        Self.migrateForkKeys(in: defaults, domainName: domainName)
         Self.migrateLegacyEnabledKey(
             defaults: defaults,
             enabledKey: Keys.nativeDockAutoHideEnabled,
@@ -920,6 +922,40 @@ final class AppSettingsStore: ObservableObject {
             return migrated
         }
         return .default
+    }
+
+    /// 포크 자체 도메인의 초기 개발 키만 옮기고 이미 저장한 새 값은 보존.
+    private static func migrateForkKeys(in defaults: UserDefaults, domainName: String?) {
+        guard let domainName,
+            TaskbarIdentity.isAppBundleID(domainName),
+            let domain = defaults.persistentDomain(forName: domainName)
+        else { return }
+        let keys = [
+            Keys.isEnabled, Keys.startIcon, Keys.startIconPNG, Keys.startMenuPreferences,
+            Keys.titleFontSize, Keys.taskbarTransparency, Keys.startMenuScale, Keys.startMenuFontSize,
+            Keys.startMenuColumns, Keys.recentAppLimit, Keys.showMenuBarIcon, Keys.showsTaskTitles,
+            Keys.marksWindowState, Keys.showRecentApps, Keys.recordsAppUsage, Keys.launchAtLogin,
+            Keys.dockPanelHeight, Keys.windowLabelWidth, Keys.dockSize, Keys.appearance,
+            Keys.windowLiftEnabled, Keys.fullscreenIntentEnabled, Keys.edgeToggleShortcut,
+            Keys.taskbarScreenMode, Keys.taskbarScreenPinned, Keys.taskbarScreenPerDisplaySeedPending,
+            Keys.hasSeenWelcome, Keys.nativeDockAutoHideEnabled, Keys.nativeDockAutoHideDelay,
+            Keys.nativeDockAutoHideLastEnabledDelay, Keys.edgeAutoHideEnabled, Keys.edgeAutoHideDelay,
+            Keys.edgeAutoHideLastEnabledDelay,
+        ]
+        for key in keys {
+            let previous = "com.tungsten.edge." + key.dropFirst(TaskbarIdentity.releaseID.count + 1)
+            guard let value = domain[previous] else { continue }
+            let destination: String
+            switch key {
+            case Keys.edgeAutoHideEnabled: destination = Keys.edgeAutoHideDelay
+            case Keys.nativeDockAutoHideEnabled: destination = Keys.nativeDockAutoHideDelay
+            default: destination = key
+            }
+            if domain[key] == nil && domain[destination] == nil {
+                defaults.set(value, forKey: key)
+            }
+            defaults.removeObject(forKey: previous)
+        }
     }
 
     private static func migrateLegacyEnabledKey(defaults: UserDefaults, enabledKey: String, delayKey: String) {
