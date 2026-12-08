@@ -180,7 +180,7 @@ Finder 종료의 영구 슬롯 유지 경로와 `AppTracker.stop()`은 공유 AX
 
 다른 앱의 `.active`·`.inactive` 창 활성화는 핸들 조회 전에 CG ID로 조기 포커스 요청.
 최소화 선행 정보가 있거나 창이 최소화·숨김 상태이면 조기 요청 생략.
-숨겨진 Finder는 먼저 `unhide()` 후 20ms 간격으로 최대 0.2초 확인.
+숨겨진 Finder 또는 일반 앱의 창 활성화 요청은 먼저 `unhide()` 후 20ms 간격으로 최대 0.2초 확인.
 Finder의 창 단위 요청은 이후에도 구체적인 창 핸들 경로 유지.[^executor]
 
 최소화 여부의 긍정 정보는 `forcedMinimizedPrior` 또는 스냅샷 `.minimized`.
@@ -316,7 +316,7 @@ macOS 주 버전 27 이상이며 재열기 경로가 켜져 있으면 `aevt/rapp
 대상 폴더 검사는 0.5초 대기이며 검사 불가·폴더 아님은 홈 사용.
 폴더 검사는 한 번에 하나만 실행하며 timeout 뒤 이전 검사가 끝나기 전 새 검사는 즉시 불확정 반환.
 명시한 폴더 열기 실패는 홈 폴더 열기 한 번으로 대체.
-일반 실행 진입점은 [앱 시작 메뉴](/docs/apps/drawer.md) 참조.
+일반 실행 진입점은 [앱 시작 메뉴](/docs/apps/start-menu.md) 참조.
 이 경로는 새 창 요청 이후 성공 반환하며 창 생성 완료를 판정하지 않음.[^finder][^executor]
 
 ## SkyLight 실행 계약

@@ -11,7 +11,7 @@ sources:
     resource: taskbar 저장소의 UI/ReadModel/StripItem.swift 및 App/Scenes/StripProjection.swift
     title: 창 기록과 표시 항목의 구분
   - id: tracking
-    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift
+    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift 및 AppWindowInventory.swift
     title: 실제 창 자리와 스냅샷 직렬화
   - id: membership
     resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
@@ -93,7 +93,7 @@ CG 창 ID·자리 token·창 카드 순서를 재실행을 넘는 영구 창 식
 비일반 프로세스로 전환한 앱은 재확인 뒤 실행 표시에서 제외하므로 프로세스 생존과 실행 표시가 다를 수 있음.[^running]
 실제 추적 경로의 상태 선택은 앱 숨김 → 창 최소화 → 포커스이면서 앱 전면 → 비활성 순서.[^tracking]
 공통 열거형에는 `closedPending`, `disappeared`도 존재.[^window-model]
-현재 `AppTracker.windowStatus`가 실제 창에 발행하는 값은 `hidden`, `minimized`, `active`, `inactive` 네 가지.[^tracking]
+현재 `AppWindowInventory.windowStatus`가 실제 창에 발행하는 값은 `hidden`, `minimized`, `active`, `inactive` 네 가지.[^tracking]
 열거형에 상태가 있다는 사실만으로 실제 추적 경로에서 그 상태를 발행한다고 해석하지 않음.
 
 최소화·숨김·다른 Space·조회 실패는 각각 다른 조건.
@@ -113,9 +113,10 @@ CG 창 ID·자리 token·창 카드 순서를 재실행을 넘는 영구 창 식
 | 용어 | 설정의 목적 | 종료한 앱의 표시 |
 |---|---|---|
 | 앱 보존 | 앱 종료 후에도 실행 아이콘 유지 | 켜져 있으면 유지 |
-| 일반 고정 앱 | 작업 영역에 배치된 보존 앱 | 작업 영역의 실행 아이콘 |
+| 작업표시줄 고정 앱 | 창 작업과 독립된 실행 진입점 | 고정 영역의 아이콘 |
 | 시작 메뉴 고정 | 앱을 시작 메뉴에 고정 | 실행·설치 여부와 무관하게 자리 유지 |
 
+결합한 고정 아이콘은 해당 화면의 앱 창을 대표. 결합하지 않으면 같은 앱의 창을 작업 영역에 별도 표시.
 작업표시줄 보존·시작 메뉴 고정은 동시에 설정 가능하며 서로 표시를 숨기지 않음.
 배지 대상은 보이는 작업표시줄의 표시 앱과 실행 앱의 교집합.
 Finder도 두 목록에 각각 고정 가능.
@@ -126,7 +127,7 @@ Finder도 두 목록에 각각 고정 가능.
 | 용어 | 의미 |
 |---|---|
 | 포인터 따라가기 | 하나의 작업표시줄을 화면 하단 머무름에 따라 옮기는 배치 |
-| 주 디스플레이 | 메뉴 막대가 있는 첫 화면에 작업표시줄 하나를 배치 |
+| 주 디스플레이 | macOS 주 화면에 작업표시줄 하나를 두고 주 화면 변경을 따르는 배치 |
 | 화면 고정 | 선택한 디스플레이 UUID에 작업표시줄 하나를 배치 |
 | 모든 화면 | 연결된 각 화면에 작업표시줄 배치. 창 목록 범위는 별도 저장 |
 | 주 작업표시줄과 소속 화면 | 주 화면에는 전체 목록, 다른 화면에는 해당 화면의 창·실행 항목 표시 |
@@ -177,7 +178,7 @@ Finder도 두 목록에 각각 고정 가능.
 
 [^window-model]: [창 모델](/Core/Model/WindowModels.swift), [스냅샷](/Core/Model/DockSnapshot.swift).
 [^display-model]: [카드 모델](/UI/ReadModel/StripItem.swift), [표시 구성](/App/Scenes/StripProjection.swift).
-[^tracking]: [실제 창 자리와 스냅샷 생성](/Platform/AppTracking/AppTracker.swift).
+[^tracking]: [창 추적 조정](/Platform/AppTracking/AppTracker.swift), [실제 창 자리와 스냅샷 생성](/Platform/AppTracking/AppWindowInventory.swift).
 [^membership]: [앱 소속 조정](/App/Composition/KeptAppStore.swift).
 [^running]: [실행 앱 상태](/App/Composition/RunningApplicationStore.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
 [^screens]: [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 배치 모델](/Core/Support/TaskbarScreenPlacement.swift).

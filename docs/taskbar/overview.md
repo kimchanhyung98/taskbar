@@ -33,6 +33,13 @@ sources:
 창별 카드, 창 없는 실행 앱의 진입점, 종료한 고정 앱의 실행 아이콘을 함께 표시.[^projection]
 앱의 보존·배치는 [앱 구성](/docs/apps/membership.md), 카드 조작은 [상호작용](/docs/taskbar/interaction.md), 위치 기억은 [순서와 드래그](/docs/taskbar/ordering.md)에서 정의.
 
+## 화면 구성
+
+바는 화면 하단 전체 폭 사용. 추천 기본 설정·Windows 10은 왼쪽, Windows 11은 가운데 정렬이며 설정에서 변경 가능.
+기본 높이는 추천·Windows 10이 30pt, Windows 11이 40pt.
+제목을 켠 작업 버튼의 기본 폭은 171pt, 글꼴은 12pt이며 바 높이와 독립적으로 조절.
+[테마와 설정](/docs/system/settings.md#테마-프리셋과-기본값-복원) 참조.
+
 ## 영역과 표시 대상
 
 화면 아래쪽의 전체 폭에 시작 버튼·고정 앱·창 작업을 배치. 시작 버튼은 본체와 같은 패널에 포함.[^chip]

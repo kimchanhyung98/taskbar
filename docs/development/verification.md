@@ -71,7 +71,7 @@ Release 번들 ID는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접�
 
 핫 리로드 없음.[^policy]
 `make build` 산출물을 `open`으로 직접 실행하지 않음.[^policy]
-`./Scripts/build_and_run.sh run`은 빌드·서명·실행 경로지만, 현재의 실행 금지 조건을 해제하지 않음.[^runner][^policy]
+`./Scripts/build_and_run.sh run`은 빌드·서명·실행 경로. 실행 중인 설치본과 설정·권한을 보호할 수 있는 조건에서 사용.[^runner][^policy]
 스크립트의 `--debug` 분기는 빌드 후 LLDB를 실행하며 별도 재서명 단계를 호출하지 않음.[^runner]
 
 ## 진단 경로
@@ -121,6 +121,17 @@ CI에 서명·공증·배포 단계 없음.[^ci]
 |---|---|---|---|
 | 창 목록 수집 | `AppTrackerPeriodicBatchTests` | PID별 수집, 오래된 결과 제외, 읽기 실패 시 기존 상태 유지 | 대상 앱의 실제 AX 응답과 창 수명 |
 | 앱 보존·배치 | `TaskbarPinOrderTests` | 공개 명령 조합 뒤 소속·저장 불변 조건 | 실제 드래그 위치와 메뉴 선택 |
+| 작업표시줄 모서리 | [ManualPanelHostTests](/Tests/Unit/ManualPanelHostTests.swift) | 투명도 설정 100에서 실제 배경을 오프스크린으로 그려 중앙의 알파가 0보다 크고 네 모서리의 알파가 중앙과 일치하는지 확인 | WindowServer가 아래쪽 두 모서리의 클릭 대상으로 패널을 선택하는지 확인. 화면 없음·잠금·디스플레이 절전·비콘솔 세션에서는 이 검사만 건너뜀 |
+| Dock 알림 배지 | `BadgeStoreTests`, `WindowTitleTooltipTests` | 표시 중인 실행 앱 순회, 앱 종료·목록 변경 시 이전 결과 폐기, 배지 크기와 아이콘 기준 위치 | 실제 Dock 배지가 생기거나 지워질 때 여러 화면의 아이콘·툴팁 갱신 |
+| 브라우저 메뉴 | `BrowserMenuCommandTests` | 지원 번들 식별, 브라우저별 단축키 판별, 비활성·중복 항목 제외 | 실행 중인 브라우저의 PID·AX 메뉴 항목 확인, 해당 앱에서 실제 새 탭·비공개 창이 열리는지 확인 |
+| 데스크톱별 창 표시 | `TaskbarDesktopFilterTests`, `StripProjectionTests`, `AppTrackerDisplayAttributionTests` | 창의 소속·CG 표시 변경, 최소화·숨김 창의 모니터 이동과 복원, 고정 앱과 작업 순서 보존 | 실제 데스크톱 전환, Mission Control에서 창만 옮기기, 두 모니터 사이에 최소화·숨김 창 드래그 |
+| 일반 창의 겹침 방지 | `WindowLiftAvoidanceTests` | 최대화·분할 창과 독립된 설정, 실제 겹침 판정, 사용자 크기 변경 보존 | 드래그를 마친 실제 창의 높이 조정과 옵션을 끌 때의 복원 |
+| 주 디스플레이 | `TaskbarScreenPlacementTests` | 주 화면 순서 변경·분리·재연결 시 단일 패널의 대상 선택 | macOS에서 주 모니터를 바꿀 때 실제 작업표시줄 이동 |
+| Dock 설정 복원 | `NativeDockRestoreTests`, `SettingsCoordinatorTests` | 원래 값·키 부재 복원, 외부 변경 보존, 중단 후 재시도, 명시한 지연 재적용 | 실제 Dock의 종료 복원과 다음 실행 시 설정 적용 |
+| 첫 실행과 테마 전환 | `WelcomeGuideDecisionTests`, `AppSettingsStoreTests`, `SettingsCoordinatorTests`, `RecentAppStoreTests` | 최초 선택 대기 상태 복원, 기존 개별 설정 유지, 추천 기본 설정·Windows 10·Windows 11의 기본값, 단축키 복원 실패 처리, 고정·최근 앱 보존과 별도 전체 초기화에서의 Dock 고정 복원 | 첫 실행에서 추천 설정 적용·닫기, Windows 선택 후 초기화 확인·취소, 설정에서 테마 전환·복원 확인, 언어별 확인 창과 화면 배치 |
+| 고정·시작 메뉴 | `KeptAppStoreTests`, `StartMenuCatalogTests`, `StartMenuInteractionTests` | 고정 목록·앱 수집·검색 선택, Windows 10·11 메뉴의 기본 크기·배율·화면 내 배치 | 두 스타일의 실제 표시와 스크롤, 포커스와 실행 대상 |
+| 창 작업 정렬 | `TaskOrderReconciliationTests` | 수동 정렬 중 5초 이내에 돌아온 창의 자리 보존, 앱 안팎의 드래그, 같은 부팅에서 두 순서의 독립 복원 | 여러 모니터 사이에서 창 하나를 끌었을 때 해당 창만 이동하는지 |
+| 진단 요약 공유 | [집계 테스트](/Tests/Unit/TelemetryRecorderTests.swift), [전송 테스트](/Tests/Unit/PostHogTelemetryTransportTests.swift), [로컬 문제 로그 테스트](/Tests/Unit/IssueLogTests.swift) | 격리 저장소·가상 시계·`URLProtocol` 대역으로 동의 전 파일·세션 생성 차단, 철회 후 취소·폐기, 일별 중복 억제·총횟수, 허용 필드, 대기열·재시도 상한 확인 | 공용 PostHog 프로젝트의 실제 수신과 대시보드 표시는 별도 확인 대상 |
 | 화면 이동 | `WindowDisplayMoveTests` | 화면 기준 좌표·크기 계산과 목표 화면 판정 | OS가 실제 창 위치 쓰기를 허용하는지 |
 | 권한 복구 | `PermissionOnboardingTests` | 설치 위치·권한 변화·오래된 결과·재실행 상태 전이 | 시스템 권한 UI와 서명·TCC 상태 |
 
@@ -138,8 +149,8 @@ CI에 서명·공증·배포 단계 없음.[^ci]
 컴파일 성공은 앱 실행 성공과 별개.
 단위 테스트 성공은 실제 창 전환·입력 이벤트·권한 UI 성공과 별개.
 `--verify`는 프로세스 존재 확인이며 각 기능의 실행 확인을 대신하지 않음.[^runner]
-현재 번들 ID의 실행 제한 때문에 GUI 확인을 수행할 수 없을 때는 자동 검사 결과만 보고.
-실행 제한을 우회하거나 다른 앱의 권한을 재사용하지 않음.[^policy]
+GUI 확인을 수행하지 않았으면 자동 검사 결과와 구분해 보고.
+권한 안내 화면 확인은 실제 창 전환·다중 화면·TCC 권한 동작의 검증과 구분.[^policy]
 
 ## 문서 변경 검증
 

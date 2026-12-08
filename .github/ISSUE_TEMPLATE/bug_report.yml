@@ -1,35 +1,20 @@
-name: Bug report / 报告问题
-description: Something doesn't work as expected / 有功能不正常
+name: 버그 보고
+description: Taskbar를 사용하면서 발견한 문제를 알려 주세요.
 labels: ["bug"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thanks for taking the time to report this. Filling in the version fields
-        saves a round-trip — most reports we get are missing them.
-        **English or Chinese are both fine.**
-
-        感谢反馈。**版本号那两栏请务必填**，否则我们只能回头再问一次。
-        **中文英文都可以。**
-
   - type: input
     id: app-version
     attributes:
-      label: Tungsten Edge version / 钨极版本
-      description: >
-        Click the menu bar icon — the version is shown near the bottom of the menu.
-        / 点菜单栏图标，版本号在菜单靠下的位置。
-      placeholder: "0.8.0 (20)"
+      label: Taskbar 버전
+      description: Taskbar 설정의 정보 탭에서 버전과 빌드 번호를 확인할 수 있습니다.
     validations:
       required: true
 
   - type: input
     id: macos-version
     attributes:
-      label: macOS version / 系统版本
-      description: >
-        Apple menu ▸ About This Mac.
-        / 苹果菜单 ▸ 关于本机。
+      label: macOS 버전과 Mac 모델
+      description: Apple 메뉴에서 ‘이 Mac에 관하여’를 선택해 확인할 수 있습니다.
       placeholder: "macOS 15.6 (Apple Silicon)"
     validations:
       required: true
@@ -37,55 +22,44 @@ body:
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce / 复现步骤
-      description: >
-        What did you do, step by step? If it only happens with a specific app,
-        please name it — window behaviour varies a lot between apps.
-        / 你是怎么一步步操作的？如果只在某个应用上出现，请写明是哪个——不同应用的窗口行为差别很大。
+      label: 재현 방법
+      description: 특정 앱에서만 발생하면 앱 이름도 함께 적어 주세요.
       placeholder: |
-        1. Open two Finder windows
-        2. Minimize the front one
-        3. Click its card in the taskbar
+        1. Finder 창 두 개를 연다.
+        2. 앞에 있는 창을 최소화한다.
+        3. 작업표시줄에서 해당 창을 클릭한다.
     validations:
       required: true
 
   - type: textarea
     id: expected
     attributes:
-      label: What you expected / 期望的结果
+      label: 예상한 동작
     validations:
       required: true
 
   - type: textarea
     id: actual
     attributes:
-      label: What actually happened / 实际的结果
-      description: >
-        A screenshot or short screen recording helps a lot for anything visual.
-        / 视觉上的问题，附一张截图或一小段录屏会很有帮助。
+      label: 실제 동작
+      description: 화면에서 보이는 문제라면 스크린샷이나 짧은 녹화를 첨부할 수 있습니다.
     validations:
       required: true
 
   - type: dropdown
     id: accessibility
     attributes:
-      label: Accessibility permission / 辅助功能权限
-      description: >
-        System Settings ▸ Privacy & Security ▸ Accessibility.
-        / 系统设置 ▸ 隐私与安全性 ▸ 辅助功能。
+      label: 손쉬운 사용 권한 상태
+      description: 시스템 설정의 개인정보 보호 및 보안에서 확인할 수 있습니다.
       options:
-        - "Granted / 已授权"
-        - "Not granted / 未授权"
-        - "Not sure / 不确定"
+        - 허용
+        - 허용하지 않음
+        - 알 수 없음
     validations:
       required: true
 
   - type: textarea
     id: extra
     attributes:
-      label: Anything else / 其他补充
-      description: >
-        Does it happen every time or only sometimes? Did it start after an update?
-        / 每次都出现还是偶发？是不是某次更新之后才开始的？
-    validations:
-      required: false
+      label: 추가 정보
+      description: 발생 빈도와 처음 문제가 나타난 시점 등 관련 정보를 적어 주세요.

@@ -147,7 +147,10 @@ value 종류는 문자열 원문을 각 소비자가 해석.
 이후 테마 변경은 일반 영역의 프리셋 적용, 시스템 Dock 변경은 Dock 영역에서 수행.
 안내 창이 이미 있으면 새 창 생성 없이 기존 창 활성화.[^input-lifecycle]
 
-| 조건, 위에서부터 우선 | 결과 |
+첫 테마 선택이 대기 중이면 아래 Dock 결과와 무관하게 테마 선택 안내 표시.
+표는 같은 안내에서 Dock 권장 옵션을 표시할지 판단하는 조건.[^input-lifecycle]
+
+| Dock 안내 조건, 위에서부터 우선 | 결과 |
 |---|---|
 | hasSeenWelcome=true | 표시하지 않고 이미 확인한 상태 유지 |
 | Dock 환경설정 쓰기 불가 | 표시하지 않고 hasSeenWelcome=true |
@@ -162,7 +165,8 @@ value 종류는 문자열 원문을 각 소비자가 해석.
 
 추천 기본 선택은 hidesDock·usesScaleMinimizeEffect·minimizesIntoAppIcon 모두 true.
 각 항목은 독립적으로 해제 가능.
-세 항목이 모두 false이면 적용 버튼 비활성화.[^welcome-input]
+Dock 옵션만 있는 안내는 세 항목이 모두 false이면 적용 버튼 비활성화.
+첫 테마 선택에서는 Dock 옵션을 모두 해제해도 테마 적용 가능.[^welcome-input]
 
 | 선택 | NativeDockRecommendations |
 |---|---|
@@ -171,12 +175,15 @@ value 종류는 문자열 원문을 각 소비자가 해석.
 | usesScaleMinimizeEffect | minimizeEffectScale에 그대로 전달 |
 | minimizesIntoAppIcon | minimizeIntoAppIcon에 그대로 전달 |
 
-적용 요청 시 hasSeenWelcome=true를 먼저 저장하고 안내 닫기.
+Dock 옵션 안내의 적용 요청은 hasSeenWelcome=true를 저장하고 안내 닫기.
 빈 선택은 시스템 쓰기·Dock 재시작 없이 종료.
 나머지는 공통 SettingsCoordinator의 Dock 적용 경로 사용.
 실패하면 오류 안내를 표시하되 hasSeenWelcome은 true 유지.
-나중에 하기와 사용자의 창 닫기도 true 기록.
+Dock 상태를 읽지 못한 경우를 제외하면 지금 안 함과 사용자의 창 닫기도 true 기록.
 권한 복구 등 프로그램에 의한 창 닫기는 사용자의 확인으로 기록하지 않음.[^welcome-input][^input-lifecycle]
+
+Windows 테마 적용은 확인창을 거치며 취소하면 선택한 테마·Dock 옵션을 유지한 채 안내로 복귀.
+추천 테마 적용·지금 안 함·사용자 닫기는 첫 테마 선택을 완료. Dock 상태를 읽지 못했으면 Dock 안내 확인 표시는 남기지 않아 다음 실행에 다시 판정.[^input-lifecycle]
 
 시스템 키·명령 순서·부분 실패 후 재조회는 [설정과 메뉴 막대](/docs/system/settings.md) 참조.
 
