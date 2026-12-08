@@ -12,16 +12,16 @@ struct ConfigurationFileControls: View {
     var body: some View {
         HStack {
             Text("Configuration File")
-                .help(
-                    String(
+            SettingsHelp(
+                text: String(
+                    localized:
+                        "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded."
+                ) + "\n\n"
+                    + String(
                         localized:
-                            "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded."
-                    ) + "\n\n"
-                        + String(
-                            localized:
-                                "At startup, ~/.config/taskbar/settings.json is applied when its contents change. The file is never modified."
-                        )
-                )
+                            "At startup, ~/.config/taskbar/settings.json is applied when its contents change. The file is never modified."
+                    )
+            )
             Spacer()
             Button("Save Configuration", action: save)
             Button("Load Configuration", action: load)

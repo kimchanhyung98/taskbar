@@ -9,31 +9,6 @@ struct MenuGlassGlyph {
     let front: @Sendable (inout Path) -> Void
     let detail: @Sendable (inout Path) -> Void
 
-    static let hoverName = MenuGlassGlyph(
-        back: { roundedRect(&$0, 10, 2, 12, 10, 3) },
-        front: {
-            roundedRect(&$0, 2, 7, 16, 11.5, 3.4)
-            $0.move(to: CGPoint(x: 5, y: 17))
-            $0.addLine(to: CGPoint(x: 5.2, y: 21.6))
-            $0.addLine(to: CGPoint(x: 10, y: 17))
-            $0.closeSubpath()
-        },
-        detail: {
-            line(&$0, 6, 11, 14, 11)
-            line(&$0, 6, 14.3, 11.5, 14.3)
-        }
-    )
-
-    static let avoidTaskbar = MenuGlassGlyph(
-        back: { roundedRect(&$0, 2, 17.2, 20, 4.3, 2.1) },
-        front: { roundedRect(&$0, 4, 2.5, 16, 15.7, 2.8) },
-        detail: {
-            line(&$0, 12, 14, 12, 7)
-            line(&$0, 9, 10, 12, 7)
-            line(&$0, 15, 10, 12, 7)
-        }
-    )
-
     /// Not a toggle: the icon in front of the "Single/Multi-Display Mode" title.
     static let displays = MenuGlassGlyph(
         back: {

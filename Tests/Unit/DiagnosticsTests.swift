@@ -306,9 +306,8 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
 @MainActor
 final class DiagnosticSessionTests: XCTestCase {
     func testTabOrderAndSymbol() {
-        XCTAssertEqual(SettingsTab.allCases, [.general, .advanced, .diagnostics, .about])
-        XCTAssertEqual(SettingsTab.diagnostics.symbolName, "stethoscope")
-        XCTAssertEqual(SettingsTab.diagnostics.title, String(localized: "Diagnostics"))
+        XCTAssertEqual(SettingsTab.allCases, [.general, .taskbar, .startMenu, .display, .dock, .information])
+        XCTAssertEqual(SettingsTab.information.title, String(localized: "Information"))
     }
 
     func testSwitchInvalidatesOldResultAndOutOfOrderCompletion() throws {

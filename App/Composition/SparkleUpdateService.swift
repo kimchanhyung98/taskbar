@@ -50,6 +50,7 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
     /// Sparkle 是否处于可以发起检查的状态（正在检查、正在下载时为 false）。
     /// 两个界面的「检查更新」按钮都读它，取代原来手写的在飞守卫。
     @Published private(set) var canCheckForUpdates = false
+    var isUpdaterAvailable: Bool { controller != nil }
 
     /// 定时检查发现的、还没被处理掉的新版版本号（`nil` = 没有）。状态栏靠它决定
     /// 图标上要不要点那个小圆点、菜单里那条写「检查更新…」还是「安装 0.9.2…」。

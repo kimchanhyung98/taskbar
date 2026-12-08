@@ -20,6 +20,7 @@ enum HotKeyChangeError: Error, Equatable {
 /// 테스트 타깃에서 Sparkle을 링크하지 않도록 프로토콜로 주입.
 @MainActor
 protocol UpdateControlling: AnyObject {
+    var isUpdaterAvailable: Bool { get }
     /// 现在能不能发起检查（正在检查 / 正在下载时为 false）。
     var canCheckForUpdates: Bool { get }
     /// 定时检查发现的、还等着用户处理的版本号（`nil` = 没有）。状态栏用它显示提示。
@@ -589,6 +590,8 @@ final class SettingsCoordinator: ObservableObject {
     }
 
     /// 两套界面的「检查更新」按钮共用的可用态。
+    var isUpdaterAvailable: Bool { updateService.isUpdaterAvailable }
+
     var canCheckForUpdates: Bool {
         updateService.canCheckForUpdates
     }

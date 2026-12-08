@@ -10,12 +10,13 @@ struct WindowLabelWidthSlider: NSViewRepresentable {
         slider.beginEditing = { coordinator.beginWindowLabelWidthEditing() }
         slider.endEditing = { coordinator.endWindowLabelWidthEditing(token: $0) }
         slider.change = { coordinator.setWindowLabelWidth($0, token: $1) }
-        slider.setAccessibilityLabel(String(localized: "Window label width"))
+        slider.setAccessibilityLabel(String(localized: "Task width"))
         return slider
     }
 
     func updateNSView(_ slider: WindowLabelWidthSliderView, context: Context) {
         slider.doubleValue = Double(width.points)
+        slider.isEnabled = context.environment.isEnabled
     }
 
     static func dismantleNSView(_ slider: WindowLabelWidthSliderView, coordinator: ()) {

@@ -5,7 +5,7 @@ description: 로컬 진단 보고서·문제 로그와 동의한 진단 요약�
 tags: [diagnostics, logging, privacy]
 sources:
   - id: diagnostic-ui
-    resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift 및 App/Entry/SettingsWindowController.swift
+    resource: taskbar 저장소의 App/Scenes/InformationSettingsView.swift, SettingsTab.swift 및 App/Entry/SettingsWindowController.swift
     title: 진단 화면의 상태 수명
   - id: diagnostic-collector
     resource: taskbar 저장소의 App/Composition/DiagnosticSnapshotCollector.swift 및 PanelVisibilityState.swift
@@ -55,14 +55,14 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 
 ## 사용자 흐름
 
-1. 설정 창에서 Diagnostics 탭 열기.
+1. 설정 창에서 정보 영역 열기.
 2. 창 제목 포함 여부 선택.
-3. 수집된 보고서 확인.
+3. `View Diagnostic Report`로 보고서를 수집한 뒤 확인.
 4. 상태가 바뀌었으면 `Collect Again`으로 다시 수집.
 5. 복사 버튼으로 현재 보고서 복사.[^diagnostic-ui]
 
-Diagnostics 첫 표시에서 보고서가 없으면 자동 수집.
-제목 포함 토글도 이전 보고서 무효화 후 즉시 재수집.[^diagnostic-ui]
+정보 영역을 열면 문제 목록만 읽으며 보고서는 수집 버튼을 누를 때 생성.
+제목 포함 토글은 이전 보고서를 무효화하고 다음 수집에 적용.[^diagnostic-ui]
 수집 중에는 중복 수집을 시작하지 않음.
 
 ## 보고서 구성
@@ -163,7 +163,7 @@ F1의 token·active ID·former ID 집합·minimized 중 하나라도 재조회 �
 | 상황 | 처리 |
 |---|---|
 | 이미 수집 중 | 추가 시작 요청 무시 |
-| 제목 포함 선택 변경 | 이전 보고서 무효화 후 새 조건으로 수집 |
+| 제목 포함 선택 변경 | 이전 보고서 무효화, 다음 수집에 새 조건 적용 |
 | 이전 수집이 늦게 완료 | 결과 무시 |
 | 빈 문자열 결과 | 수집 실패 표시 |
 | 설정 창 닫기 | 보고서·수집 시각·제목 포함 선택 폐기 |
@@ -180,7 +180,7 @@ complete는 열린 상태·수집 중·generation·제목 조건 모두 일치�
 공백만 있는 결과를 별도로 실패 판정하지는 않음.
 invalidate는 generation·복사 token을 올려 대기 결과를 폐기하며 실제 수집 작업 자체를 취소하지 않음.[^diagnostic-ui]
 
-최근 문제는 Diagnostics 선택·설정 창 재표시 때 로딩.
+최근 문제는 정보 영역이 나타날 때 로딩.
 화면 목록은 집계된 최근 20행까지 표시.
 보고서의 최대 50개 원시 집계 항목과 화면의 일별 집계 행 수는 서로 다른 단위.[^diagnostic-ui][^issue-log]
 
@@ -295,7 +295,7 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 단위 테스트는 보고서·세션·파일 저장 계약을 확인.[^diagnostic-tests]
 실제 다른 앱이 AX 정보를 제공하는지와 수집 시점의 표시 상태는 [개발 검증](/docs/development/verification.md)의 실행 확인 범위.
 
-[^diagnostic-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift).
+[^diagnostic-ui]: [SettingsWindowView](/App/Scenes/InformationSettingsView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift).
 [^diagnostic-collector]: [DiagnosticSnapshotCollector](/App/Composition/DiagnosticSnapshotCollector.swift), [PanelVisibilityState](/App/Composition/PanelVisibilityState.swift).
 [^diagnostic-report]: [DiagnosticReport](/App/Composition/DiagnosticReport.swift).
 [^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).

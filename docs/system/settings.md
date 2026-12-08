@@ -32,7 +32,7 @@ sources:
 
 # 설정과 메뉴 막대
 
-메뉴 막대는 작업표시줄·시스템 Dock·로그인 시 실행을 조절하는 입구.
+메뉴 막대는 설정 창과 종료 명령을 제공.
 설정 창은 언어, 입력, 시작 메뉴 배치·기록, 진단과 업데이트 관리 담당.[^status-menu][^settings-ui]
 현재 앱 표시 이름은 Taskbar.
 taskbar의 제품 범위와 릴리스 결정은 [제품 범위](/docs/product/overview.md) 참조.
@@ -44,31 +44,23 @@ General의 메뉴 막대 아이콘 표시 선택은 즉시 적용·저장하며 
 시작 버튼을 우클릭하거나 Taskbar를 다시 열면 설정에 접근 가능.
 권한·설치 안내가 필요한 상태에서 다시 열면 기존 안내 창을 표시.[^settings-store][^settings-ui][^status-menu]
 
-작업표시줄에서 여는 메뉴와 메뉴 막대 아이콘은 같은 메뉴 인스턴스 사용.[^status-menu]
+메뉴 막대와 시작 버튼 우클릭은 별도의 네이티브 메뉴 사용.[^status-menu]
 
-| 항목 | 동작 |
+| 진입점 | 항목 |
 |---|---|
-| 로그인 시 실행 | macOS 로그인 항목 등록·해제 |
-| 작업표시줄 깨우기 지연 | 항상 표시, 0.1–3.0초, 깨우지 않음 중 선택 |
-| 작업표시줄 크기 | 높이 24–48pt 조절, 기본 30pt |
-| 시스템 Dock 깨우기 지연 | 변경 초안 작성 후 적용 버튼으로 확정 |
-| 화면 배치 | 화면이 둘 이상이거나 화면 고정·모든 화면 모드 사용 중일 때 표시 |
-| 표시 옵션 | 마우스를 올릴 때 앱 이름, 최대화 창 겹침 방지 |
-| 설정 | 앱 설정 창 열기 |
-| Dock 설정 | macOS의 Dock 설정 페이지 열기 |
-| 업데이트 항목 | 대기 중인 업데이트가 있을 때 설치·재실행 경로 표시 |
+| 메뉴 막대 아이콘 | 설정, 종료 |
+| 시작 버튼 우클릭 | 메뉴 설정, 시스템 설정, 종료 |
 
-메뉴 항목은 `StatusMenuController`, 크기 범위는 `PanelGeometry` 기준.[^status-menu][^geometry]
-화면별 작업 목록과 최대화 창 조정 조건은 [화면 배치](/docs/windows/displays.md) 참조.
+두 설정 명령은 같은 설정 창을 열며, 시스템 설정은 macOS 설정 앱을 실행.
+업데이트가 있으면 메뉴 막대 아이콘에 상태 점을 표시하고 실제 확인·설치는 설정의 정보 영역에서 진행.
+작업표시줄 메뉴가 열린 동안 자동 숨김을 억제하고 닫으면 해제.[^status-menu]
 
-시스템 Dock 지연은 적용 전까지 영구 저장하지 않음.
-적용 시 Dock 환경설정 변경과 Dock 재시작 수행. 자동 숨김 관련 변경은 앱 종료·권한 상실 때 복원하고 성공한 지연 요청은 다음 시작을 위해 별도 저장.
-Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 실행.[^status-menu][^system-settings]
+시스템 Dock 지연은 설정의 Dock 영역에서 초안을 작성한 뒤 적용.
+적용 시 Dock 환경설정 변경과 Dock 재시작 수행.
+자동 숨김 관련 변경은 일시 정지·종료·권한 상실 때 복원하고 성공한 지연 요청은 다음 시작을 위해 별도 저장.
+작업표시줄 지연은 작업표시줄 영역에서 변경 즉시 저장.[^system-settings][^settings-ui]
 
-작업표시줄 지연은 즉시 저장.
-작업표시줄에 붙어 열린 메뉴에서는 메뉴를 닫은 뒤 숨김 동작 적용.[^status-menu]
-
-진단 탭의 **진단 요약 공유**는 기본 꺼짐.
+정보 영역의 **진단 요약 공유**는 기본 꺼짐.
 동의하면 정해진 문제 횟수와 설정 요약만 전송하며, 일반 설정 복원과 별도로 보관.
 전송 구성이 없고 저장된 동의도 없으면 토글은 비활성화.
 공유를 꺼도 보고서 수집·복사는 사용 가능.
@@ -118,7 +110,7 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 
 ## 일시 정지와 다시 시작
 
-General의 활성화를 끄면 작업표시줄·시작 메뉴·사용 기록 감시·전역 단축키를 중단.
+사이드바의 활성화를 끄면 작업표시줄·시작 메뉴·사용 기록 감시·전역 단축키를 중단.
 설정 창은 유지하고, 권한이 유효하면 앱이 조정한 창을 복원하며 시스템 Dock 복원도 기다림.
 정지 선택은 즉시 저장하므로 복원이 실패하거나 앱을 다시 실행해도 자동으로 켜지지 않음.[^settings-store][^system-settings][^status-menu]
 
@@ -217,23 +209,25 @@ chezmoi 등으로 위 경로의 파일을 배치해도 같은 규칙으로 자�
 
 ## 설정 창
 
-현재 탭은 네 개.[^settings-ui]
+사이드바에서 여섯 영역을 선택.[^settings-ui]
 
-| 탭 | 구성 |
+| 영역 | 구성 |
 |---|---|
-| General | 활성화, 테마 프리셋 선택·복원, 언어, 화면 모양, 메뉴 막대 아이콘 표시, 배지·알림 강조, 시작 아이콘·최근 앱·사용 기록, 전역 단축키, 초기 안내 다시 열기 |
-| Advanced | 전체 화면 전환 예측, 일반 창 겹침 방지, 창 미리보기·권한 안내, 바 정렬·높이·투명도·유리, 결합·제목·상태·넘침·데스크톱 범위 |
-| Diagnostics | 진단 수집·복사, 창 제목 포함 여부, 최근 문제 목록 |
-| About | 버전, 수동 업데이트 확인, 자동 확인·다운로드 설정 |
+| 일반 | 테마 프리셋, 구성 파일, 언어, 화면 모양·유리, 로그인 시 실행, 메뉴 막대 아이콘 |
+| 작업표시줄 | 정렬·크기·투명도, 깨우기 지연·단축키, 창 버튼·제목·넘침, 미리보기, 배지·알림 강조 |
+| 시작 메뉴 | 시작 아이콘, 단축키·크기·글자·열, 영역 크기, 표시 항목, 사용 기록·삭제 |
+| 화면 | 표시 화면·작업 목록 범위, 최대화·일반 창 겹침 방지, 전체 화면 전환 예측 |
+| Dock | 깨우기 지연 초안·적용, 최소화 효과·위치, 시스템 Dock 설정 열기 |
+| 정보 | 버전·업데이트, 진단 수집·공유·문제 목록, 설정 초기화, 개발 빌드의 디버그 명령 |
 
-설정 탭 선택은 실행 중에만 기억.
-진단 보고서는 설정 창을 닫으면 폐기하며 창 제목 포함 선택도 해제.
-적용하지 않은 테마 선택도 창을 닫으면 폐기.[^settings-ui]
+활성화 스위치는 사이드바 하단에 유지하며 정지·재개 중에는 설정 입력을 비활성화.
+영역 선택은 실행 중에만 기억.
+창을 닫으면 진단 보고서·창 제목 포함 선택·적용하지 않은 테마와 Dock 지연 초안을 폐기.[^settings-ui]
 진단 수집 범위는 [진단과 로그](/docs/system/diagnostics.md), 업데이트 조건은 [외부 연동](/docs/system/integrations.md) 참조.
 
 ### 시작 아이콘
 
-General의 시작 메뉴 영역에서 시작 버튼 아이콘을 선택하면 즉시 적용·저장.
+시작 메뉴 영역에서 시작 버튼 아이콘을 선택하면 즉시 적용·저장.
 선택 목록에는 기본 아이콘, Windows 10·11 로고, 앱 격자, Apple 메뉴, 메뉴 아이콘을 표시.
 Launchpad와 Applications 아이콘은 해당 시스템 앱이 설치된 경우에만 선택 목록에 표시.
 다른 macOS에서 저장한 시스템 앱이 없으면 앱 격자로 표시하며 저장한 선택은 유지.
@@ -246,7 +240,7 @@ Launchpad와 Applications 아이콘은 해당 시스템 앱이 설치된 경우�
 
 ### 최근 앱과 사용 기록
 
-General의 시작 메뉴 영역에서 최근 표시, 표시 개수, 기록 수집을 변경.
+시작 메뉴 영역에서 최근 표시, 표시 개수, 기록 수집을 변경.
 최근 표시를 끄면 표시 개수 조절은 비활성화되지만 저장된 개수와 기록은 유지.
 Windows 11 스타일은 최근 항목 종류를 앱과 파일·앱·최근 파일·다운로드 중 선택하며, 최근 표시를 끄면 이 선택도 비활성화.
 파일 조회의 범위와 빈 결과 대체 순서는 [최근 파일](/docs/apps/drawer.md#최근-파일) 참조.
@@ -254,7 +248,7 @@ Windows 11 스타일은 최근 항목 종류를 앱과 파일·앱·최근 파�
 전체 기록 삭제는 확인창을 거쳐 최근·빈도 기록을 함께 제거. 고정 앱과 파일은 유지.
 삭제는 기록 설정을 바꾸지 않으므로 기록이 켜져 있으면 이후 새 기록을 수집.
 Windows 10 스타일은 자주 쓰는 앱을 최대 3개 표시하며 해당 표시 옵션을 켠 동안만 빈도를 집계. 다른 스타일은 최근 앱 표시를 사용.
-macOS 13 이상 그룹 폼과 macOS 12 수동 그룹에서 같은 제어 제공.[^settings-ui][^settings-store][^system-settings]
+모든 지원 macOS에서 같은 섹션 컨트롤 사용.[^settings-ui][^settings-store][^system-settings]
 
 ### 창 미리보기
 
@@ -266,25 +260,23 @@ macOS 12·13은 아이콘·제목·닫기 버튼 카드를 표시하며 옵션�
 
 ### 설정 창의 수명
 
-SettingsWindowController가 실행 중 탭 상태를 보유.
-최초 선택은 General이며 같은 앱 실행 중에는 마지막 탭 유지.
-탭·닫기 전 창 위치는 디스크 저장하지 않으므로 앱 재시작 시 초기화.[^settings-ui]
+SettingsWindowController가 실행 중 영역 선택을 보유하며 최초 선택은 일반.
+창은 기본 906×650pt, 최소 780×520pt이며 크기 조절 가능.
+`TaskbarSettings` 이름으로 창 위치·크기를 저장하고 다음 실행에서 복원.[^settings-ui]
 
-present마다 새 SwiftUI host 생성과 탭 제목·선택 상태 동기화.
-최근 문제 펼침 변경의 세션 구독 연결.
-닫을 때 레이아웃 편집 종료, 현재 frame 기억, 진단 세션 close·제거.
-그다음 세션 구독과 SwiftUI host 제거.
-NSWindow 자체·탭 상태은 컨트롤러에 유지.[^settings-ui]
+이미 열린 창은 기존 SwiftUI host를 유지하고 앞으로 표시하므로 편집 초안·스크롤 위치 보존.
+영역을 바꾸면 스크롤 위치 초기화.
+닫을 때 레이아웃 편집 종료, 진단 세션 close·제거, 초안 폐기, SwiftUI host 제거.
+NSWindow와 선택 영역은 컨트롤러에 유지.[^settings-ui]
 
-창 비활성화와 탭 변경에서도 진행 중 레이아웃 편집 종료.
-비활성화 당시 단축키 녹화 영역이 first responder이면 해제.
-동일 탭 재선택은 탭 재설정 없이 종료.[^settings-ui]
+창 비활성화와 영역 변경에서도 진행 중 레이아웃 편집 종료.
+비활성화 당시 단축키 기록 영역이 first responder이면 해제.[^settings-ui]
 
 ### 다시 표시할 위치
 
 선호 화면은 마우스가 있는 화면, 기존 창의 화면, main 화면 순.
-최초 표시는 선호 화면의 visibleFrame 중앙에 배치.
-다시 열 때 닫기 전 frame을 복원한 뒤 현재 화면 배열로 접근 가능 여부 확인.[^settings-ui]
+저장된 위치가 없는 최초 표시는 선호 화면의 visibleFrame 중앙에 배치.
+다시 열 때 유지한 frame이 현재 화면에서 접근 가능한지 확인.[^settings-ui]
 
 위치 복구 대상 화면은 창과 겹치는 면적이 가장 큰 화면 우선.
 겹치는 화면이 없으면 선호 화면, 그마저 없으면 첫 화면 사용.
@@ -292,7 +284,7 @@ NSWindow 자체·탭 상태은 컨트롤러에 유지.[^settings-ui]
 그 밖에는 창 크기를 visibleFrame 이내로 줄이고 위치를 해당 범위로 제한.
 화면 목록이 비어 있으면 위치 복구 생략.[^settings-ui]
 
-내용 변경 후 높이를 다시 계산할 때 기존 위쪽 위치 유지.
+내용이 길어지면 창 내부에서 스크롤하며 창 높이를 자동 변경하지 않음.
 화면 변경으로 이전 위치가 사라진 경우에도 다시 열 수 있도록 같은 복구 적용.
 위치 판정 테스트는 유효 frame 유지·화면 밖 복귀·음수 좌표·큰 창 축소를 확인.[^setting-tests]
 
@@ -401,7 +393,7 @@ Dock 설정 열기는 deep link 우선, 실패 시 `/System/Library/PreferencePa
 
 작업표시줄의 항상 표시·숨김 전환 기본 단축키는 `⌥⇧⌘D`.
 General에서 변경 가능하며 새 조합 등록 실패 시 저장값 유지와 이전 조합 재등록 시도.[^settings-store][^system-settings]
-시작 메뉴 단축키도 General → Keyboard Shortcuts에서 지정하며 기본값은 미설정.
+시작 메뉴 단축키는 시작 메뉴 영역에서 지정하며 기본값은 미설정.
 두 동작에 같은 조합을 지정할 수 없고, 시작 메뉴 단축키를 해제하면 등록과 저장값 제거.
 기록 중에는 두 전역 단축키를 잠시 해제하고 종료 시 복원 시도.
 이전 조합의 재등록 성공까지 보장하지 않음.
@@ -411,7 +403,7 @@ General에서 변경 가능하며 새 조합 등록 실패 시 저장값 유지�
 ## 로그인
 
 macOS 13 이상은 `SMAppService.mainApp`, macOS 12는 로그인 항목 목록 사용.
-승인 대기 상태에서는 메뉴에 상태와 시스템 설정 입구 표시.
+승인 대기 상태에서는 일반 영역에 상태와 로그인 항목 설정 입구 표시.
 등록 대상은 현재 실행 중인 앱 번들.[^system-settings]
 
 | 조회 상태 | 메뉴 상태 | 선택 시 요청 |
@@ -450,7 +442,7 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 실제 시스템 권한·단축키 충돌·Dock 재시작 확인 범위는 [개발 검증](/docs/development/verification.md) 참조.
 
 [^settings-store]: [테마 기본값](/App/Composition/TaskbarTheme.swift), [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
-[^settings-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift), [AccessoryWindowPresentation](/Core/Support/AccessoryWindowPresentation.swift).
+[^settings-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [일반](/App/Scenes/GeneralSettingsView.swift), [작업표시줄](/App/Scenes/TaskbarSettingsView.swift), [시작 메뉴](/App/Scenes/StartMenuSettingsView.swift), [화면](/App/Scenes/DisplaySettingsView.swift), [Dock](/App/Scenes/DockSettingsView.swift), [정보](/App/Scenes/InformationSettingsView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift), [AccessoryWindowPresentation](/Core/Support/AccessoryWindowPresentation.swift).
 [^status-menu]: [StatusMenuController](/App/Entry/StatusMenuController.swift).
 [^system-settings]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [LaunchAtLoginService](/App/Composition/LaunchAtLoginService.swift), [NativeDockPreferencesService](/App/Composition/NativeDockPreferencesService.swift), [LegacyLoginItemBackend](/App/Composition/LegacyLoginItemBackend.swift), [AutoHideToggleMenuModel](/App/Composition/AutoHideToggleMenuModel.swift).
 [^language]: [AppLanguageOption](/Core/Support/AppLanguageOption.swift).

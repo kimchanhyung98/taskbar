@@ -10,37 +10,65 @@ struct GeneralSettingsPane: View {
     @State private var presentedAlert: SettingsAlert?
 
     var body: some View {
-        presets
-            .sheet(item: $confirmingTheme) { theme in
-                PresetConfirmationView(store: store, theme: theme) {
-                    confirmingTheme = nil
-                } apply: {
-                    confirmingTheme = nil
-                    if case .failure(let error) = coordinator.applyTheme(theme) {
-                        presentedAlert = SettingsAlert(
-                            hotKeyError: error,
-                            attemptedGlyphs: GlobalHotKeyShortcut.edgeAutoHideMode.displayGlyphs
-                        )
-                    } else {
-                        session.pendingTheme = nil
-                    }
+        VStack(alignment: .leading, spacing: 28) {
+            presets
+            ConfigurationFileControls(coordinator: coordinator)
+            SettingsSection(title: String(localized: "Language and Theme")) {
+                languagePicker
+                Divider()
+                SettingsPicker(
+                    String(localized: "Appearance"),
+                    selection: Binding(get: { store.appearanceMode }, set: store.setAppearanceMode)
+                ) {
+                    ForEach(AppearanceMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                }
+                Divider()
+                SettingsToggle(
+                    title: String(localized: "Use glass backgrounds"),
+                    help: String(localized: "Applies to the taskbar, Start menu, and previews."),
+                    isOn: Binding(get: { store.usesGlassBackground }, set: store.setUsesGlassBackground)
+                )
+            }
+            SettingsSection(title: String(localized: "Startup and Menu Bar")) {
+                loginControls
+                Divider()
+                SettingsToggle(
+                    title: String(localized: "Show menu bar icon"),
+                    help: String(
+                        localized:
+                            "Hiding the icon keeps the app running. Right-click the Start button or reopen Taskbar to access settings."
+                    ),
+                    isOn: Binding(get: { store.showMenuBarIcon }, set: store.setShowMenuBarIcon)
+                )
+            }
+        }
+        .task { _ = await coordinator.refreshLaunchAtLoginState() }
+        .sheet(item: $confirmingTheme) { theme in
+            PresetConfirmationView(store: store, theme: theme) {
+                confirmingTheme = nil
+            } apply: {
+                confirmingTheme = nil
+                if case .failure(let error) = coordinator.applyTheme(theme) {
+                    presentedAlert = SettingsAlert(
+                        hotKeyError: error,
+                        attemptedGlyphs: GlobalHotKeyShortcut.edgeAutoHideMode.displayGlyphs
+                    )
+                } else {
+                    session.pendingTheme = nil
                 }
             }
-            .alert(item: $presentedAlert) { alert in
-                if let action = alert.action, let title = alert.actionTitle {
-                    return Alert(
-                        title: Text(alert.title),
-                        message: Text(alert.message),
-                        primaryButton: .default(Text(title), action: action),
-                        secondaryButton: .cancel(Text("Later"))
-                    )
-                }
+        }
+        .alert(item: $presentedAlert) { alert in
+            if let action = alert.action, let title = alert.actionTitle {
                 return Alert(
                     title: Text(alert.title),
                     message: Text(alert.message),
-                    dismissButton: .default(Text("OK"))
+                    primaryButton: .default(Text(title), action: action),
+                    secondaryButton: .cancel(Text("Later"))
                 )
             }
+            return Alert(title: Text(alert.title), message: Text(alert.message), dismissButton: .default(Text("OK")))
+        }
     }
 
     private var presets: some View {
@@ -85,6 +113,93 @@ struct GeneralSettingsPane: View {
                         session.pendingTheme == nil || (session.pendingTheme == store.theme && !store.isThemeCustomized)
                     )
             }
+        }
+    }
+
+    private var loginControls: some View {
+        let login = LaunchAtLoginMenuPresentation(state: coordinator.launchAtLoginState)
+        return VStack(alignment: .leading, spacing: 8) {
+            SettingsToggle(
+                title: login.title,
+                isOn: Binding(
+                    get: { login.isChecked },
+                    set: { enabled in
+                        if case .failure(let error) = coordinator.setLaunchAtLogin(enabled) {
+                            presentedAlert = SettingsAlert(
+                                title: String(localized: "Couldn’t Change Open at Login"),
+                                message: error.localizedDescription
+                            )
+                        }
+                    }
+                )
+            ).disabled(!login.isEnabled)
+            if login.showsSettingsItem {
+                Button("Open Login Items Settings…", action: coordinator.openLoginItemsSettings)
+            }
+        }
+    }
+
+    private var languagePicker: some View {
+        SettingsPicker(
+            String(localized: "Language"),
+            selection: Binding(
+                get: { Self.currentLanguageOption() },
+                set: { applyLanguage($0) }
+            )
+        ) {
+            ForEach(AppLanguageOption.allCases, id: \.self) { option in
+                Text(option.displayName).tag(option)
+            }
+        }
+        .pickerStyle(.menu)
+    }
+
+    /// 앱 전용 언어 설정과 현재 번들의 유효 언어를 함께 사용해 선택 상태 결정.
+    private static func currentLanguageOption() -> AppLanguageOption {
+        let value = Bundle.main.bundleIdentifier.flatMap {
+            UserDefaults.standard.persistentDomain(forName: $0)?["AppleLanguages"] as? [String]
+        }
+        return AppLanguageOption.current(
+            appDomainValue: value,
+            // 真正加载的那份 .lproj——比推断系统语言准：用户在系统设置里给Taskbar单独设了
+            // 第三种语言时界面实际回落英文，这里就答 English。
+            effectiveLocalization: Bundle.main.preferredLocalizations.first ?? "en"
+        )
+    }
+
+    /// 선택한 언어를 저장하고 실제 선택이 달라졌을 때만 재시작 안내.
+    private func applyLanguage(_ option: AppLanguageOption) {
+        let previous = Self.currentLanguageOption()
+        UserDefaults.standard.set(option.appleLanguagesValue, forKey: "AppleLanguages")
+        guard option != previous else { return }
+        presentedAlert = SettingsAlert(
+            title: String(localized: "Language"),
+            message: String(localized: "The language change takes effect after Taskbar restarts."),
+            actionTitle: String(localized: "Restart Taskbar"),
+            action: { relaunch() }
+        )
+    }
+
+    /// 기존 프로세스의 창·Dock 복원과 종료가 끝난 뒤 현재 앱 번들을 다시 실행.
+    private func relaunch() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // 창과 Dock 복원이 끝나 이전 프로세스가 종료된 뒤 새 인스턴스를 열어야 함.
+        process.arguments = [
+            "-c",
+            #"while kill -0 "$1" 2>/dev/null; do /bin/sleep 0.1; done; exec /usr/bin/open "$2""#,
+            "taskbar-relaunch",
+            String(ProcessInfo.processInfo.processIdentifier),
+            Bundle.main.bundleURL.path,
+        ]
+        do {
+            try process.run()
+            NSApp.terminate(nil)
+        } catch {
+            presentedAlert = SettingsAlert(
+                title: String(localized: "Restart Failed"),
+                message: error.localizedDescription
+            )
         }
     }
 

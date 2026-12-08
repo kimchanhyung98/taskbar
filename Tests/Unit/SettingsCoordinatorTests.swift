@@ -950,12 +950,15 @@ final class SettingsCoordinatorTests: XCTestCase {
         let coordinator = makeCoordinator(updates: updates)
 
         XCTAssertTrue(coordinator.canCheckForUpdates)
+        XCTAssertTrue(coordinator.isUpdaterAvailable)
         coordinator.checkForUpdates()
         coordinator.checkForUpdates()
         XCTAssertEqual(updates.checkCount, 2)
 
         updates.canCheckForUpdates = false
         XCTAssertFalse(coordinator.canCheckForUpdates)
+        updates.isUpdaterAvailable = false
+        XCTAssertFalse(coordinator.isUpdaterAvailable)
     }
 
     /// 「自动检查更新」的真值必须落在更新器上，**不许在本地存镜像**——
@@ -1451,6 +1454,79 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertFalse(store.isEnabled)
     }
 
+    func testNativeMenusExposeOnlyTheirOwnCommandsAndKeepVisibilityNotifications() {
+        _ = NSApplication.shared
+        let store = makeStore()
+        store.setShowMenuBarIcon(false)
+        let coordinator = makeCoordinator(store: store)
+        var visibility: [Bool] = []
+        var quitCount = 0
+        var settingsCount = 0
+        let taskbarSettingsOpened = expectation(description: "작업표시줄 메뉴에서 설정 열기")
+        let statusSettingsOpened = expectation(description: "메뉴 막대에서 설정 열기")
+        let controller = StatusMenuController(
+            store: store,
+            settingsCoordinator: coordinator,
+            onShowSettings: {
+                settingsCount += 1
+                if settingsCount == 1 { taskbarSettingsOpened.fulfill() }
+                if settingsCount == 2 { statusSettingsOpened.fulfill() }
+            },
+            onMenuVisibilityChanged: { visibility.append($0) },
+            onQuit: { quitCount += 1 }
+        )
+        defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
+        XCTAssertEqual(
+            controller.menu.items.filter { !$0.isSeparatorItem }.map(\.title),
+            [String(localized: "Settings"), String(localized: "Quit")]
+        )
+        XCTAssertFalse(controller.menu.items.contains(where: \.isSeparatorItem))
+        XCTAssertEqual(
+            controller.taskbarMenu.items.map(\.title),
+            [String(localized: "Menu Settings"), String(localized: "System Settings"), String(localized: "Quit")]
+        )
+        XCTAssertTrue((controller.menu.items + controller.taskbarMenu.items).allSatisfy { $0.keyEquivalent.isEmpty })
+        controller.menuWillOpen(controller.taskbarMenu)
+        controller.menuDidClose(controller.taskbarMenu)
+        XCTAssertEqual(visibility, [true, false])
+        controller.taskbarMenu.performActionForItem(at: 0)
+        wait(for: [taskbarSettingsOpened], timeout: 1)
+        XCTAssertEqual(settingsCount, 1)
+        controller.taskbarMenu.performActionForItem(at: 2)
+        XCTAssertEqual(quitCount, 1)
+        controller.menu.performActionForItem(at: 0)
+        wait(for: [statusSettingsOpened], timeout: 1)
+        XCTAssertEqual(settingsCount, 2)
+        controller.menu.performActionForItem(at: 1)
+        XCTAssertEqual(quitCount, 2)
+    }
+
+    func testMenuBarVisibilityRemainsIndependentOfActivation() {
+        _ = NSApplication.shared
+        let store = makeStore()
+        let coordinator = makeCoordinator(store: store)
+        let controller = StatusMenuController(
+            store: store,
+            settingsCoordinator: coordinator,
+            onShowSettings: {},
+            onQuit: {}
+        )
+        defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
+
+        for visible in [false, true, false] {
+            let wasEnabled = store.isEnabled
+            store.setShowMenuBarIcon(visible)
+            XCTAssertEqual(store.isEnabled, wasEnabled)
+            for enabled in [true, false, true] {
+                store.setEnabled(enabled)
+                // 실제 Combine 구독으로 반영된 NSStatusItem 상태 확인.
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                XCTAssertEqual(controller.statusItem.isVisible, visible)
+                XCTAssertEqual(store.showMenuBarIcon, visible)
+            }
+        }
+    }
+
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
         drawer: DrawerStore? = nil,
@@ -1695,6 +1771,7 @@ private final class ControlledNativeDockService: NativeDockPreferencesServicing 
 
 @MainActor
 private final class UpdateControlStub: UpdateControlling {
+    var isUpdaterAvailable = true
     var canCheckForUpdates = true
     var pendingUpdateVersion: String?
     var isPendingUpdateReadyToInstall = false
