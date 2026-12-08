@@ -168,12 +168,20 @@ final class AppSettingsStore: ObservableObject {
     private let defaults: UserDefaults
     private let persistentDomainName: String?
 
-    init(defaults: UserDefaults = .standard, persistentDomainName: String? = nil) {
+    init(
+        defaults: UserDefaults = .standard,
+        persistentDomainName: String? = nil,
+        migrationSourceDomainName: String? = nil
+    ) {
         self.defaults = defaults
         let domainName =
             persistentDomainName ?? (defaults === UserDefaults.standard ? Bundle.main.bundleIdentifier : nil)
         self.persistentDomainName = domainName
-        Self.migrateForkKeys(in: defaults, domainName: domainName)
+        Self.migrateForkKeys(
+            in: defaults,
+            domainName: domainName,
+            sourceDomainName: migrationSourceDomainName ?? domainName
+        )
         Self.migrateLegacyEnabledKey(
             defaults: defaults,
             enabledKey: Keys.nativeDockAutoHideEnabled,
@@ -924,10 +932,11 @@ final class AppSettingsStore: ObservableObject {
         return .default
     }
 
-    /// 포크 자체 도메인의 초기 개발 키만 옮기고 이미 저장한 새 값은 보존.
-    private static func migrateForkKeys(in defaults: UserDefaults, domainName: String?) {
-        guard let domainName,
-            TaskbarIdentity.isAppBundleID(domainName),
+    /// 포크 자체 도메인에서 온 초기 개발 키만 옮기고 이미 저장한 새 값은 보존.
+    /// 내보내기에서는 원본 도메인을 검증하고 임시 사본 안에서만 이관.
+    private static func migrateForkKeys(in defaults: UserDefaults, domainName: String?, sourceDomainName: String?) {
+        guard let domainName, let sourceDomainName,
+            TaskbarIdentity.isAppBundleID(sourceDomainName),
             let domain = defaults.persistentDomain(forName: domainName)
         else { return }
         let keys = [

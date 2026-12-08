@@ -2295,6 +2295,40 @@ final class AppSettingsStoreTests: XCTestCase {
         }
     }
 
+    func testExportSnapshotMigratesOnlyForkSourcesWithoutChangingTheirDomain() throws {
+        for sourceDomain in [TaskbarIdentity.releaseID, TaskbarIdentity.debugID, "com.example.other"] {
+            let sourceSuite = "test.settings.source.\(UUID().uuidString)"
+            let snapshotSuite = "test.settings.export.\(UUID().uuidString)"
+            let source = IsolatedForkDefaults(suite: sourceSuite, domainName: sourceDomain)
+            let snapshot = try XCTUnwrap(UserDefaults(suiteName: snapshotSuite))
+            defer {
+                source.removePersistentDomain(forName: sourceSuite)
+                snapshot.removePersistentDomain(forName: snapshotSuite)
+            }
+            source.set(15, forKey: "com.tungsten.edge.titleFontSize")
+            source.set(false, forKey: "io.github.kimchanhyung98.taskbar.showRecentApps")
+            source.set(["ja"], forKey: "AppleLanguages")
+            let original = try XCTUnwrap(source.persistentDomain(forName: sourceDomain))
+            snapshot.setPersistentDomain(original, forName: snapshotSuite)
+            let exportedStore = AppSettingsStore(
+                defaults: snapshot,
+                persistentDomainName: snapshotSuite,
+                migrationSourceDomainName: sourceDomain
+            )
+            let exported = try TaskbarConfiguration.decode(
+                TaskbarConfiguration(store: exportedStore, startPins: [], taskbarPins: []).encoded()
+            )
+            XCTAssertEqual(exported.preferences.titleFontSize, TaskbarIdentity.isAppBundleID(sourceDomain) ? 15 : 12)
+            XCTAssertEqual(exported.language, .japanese)
+            XCTAssertEqual(
+                NSDictionary(dictionary: source.persistentDomain(forName: sourceDomain) ?? [:]),
+                NSDictionary(dictionary: original)
+            )
+            let launched = AppSettingsStore(defaults: source, persistentDomainName: sourceDomain)
+            XCTAssertEqual(exported.preferences, TaskbarThemePreferences(store: launched))
+        }
+    }
+
     private func makeDefaults() -> UserDefaults {
         let suiteName = "io.github.kimchanhyung98.taskbar.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!

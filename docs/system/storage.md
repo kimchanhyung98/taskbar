@@ -67,6 +67,8 @@ sources:
 
 옛 자동 숨김 `enabled` 값은 현재 `delay`가 없을 때만 가져온 뒤 아래 지연 이전 규칙 적용.
 upstream 앱이나 다른 앱의 환경설정 도메인은 조회·변경하지 않음.[^app-settings][^storage-tests]
+CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 이관 적용.
+업데이트한 앱의 첫 실행 전에도 이관한 값을 내보내며 원본 저장소는 유지.[^app-settings][^storage-tests]
 
 ## 언어 설정 이전
 
