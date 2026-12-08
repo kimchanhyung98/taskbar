@@ -162,6 +162,12 @@ final class PreferenceSliderMenuItemView: NSView {
         updateDisplay()
     }
 
+    func setEditingEnabled(_ enabled: Bool) {
+        slider.isEnabled = enabled
+        alphaValue = enabled ? 1 : 0.5
+        if !enabled { discardDraft() }
+    }
+
     private func configureSubviews() {
         wantsLayer = true
 
@@ -195,13 +201,13 @@ final class PreferenceSliderMenuItemView: NSView {
         slider.target = self
         slider.action = #selector(sliderChanged)
         slider.onTrackingStarted = { [weak self] in
-            guard let self else { return }
+            guard let self, self.slider.isEnabled else { return }
             self.commitTracker.begin(currentDelay: self.delay)
         }
         slider.onTrackingEnded = { [weak self] in
             // 拖动全程不碰确认行：每经过一格就增删一次菜单项会让整个菜单反复重排。
             // 松手才刷新这一次。
-            guard let self else { return }
+            guard let self, self.slider.isEnabled else { return }
             self.onDraftChange?(self.delay)
         }
         addSubview(slider)
@@ -231,6 +237,7 @@ final class PreferenceSliderMenuItemView: NSView {
     }
 
     @objc private func sliderChanged(_ sender: NSSlider) {
+        guard slider.isEnabled else { return }
         let index = min(max(Int(sender.doubleValue.rounded()), 0), AppSettingsStore.sliderIndexMax)
         sender.integerValue = index
         let previousDelay = delay
@@ -252,7 +259,7 @@ final class PreferenceSliderMenuItemView: NSView {
 
     /// 用户按下确认行。**唯一**的提交入口——滑块自己在任何情况下都不写系统。
     func commitDraft() {
-        guard let commit = commitTracker.consume() else { return }
+        guard slider.isEnabled, let commit = commitTracker.consume() else { return }
         onDelayCommit?(commit.target)
     }
 

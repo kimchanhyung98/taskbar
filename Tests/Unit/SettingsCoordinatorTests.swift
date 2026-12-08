@@ -743,6 +743,31 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(native.events, ["restore"])
     }
 
+    func testPausedDockRefreshShowsRestoredAndExternalValuesWithoutAllowingWrites() async {
+        let store = makeStore(nativeDelay: 0.8)
+        store.setNativeDockRequestedDelay(0.8)
+        store.setEnabled(false)
+        let native = NativeDockServiceStub(states: [
+            NativeDockAutohideState(enabled: false, delay: nil),
+            NativeDockAutohideState(enabled: true, delay: 0.4),
+        ])
+        let coordinator = makeCoordinator(store: store, native: native)
+        let finishError = await coordinator.finishNativeDockSession()
+        XCTAssertNil(finishError)
+
+        let restored = await coordinator.reconcileNativeDockMirror()
+        XCTAssertTrue(restored)
+        XCTAssertEqual(store.nativeDockAutoHideDelay, AppSettingsStore.neverHideDelay)
+        let external = await coordinator.reconcileNativeDockMirror()
+        XCTAssertTrue(external)
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 0.4)
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+
+        let write = await coordinator.applyNativeDock(target: 1.0)
+        XCTAssertNotNil(write.error)
+        XCTAssertTrue(native.appliedDelays.isEmpty)
+    }
+
     func testNativeDockTerminationWaitsForSubmittedWriteAndRejectsLaterWrites() async {
         let reader = ControlledNativeDockStateReader()
         let native = ControlledNativeDockService(reader: reader)
@@ -1098,6 +1123,135 @@ final class SettingsCoordinatorTests: XCTestCase {
             XCTAssertEqual($0 as? HotKeyChangeError, .conflictsWithTaskbarAction)
         }
         XCTAssertEqual(edgeCalls, 1)
+    }
+
+    func testPauseCoalescesInputAndKeepsFailureDisabled() async {
+        let store = makeStore()
+        let coordinator = makeCoordinator(store: store)
+        var completion: CheckedContinuation<Void, Never>?
+        var calls: [Bool] = []
+        coordinator.activationHandler = { enabled in
+            calls.append(enabled)
+            await withCheckedContinuation { completion = $0 }
+        }
+        coordinator.setEnabled(false)
+        XCTAssertFalse(store.isEnabled)
+        XCTAssertTrue(coordinator.isChangingActivation)
+        XCTAssertThrowsError(try coordinator.applyTheme(.windows10).get())
+        XCTAssertThrowsError(try coordinator.applyEdgeToggleShortcut(nil).get())
+        XCTAssertThrowsError(try coordinator.applyStartMenuShortcut(nil).get())
+        coordinator.setEnabled(true)
+        while completion == nil { await Task.yield() }
+        XCTAssertEqual(calls, [false])
+        completion?.resume()
+        await coordinator.waitForActivationChange()
+        XCTAssertFalse(coordinator.isChangingActivation)
+        coordinator.activationHandler = { _ in throw CancellationError() }
+        var failure = false
+        coordinator.setEnabled(true) { _ in failure = true }
+        await coordinator.waitForActivationChange()
+        XCTAssertTrue(failure)
+        XCTAssertFalse(store.isEnabled)
+    }
+
+    func testPausedSettingsDoNotRegisterGlobalShortcutsAndResetOnlyPresetValues() {
+        let suite = "PausedSettingsTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSettingsStore(defaults: defaults)
+        store.setEnabled(false)
+        store.setShowMenuBarIcon(false)
+        store.setStartIcon("png", png: Data([1, 2, 3]))
+        var options = StartMenuPreferences()
+        options.listFraction = 0.62
+        options.showsPins = false
+        store.setStartMenuPreferences(options)
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { _ in
+                XCTFail("Paused registration")
+                return .monitorUnavailable
+            },
+            startMenuHotKeys: { _ in
+                XCTFail("Paused registration")
+                return .monitorUnavailable
+            }
+        )
+        let shortcut = StoredHotKeyShortcut(
+            keyCode: UInt32(kVK_ANSI_A),
+            carbonModifiers: UInt32(cmdKey | shiftKey),
+            glyphs: "⇧⌘A"
+        )
+        XCTAssertNoThrow(try coordinator.applyStartMenuShortcut(shortcut).get())
+        XCTAssertNoThrow(try coordinator.applyEdgeToggleShortcut(nil).get())
+        XCTAssertNoThrow(try coordinator.applyTheme(.windows10).get())
+        XCTAssertEqual(store.startMenuPreferences, StartMenuPreferences())
+        XCTAssertEqual(store.startIcon, "win10")
+        XCTAssertFalse(store.isThemeCustomized)
+        XCTAssertFalse(store.isEnabled)
+        XCTAssertTrue(store.showMenuBarIcon)
+        XCTAssertEqual(store.startIconPNG, Data([1, 2, 3]))
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(reloaded.isEnabled)
+        XCTAssertTrue(reloaded.showMenuBarIcon)
+        XCTAssertEqual(reloaded.startMenuPreferences, StartMenuPreferences())
+    }
+
+    func testDockSessionCanResumeAfterPauseAndRestoreAgain() async {
+        let store = makeStore()
+        let native = NativeDockServiceStub()
+        let coordinator = makeCoordinator(store: store, native: native)
+        let startError = await coordinator.startNativeDockSession()
+        XCTAssertNil(startError)
+        let finishError0 = await coordinator.finishNativeDockSession()
+        XCTAssertNil(finishError0)
+        let resumeError = await coordinator.resumeNativeDockSession()
+        XCTAssertNil(resumeError)
+        let outcome = await coordinator.applyNativeDock(target: 0.8)
+        XCTAssertNil(outcome.error)
+        XCTAssertEqual(native.appliedRecommendations.last?.autoHideDelay, 0.8)
+        let finishError1 = await coordinator.finishNativeDockSession()
+        XCTAssertNil(finishError1)
+    }
+
+    func testColdPausedLaunchRejectsWelcomeDockChangesWithoutWriting() async {
+        let store = makeStore()
+        store.setEnabled(false)
+        store.setNativeDockRequestedDelay(0.8)
+        let native = NativeDockServiceStub()
+        let coordinator = makeCoordinator(store: store, native: native)
+        let startupError = await coordinator.startNativeDockSession(reapplyRequestedDelay: false)
+        XCTAssertNil(startupError)
+
+        let outcome = await coordinator.applyNativeDock(
+            recommendations: WelcomeGuideSelection.recommended.recommendations(
+                hideDelay: AppSettingsStore.neverWakeDelay
+            )
+        )
+        XCTAssertNotNil(outcome.error)
+        XCTAssertTrue(native.appliedRecommendations.isEmpty)
+        XCTAssertEqual(native.events, ["restore"])
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+        XCTAssertFalse(store.isEnabled)
+    }
+
+    func testFailedDockResumeRestoresPartialChangesAndLeavesWritesBlocked() async {
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(0.8)
+        let native = NativeDockServiceStub()
+        let coordinator = makeCoordinator(store: store, native: native)
+        let pauseError = await coordinator.finishNativeDockSession()
+        XCTAssertNil(pauseError)
+        native.applyError = TestError.failed
+
+        let resumeError = await coordinator.resumeNativeDockSession()
+        XCTAssertNotNil(resumeError)
+        XCTAssertEqual(native.events, ["restore", "restore", "apply", "restore"])
+        XCTAssertEqual(native.appliedDelays, [0.8])
+        let write = await coordinator.applyNativeDock(target: 0.4)
+        XCTAssertNotNil(write.error)
+        XCTAssertEqual(native.appliedDelays, [0.8])
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
     }
 
     private func makeCoordinator(
