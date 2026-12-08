@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsCoordinator = SettingsCoordinator(
         store: settingsStore,
         drawerStore: drawerStore,
+        keptAppStore: keptAppStore,
         recentAppStore: recentAppStore,
         launchAtLoginService: launchAtLoginService,
         nativeDockPreferencesService: nativeDockPreferencesService,
@@ -248,6 +249,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     .warning("시작 메뉴 단축키 등록 실패: \(String(describing: error), privacy: .public)")
             }
 
+            #if DEBUG
+            // 자동 구성 파일이 없을 때만 개발 기본값 복원. 최초 테마 선택은 사용자에게 맡김.
+            if CommandLine.arguments.contains("--reset-taskbar-settings"), !settingsStore.isFirstRunThemePending,
+                !StartupConfiguration.preservesSettingsOnDebugReset,
+                case .failure(let error) = settingsCoordinator.resetTaskbarSettings()
+            {
+                Logger(subsystem: TaskbarIdentity.bundleID, category: "settings")
+                    .error("개발 실행 시 작업표시줄 설정 재설정 실패: \(String(describing: error), privacy: .public)")
+            }
+            #endif
+
             _ = statusMenuController
 
             // 自动更新只在正常安装的副本上跑。挂载在 DMG 里的临时副本更新自己毫无意义
@@ -262,6 +274,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         permissionCoordinator = coordinator
         coordinator.launched(trusted: trusted)
+        // 오류는 설정 창에서 한 번 안내하고 기존 작업표시줄은 계속 사용.
+        if StartupConfiguration.launchError != nil { openSettings(nil) }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

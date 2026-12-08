@@ -4,6 +4,197 @@ import XCTest
 
 @MainActor
 final class TaskbarConfigurationTests: XCTestCase {
+    private func withStore(_ body: (AppSettingsStore, UserDefaults) throws -> Void) throws {
+        let suite = "TaskbarConfigurationTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try body(AppSettingsStore(defaults: defaults, persistentDomainName: suite), defaults)
+    }
+
+    func testRoundTripPreservesCustomSettingsAndLeavesSystemAndHistoryUntouched() throws {
+        try withStore { store, defaults in
+            store.applyThemeDefaults(.windows10)
+            store.setDockPanelHeight(DockPanelHeight(clamping: 35))
+            store.setStartIcon("apple")
+            store.setRecordsAppUsage(false)
+            store.setStartMenuPreferences(StartMenuPreferences(locked: true, listFraction: 0.6))
+            defaults.set(["ja"], forKey: "AppleLanguages")
+            let config = TaskbarConfiguration(store: store, startPins: ["com.apple.Music"], taskbarPins: [])
+            let data = try config.encoded()
+            XCTAssertEqual(try TaskbarConfiguration.decode(data), config)
+            store.applyThemeDefaults(.windows11)
+            store.setLaunchAtLogin(true)
+            store.setNativeDockAutoHideDelay(2)
+            defaults.set(["existing"], forKey: "startMenuRecentBundleIDs")
+            store.applyConfiguration(try TaskbarConfiguration.decode(data))
+            XCTAssertEqual(TaskbarThemePreferences(store: store), config.preferences)
+            XCTAssertEqual(store.startMenuPreferences, config.startMenu)
+            XCTAssertEqual(store.configuredLanguage, .japanese)
+            XCTAssertFalse(store.recordsAppUsage)
+            XCTAssertTrue(store.launchAtLogin)
+            XCTAssertEqual(store.nativeDockAutoHideDelay, 2)
+            XCTAssertEqual(defaults.stringArray(forKey: "startMenuRecentBundleIDs"), ["existing"])
+            let restored = AppSettingsStore(defaults: defaults)
+            XCTAssertEqual(TaskbarThemePreferences(store: restored), config.preferences)
+            XCTAssertFalse(restored.recordsAppUsage)
+        }
+    }
+
+    func testImportWithoutPNGRemovesPreviousImageFromMemoryStorageAndExport() throws {
+        try withStore { store, defaults in
+            store.applyThemeDefaults(.recommended)
+            let value = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+            XCTAssertNil(value.startIconPNG)
+            let png = try imageData(width: 64, height: 32)
+
+            for appliesWhileStopped in [false, true] {
+                store.setStartIcon("png", png: png)
+                store.setStartIcon("apple")
+                XCTAssertEqual(store.startIconPNG, png)
+                if appliesWhileStopped {
+                    try value.applyWhileStopped(defaults: defaults)
+                } else {
+                    store.applyConfiguration(value)
+                    XCTAssertNil(store.startIconPNG)
+                }
+                let reloaded = AppSettingsStore(defaults: defaults)
+                XCTAssertNil(reloaded.startIconPNG)
+                XCTAssertEqual(reloaded.startIcon, value.preferences.startIcon)
+                let exported = try TaskbarConfiguration(
+                    store: reloaded,
+                    startPins: [],
+                    taskbarPins: []
+                ).encoded()
+                XCTAssertNil(try TaskbarConfiguration.decode(exported).startIconPNG)
+            }
+        }
+    }
+
+    func testRejectsWrongVersionRangesUnknownEnumsAndOversizedPayloadBeforeApplying() throws {
+        try withStore { store, _ in
+            store.applyThemeDefaults(.recommended)
+            let config = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: config.encoded()) as? [String: Any])
+            json["version"] = 2
+            XCTAssertThrowsError(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
+            json["version"] = 1
+            var prefs = try XCTUnwrap(json["preferences"] as? [String: Any])
+            prefs["menuScale"] = 10000
+            json["preferences"] = prefs
+            XCTAssertThrowsError(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
+            prefs["menuScale"] = 100
+            prefs["appearance"] = "unknown"
+            json["preferences"] = prefs
+            XCTAssertThrowsError(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
+            XCTAssertThrowsError(
+                try TaskbarConfiguration.decode(Data(repeating: 32, count: TaskbarConfiguration.maximumBytes + 1))
+            )
+            XCTAssertEqual(store.theme, .recommended)
+            XCTAssertEqual(store.startMenuScale, 100)
+        }
+    }
+
+    func testImportedPNGAndConflictingShortcutsAreRejected() throws {
+        try withStore { store, _ in
+            store.applyThemeDefaults(.recommended)
+            store.setStartIcon("png", png: Data("not a png".utf8))
+            XCTAssertThrowsError(try TaskbarConfiguration(store: store, startPins: [], taskbarPins: []).validate())
+        }
+        try withStore { store, _ in
+            store.setStartIcon("apps")
+            let edge = GlobalHotKeyShortcut.edgeAutoHideMode
+            store.setStartMenuShortcut(
+                StoredHotKeyShortcut(
+                    keyCode: edge.keyCode,
+                    carbonModifiers: edge.carbonModifiers,
+                    glyphs: edge.displayGlyphs
+                )
+            )
+            XCTAssertThrowsError(try TaskbarConfiguration(store: store, startPins: [], taskbarPins: []).validate()) {
+                guard case ConfigurationError.invalidShortcut = $0 else {
+                    return XCTFail("단축키 충돌 오류가 필요함: \($0)")
+                }
+            }
+        }
+    }
+
+    func testImportedShortcutKeyCodesRespectThePersistenceLimit() throws {
+        try withStore { store, defaults in
+            let config = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+            let baseline = try XCTUnwrap(JSONSerialization.jsonObject(with: config.encoded()) as? [String: Any])
+            for field in ["taskbarShortcut", "startMenuShortcut"] {
+                for code: UInt32 in [40, 0xFFFF, 0x10000, .max] {
+                    var json = baseline
+                    json[field] = [
+                        "keyCode": code,
+                        "carbonModifiers": GlobalHotKeyShortcut.edgeAutoHideMode.carbonModifiers,
+                        "glyphs": "⌥⇧⌘K",
+                    ]
+                    let data = try JSONSerialization.data(withJSONObject: json)
+                    if code <= 0xFFFF {
+                        try TaskbarConfiguration.decode(data).applyWhileStopped(defaults: defaults)
+                        let reloaded = AppSettingsStore(defaults: defaults)
+                        let shortcut =
+                            field == "taskbarShortcut" ? reloaded.edgeToggleShortcut : reloaded.startMenuShortcut
+                        XCTAssertEqual(shortcut?.keyCode, code)
+                    } else {
+                        XCTAssertThrowsError(try TaskbarConfiguration.decode(data)) {
+                            guard case ConfigurationError.invalidShortcut = $0 else {
+                                return XCTFail("저장 범위 밖 단축키 거절이 필요함: \($0)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testPresetApplicationPreservesRecordingChoiceAndResetsMenuLayout() throws {
+        try withStore { store, _ in
+            store.setRecordsAppUsage(false)
+            store.setStartMenuPreferences(StartMenuPreferences(locked: true, listFraction: 0.7))
+            store.applyThemeDefaults(.windows11)
+            XCTAssertFalse(store.recordsAppUsage)
+            XCTAssertEqual(store.startMenuPreferences, StartMenuPreferences())
+        }
+    }
+
+    /// 외부 JSON과 직접 적용 모두 원본 비트맵 대신 시작 버튼 크기의 PNG 저장.
+    func testLargePNGIsNormalizedBeforeDecodeExportAndApplication() throws {
+        try withStore { store, defaults in
+            store.applyThemeDefaults(.recommended)
+            let image = try XCTUnwrap(
+                NSBitmapImageRep(
+                    bitmapDataPlanes: nil,
+                    pixelsWide: 4096,
+                    pixelsHigh: 2048,
+                    bitsPerSample: 8,
+                    samplesPerPixel: 4,
+                    hasAlpha: true,
+                    isPlanar: false,
+                    colorSpaceName: .deviceRGB,
+                    bytesPerRow: 0,
+                    bitsPerPixel: 0
+                )
+            )
+            let original = try XCTUnwrap(image.representation(using: .png, properties: [:]))
+            store.setStartIcon("png", png: original)
+            let config = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+
+            // 내보내기 정규화를 거치지 않은 외부 JSON 재현.
+            let decoded = try TaskbarConfiguration.decode(JSONEncoder().encode(config))
+            try assertIconSize(decoded.startIconPNG, width: 256, height: 128)
+            store.applyConfiguration(decoded)
+            try assertIconSize(store.startIconPNG, width: 256, height: 128)
+
+            try config.applyWhileStopped(defaults: defaults)
+            try assertIconSize(AppSettingsStore(defaults: defaults).startIconPNG, width: 256, height: 128)
+            let exported = try JSONDecoder().decode(TaskbarConfiguration.self, from: config.encoded())
+            try assertIconSize(exported.startIconPNG, width: 256, height: 128)
+            XCTAssertEqual(try TaskbarConfiguration.decode(decoded.encoded()), decoded)
+        }
+    }
+
     func testSmallPNGPreservesEncodedBytesAcrossRepeatedNormalization() throws {
         let data = try imageData(width: 64, height: 32)
         XCTAssertEqual(try StartIconPNG.normalized(data), data)
@@ -77,7 +268,8 @@ final class TaskbarConfigurationTests: XCTestCase {
         return try XCTUnwrap(image.representation(using: type, properties: [:]))
     }
 
-    private func assertIconSize(_ data: Data, width: Int, height: Int) throws {
+    private func assertIconSize(_ data: Data?, width: Int, height: Int) throws {
+        let data = try XCTUnwrap(data)
         let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         XCTAssertEqual(image.width, width)

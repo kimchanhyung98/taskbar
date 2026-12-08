@@ -40,7 +40,7 @@ enum TaskbarDesktopScope: String, CaseIterable, Codable {
     }
 }
 
-struct StoredHotKeyShortcut: Equatable {
+struct StoredHotKeyShortcut: Equatable, Codable {
     let keyCode: UInt32
     let carbonModifiers: UInt32
     let glyphs: String
@@ -166,9 +166,12 @@ final class AppSettingsStore: ObservableObject {
     }
 
     private let defaults: UserDefaults
+    private let persistentDomainName: String?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, persistentDomainName: String? = nil) {
         self.defaults = defaults
+        self.persistentDomainName =
+            persistentDomainName ?? (defaults === UserDefaults.standard ? Bundle.main.bundleIdentifier : nil)
         Self.migrateLegacyEnabledKey(
             defaults: defaults,
             enabledKey: Keys.nativeDockAutoHideEnabled,
@@ -675,6 +678,38 @@ final class AppSettingsStore: ObservableObject {
             self.setStartMenuPreferences(StartMenuPreferences())
         }
         if let themeLayoutHandler { themeLayoutHandler(apply) } else { apply() }
+    }
+
+    /// 구성 불러오기도 테마 적용과 같은 레이아웃 트랜잭션 사용. OS 설정과 실행 상태는 보존.
+    func applyConfiguration(_ value: TaskbarConfiguration) {
+        let apply = {
+            self.isApplyingThemeLayout = true
+            defer { self.isApplyingThemeLayout = false }
+            self.restorePreferences(for: value.theme, preset: value.preferences)
+            self.setStartMenuPreferences(value.startMenu)
+            self.setStartIcon(value.preferences.startIcon, png: value.startIconPNG)
+            // 일반 아이콘 선택과 달리 구성 교체에서는 누락된 PNG도 제거.
+            if value.startIconPNG == nil {
+                self.startIconPNG = nil
+                self.defaults.removeObject(forKey: Keys.startIconPNG)
+            }
+            self.setEdgeToggleShortcut(value.taskbarShortcut)
+            self.setStartMenuShortcut(value.startMenuShortcut)
+            self.setRecordsAppUsage(value.recordsAppUsage)
+            if let language = value.language {
+                self.defaults.set(language.appleLanguagesValue, forKey: "AppleLanguages")
+            } else {
+                self.defaults.removeObject(forKey: "AppleLanguages")
+            }
+        }
+        if let themeLayoutHandler { themeLayoutHandler(apply) } else { apply() }
+    }
+
+    var configuredLanguage: AppLanguageOption? {
+        let saved = persistentDomainName.flatMap {
+            defaults.persistentDomain(forName: $0)?["AppleLanguages"] as? [String]
+        }
+        return saved?.first.map { AppLanguageOption.option(matching: $0) ?? .english }
     }
 
     private func restorePreferences(for value: TaskbarTheme, preset: TaskbarThemePreferences) {

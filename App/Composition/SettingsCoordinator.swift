@@ -45,6 +45,7 @@ final class SettingsCoordinator: ObservableObject {
     @Published private(set) var launchAtLoginState: LaunchAtLoginState
     private let store: AppSettingsStore
     private let drawerStore: DrawerStore
+    private let keptAppStore: KeptAppStore?
     private let recentAppStore: RecentAppStore?
     private let launchAtLoginService: LaunchAtLoginServicing
     private let nativeDockPreferencesService: NativeDockPreferencesServicing
@@ -134,6 +135,7 @@ final class SettingsCoordinator: ObservableObject {
     init(
         store: AppSettingsStore,
         drawerStore: DrawerStore,
+        keptAppStore: KeptAppStore? = nil,
         recentAppStore: RecentAppStore? = nil,
         launchAtLoginService: LaunchAtLoginServicing,
         nativeDockPreferencesService: NativeDockPreferencesServicing,
@@ -146,6 +148,7 @@ final class SettingsCoordinator: ObservableObject {
     ) {
         self.store = store
         self.drawerStore = drawerStore
+        self.keptAppStore = keptAppStore
         self.recentAppStore = recentAppStore
         self.launchAtLoginService = launchAtLoginService
         self.nativeDockPreferencesService = nativeDockPreferencesService
@@ -171,7 +174,37 @@ final class SettingsCoordinator: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
+    func configuration() -> TaskbarConfiguration {
+        TaskbarConfiguration(store: store, startPins: drawerStore.bundleIDs, taskbarPins: keptAppStore?.bundleIDs ?? [])
+    }
+
     func clearAppHistory() { recentAppStore?.clearHistory() }
+
+    /// 두 단축키를 먼저 확보. 등록 실패 시 이전 조합을 복구하고 저장값은 유지.
+    func importConfiguration(_ value: TaskbarConfiguration) throws {
+        let value = try value.validate()
+        guard !isChangingActivation else { throw HotKeyChangeError.registrationFailed }
+        if store.isEnabled {
+            let oldStart = store.startMenuShortcut.map(GlobalHotKeyShortcut.init(startMenu:))
+            let oldEdge = store.edgeToggleShortcut.map(GlobalHotKeyShortcut.init(stored:)) ?? .edgeAutoHideMode
+            let newEdge = value.taskbarShortcut.map(GlobalHotKeyShortcut.init(stored:)) ?? .edgeAutoHideMode
+            let newStart = value.startMenuShortcut.map(GlobalHotKeyShortcut.init(startMenu:))
+            guard startMenuHotKeyRegistrar(nil) == .registered else { throw HotKeyChangeError.registrationFailed }
+            guard hotKeyRegistrar(newEdge) == .registered else {
+                _ = startMenuHotKeyRegistrar(oldStart)
+                throw HotKeyChangeError.registrationFailed
+            }
+            guard startMenuHotKeyRegistrar(newStart) == .registered else {
+                _ = hotKeyRegistrar(oldEdge)
+                _ = startMenuHotKeyRegistrar(oldStart)
+                throw HotKeyChangeError.registrationFailed
+            }
+        }
+        endLayoutEditing()
+        store.applyConfiguration(value)
+        drawerStore.replace(with: value.pinnedStartApps)
+        keptAppStore?.replace(with: value.pinnedTaskbarApps)
+    }
 
     // MARK: Taskbar height
 
