@@ -121,6 +121,7 @@ final class GlobalHotKeyMonitor {
         guard installStatus == noErr else {
             let status = RegistrationStatus.handlerInstallFailed(installStatus)
             attemptedStatus = status
+            TaskbarDiagnostics.record(.hotKeyRegistrationFailed)
             return status
         }
 
@@ -135,6 +136,7 @@ final class GlobalHotKeyMonitor {
             backend.removeHandler()
             let status = RegistrationStatus.registrationFailed(registerStatus)
             attemptedStatus = status
+            TaskbarDiagnostics.record(.hotKeyRegistrationFailed)
             return status
         }
 

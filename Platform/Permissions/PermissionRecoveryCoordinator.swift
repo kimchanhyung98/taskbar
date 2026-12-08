@@ -152,7 +152,20 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         isDispatching = true
         defer { isDispatching = false }
         while !pendingEvents.isEmpty {
-            run(machine.handle(pendingEvents.removeFirst()))
+            let previous = machine.phase
+            let effects = machine.handle(pendingEvents.removeFirst())
+            // 상태기가 수락한 전이만 집계해 반복 표본과 이전 세대의 완료 이벤트 제외.
+            switch (previous, machine.phase) {
+            case (.running, .suspended), (.uncertain, .suspended):
+                TaskbarDiagnostics.record(.permissionLost)
+            case (.suspended, .restoringWindows):
+                TaskbarDiagnostics.record(.permissionRestored)
+            case (.relaunching, .relaunchFailed):
+                TaskbarDiagnostics.record(.permissionRelaunchFailed)
+            default:
+                break
+            }
+            run(effects)
         }
     }
 

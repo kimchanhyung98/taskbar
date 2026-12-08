@@ -450,4 +450,73 @@ final class IssueLogTests: XCTestCase {
         log.record(IssueEvent(kind: .appUnreadable), bundleID: "another", at: at)
         XCTAssertEqual(session.issueRows.count, 1)
     }
+    func testConsentChangesDiscardPendingIssuesAndPreserveOnlyFlushedHistory() throws {
+        let directory = directory()
+        let log = IssueLog(directory: directory, enabled: false, now: { self.at }, schedulesTimer: false)
+        let event = IssueEvent(kind: .phantomHealed)
+        log.record(event, bundleID: "before-consent", at: at)
+        log.flush()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+
+        log.record(event, bundleID: "before-enabling", at: at)
+        log.setEnabled(true)
+        XCTAssertTrue(log.entries().isEmpty)
+        log.record(event, bundleID: "saved", at: at)
+        log.flush()
+        let saved = try Data(contentsOf: log.fileURL)
+        log.record(event, bundleID: "pending", at: at)
+        log.setEnabled(true)
+        XCTAssertEqual(log.entries().count, 2)
+        log.setEnabled(false)
+        log.record(event, bundleID: "withdrawn", at: at)
+        log.flushClosedWindows(at: at.addingTimeInterval(IssueLog.aggregationInterval))
+        log.flush()
+        XCTAssertEqual(try Data(contentsOf: log.fileURL), saved)
+        XCTAssertTrue(log.entries().isEmpty)
+        XCTAssertTrue(log.reportLines().isEmpty)
+
+        log.record(event, bundleID: "before-reenabling", at: at)
+        log.setEnabled(true)
+        log.flush()
+        XCTAssertEqual(log.entries().map(\.bundleID), ["saved"])
+        log.record(event, bundleID: "new", at: at)
+        XCTAssertEqual(Set(log.entries().map(\.bundleID)), ["saved", "new"])
+    }
+
+    func testDiagnosticCallbackReceivesEachAllowedOccurrenceOnlyDuringConsent() {
+        var received: [TelemetryDiagnostic] = []
+        let log = IssueLog(
+            directory: directory(),
+            enabled: false,
+            now: { self.at },
+            schedulesTimer: false,
+            onDiagnostic: { received.append($0) }
+        )
+        let screen = IssueScreen(width: 1512, height: 982, scale: 2, builtIn: true)
+        let app = "private.app"
+        log.record(.appUnreadable(consecutiveReads: 3), bundleID: app, at: at)
+        log.setEnabled(true)
+        for event in [
+            IssueEvent.phantomHealed(didHeal: false), .phantomHealed(didHeal: true), .phantomHealed(didHeal: true),
+            .appUnreadable(consecutiveReads: 3), .fullscreenFlapping(toggles: 6, alreadyReported: false),
+            .windowLiftStopped(reason: .didNotApply, screen: screen),
+            .windowLiftStopped(reason: .reverted, screen: nil),
+            IssueEvent(kind: .windowLiftStopped), IssueEvent(kind: .tabFoldSplit),
+            IssueEvent(kind: .seatReleasedEarly), IssueEvent(kind: .seatCreatedBySweep),
+        ] {
+            log.record(event, bundleID: app, at: at)
+        }
+        log.setEnabled(false)
+        log.record(.appUnreadable(consecutiveReads: 3), bundleID: app, at: at)
+        log.setEnabled(true)
+        log.flush()
+        XCTAssertEqual(
+            received,
+            [
+                .phantomHealed, .phantomHealed, .appUnreadable, .fullscreenFlapping, .windowLiftDidNotApply,
+                .windowLiftReverted,
+            ]
+        )
+    }
+
 }

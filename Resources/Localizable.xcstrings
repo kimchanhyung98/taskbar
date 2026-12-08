@@ -7072,6 +7072,75 @@
           }
         }
       }
+    },
+    "Automatic problem recording is off. You can still collect and copy a diagnostic report.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic problem recording is off. You can still collect and copy a diagnostic report."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題の自動記録はオフです。診断レポートの収集とコピーは引き続き行えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 문제 기록이 꺼져 있습니다. 진단 보고서는 수집·복사할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Send counts of important problems and selected settings to PostHog. Window titles, app names, search terms, and paths are excluded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send counts of important problems and selected settings to PostHog. Window titles, app names, search terms, and paths are excluded."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重要な問題の発生回数と一部の設定を PostHog に送信します。ウインドウのタイトル、アプリ名、検索語句、パスは含まれません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문제 발생 횟수와 일부 설정을 PostHog로 보냅니다. 창 제목, 앱 이름, 검색어, 경로는 제외합니다."
+          }
+        }
+      }
+    },
+    "Share diagnostic summaries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share diagnostic summaries"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断の要約を共有"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진단 정보 공유"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
