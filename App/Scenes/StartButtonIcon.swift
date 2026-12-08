@@ -97,12 +97,14 @@ struct StartIconPicker: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Self.options, id: \.self) { key in choice(key, title: StartButtonIcon.title(for: key)) }
-                    if store.startIconPNG != nil { choice("png", title: StartButtonIcon.title(for: "png")) }
-                }.padding(3)
-            }
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 44, maximum: 44), spacing: 8)],
+                alignment: .leading,
+                spacing: 8
+            ) {
+                ForEach(Self.options, id: \.self) { key in choice(key, title: StartButtonIcon.title(for: key)) }
+                if store.startIconPNG != nil { choice("png", title: StartButtonIcon.title(for: "png")) }
+            }.padding(3)
             Button("Choose PNG…", action: choosePNG)
         }
         .alert(String(localized: "Couldn’t Open PNG"), isPresented: $error) {
