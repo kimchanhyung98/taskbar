@@ -107,7 +107,9 @@ final class SettingsCoordinator: ObservableObject {
         nativeDockStartup = nil
         nativeDockTermination = nil
         isNativeDockSessionEnding = false
-        return await startNativeDockSession()
+        let error = await startNativeDockSession()
+        if error != nil { _ = await finishNativeDockSession() }
+        return error
     }
 
     init(
@@ -442,7 +444,7 @@ final class SettingsCoordinator: ObservableObject {
 
     /// 동시 적용 요청을 직렬화하고 최신 요청만 진행 중 작업 참조를 해제.
     func applyNativeDock(recommendations: NativeDockRecommendations) async -> NativeDockApplyOutcome {
-        guard !isNativeDockSessionEnding else {
+        guard store.isEnabled, !isChangingActivation, !isNativeDockSessionEnding else {
             return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: CancellationError())
         }
         guard nativeDockPreferencesService.isAvailable else {

@@ -114,12 +114,14 @@ General의 활성화를 끄면 작업표시줄·시작 메뉴·사용 기록 감
 정지 선택은 즉시 저장하므로 복원이 실패하거나 앱을 다시 실행해도 자동으로 켜지지 않음.[^settings-store][^system-settings][^status-menu]
 
 다시 켜면 손쉬운 사용 권한을 확인하고 Dock 세션과 두 전역 단축키를 확보한 뒤 작업표시줄 시작.
-단축키 등록에 실패하면 오류를 표시하고 정지 상태 유지.
-변경 중에는 추가 활성화 요청과 설정 편집을 막고, 종료 요청은 진행 중인 변경 완료를 기다림.[^system-settings][^status-menu]
+Dock 재적용이나 단축키 등록에 실패하면 Dock 복원을 시도하고 오류와 정지 상태 유지.
+변경 중에는 추가 활성화 요청과 설정 창의 편집을 막고, 종료 요청은 진행 중인 변경 완료를 기다림.[^system-settings][^status-menu]
 
 정지 중에도 설정과 테마를 편집·저장 가능.
 단축키는 입력을 검증해 저장하되 실제 등록은 다시 켤 때 수행.
-테마 적용은 활성화 선택과 메뉴 막대 아이콘 표시를 변경하지 않음.[^settings-store][^system-settings]
+테마 적용은 활성화 선택을 유지하지만 메뉴 막대 아이콘 표시는 프리셋 기본값인 켜기로 복원.
+정지 중에는 초기 안내 다시 열기를 비활성화하고 Dock 변경 요청도 거부.
+재개가 끝나면 아직 완료하지 않은 최초 안내를 다시 확인.[^settings-store][^system-settings]
 
 ## 테마 프리셋과 기본값 복원
 
@@ -371,7 +373,7 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 | `AppSettingsStore` | 앱 설정 저장·기본값·이전 값 해석 | 잘못된 제목 폭 보정, 새 설치 숨김 기본값, 기존 사용자의 창 조정 선택 보존 |
 | `SettingsCoordinator` | 시스템 설정 적용과 비동기 결과 조정 | 로그인 쓰기 실패 시 저장값 유지, Dock 부분 실패 결과 재조회, 이전 조회 무효화 |
 | `LaunchAtLoginService` | OS별 로그인 항목 연결 | 현재 앱 경로 일치, 중복 등록 방지, 같은 앱의 중복 항목 해제 |
-| `SettingsCoordinator.applyEdgeToggleShortcut` | 단축키 검증·등록·저장 | 거부된 조합은 등록하지 않음, 등록 성공 후 저장, 복원 시 사용자 키 제거 |
+| `SettingsCoordinator.applyEdgeToggleShortcut` | 단축키 검증·등록·저장 | 거부된 조합은 등록하지 않음, 실행 중에는 등록 성공 후 저장, 정지 중에는 검증 후 등록 없이 저장, 복원 시 사용자 키 제거 |
 
 테스트는 주입한 서비스와 별도 `UserDefaults`로 위 계약 확인.[^setting-tests]
 실제 시스템 권한·단축키 충돌·Dock 재시작 확인 범위는 [개발 검증](/docs/development/verification.md) 참조.

@@ -859,6 +859,7 @@ struct SettingsWindowContent: View {
     /// 「系统 Dock 已自动隐藏」的存量用户恰好会跳过并把键写回，而存量用户正是这个入口的全部受众。
     private var welcomeGuideButton: some View {
         Button("Show Setup Guide Again") { onShowWelcomeGuide() }
+            .disabled(!store.isEnabled)
     }
 
     private func applyShortcut(_ stored: StoredHotKeyShortcut?) {

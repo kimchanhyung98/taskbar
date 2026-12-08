@@ -357,7 +357,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 런타임 시작과 Dock 세션 준비가 모두 끝나면 최초 권장 설정 안내를 판정.
     private func presentWelcomeGuideIfNeeded() {
-        guard hasStartedApp, isNativeDockSessionReady, welcomeWindow == nil, terminationTask == nil,
+        guard hasStartedApp, settingsStore.isEnabled, isNativeDockSessionReady, welcomeWindow == nil,
+            terminationTask == nil,
             settingsStore.isFirstRunThemePending || !settingsStore.hasSeenWelcome
         else { return }
 
@@ -385,6 +386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         initialTheme: TaskbarTheme? = nil,
         dockGuide: WelcomeGuideDecision.Outcome = .present
     ) {
+        guard settingsStore.isEnabled, !settingsCoordinator.isChangingActivation else { return }
         if let welcomeWindow {
             welcomeWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -444,6 +446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 走 `applyNativeDock(recommendations:)` 这个唯一写入口，四象限回读和镜像同步都是白拿的；
     /// 别在这里另起一条 defaults 写入。三条合成一次 `killall Dock`，屏幕只闪一次。
     private func applyWelcomeSelection(_ selection: WelcomeGuideSelection) {
+        guard settingsStore.isEnabled, !settingsCoordinator.isChangingActivation else { return }
         if settingsStore.isFirstRunThemePending, let theme = selection.theme,
             settingsStore.edgeToggleShortcut != nil || settingsStore.startMenuShortcut != nil,
             case .failure = settingsCoordinator.applyTheme(theme)
@@ -470,7 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !recommendations.isEmpty else { return }
 
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.settingsStore.isEnabled, !self.settingsCoordinator.isChangingActivation else { return }
             let outcome = await self.settingsCoordinator.applyNativeDock(
                 recommendations: recommendations
             )
@@ -564,6 +567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startTaskbarRuntime() {
+        displayTopologyStore.apply(DisplayIdentity.topologySnapshot())
         runningApplicationStore.start()
         startMenuHistorySubscription = settingsStore.$recentAppLimit
             .combineLatest(settingsStore.$theme, settingsStore.$showFrequentApps, settingsStore.$recordsAppUsage)
@@ -661,6 +665,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard terminationTask == nil else { throw CancellationError() }
         if enabled {
             guard cachedAccessibilityTrusted, await permissionService.queryTrust() else { throw CancellationError() }
+            if let controller = windowLiftAvoidanceController {
+                await controller.stopAndRestore()
+                guard cachedAccessibilityTrusted, terminationTask == nil, await permissionService.queryTrust() else {
+                    throw CancellationError()
+                }
+                windowLiftAvoidanceController = nil
+            }
             if let error = await settingsCoordinator.resumeNativeDockSession() { throw error }
             guard cachedAccessibilityTrusted, terminationTask == nil else {
                 _ = await settingsCoordinator.finishNativeDockSession()
@@ -687,9 +698,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
             startTaskbarRuntime()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.settingsCoordinator.waitForActivationChange()
+                self.presentWelcomeGuideIfNeeded()
+            }
         } else {
             releaseHotKey()
             closeWelcomeWindow()
+            windowLiftAvoidanceController?.beginPermissionUncertainty()
             stopTaskbarRuntime()
             let controller = windowLiftAvoidanceController
             async let dockError = settingsCoordinator.finishNativeDockSession()
@@ -893,6 +910,7 @@ extension AppDelegate: PermissionEffectHandler {
     }
 
     func unfreezeLiftSnapshots() {
+        guard settingsStore.isEnabled, !settingsCoordinator.isChangingActivation else { return }
         windowLiftAvoidanceController?.endPermissionUncertainty()
     }
 
