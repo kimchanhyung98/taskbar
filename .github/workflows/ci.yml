@@ -1,4 +1,4 @@
-# CI: main push·PR에서 Swift 포맷·현지화·디버그 스위치·단위 테스트·가용성 경고 검사.
+# CI: main push·PR에서 Swift 포맷·현지화·디버그 스위치·배포 로직·단위 테스트·가용성 경고 검사.
 # 서명·공증·배포 없음.
 #
 name: CI
@@ -37,6 +37,9 @@ jobs:
 
       - name: Debug-switch registry check
         run: python3 Scripts/check_debug_switches.py
+
+      - name: Release logic tests
+        run: python3 -m unittest discover -s Scripts/tests -p 'test_release_*.py'
 
       - name: Unit tests
         env:

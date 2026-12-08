@@ -95,7 +95,7 @@ npm 패키지는 앱 런타임에 포함하지 않음.[^commands]
 
 | 항목 | 현재 값 |
 |---|---|
-| 버전·빌드 | `0.19.0` / `60` |
+| 버전·빌드 | `1.0.0-beta.1` / `62` |
 | Info.plist | `Resources/Info.plist`, 자동 생성 비활성화 |
 | 개발 언어 | `en` |
 | 실행 파일 | `$(EXECUTABLE_NAME)` |
@@ -185,41 +185,41 @@ Debug 설정창에서 여는 개발 콘솔 `App/Scenes/ContentView.swift`는 문
 
 Debug와 Release는 별도 번들 ID 사용. 앱 실행·설치는 컴파일 검사와 구분하며, 실행 중인 설치본과 사용자의 설정·권한을 보호해야 함.[^policy]
 
-## 기존 패키징 스크립트의 계약
+## 패키징 스크립트의 계약
 
-taskbar의 릴리스 방식은 미정.
-아래는 현재 패키징 스크립트의 동작 설명. 앱·프로젝트 이름은 Taskbar로 변경했으며, 다운로드 서버와 배포 산출물 규칙은 별도 배포 준비 작업 대상.[^policy][^packaging]
+공개 배포 자동화와 Apple·GitHub 사전 조건은 [배포](/docs/development/release.md) 참조.
+기본 로컬 패키징과 공개 서명·공증을 구분.[^packaging]
 
 | 스크립트 | 입력·출력·영향 |
 |---|---|
-| `package_release.sh` | Developer ID·공증 프로필·Sparkle 서명 키 필요, 서명·공증한 zip·dmg와 검증 정보 생성 |
-| `install_local_release.sh` | Release universal 빌드·서명 후 `/Applications/Taskbar.app` 교체, 실행 중 대상 프로세스 종료 |
-| `verify_release_hashes.sh VERSION` | 로컬 `dist`와 `.app`·`.cn` 다운로드 서버의 파일 해시 비교, 실제 네트워크 요청 |
-| `lib/release_binary.sh` | 배포 바이너리 strip과 두 아키텍처·coverage·심볼 검사 |
+| `package_release.sh [--notarize] [출력 디렉터리]` | 기본은 ad hoc 로컬 ZIP·DMG·dSYM ZIP·SHA-256 생성. `--notarize`는 명시한 Developer ID·공증 프로필 필요 |
+| `install_local_release.sh [설치 디렉터리]` | 기본 `/Applications`에 Release 앱 설치. 다른 앱·심볼릭 링크·실행 중인 대상 앱이면 중단 |
+| `verify_release_hashes.sh VERSION [디렉터리]` | 지정한 버전의 로컬 ZIP·DMG·dSYM 세 파일을 해시 목록과 비교. 네트워크 요청 없음 |
+| `lib/release_binary.sh` | 바이너리 strip, 두 아키텍처·coverage·심볼, Sparkle 내부부터 앱까지 서명·권한 검사 |
 
 패키징 단계:
 
-1. 서명 인증서·공증 프로필·프로젝트 설정 사전 확인.
+1. `TASKBAR_RELEASE_VERSION`과 `TASKBAR_RELEASE_BUILD`를 함께 지정하면 해당 버전·양의 빌드 번호 사용. 생략하면 프로젝트 설정 사용.
 2. 현지화·디버그 스위치·단위 테스트·가용성 검사.
 3. `ARCHS="x86_64 arm64"`, `ONLY_ACTIVE_ARCH=NO`, `CLANG_COVERAGE_MAPPING=NO`로 Release 빌드.
-4. 임시 배포 사본 구성 및 GPL 라이선스 포함.
-5. 주 실행 파일의 디버그·로컬·Swift 심볼 strip.
-6. 두 아키텍처와 coverage 계측 부재 확인.
-7. 비샌드박스용 Sparkle 구성에서 XPCServices 제거.
-8. Sparkle Updater·Autoupdate부터 framework·앱 순서로 서명.
-9. 앱에 hardened runtime·timestamp·Apple Events entitlement 적용.
-10. 앱 공증 완료 후 staple·서명·권한·버전·업데이트 설정 확인.
-11. DMG 작성·서명·공증·staple.
-12. 최종 산출물·해시·업데이트 서명 생성.
+4. 임시 사본에서 심볼 제거 후 Sparkle Updater·Autoupdate → framework → 앱 순서로 서명.
+5. 앱과 framework의 Team ID 일치, hardened runtime과 Apple Events entitlement 확인.
+6. 두 아키텍처·coverage 계측 부재·심볼·버전·번들 식별자·LICENSE·TRADEMARK 원문·dSYM UUID 확인.
+7. `--notarize`일 때 앱 공증·staple 후 ZIP 검증, DMG 공증·staple·Gatekeeper 검사.
+8. 최종 ZIP·DMG·dSYM ZIP의 해시 목록 생성. 모든 결과 준비 뒤 출력 디렉터리에 추가.[^packaging]
 
-스크립트는 임시 staging 결과의 검증 후 배포 디렉토리 반영.[^packaging]
-공증 프로필 기본값은 `tungsten-edge-notary`.
-인증서·공증 자격·업데이트 개인키는 저장소 문서에서 복구할 수 없는 외부 입력.[^packaging]
-현재 공개키가 있어도 같은 키로 서명할 개인키를 재생성할 수 없음.
-실제 배포에는 별도 운영 결정과 자격 구성이 필요한 상태.[^policy]
+`TASKBAR_SIGNING_IDENTITY`가 없으면 ad hoc 서명 사용.
+공증에는 Developer ID Application 이름과 `TASKBAR_NOTARY_PROFILE`이 필요하며 기본 인증서·공증 프로필을 가정하지 않음.
+Sparkle 배포 패키지는 `--notarize`, 기존 키체인 계정 `TASKBAR_SPARKLE_ACCOUNT`, HTTPS 주소 `TASKBAR_SPARKLE_FEED_URL`을 함께 지정.
+서명 전에 번들에 피드와 공개키를 넣고, 최종 ZIP의 업데이트 서명과 `.release.json`을 생성.
+선택적인 `TASKBAR_SPARKLE_PRIVATE_KEY_FILE`은 지정한 계정과 같은 키인지 검사.[^packaging]
+
+기존 산출물은 덮어쓰지 않으며 같은 버전 파일이 있으면 다른 출력 디렉터리가 필요.
+로컬 설치도 대상 앱을 강제 종료하지 않으며, 검증한 임시 사본을 같은 볼륨에서 교체.
+개인키·인증서·공증 자격은 저장소 문서에서 복구할 수 없는 외부 입력.[^packaging]
 
 태그·릴리스 전 버전 제안과 오너의 명시적 승인 필수.[^policy]
-문서·컴파일 검증을 이유로 설치·패키징·업로드 스크립트를 자동 실행하지 않는 절차.
+컴파일 검사, 로컬 패키징, 실제 Developer ID 서명·공증·공개 다운로드·업데이트 설치를 각각 구분.
 
 [^project]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj), [앱 스킴](/Taskbar.xcodeproj/xcshareddata/xcschemes/Taskbar.xcscheme).
 [^package]: [SPM 잠금](/Taskbar.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved), [npm 명세](/package.json), [npm 잠금](/package-lock.json).

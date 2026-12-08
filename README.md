@@ -169,19 +169,25 @@ Taskbar의 소스와 지원은 독립 저장소에서 관리합니다.
 
 ## 개발
 
-**빌드·실행**: 실행 중인 인스턴스를 종료한 뒤 Debug 빌드와 재실행 수행.
+**빌드·실행**: `make run`으로 같은 경로의 개발 앱을 정상 종료한 뒤 Debug 빌드·재실행.
+설치된 Release 앱이 실행 중이면 개발 앱을 열지 않음.
+`TASKBAR_SIGNING_IDENTITY`를 지정하거나 유일한 유효 서명 ID를 사용. 인증서가 없으면 경고 후 ad hoc 서명.
+자동 구성 파일 `~/.config/taskbar/settings.json`이 없으면 선택한 테마의 기본값 복원.
+파일이 있으면 자동 구성을 우선하며 잘못된 파일 때문에 기존 설정을 초기화하지 않음.
 
 ```sh
-./Scripts/build_and_run.sh          # 빌드·실행
+make run                          # 빌드·실행
 ./Scripts/build_and_run.sh --lab    # WindowLab 진단 CLI
 ```
 
 **검사**: CI는 `main` push·PR에서 Python 검사와 XCTest를 개별 단계로 실행.
-로컬에서는 `make check`로 현지화·디버그 스위치 검사, XCTest와 macOS 가용성 경고 검사 실행.
+로컬에서는 `make check`로 현지화·디버그 스위치·배포 도구 검사, XCTest와 macOS 가용성 경고 검사 실행.
 
 ```sh
 make check
 ```
+
+로컬 패키징과 공개 배포 절차는 [배포 문서](/docs/development/release.md) 참조.
 
 **코드 구성**: 주요 코드를 다음 네 영역으로 구분.
 
