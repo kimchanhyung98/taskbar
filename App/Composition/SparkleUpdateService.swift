@@ -31,6 +31,12 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
 
     private var controller: SPUStandardUpdaterController?
     private var canCheckObservation: NSKeyValueObservation?
+    private let channelPreferences: UpdateChannelPreferences
+
+    init(defaults: UserDefaults = .standard) {
+        channelPreferences = UpdateChannelPreferences(defaults: defaults)
+        super.init()
+    }
 
     /// 이번 실행에서 전면 안내한 버전. 디스크에 저장하지 않으므로 앱 재실행 시 다시 안내 가능.
     private var announcedVersion: String?
@@ -53,6 +59,19 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
     var automaticallyDownloadsUpdates: Bool {
         get { controller?.updater.automaticallyDownloadsUpdates ?? false }
         set { controller?.updater.automaticallyDownloadsUpdates = newValue }
+    }
+
+    /// 새 확인부터 채널 선택을 적용. 이미 받은 업데이트의 다운로드·설치는 취소하지 않음.
+    var receivesBetaUpdates: Bool {
+        get { channelPreferences.receivesBetaUpdates }
+        set {
+            guard newValue != receivesBetaUpdates else { return }
+            objectWillChange.send()
+            channelPreferences.receivesBetaUpdates = newValue
+            if let updater = controller?.updater, updater.automaticallyChecksForUpdates {
+                updater.resetUpdateCycle()
+            }
+        }
     }
 
     /// Sparkle의 구체 타입을 노출하지 않고 코디네이터에 상태 변경만 전달.
@@ -133,6 +152,10 @@ extension SparkleUpdateService: SPUStandardUserDriverDelegate {
 }
 
 extension SparkleUpdateService: SPUUpdaterDelegate {
+    func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        channelPreferences.allowedChannels
+    }
+
     /// 이미 안내한 버전의 자동 확인만 오류로 중단해 UI 없이 세션 종료와 다음 예약 확인을 허용.
     /// 업데이트 없음 콜백과 다른 경로이므로 메뉴 배지는 유지하며 사용자 확인은 계속 진행.
     func updater(

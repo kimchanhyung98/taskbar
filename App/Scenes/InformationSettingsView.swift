@@ -34,6 +34,17 @@ struct InformationSettingsPane: View {
                         set: { coordinator.automaticallyDownloadsUpdates = $0 }
                     )
                 ).disabled(!coordinator.isUpdaterAvailable || !coordinator.automaticallyChecksForUpdates)
+                SettingsToggle(
+                    title: String(localized: "Receive beta updates"),
+                    help: String(
+                        localized:
+                            "Applies to new update checks. Updates already found or downloaded may still be installed."
+                    ),
+                    isOn: Binding(
+                        get: { coordinator.receivesBetaUpdates },
+                        set: { coordinator.receivesBetaUpdates = $0 }
+                    )
+                ).disabled(!coordinator.isUpdaterAvailable)
                 HStack {
                     if let version = coordinator.pendingUpdateVersion { Text(version).foregroundStyle(.secondary) }
                     Spacer()

@@ -1,5 +1,23 @@
 import Foundation
 
+/// 베타 참여 선택은 테마·일반 구성 초기화와 분리해서 보관.
+final class UpdateChannelPreferences {
+    private let defaults: UserDefaults
+    private let key = "io.github.kimchanhyung98.taskbar.receivesBetaUpdates"
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    var receivesBetaUpdates: Bool {
+        get { DefaultsValueParsing.strictBooleanValue(defaults.object(forKey: key)) ?? false }
+        set { defaults.set(newValue, forKey: key) }
+    }
+
+    /// 정식 채널은 Sparkle이 항상 포함하며 beta만 명시적으로 허용.
+    var allowedChannels: Set<String> { receivesBetaUpdates ? ["beta"] : [] }
+}
+
 /// 배포 번들에 담긴 HTTPS 피드와 Ed25519 공개키가 모두 있을 때만 업데이트 허용.
 enum UpdateFeedConfiguration {
     /// Info.plist에서 유효한 HTTPS 피드 주소와 Base64로 인코딩한 32바이트 키를 함께 확인.

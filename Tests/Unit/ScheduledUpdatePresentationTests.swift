@@ -2,6 +2,39 @@ import XCTest
 
 final class ScheduledUpdatePresentationTests: XCTestCase {
 
+    func testBetaChannelRequiresExplicitChoiceAndRestoresItAcrossInstances() throws {
+        let suite = "UpdateChannelTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UpdateChannelPreferences(defaults: defaults)
+
+        XCTAssertFalse(preferences.receivesBetaUpdates)
+        XCTAssertTrue(preferences.allowedChannels.isEmpty)
+        XCTAssertNil(defaults.persistentDomain(forName: suite))
+
+        preferences.receivesBetaUpdates = true
+        let restored = UpdateChannelPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        XCTAssertTrue(restored.receivesBetaUpdates)
+        XCTAssertEqual(restored.allowedChannels, ["beta"])
+
+        restored.receivesBetaUpdates = false
+        let disabled = UpdateChannelPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        XCTAssertFalse(disabled.receivesBetaUpdates)
+        XCTAssertTrue(disabled.allowedChannels.isEmpty)
+    }
+
+    func testInvalidBetaPreferenceDoesNotOptIntoPrereleases() throws {
+        let suite = "UpdateChannelTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UpdateChannelPreferences(defaults: defaults)
+        for value: Any in ["true", 1, [true]] {
+            defaults.set(value, forKey: "io.github.kimchanhyung98.taskbar.receivesBetaUpdates")
+            XCTAssertFalse(preferences.receivesBetaUpdates)
+            XCTAssertTrue(preferences.allowedChannels.isEmpty)
+        }
+    }
+
     func testUpdaterRequiresPackagedHTTPSFeedAndEd25519PublicKey() {
         let feed = "https://updates.example.org/appcast.xml"
         let key = Data(repeating: 0x2A, count: 32).base64EncodedString()

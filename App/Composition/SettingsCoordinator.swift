@@ -23,6 +23,7 @@ protocol UpdateControlling: AnyObject {
     var isPendingUpdateReadyToInstall: Bool { get }
     var automaticallyChecksForUpdates: Bool { get set }
     var automaticallyDownloadsUpdates: Bool { get set }
+    var receivesBetaUpdates: Bool { get set }
     func checkForUpdates()
     var changes: AnyPublisher<Void, Never> { get }
 }
@@ -544,6 +545,7 @@ final class SettingsCoordinator: ObservableObject {
     }
 
     func checkForUpdates() {
+        guard canCheckForUpdates else { return }
         updateService.checkForUpdates()
     }
 
@@ -575,6 +577,14 @@ final class SettingsCoordinator: ObservableObject {
             // 계산 속성은 자동 발행하지 않으므로 실제 설정 변경과 함께 체크 표시 갱신 요청.
             objectWillChange.send()
             updateService.automaticallyChecksForUpdates = newValue
+        }
+    }
+
+    var receivesBetaUpdates: Bool {
+        get { updateService.receivesBetaUpdates }
+        set {
+            objectWillChange.send()
+            updateService.receivesBetaUpdates = newValue
         }
     }
 
