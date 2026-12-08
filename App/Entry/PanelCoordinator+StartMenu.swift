@@ -95,6 +95,7 @@ extension PanelCoordinator {
             taskbarPins: keptAppStore,
             settings: settingsStore,
             search: StartMenuSearch(),
+            frequentAppIDs: recentAppStore.frequentAppIDs(),
             onOpen: { [weak self] in self?.openStartMenuApp($0) },
             onClose: dismiss
         )
@@ -122,7 +123,9 @@ extension PanelCoordinator {
         return StartMenuInteraction.frame(
             bar: bar.frame,
             visibleScreen: screen.visibleFrame,
-            alignment: settingsStore.taskbarAlignment
+            theme: settingsStore.theme,
+            alignment: settingsStore.taskbarAlignment,
+            scalePercent: settingsStore.startMenuScale
         )
     }
 

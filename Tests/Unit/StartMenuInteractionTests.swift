@@ -1,9 +1,221 @@
 import AppKit
 import SwiftUI
+import Vision
 import XCTest
 
 @MainActor
 final class StartMenuInteractionTests: XCTestCase {
+    func testRecentHeadingAppearsOnlyInTheRecentPane() throws {
+        for theme in [TaskbarTheme.recommended, .windows11] {
+            let (window, host) = makeMenuHost(theme: theme, recentIDs: ["com.apple.finder"])
+            defer { window.close() }
+            let text = try renderedText(host)
+            XCTAssertTrue(text.contains("pinned apps"), "실제 화면 렌더 확인: \(text)")
+            XCTAssertEqual(text.filter { $0 == "recent apps" }.count, 1, "\(theme): \(text)")
+        }
+    }
+
+    func testKeyboardCanOpenAndLeaveWindows11Catalog() throws {
+        let (window, host) = makeMenuHost(theme: .windows11)
+        defer { window.close() }
+        _ = try renderedText(host)
+        func field(in view: NSView) -> StartMenuSearchField.Field? {
+            if let field = view as? StartMenuSearchField.Field { return field }
+            return view.subviews.lazy.compactMap { field(in: $0) }.first
+        }
+        let search = try XCTUnwrap(field(in: host))
+        let delegate = try XCTUnwrap(search.delegate as? StartMenuSearchField.Coordinator)
+        let editor = NSTextView()
+        for shouldShowCatalog in [true, false] {
+            XCTAssertTrue(delegate.control(search, textView: editor, doCommandBy: #selector(NSResponder.insertTab(_:))))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            XCTAssertTrue(
+                delegate.control(search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+            )
+            let text = try renderedText(host)
+            XCTAssertEqual(text.contains("back"), shouldShowCatalog, "\(text)")
+            XCTAssertFalse(text.contains("recent apps"), "기록이 없으면 최근 영역은 접힌 상태 유지: \(text)")
+        }
+    }
+
+    private func renderedText(_ host: NSView) throws -> [String] {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        request.recognitionLevel = .accurate
+        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
+        return request.results?.compactMap { $0.topCandidates(1).first?.string.lowercased() } ?? []
+    }
+
+    private func makeMenuHost(
+        theme: TaskbarTheme,
+        recentIDs: [String] = [],
+        onOpen: @escaping (StartMenuApp) -> Void = { _ in }
+    ) -> (NSWindow, NSHostingView<StartMenuView>) {
+        let suite = "StartMenuRenderingTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(theme.rawValue, forKey: TaskbarIdentity.releaseID + ".startMenuStyle")
+        let settings = AppSettingsStore(defaults: defaults)
+        let recent = RecentAppStore(defaults: defaults)
+        for id in recentIDs.reversed() { recent.record(id) }
+        let host = NSHostingView(
+            rootView: StartMenuView(
+                catalog: StartMenuCatalog(directories: []),
+                recent: recent,
+                pins: DrawerStore(defaults: defaults) { nil },
+                taskbarPins: KeptAppStore(defaults: defaults),
+                settings: settings,
+                search: StartMenuSearch(),
+                frequentAppIDs: [],
+                onOpen: onOpen,
+                onClose: {}
+            )
+        )
+        let window = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 650),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: 640, height: 650)
+        window.orderBack(nil)
+        return (window, host)
+    }
+
+    func testThemesPlaceMenuAtCenterOrLeftAboveBarOnSecondaryScreen() {
+        let screen = CGRect(x: -1440, y: 80, width: 1440, height: 880)
+        let bar = CGRect(x: -1440, y: 80, width: 1440, height: 30)
+        XCTAssertEqual(
+            StartMenuInteraction.frame(
+                bar: bar,
+                visibleScreen: screen,
+                theme: .windows11,
+                alignment: .center,
+                scalePercent: 100
+            ),
+            CGRect(x: -1020, y: 110, width: 600, height: 650)
+        )
+        XCTAssertEqual(
+            StartMenuInteraction.frame(
+                bar: bar,
+                visibleScreen: screen,
+                theme: .windows10,
+                alignment: .left,
+                scalePercent: 100
+            ),
+            CGRect(x: -1440, y: 110, width: 640, height: 650)
+        )
+    }
+
+    func testAlignmentChangesMenuOriginWithoutChangingThemeWidth() {
+        let bar = CGRect(x: 0, y: 0, width: 1440, height: 40)
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        for theme in TaskbarTheme.allCases {
+            let left = StartMenuInteraction.frame(
+                bar: bar,
+                visibleScreen: screen,
+                theme: theme,
+                alignment: .left,
+                scalePercent: 100
+            )
+            let center = StartMenuInteraction.frame(
+                bar: bar,
+                visibleScreen: screen,
+                theme: theme,
+                alignment: .center,
+                scalePercent: 100
+            )
+            XCTAssertEqual(left.minX, bar.minX)
+            XCTAssertEqual(center.midX, bar.midX)
+            XCTAssertEqual(left.size, center.size)
+        }
+    }
+
+    func testCenteredMenuKeepsTaskbarAlignmentWithDockOnEitherSide() {
+        let bar = CGRect(x: -1440, y: 80, width: 1440, height: 40)
+        for visibleX in [bar.minX, bar.minX + 80] {
+            let visible = CGRect(x: visibleX, y: bar.minY, width: 1360, height: 800)
+            let frame = StartMenuInteraction.frame(
+                bar: bar,
+                visibleScreen: visible,
+                theme: .windows11,
+                alignment: .center,
+                scalePercent: 100
+            )
+            XCTAssertEqual(frame.midX, bar.midX)
+            XCTAssertTrue(visible.contains(frame))
+        }
+
+        let partial = CGRect(x: -800, y: bar.minY, width: 800, height: 800)
+        let clamped = StartMenuInteraction.frame(
+            bar: bar,
+            visibleScreen: partial,
+            theme: .windows11,
+            alignment: .center,
+            scalePercent: 100
+        )
+        XCTAssertEqual(clamped.minX, partial.minX)
+        XCTAssertTrue(partial.contains(clamped))
+    }
+
+    func testScaledFrameFitsSmallScreenAndExcludesMenuBar() {
+        let screen = CGRect(x: 225, y: -500, width: 535, height: 470)
+        let bar = CGRect(x: 200, y: -500, width: 560, height: 48)
+        for theme in TaskbarTheme.allCases {
+            XCTAssertEqual(
+                StartMenuInteraction.frame(
+                    bar: bar,
+                    visibleScreen: screen,
+                    theme: theme,
+                    alignment: .center,
+                    scalePercent: 150
+                ),
+                CGRect(x: 225, y: -452, width: 535, height: 422)
+            )
+        }
+    }
+
+    func testSeventyPercentScaleUsesEachStylesBaseWidth() {
+        let bar = CGRect(x: 0, y: 0, width: 1000, height: 24)
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        for (theme, width) in [(TaskbarTheme.recommended, 448.0), (.windows10, 448.0), (.windows11, 420.0)] {
+            let result = StartMenuInteraction.frame(
+                bar: bar,
+                visibleScreen: screen,
+                theme: theme,
+                alignment: .center,
+                scalePercent: 70
+            )
+            XCTAssertEqual(result.width, width, accuracy: 0.001)
+            XCTAssertEqual(result.height, 455, accuracy: 0.001)
+        }
+    }
+
+    func testStartButtonHitTracksTheActualHostWhenItsGroupMoves() {
+        let frame = CGRect(x: -400, y: 0, width: 900, height: 40)
+        let bar = NSPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let other = NSPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = MenuHostNSView(frame: CGRect(x: 320, y: 0, width: 40, height: 40))
+        bar.contentView?.addSubview(host)
+        let centered = CGPoint(x: 340, y: 20)
+        let leading = CGPoint(x: 20, y: 20)
+        XCTAssertTrue(host.containsWindowPoint(centered, in: bar))
+        XCTAssertFalse(host.containsWindowPoint(leading, in: bar))
+        XCTAssertFalse(host.containsWindowPoint(centered, in: other))
+        host.setFrameOrigin(.zero)
+        XCTAssertFalse(host.containsWindowPoint(centered, in: bar))
+        XCTAssertTrue(host.containsWindowPoint(leading, in: bar))
+        host.removeFromSuperview()
+        XCTAssertFalse(host.containsWindowPoint(leading, in: bar))
+    }
+
     func testPrimaryClickOnStartButtonGoesThroughItsToggle() {
         XCTAssertFalse(StartMenuInteraction.closesOnClick(insideMenu: false, onStartButton: true, primaryClick: true))
         XCTAssertTrue(StartMenuInteraction.closesOnClick(insideMenu: false, onStartButton: true, primaryClick: false))
@@ -327,7 +539,10 @@ final class StartMenuInteractionTests: XCTestCase {
     func testNarrowBarDoesNotRestrictMenuWidth() {
         let frame = StartMenuInteraction.frame(
             bar: CGRect(x: 500, y: 0, width: 150, height: 50),
-            visibleScreen: CGRect(x: 0, y: 0, width: 1200, height: 800)
+            visibleScreen: CGRect(x: 0, y: 0, width: 1200, height: 800),
+            theme: .recommended,
+            alignment: .left,
+            scalePercent: 100
         )
         XCTAssertEqual(frame, CGRect(x: 500, y: 50, width: 640, height: 650))
     }
@@ -335,12 +550,18 @@ final class StartMenuInteractionTests: XCTestCase {
     func testFrameFitsSecondaryAndSmallScreens() {
         let secondary = StartMenuInteraction.frame(
             bar: CGRect(x: -200, y: 80, width: 150, height: 40),
-            visibleScreen: CGRect(x: -1440, y: 80, width: 1440, height: 880)
+            visibleScreen: CGRect(x: -1440, y: 80, width: 1440, height: 880),
+            theme: .recommended,
+            alignment: .left,
+            scalePercent: 100
         )
         XCTAssertEqual(secondary, CGRect(x: -640, y: 120, width: 640, height: 650))
         let small = StartMenuInteraction.frame(
             bar: CGRect(x: 100, y: 0, width: 150, height: 50),
-            visibleScreen: CGRect(x: 0, y: 0, width: 500, height: 400)
+            visibleScreen: CGRect(x: 0, y: 0, width: 500, height: 400),
+            theme: .recommended,
+            alignment: .left,
+            scalePercent: 100
         )
         XCTAssertEqual(small, CGRect(x: 0, y: 50, width: 500, height: 350))
     }

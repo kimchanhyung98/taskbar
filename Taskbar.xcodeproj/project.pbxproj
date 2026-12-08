@@ -442,6 +442,8 @@
 		6C4CB76557594966BB247D11 /* WindowPreviewPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08E27ABAEB3D510E8BA1F70A /* WindowPreviewPanel.swift */; };
 		B126855143475BC78F9DDB08 /* WindowPreviewCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20226D3827545E048CA7E5D6 /* WindowPreviewCapture.swift */; };
 		A3B497077DE05B95807F9158 /* WindowPreviewCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20226D3827545E048CA7E5D6 /* WindowPreviewCapture.swift */; };
+		6152588A49672E6051B6264E /* StartMenuPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */; };
+		FBA446D785A9A87EDA614C8B /* StartMenuPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -737,6 +739,7 @@
 		E7A40B76510B5AC8BF3F9AB3 /* WindowPreviewPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPreviewPanelTests.swift; sourceTree = "<group>"; };
 		D9298650B7BA5E6EBE70073F /* WindowPreviewSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPreviewSessionTests.swift; sourceTree = "<group>"; };
 		0ED1DF48CD145C058F5E1193 /* WindowPreviewCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPreviewCaptureTests.swift; sourceTree = "<group>"; };
+		3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StartMenuPreferences.swift; path = "Core/Support/StartMenuPreferences.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -848,6 +851,7 @@
 				F30000000000000000008010 /* TaskbarTheme.swift */,
 				8AEEB4F5A1B2799E35AFD8BD /* SystemArrowCursor.swift */,
 				DFBDD8FA24FC5400BCE7B832 /* WindowPreviewSession.swift */,
+				3BF1F981893E7591649CDE66 /* StartMenuPreferences.swift */,
 			);
 			path = Composition;
 			sourceTree = "<group>";
@@ -1591,6 +1595,7 @@
 					C52054D56EA45CE197E26CB2 /* WindowPreviewPanel.swift in Sources */,
 					7D64B48409755980B611298A /* WindowPreviewSession.swift in Sources */,
 				B126855143475BC78F9DDB08 /* WindowPreviewCapture.swift in Sources */,
+				FBA446D785A9A87EDA614C8B /* StartMenuPreferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1871,6 +1876,7 @@
 				5F636D6096665B46A4E021F9 /* WindowPreviewCaptureTests.swift in Sources */,
 					A3B497077DE05B95807F9158 /* WindowPreviewCapture.swift in Sources */,
 					6C4CB76557594966BB247D11 /* WindowPreviewPanel.swift in Sources */,
+				6152588A49672E6051B6264E /* StartMenuPreferences.swift in Sources */,
 				);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

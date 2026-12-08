@@ -109,6 +109,7 @@ struct SettingsWindowContent: View {
                         Text("Taskbar")
                     }
                     Section {
+                        startMenuLayoutControls
                         showRecentAppsToggle.toggleStyle(.switch)
                         recentAppLimitPicker
                         recordAppUsageToggle.toggleStyle(.switch)
@@ -165,6 +166,8 @@ struct SettingsWindowContent: View {
                 }
                 settingsSection("Start Menu") {
                     settingsGroup {
+                        startMenuLayoutControls.padding(.vertical, 8)
+                        Divider().opacity(0.5)
                         showRecentAppsToggle
                             .toggleStyle(.switch)
                             .controlSize(.small)
@@ -691,6 +694,62 @@ struct SettingsWindowContent: View {
     /// macOS's Auto switches by time of day, this one follows whatever macOS is showing.
     private var appearanceCards: some View {
         AppearanceModeCards(selection: store.appearanceMode, onSelect: store.setAppearanceMode)
+    }
+
+    @ViewBuilder
+    private var startMenuLayoutControls: some View {
+        IntegerSettingRow(
+            title: String(localized: "Start menu scale"),
+            value: store.startMenuScale,
+            bounds: 70...150,
+            unit: "%",
+            set: store.setStartMenuScale
+        )
+        IntegerSettingRow(
+            title: String(localized: "Start menu font size"),
+            value: store.startMenuFontSize,
+            bounds: 10...18,
+            unit: "pt",
+            set: store.setStartMenuFontSize
+        )
+        IntegerSettingRow(
+            title: String(localized: "Pinned columns"),
+            value: store.startMenuColumns,
+            bounds: 3...6,
+            set: store.setStartMenuColumns
+        )
+        Toggle("Lock Section Sizes", isOn: startMenuPreference(\.locked))
+            .help(String(localized: "Turn off to resize Start menu sections by dragging their dividers."))
+        Button("Reset Section Sizes") {
+            var value = store.startMenuPreferences
+            value.listFraction = 0.4
+            value.pinsFraction = 0.65
+            store.setStartMenuPreferences(value)
+        }.disabled(store.startMenuPreferences.listFraction == 0.4 && store.startMenuPreferences.pinsFraction == 0.65)
+        Toggle("Show pinned apps", isOn: startMenuPreference(\.showsPins))
+        Toggle("Show all apps", isOn: startMenuPreference(\.showsAllApps))
+        if store.theme == .windows11 {
+            Picker("All Apps View", selection: startMenuPreference(\.catalogView)) {
+                ForEach(StartMenuCatalogView.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }.disabled(!store.startMenuPreferences.showsAllApps)
+        }
+        if store.theme == .windows10 {
+            Toggle(
+                "Show frequently used apps",
+                isOn: binding(get: { store.showFrequentApps }, set: store.setShowFrequentApps)
+            )
+        }
+    }
+
+    private func startMenuPreference<Value>(_ path: WritableKeyPath<StartMenuPreferences, Value>) -> Binding<Value> {
+        Binding(
+            get: { store.startMenuPreferences[keyPath: path] },
+            set: { value in
+                var preferences = store.startMenuPreferences
+                preferences[keyPath: path] = value
+                store.setStartMenuPreferences(preferences)
+            }
+        )
     }
 
     private var showRecentAppsToggle: some View {

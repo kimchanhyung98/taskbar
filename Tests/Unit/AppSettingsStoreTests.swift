@@ -1943,6 +1943,101 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(ungrouped.generalWindowLiftEnabled)
     }
 
+    func testStoredMenuScaleRejectsInvalidTypesAndClampsHugeNumericValues() {
+        let defaults = makeDefaults()
+        let key = "io.github.kimchanhyung98.taskbar.startMenuScale"
+        for invalid: Any in [true, "90", Double.infinity] {
+            defaults.set(invalid, forKey: key)
+            XCTAssertEqual(AppSettingsStore(defaults: defaults).startMenuScale, 100)
+        }
+        defaults.set(Double.greatestFiniteMagnitude, forKey: key)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).startMenuScale, 150)
+    }
+
+    func testUnknownDesktopScopeAndMenuStyleUseDefaultsAndPreserveStoredValues() {
+        let defaults = makeDefaults()
+        let scopeKey = "io.github.kimchanhyung98.taskbar.taskbarDesktopScope"
+        let styleKey = "io.github.kimchanhyung98.taskbar.startMenuStyle"
+        defaults.set("futureScope", forKey: scopeKey)
+        defaults.set("futureStyle", forKey: styleKey)
+
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.taskbarDesktopScope, .allDesktops)
+        XCTAssertEqual(store.theme, .windows11)
+        XCTAssertEqual(defaults.string(forKey: scopeKey), "futureScope")
+        XCTAssertEqual(defaults.string(forKey: styleKey), "futureStyle")
+    }
+
+    func testStartMenuSizingAndVisibilitySurviveRestart() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.startMenuScale, 100)
+        XCTAssertEqual(store.startMenuFontSize, 13)
+        XCTAssertEqual(store.startMenuColumns, 5)
+        store.setStartMenuScale(151)
+        store.setStartMenuFontSize(5)
+        store.setStartMenuColumns(0)
+        var preferences = store.startMenuPreferences
+        preferences.showsPins = false
+        preferences.showsAllApps = false
+        preferences.catalogView = .grid
+        store.setStartMenuPreferences(preferences)
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.startMenuScale, 150)
+        XCTAssertEqual(reloaded.startMenuFontSize, 10)
+        XCTAssertEqual(reloaded.startMenuColumns, 3)
+        XCTAssertEqual(reloaded.startMenuPreferences, preferences)
+    }
+
+    func testStoredMenuStylesKeepTheirFrequentAppHistoryChoice() {
+        for theme in TaskbarTheme.allCases {
+            for recentIsVisible in [false, true] {
+                let defaults = makeDefaults()
+                let prefix = TaskbarIdentity.releaseID + "."
+                defaults.set(theme.rawValue, forKey: prefix + "startMenuStyle")
+                defaults.set(recentIsVisible, forKey: prefix + "showRecentApps")
+                let store = AppSettingsStore(defaults: defaults)
+                XCTAssertEqual(store.theme, theme)
+                XCTAssertEqual(store.showFrequentApps, theme == .windows10 && recentIsVisible)
+                store.setShowFrequentApps(true)
+                XCTAssertTrue(AppSettingsStore(defaults: defaults).showFrequentApps)
+                store.setShowFrequentApps(false)
+                XCTAssertFalse(AppSettingsStore(defaults: defaults).showFrequentApps)
+                XCTAssertEqual(defaults.string(forKey: prefix + "startMenuStyle"), theme.rawValue)
+            }
+        }
+    }
+
+    func testFrequentAppVisibilityMigratesOnceBeforeRecentVisibilityChanges() {
+        for showsRecent in [false, true] {
+            let defaults = makeDefaults()
+            let prefix = TaskbarIdentity.releaseID + "."
+            defaults.set(TaskbarTheme.windows10.rawValue, forKey: prefix + "startMenuStyle")
+            defaults.set(showsRecent, forKey: prefix + "showRecentApps")
+            let store = AppSettingsStore(defaults: defaults)
+            XCTAssertEqual(store.showFrequentApps, showsRecent)
+
+            store.setShowRecentApps(!showsRecent)
+            let reloaded = AppSettingsStore(defaults: defaults)
+            XCTAssertEqual(reloaded.showRecentApps, !showsRecent)
+            XCTAssertEqual(reloaded.showFrequentApps, showsRecent)
+        }
+    }
+
+    func testStartMenuRatiosAreClampedAndPersisted() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        var preferences = StartMenuPreferences()
+        preferences.listFraction = .infinity
+        preferences.pinsFraction = -3
+        preferences.locked = true
+        store.setStartMenuPreferences(preferences)
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.startMenuPreferences.listFraction, 0.4)
+        XCTAssertEqual(reloaded.startMenuPreferences.pinsFraction, 0.2)
+        XCTAssertTrue(reloaded.startMenuPreferences.locked)
+    }
+
     private func makeDefaults() -> UserDefaults {
         let suiteName = "io.github.kimchanhyung98.taskbar.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
