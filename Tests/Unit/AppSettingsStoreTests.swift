@@ -1411,6 +1411,34 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testDisabledDockSliderDiscardsDraftAndRejectsLateActions() throws {
+        let view = PreferenceSliderMenuItemView(accessibilityTitle: "Dock wake delay")
+        let slider = try XCTUnwrap(view.subviews.compactMap { $0 as? NSSlider }.first)
+        var commits: [Double] = []
+        view.onDelayCommit = { commits.append($0) }
+        view.sync(delay: 0.3)
+        slider.integerValue = AppSettingsStore.sliderIndexFromDelay(0.8)
+        _ = slider.sendAction(slider.action, to: slider.target)
+        XCTAssertTrue(view.hasDraft)
+
+        view.setEditingEnabled(false)
+        XCTAssertFalse(slider.isEnabled)
+        XCTAssertFalse(view.hasDraft)
+        XCTAssertEqual(view.accessibilityValue() as? String, "0.3s")
+        slider.integerValue = AppSettingsStore.sliderIndexFromDelay(0.8)
+        _ = slider.sendAction(slider.action, to: slider.target)
+        view.commitDraft()
+        XCTAssertFalse(view.hasDraft)
+        XCTAssertTrue(commits.isEmpty)
+
+        view.setEditingEnabled(true)
+        XCTAssertTrue(slider.isEnabled)
+        _ = slider.sendAction(slider.action, to: slider.target)
+        view.commitDraft()
+        XCTAssertEqual(commits, [0.8])
+    }
+
+    @MainActor
     func testTaskbarSizeSliderSpansTheHeightRangeAndReportsWholePoints() {
         let view = TaskbarSizeMenuItemView(accessibilityTitle: "Taskbar Size")
         var heights: [DockPanelHeight] = []

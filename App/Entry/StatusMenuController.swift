@@ -31,6 +31,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// 待装新版的提示：图标上那个点要在菜单关着时也能亮起来，所以单独订阅。
     private var pendingUpdateSubscription: AnyCancellable?
     private var menuBarVisibilitySubscription: AnyCancellable?
+    private var activationSubscription: AnyCancellable?
     private var systemTruthRefreshTask: Task<Void, Never>?
     private var isMenuOpen = false
     private var isPreparedForTaskbarPresentation = false
@@ -162,6 +163,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 self?.statusItem.isVisible = isVisible
             }
         configureMenu()
+        activationSubscription = store.$isEnabled
+            .combineLatest(settingsCoordinator.$isChangingActivation)
+            .sink { [weak self] enabled, changing in
+                guard let self else { return }
+                let canEdit = enabled && !changing
+                self.nativeDockSliderView.setEditingEnabled(canEdit)
+                if !canEdit { self.nativeDockApplyItem.isHidden = true }
+            }
         refreshCheckmarks()
         refreshUpdateItem()
         // Taskbar滑块是即时生效的本地值：⌥⇧⌘D、设置窗口都可能在菜单开着时改它，滑块要跟着动。
@@ -804,9 +813,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// 系统 Dock 的唯一写入路径。先收菜单——写入以 `killall Dock` 收尾，
     /// 菜单不该在系统 Dock 重启时还开着；下一轮再执行。
     private func scheduleNativeDockWrite(target: Double) {
+        guard store.isEnabled, !settingsCoordinator.isChangingActivation else { return }
         menu.cancelTrackingWithoutAnimation()
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.store.isEnabled, !self.settingsCoordinator.isChangingActivation else { return }
             let outcome = await self.settingsCoordinator.applyNativeDock(target: target)
             self.nativeDockSliderView.sync(delay: outcome.resolvedDelay)
             self.nativeDockApplyItem.isHidden = true

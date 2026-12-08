@@ -333,10 +333,11 @@ final class SettingsCoordinator: ObservableObject {
 
     // MARK: 시스템 Dock
 
-    /// Dock 쓰기·종료 중에는 조회하지 않고 최신 세대의 결과만 로컬 표시값에 반영.
+    /// 복원이 끝난 뒤 읽기 전용 조회를 허용하고 최신 세대의 결과만 표시값에 반영.
     @discardableResult
     func reconcileNativeDockMirror() async -> Bool {
-        guard !isNativeDockSessionEnding, pendingNativeDockWrite == nil else { return false }
+        if isNativeDockSessionEnding { _ = await nativeDockTermination?.value }
+        guard !Task.isCancelled, pendingNativeDockWrite == nil else { return false }
         nativeDockRefreshGeneration &+= 1
         let generation = nativeDockRefreshGeneration
         let state = await nativeDockPreferencesService.currentAutohideState()

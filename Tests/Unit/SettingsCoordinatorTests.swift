@@ -743,6 +743,31 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(native.events, ["restore"])
     }
 
+    func testPausedDockRefreshShowsRestoredAndExternalValuesWithoutAllowingWrites() async {
+        let store = makeStore(nativeDelay: 0.8)
+        store.setNativeDockRequestedDelay(0.8)
+        store.setEnabled(false)
+        let native = NativeDockServiceStub(states: [
+            NativeDockAutohideState(enabled: false, delay: nil),
+            NativeDockAutohideState(enabled: true, delay: 0.4),
+        ])
+        let coordinator = makeCoordinator(store: store, native: native)
+        let finishError = await coordinator.finishNativeDockSession()
+        XCTAssertNil(finishError)
+
+        let restored = await coordinator.reconcileNativeDockMirror()
+        XCTAssertTrue(restored)
+        XCTAssertEqual(store.nativeDockAutoHideDelay, AppSettingsStore.neverHideDelay)
+        let external = await coordinator.reconcileNativeDockMirror()
+        XCTAssertTrue(external)
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 0.4)
+        XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+
+        let write = await coordinator.applyNativeDock(target: 1.0)
+        XCTAssertNotNil(write.error)
+        XCTAssertTrue(native.appliedDelays.isEmpty)
+    }
+
     func testNativeDockTerminationWaitsForSubmittedWriteAndRejectsLaterWrites() async {
         let reader = ControlledNativeDockStateReader()
         let native = ControlledNativeDockService(reader: reader)
