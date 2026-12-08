@@ -375,6 +375,7 @@ bundle ID가 있으면 `app-<bundle ID>` 사용.[^admission]
 물리 창 변경 서명은 순서·CG ID·token·제목·최소화·포커스·화면 UUID 포함.
 프레임 좌표·탭 이력·부재 확인값 자체는 서명에서 제외.
 따라서 좌표 변화만으로 전체 작업표시줄을 다시 발행하지 않음.
+`AppWindowInventory`가 앱·창 순서와 숨김·최소화·포커스 상태를 `DockSnapshot`으로 변환.[^inventory]
 재구성한 `DockSnapshot`도 이전 값과 다를 때만 `@Published` 값 교체.[^tracker][^tests]
 
 목록 내용이 같아도 추적 창의 CG 화면 표시 여부가 바뀌면 별도 가시성 알림 발행.
@@ -418,6 +419,7 @@ bundle ID가 있으면 `app-<bundle ID>` 사용.[^admission]
 실제 앱별 창 전환은 [개발·검증 절차](/docs/development/verification.md)에 따른 실행 확인 대상.
 
 [^tracker]: [AppTracker](/Platform/AppTracking/AppTracker.swift).
+[^inventory]: [AppWindowInventory](/Platform/AppTracking/AppWindowInventory.swift).
 [^eligibility]: [DockWindowEligibilityPolicy](/Platform/CoreGraphics/DockWindowEligibilityPolicy.swift).
 [^tabs]: [TabFoldDecision](/Platform/AppTracking/TabFoldDecision.swift).
 [^absence]: [AbsentSeatReleaseDecision](/Platform/AppTracking/AbsentSeatReleaseDecision.swift).
