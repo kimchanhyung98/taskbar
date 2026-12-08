@@ -200,7 +200,7 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 다음 키는 접두사가 없는 앱 사용 기록 저장 키.
 최근 기록은 작업표시줄 런타임 시작부터 권한 상실·앱 종료까지 `recordsAppUsage` 설정에 따라 수집.
 `showRecentApps`는 메뉴 표시만 제어하며, `recentAppLimit`은 표시 개수만 제한.
-주간 빈도 집계·표시의 런타임 연결은 아직 없고 빈도 저장 계층만 제공.[^app-usage][^app-settings]
+Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계하며 기록 수집 설정도 적용. 다른 스타일이나 표시 끄기는 기존 기록을 보존하고 집계를 중지.[^app-usage][^app-settings]
 
 | 키 | 저장 타입 | 보관·복원 규칙 |
 |---|---|---|
