@@ -135,9 +135,20 @@ jobs:
 
       - name: Reuse uploaded release files
         if: steps.plan.outputs.reuse == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
           gh release download "$RELEASE_TAG" --dir dist --pattern "Taskbar-$TASKBAR_RELEASE_VERSION.*"
           Scripts/verify_release_hashes.sh "$TASKBAR_RELEASE_VERSION" dist
+          dmg="dist/Taskbar-$TASKBAR_RELEASE_VERSION.dmg"
+          codesign --verify --strict "$dmg"
+          details="$(codesign -dvvv "$dmg" 2>&1)"
+          grep -Fxq "TeamIdentifier=$APPLE_TEAM_ID" <<<"$details"
+          grep -q '^Authority=Developer ID Application:' <<<"$details"
+          grep -q '^Timestamp=.' <<<"$details"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
 
       - name: Verify update signature and prepare feed
         run: |

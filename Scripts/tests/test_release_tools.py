@@ -93,6 +93,34 @@ gh() {
                 self.assertEqual(result.returncode == 0, case != "failure", result.stderr)
                 self.assertEqual(log.exists(), case == "true")
 
+    def test_reused_dmg_requires_expected_signer_timestamp_and_notarization(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/release.yml").read_text()
+        section = workflow.split("      - name: Reuse uploaded release files\n", 1)[1].split("      - name:", 1)[0]
+        step = "\n".join(line[10:] for line in section.split("        run: |\n", 1)[1].splitlines())
+        scripts = self.root / "Scripts"
+        scripts.mkdir()
+        hashes = scripts / "verify_release_hashes.sh"
+        hashes.write_text("#!/bin/bash\nexit 0\n")
+        hashes.chmod(0o755)
+        stub = r'''
+gh() { return 0; }
+codesign() {
+  if [[ "$1" == --verify ]]; then [[ "$CASE" != signature ]]; return; fi
+  if [[ "$CASE" == team ]]; then echo 'TeamIdentifier=OTHER'; else echo 'TeamIdentifier=TEAM123456'; fi
+  if [[ "$CASE" != authority ]]; then echo 'Authority=Developer ID Application: Test (TEAM123456)'; fi
+  if [[ "$CASE" != timestamp ]]; then echo 'Timestamp=Dec 8, 2026'; fi
+}
+xcrun() { [[ "$CASE" != notarization ]]; }
+spctl() { [[ "$CASE" != gatekeeper ]]; }
+'''
+        for case in ("valid", "signature", "team", "authority", "timestamp", "notarization", "gatekeeper"):
+            with self.subTest(case=case):
+                result = subprocess.run(["bash", "-e", "-c", stub + step], cwd=self.root,
+                                        env={**self.env, "CASE": case, "APPLE_TEAM_ID": "TEAM123456",
+                                             "RELEASE_TAG": "v1.0.0-beta.1", "TASKBAR_RELEASE_VERSION": "1.0.0-beta.1"},
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, case == "valid", result.stderr)
+
     def test_notarization_retries_upload_only_and_preserves_submission_id(self):
         source = (SCRIPTS / "package_release.sh").read_text()
         function = "notarize_file() {" + source.split("notarize_file() {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
