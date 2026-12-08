@@ -86,8 +86,8 @@ CLI 분기에는 앱 종료·앱 실행·별도 재서명 호출 없음.[^runner
 시나리오 이름 뒤에 `.json`을 붙여 파일 탐색.[^entry]
 첫 경로는 현재 작업 디렉토리 아래 `Tools/WindowLab/Scenarios/<이름>.json`.[^entry]
 해당 파일이 없으면 실행 파일 URL에서 마지막 경로 요소를 5회 제거한 위치 아래 동일 상대 경로 사용.[^entry]
-파일 읽기·JSON 디코딩은 `try!`, 관측·출처·상태 문자열 변환은 강제 언래핑 사용.[^entry]
-파일 누락·필수 필드 오류·지원하지 않는 열거값은 정상적인 실패 메시지 대신 프로세스 중단 가능.[^entry]
+파일 읽기·JSON 디코딩 실패는 `unable to load scenario` 메시지를 stderr에 출력하고 종료 코드 1 반환.[^entry]
+관측·출처·상태는 열거형으로 디코딩하며, 지원하지 않는 값도 같은 입력 오류로 처리.[^entry]
 배열 순서대로 즉시 처리하며 `atSeconds`에 따른 정렬·실제 대기 없음.[^entry]
 
 ### 관측 객체
@@ -112,8 +112,10 @@ CLI 분기에는 앱 종료·앱 실행·별도 재서명 호출 없음.[^runner
 | `expectedReason` | 문자열 또는 null | 검사 생략 | `replay`의 사유 기대값 |
 | `expectedConfidence` | 문자열 또는 null | 검사 생략 | `replay`의 신뢰도 기대값 |
 
-`bounds`는 `:`로 분리한 각 항목을 Double로 변환한 뒤 성공한 숫자만 수집.[^entry]
-수집한 숫자가 정확히 4개면 CGRect 생성, 그 외에는 nil.[^entry]
+`bounds`를 생략하면 nil이며, 지정하면 빈 필드 없이 정확히 네 숫자가 필요.[^entry]
+좌표와 크기는 유한값이어야 하며, 반올림한 좌표·크기를 Int로 출력할 수 있어야 함.[^entry]
+CGRect가 크기를 절댓값으로 반환하므로 너비·높이는 절댓값 기준으로 검사.[^entry]
+잘못된 프레임은 `invalid bounds` 메시지를 stderr에 출력하고 종료 코드 1 반환.[^entry]
 `isInventoryDegraded`는 JSON 입력 필드가 아니며 항상 기본값 `false`.[^entry][^models]
 
 | 열거값 | 허용 문자열 |
@@ -149,7 +151,7 @@ CLI 분기에는 앱 종료·앱 실행·별도 재서명 호출 없음.[^runner
 최상위 필수 필드는 `name: String`, `initialOrderedWindowIDs: Array<String>`, `steps: Array`.[^entry]
 각 단계의 필수 필드는 `label: String`, `windowID: String`, `newStatus: String`, `atSeconds: Double`, `expectedOrder: Array<String>`.[^entry]
 초기 ID마다 `appID = placement-lab`, `pid = 0`, `title = ID`, `status = inactive`인 레코드 생성.[^entry]
-초기 ID 중복은 `Dictionary(uniqueKeysWithValues:)` 구성 실패 조건.[^entry]
+초기 ID가 중복되면 사전 생성 전에 `duplicate window ID in initial placement order` 메시지와 종료 코드 1 반환.[^entry]
 각 단계에서 `requests = []`인 수명 판정을 만들어 `PlacementEngine.place` 호출.[^entry]
 반환된 ID 배열을 `expectedOrder`와 순서까지 비교하며, 첫 불일치에서 종료 코드 1.[^entry]
 이후 `disappeared`·`closedPending` 레코드는 사전에서 제거하고, 나머지는 기존 메타데이터를 보존하여 상태 갱신.[^entry]
@@ -381,7 +383,8 @@ AX 사건 우선순위는 최소화 → 앱 숨김 → 이전 숨김에서 해�
 `closeTarget`은 추가로 CLI 자신의 PID 제외.[^entry]
 선택자는 공백 제거 후 `index:<1부터 시작하는 번호>` → `cg:<UInt32>` → 대소문자 무시 표시 이름 부분 일치 순으로 검사.[^entry]
 부분 일치는 정확히 1개일 때만 선택하며 0개·복수 후보는 실패.[^entry]
-잘못된 index·CG 선택자는 오류를 출력한 뒤 동일 문자열의 부분 일치 검사까지 계속 진행.[^entry]
+`index:`·`cg:` 접두사를 명시하면 해당 선택자만 검사하며, 잘못된 값을 제목 부분 일치로 재해석하지 않음.[^entry]
+번호는 1 이상의 유효한 후보 범위여야 하며, 표준 입력 번호에도 같은 조건 적용.[^entry]
 인자가 없거나 공백뿐이면 표준 입력에서 후보 번호 1개 읽기.[^entry]
 후보 없음·선택 실패·AX 핸들 확보 실패는 종료 코드 1.[^entry]
 핸들은 PID·제목·bounds로 획득하며 CLI는 CG ID 직접 획득 경로를 사용하지 않음.[^entry]

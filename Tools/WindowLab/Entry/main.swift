@@ -34,7 +34,7 @@ let rawArguments = Array(CommandLine.arguments.dropFirst())
 let mode = rawArguments.first.flatMap(LabMode.init(rawValue:)) ?? .observe
 let modeArguments = Array(rawArguments.dropFirst())
 
-func loadScenarioURL(named scenarioName: String) -> URL {
+func loadScenario<Scenario: Decodable>(named scenarioName: String) -> Scenario {
     let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     let preferred = currentDirectory.appendingPathComponent("Tools/WindowLab/Scenarios/\(scenarioName).json")
     let executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
@@ -46,7 +46,13 @@ func loadScenarioURL(named scenarioName: String) -> URL {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
     let fallback = fallbackRoot.appendingPathComponent("Tools/WindowLab/Scenarios/\(scenarioName).json")
-    return FileManager.default.fileExists(atPath: preferred.path) ? preferred : fallback
+    let url = FileManager.default.fileExists(atPath: preferred.path) ? preferred : fallback
+    do {
+        return try JSONDecoder().decode(Scenario.self, from: Data(contentsOf: url))
+    } catch {
+        fputs("unable to load scenario \(scenarioName): \(error)\n", stderr)
+        exit(1)
+    }
 }
 
 func analyze(_ observation: SystemObservation) -> AnalyzedObservation {
@@ -137,12 +143,13 @@ func selectCandidate(from candidates: [AnalyzedObservation], preferredKeyword: S
     if let preferredKeyword {
         let trimmed = preferredKeyword.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty == false {
-            if let indexCandidate = candidateByIndexSelector(trimmed, from: candidates) {
-                return indexCandidate
+            // 명시한 번호나 CG ID를 찾지 못하면 같은 문구를 제목으로 재해석하지 않음.
+            if trimmed.hasPrefix("index:") {
+                return candidateByIndexSelector(trimmed, from: candidates)
             }
 
-            if let cgCandidate = candidateByCGSelector(trimmed, from: candidates) {
-                return cgCandidate
+            if trimmed.hasPrefix("cg:") {
+                return candidateByCGSelector(trimmed, from: candidates)
             }
 
             let matches = candidates.filter {
@@ -167,7 +174,7 @@ func selectCandidate(from candidates: [AnalyzedObservation], preferredKeyword: S
 
     print("# type a candidate index, then press Return")
     guard let raw = readLine()?.trimmingCharacters(in: .whitespacesAndNewlines),
-        let index = Int(raw),
+        let index = Int(raw), index > 0,
         candidates.indices.contains(index - 1)
     else {
         fputs("invalid candidate selection\n", stderr)
@@ -178,9 +185,8 @@ func selectCandidate(from candidates: [AnalyzedObservation], preferredKeyword: S
 }
 
 func candidateByIndexSelector(_ selector: String, from candidates: [AnalyzedObservation]) -> AnalyzedObservation? {
-    guard selector.hasPrefix("index:") else { return nil }
     let raw = String(selector.dropFirst("index:".count))
-    guard let index = Int(raw), candidates.indices.contains(index - 1) else {
+    guard let index = Int(raw), index > 0, candidates.indices.contains(index - 1) else {
         fputs("invalid index selector\n", stderr)
         return nil
     }
@@ -188,7 +194,6 @@ func candidateByIndexSelector(_ selector: String, from candidates: [AnalyzedObse
 }
 
 func candidateByCGSelector(_ selector: String, from candidates: [AnalyzedObservation]) -> AnalyzedObservation? {
-    guard selector.hasPrefix("cg:") else { return nil }
     let raw = String(selector.dropFirst("cg:".count))
     guard let cgWindowID = UInt32(raw) else {
         fputs("invalid cg selector\n", stderr)
@@ -529,8 +534,8 @@ struct ReplayScenario: Decodable {
     }
 
     struct ReplayObservation: Decodable {
-        let kind: String
-        let source: String
+        let kind: SystemObservation.ObservationKind
+        let source: SystemObservation.ObservationSource
         let pid: Int32
         let bundleIdentifier: String?
         let cgWindowID: UInt32?
@@ -555,7 +560,7 @@ struct PlacementReplayScenario: Decodable {
     struct Step: Decodable {
         let label: String
         let windowID: String
-        let newStatus: String
+        let newStatus: WindowStatus
         let atSeconds: Double
         let expectedOrder: [String]
     }
@@ -579,17 +584,25 @@ struct TransitionReplayScenario: Decodable {
 
 func parseBounds(_ raw: String?) -> CGRect? {
     guard let raw else { return nil }
-    let parts = raw.split(separator: ":").compactMap { Double($0) }
-    guard parts.count == 4 else { return nil }
-    return CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
+    let fields = raw.split(separator: ":", omittingEmptySubsequences: false)
+    // CGRect의 너비·높이 조회는 절댓값을 사용하므로 실제 출력할 성분을 검사.
+    guard fields.count == 4,
+        let x = Double(fields[0]), let y = Double(fields[1]),
+        let width = Double(fields[2]), let height = Double(fields[3]),
+        [x, y, abs(width), abs(height)].allSatisfy({ Int(exactly: $0.rounded()) != nil })
+    else {
+        fputs("invalid bounds: \(raw)\n", stderr)
+        exit(1)
+    }
+    return CGRect(x: x, y: y, width: width, height: height)
 }
 
 func systemObservation(from replay: ReplayScenario.ReplayObservation) -> SystemObservation {
     let timestamp = Date(timeIntervalSince1970: replay.atSeconds ?? 0)
     return SystemObservation(
         timestamp: timestamp,
-        kind: SystemObservation.ObservationKind(rawValue: replay.kind)!,
-        source: SystemObservation.ObservationSource(rawValue: replay.source)!,
+        kind: replay.kind,
+        source: replay.source,
         pid: replay.pid,
         bundleIdentifier: replay.bundleIdentifier,
         cgWindowID: replay.cgWindowID,
@@ -603,9 +616,7 @@ func systemObservation(from replay: ReplayScenario.ReplayObservation) -> SystemO
 
 func runReplayMode() {
     let replayScenarioName = modeArguments.first ?? "minimize-restore-replay"
-    let root = loadScenarioURL(named: replayScenarioName)
-    let data = try! Data(contentsOf: root)
-    let scenario = try! JSONDecoder().decode(ReplayScenario.self, from: data)
+    let scenario: ReplayScenario = loadScenario(named: replayScenarioName)
     print("# replay scenario: \(scenario.name)")
 
     var trackedKey = ""
@@ -662,11 +673,14 @@ func runReplayMode() {
 
 func runPlacementReplayMode() {
     let placementScenarioName = modeArguments.first ?? "placement-permanent-hold-replay"
-    let root = loadScenarioURL(named: placementScenarioName)
-    let data = try! Data(contentsOf: root)
-    let scenario = try! JSONDecoder().decode(PlacementReplayScenario.self, from: data)
+    let scenario: PlacementReplayScenario = loadScenario(named: placementScenarioName)
     let engine = PlacementEngine()
 
+    // 동일 ID 두 개는 서로 다른 초기 슬롯으로 구성할 수 없음.
+    guard Set(scenario.initialOrderedWindowIDs).count == scenario.initialOrderedWindowIDs.count else {
+        fputs("duplicate window ID in initial placement order\n", stderr)
+        exit(1)
+    }
     var snapshot = DockSnapshot(
         windows: Dictionary(
             uniqueKeysWithValues: scenario.initialOrderedWindowIDs.map { rawID in
@@ -694,14 +708,14 @@ func runPlacementReplayMode() {
     for step in scenario.steps {
         let lifecycle = LifecycleDecision(
             windowID: WindowID(rawValue: step.windowID),
-            newStatus: WindowStatus(rawValue: step.newStatus)!,
+            newStatus: step.newStatus,
             requests: [],
             observedAt: Date(timeIntervalSince1970: step.atSeconds)
         )
         let result = engine.place(snapshot: snapshot, lifecycle: lifecycle)
         let actualOrder = result.orderedWindowIDs.map { $0.rawValue }
         print("# step: \(step.label)")
-        print("  lifecycle: window=\(step.windowID) status=\(step.newStatus) at=\(step.atSeconds)")
+        print("  lifecycle: window=\(step.windowID) status=\(step.newStatus.rawValue) at=\(step.atSeconds)")
         print("  order: \(actualOrder.joined(separator: ","))")
 
         if actualOrder != step.expectedOrder {
@@ -716,9 +730,7 @@ func runPlacementReplayMode() {
 @MainActor
 func runTransitionReplayMode() {
     let scenarioName = modeArguments.first ?? "focused-active-replay"
-    let root = loadScenarioURL(named: scenarioName)
-    let data = try! Data(contentsOf: root)
-    let scenario = try! JSONDecoder().decode(TransitionReplayScenario.self, from: data)
+    let scenario: TransitionReplayScenario = loadScenario(named: scenarioName)
 
     let state = DockState()
     let identity = WindowIdentityEngine()
