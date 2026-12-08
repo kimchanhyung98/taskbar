@@ -95,7 +95,7 @@ npm 패키지는 앱 런타임에 포함하지 않음.[^commands]
 
 | 항목 | 현재 값 |
 |---|---|
-| 버전·빌드 | `1.0.0-beta.1` / `62` |
+| 번들 버전·빌드 | `1.0.0` / `62` |
 | Info.plist | `Resources/Info.plist`, 자동 생성 비활성화 |
 | 개발 언어 | `en` |
 | 실행 파일 | `$(EXECUTABLE_NAME)` |
@@ -199,7 +199,7 @@ Debug와 Release는 별도 번들 ID 사용. 앱 실행·설치는 컴파일 검
 
 패키징 단계:
 
-1. `TASKBAR_RELEASE_VERSION`과 `TASKBAR_RELEASE_BUILD`를 함께 지정하면 해당 버전·양의 빌드 번호 사용. 생략하면 프로젝트 설정 사용.
+1. `TASKBAR_RELEASE_VERSION`과 `TASKBAR_RELEASE_BUILD`를 함께 지정하면 해당 버전·양의 빌드 번호 사용. 생략하면 프로젝트 설정 사용. 베타 접미사는 파일명·피드에 사용하고 앱 번들은 숫자 버전만 사용.
 2. 현지화·디버그 스위치·단위 테스트·가용성 검사.
 3. `ARCHS="x86_64 arm64"`, `ONLY_ACTIVE_ARCH=NO`, `CLANG_COVERAGE_MAPPING=NO`로 Release 빌드.
 4. 임시 사본에서 심볼 제거 후 Sparkle Updater·Autoupdate → framework → 앱 순서로 서명.

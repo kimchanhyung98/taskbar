@@ -108,8 +108,8 @@ def plan(items, releases, tag, floor, public_key):
         raise ValueError("게시한 업데이트의 Sparkle 키를 변경할 수 없습니다.")
     published = {release["tag_name"] for release in releases if not release["draft"]}
     existing = next((release for release in releases if release["tag_name"] == tag), None)
-    # 공개 후 피드 게시에 실패한 릴리스를 먼저 복구. 새 버전으로 건너뛰지 않음.
-    pending = published - {f"v{item['version']}" for item in items} - {tag}
+    # 초안 업로드 또는 공개 후 피드 게시에 실패한 릴리스를 먼저 복구.
+    pending = {release["tag_name"] for release in releases} - {f"v{item['version']}" for item in items} - {tag}
     if pending:
         raise ValueError(f"먼저 해당 태그의 배포를 재실행하세요: {', '.join(sorted(pending))}")
     current = next((item for item in items if item["version"] == version), None)

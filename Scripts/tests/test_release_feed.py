@@ -62,6 +62,14 @@ class ReleaseFeedTests(unittest.TestCase):
     def test_complete_draft_is_reused_without_rebuilding(self):
         self.assertTrue(self.plan(releases=[self.record(draft=True)])["reuse"])
 
+    def test_pending_draft_reserves_build_before_other_release(self):
+        draft = self.record("1.0.0-beta.2", draft=True, prerelease=True)
+        for version in ("1.0.0-beta.1", "1.0.0-beta.3", "1.0.0"):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "재실행"):
+                self.plan(version, [draft])
+        self.assertEqual(self.plan("1.0.0-beta.2", [draft])["build"], 61)
+        self.assertTrue(self.plan("1.0.0-beta.2", [draft])["reuse"])
+
     def test_release_published_before_feed_failure_is_reused(self):
         self.assertTrue(self.plan(releases=[self.record()])["reuse"])
         with self.assertRaisesRegex(ValueError, "재실행"):

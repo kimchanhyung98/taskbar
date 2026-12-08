@@ -77,10 +77,25 @@ verify_identity() {
 
 # Apple의 공증 응답이 Accepted일 때만 다음 패키징 단계 진행.
 notarize_file() {
-  local target="$1" result
-  result="$(xcrun notarytool submit "$target" --keychain-profile "$notary_profile" --wait --output-format json)"
-  if [[ "$(plutil -extract status raw -o - - <<<"$result")" != Accepted ]]; then
-    echo "$result" >&2
+  local target="$1" submission receipt id attempt
+  submission="$DD/taskbar-notary-$(basename "$target")-submit.json"
+  receipt="$DD/taskbar-notary-$(basename "$target")-result.json"
+  for attempt in 1 2 3; do
+    if xcrun notarytool submit "$target" --keychain-profile "$notary_profile" --output-format json >"$submission"; then
+      break
+    fi
+    [[ "$attempt" -lt 3 ]] || die "notarization upload failed after 3 attempts: $target"
+    echo "Notarization upload attempt $attempt failed; retrying" >&2
+  done
+  id="$(plutil -extract id raw -o - "$submission")"
+  [[ -n "$id" ]] || die "notarization returned no submission id: $target"
+  echo "Notarization submission ID: $id"
+  if ! xcrun notarytool wait "$id" --keychain-profile "$notary_profile" --output-format json >"$receipt"; then
+    cat "$receipt" >&2
+    die "notarization wait failed (submission $id)"
+  fi
+  if [[ "$(plutil -extract status raw -o - "$receipt")" != Accepted ]]; then
+    cat "$receipt" >&2
     die "notarization did not return Accepted: $target"
   fi
 }
@@ -92,7 +107,7 @@ xcode_args=(-project "$ROOT/Taskbar.xcodeproj" -scheme Taskbar -derivedDataPath 
   -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO)
 release_args=("${xcode_args[@]}")
 if [[ -n "$release_version" ]]; then
-  release_args+=(MARKETING_VERSION="$release_version" CURRENT_PROJECT_VERSION="$release_build")
+  release_args+=(MARKETING_VERSION="${release_version%%-*}" CURRENT_PROJECT_VERSION="$release_build")
 fi
 
 python3 "$ROOT/Scripts/check_localization.py"
@@ -116,9 +131,11 @@ python3 "$ROOT/Scripts/check_availability_warnings.py" "$BUILD_LOG"
 PRODUCTS="$DD/Build/Products/Release"
 BUILT_APP="$PRODUCTS/Taskbar.app"
 DSYM="$PRODUCTS/Taskbar.app.dSYM"
-VERSION="$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleShortVersionString)"
+BUNDLE_VERSION="$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleShortVersionString)"
+VERSION="${release_version:-$BUNDLE_VERSION}"
 BUILD="$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleVersion)"
 [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ && "$BUILD" =~ ^[1-9][0-9]*$ ]] || die "unexpected version $VERSION ($BUILD)"
+[[ "$BUNDLE_VERSION" == "${VERSION%%-*}" ]] || die "bundle and release version mismatch"
 [[ "$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleIdentifier)" == "$APP_ID" ]] || die "unexpected app identifier"
 [[ -d "$DSYM" ]] || die "missing debug symbols: $DSYM"
 
@@ -182,7 +199,7 @@ verify_app() {
   codesign --verify --deep --strict "$candidate"
   [[ "$(plist_value "$info" CFBundleIdentifier)" == "$APP_ID" ]] || die "unexpected bundle identifier"
   [[ "$(plist_value "$info" CFBundleExecutable)" == "Taskbar" ]] || die "unexpected executable name"
-  [[ "$(plist_value "$info" CFBundleShortVersionString)" == "$VERSION" ]] || die "version mismatch"
+  [[ "$(plist_value "$info" CFBundleShortVersionString)" == "$BUNDLE_VERSION" ]] || die "version mismatch"
   [[ "$(plist_value "$info" CFBundleVersion)" == "$BUILD" ]] || die "build number mismatch"
   verify_release_binary "$candidate/Contents/MacOS/Taskbar"
   local notice updater="$candidate/Contents/Frameworks/Sparkle.framework/Versions/Current/Updater.app"

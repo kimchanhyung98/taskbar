@@ -173,7 +173,8 @@ jobs:
 
       - name: Publish complete draft
         run: |
-          if test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true; then
+          is_draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"
+          if test "$is_draft" = true; then
             gh release edit "$RELEASE_TAG" --draft=false \
               --prerelease="$TASKBAR_RELEASE_PRERELEASE" --latest="$TASKBAR_RELEASE_LATEST"
           fi
@@ -229,5 +230,6 @@ jobs:
           name: release-validation-${{ github.run_id }}
           path: |
             build/ReleaseDD/taskbar-package-*.log
+            build/ReleaseDD/taskbar-notary-*.json
             build/release-plan.json
           if-no-files-found: ignore

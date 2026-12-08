@@ -3,6 +3,7 @@
 import hashlib
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -66,6 +67,65 @@ class ReleaseToolTests(unittest.TestCase):
         result = self.run_script("package_release.sh", "--notarize", self.root)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("requires a Developer ID Application", result.stderr)
+
+    def test_release_lookup_failure_stops_before_publishing(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/release.yml").read_text()
+        match = re.search(r"      - name: Publish complete draft\n        run: \|\n((?:          .*\n|\n)+)", workflow)
+        self.assertIsNotNone(match)
+        step = "\n".join(line[10:] for line in match.group(1).splitlines())
+        stub = r'''
+gh() {
+  if [[ "$2" == view ]]; then
+    [[ "$CASE" != failure ]] || return 7
+    echo "$CASE"
+  else
+    echo edit >> "$CALL_LOG"
+  fi
+}
+'''
+        for case in ("true", "false", "failure"):
+            with self.subTest(case=case):
+                log = self.root / f"{case}.log"
+                result = subprocess.run(["bash", "-e", "-c", stub + step],
+                                        env={**self.env, "CASE": case, "CALL_LOG": str(log),
+                                             "RELEASE_TAG": "v1.0.0-beta.1", "TASKBAR_RELEASE_PRERELEASE": "true",
+                                             "TASKBAR_RELEASE_LATEST": "false"}, text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, case != "failure", result.stderr)
+                self.assertEqual(log.exists(), case == "true")
+
+    def test_notarization_retries_upload_only_and_preserves_submission_id(self):
+        source = (SCRIPTS / "package_release.sh").read_text()
+        function = "notarize_file() {" + source.split("notarize_file() {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        stub = r'''
+die() { echo "$*" >&2; exit 1; }
+xcrun() {
+  echo "$2" >> "$DD/calls"
+  if [[ "$2" == submit ]]; then
+    local count
+    count="$(grep -c '^submit$' "$DD/calls")"
+    [[ "$CASE" != upload-failure ]] || return 7
+    [[ "$CASE" != retry || "$count" -gt 1 ]] || return 7
+    echo '{"id":"test-submission"}'
+  else
+    [[ "$CASE" != wait-failure ]] || return 8
+    if [[ "$CASE" == rejected ]]; then echo '{"status":"Invalid"}'; else echo '{"status":"Accepted"}'; fi
+  fi
+}
+notary_profile=test-profile
+'''
+        for case in ("accepted", "retry", "upload-failure", "wait-failure", "rejected"):
+            with self.subTest(case=case):
+                directory = self.root / case
+                directory.mkdir()
+                result = subprocess.run(["bash", "-e", "-c", stub + function + '\nnotarize_file "test.zip"'],
+                                        env={**self.env, "CASE": case, "DD": str(directory)}, text=True, capture_output=True)
+                calls = (directory / "calls").read_text().splitlines()
+                self.assertEqual(calls.count("submit"), 3 if case == "upload-failure" else 2 if case == "retry" else 1)
+                self.assertEqual(calls.count("wait"), 0 if case == "upload-failure" else 1)
+                self.assertEqual(result.returncode == 0, case in ("accepted", "retry"), result.stderr)
+                if case != "upload-failure":
+                    self.assertIn("Notarization submission ID: test-submission", result.stdout)
+                    self.assertIn("test-submission", (directory / "taskbar-notary-test.zip-submit.json").read_text())
 
     def test_signing_requires_framework_nested_code_team_runtime_and_entitlement(self):
         app = self.root / "Taskbar.app"
@@ -199,6 +259,52 @@ sign_release_app "$2" 'Developer ID Application: Test (TEAM)' "$3" || exit 1
                     self.assertTrue(destination.is_symlink())
                 elif case != "absent":
                     self.assertEqual(plistlib.loads((destination / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"], bundle_id)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS 실행 파일 경로 조회 필요")
+    def test_install_blocks_relative_launch_at_destination_but_not_other_copy(self):
+        project = self.root / "project"
+        scripts = project / "Scripts"
+        (scripts / "lib").mkdir(parents=True)
+        shutil.copy2(SCRIPTS / "install_local_release.sh", scripts)
+        shutil.copy2(SCRIPTS / "lib/release_binary.sh", scripts / "lib")
+        install = self.root / "install"
+        app = install / "Taskbar.app"
+        executable_directory = app / "Contents/MacOS"
+        executable_directory.mkdir(parents=True)
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": "io.github.kimchanhyung98.taskbar", "CFBundleExecutable": "Taskbar",
+        }))
+        source = self.root / "wait.c"
+        source.write_text('#include <stdio.h>\n#include <unistd.h>\n'
+                          'int main(void) { puts("ready"); fflush(stdout); sleep(60); return 0; }\n')
+        binary = executable_directory / "Taskbar"
+        subprocess.run(["xcrun", "clang", str(source), "-o", str(binary)], check=True, capture_output=True)
+        original = binary.read_bytes()
+        other = self.root / "other"
+        other.mkdir()
+        shutil.copy2(binary, other / "Taskbar")
+        commands = self.root / "commands"
+        commands.mkdir()
+        command = commands / "xcodebuild"
+        command.write_text('#!/bin/bash\ntouch "$BUILD_MARKER"\nexit 97\n')
+        command.chmod(0o755)
+        marker = self.root / "build-called"
+        for directory in (executable_directory, other):
+            with self.subTest(directory=directory):
+                marker.unlink(missing_ok=True)
+                process = subprocess.Popen(["./Taskbar"], cwd=directory, stdout=subprocess.PIPE, text=True)
+                try:
+                    self.assertEqual(process.stdout.readline().strip(), "ready")
+                    result = subprocess.run(["bash", str(scripts / "install_local_release.sh"), str(install)],
+                                            env={**self.env, "PATH": str(commands) + os.pathsep + self.env["PATH"],
+                                                 "BUILD_MARKER": str(marker)}, text=True, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(marker.exists(), directory == other, result.stderr)
+                    self.assertEqual(binary.read_bytes(), original)
+                finally:
+                    process.terminate()
+                    process.wait()
+                    process.stdout.close()
 
 
 if __name__ == "__main__":

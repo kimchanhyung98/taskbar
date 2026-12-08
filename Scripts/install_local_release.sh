@@ -23,7 +23,22 @@ check_destination() {
     return 1
   fi
   executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$DEST/Contents/Info.plist")"
-  running="$(/bin/ps -axww -o comm= | awk -v path="$DEST/Contents/MacOS/$executable" '$0 == path {print}')"
+  running="$(python3 - "$DEST/Contents/MacOS/$executable" <<'PY'
+import ctypes
+import os
+import subprocess
+import sys
+
+library = ctypes.CDLL('/usr/lib/libproc.dylib')
+library.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+library.proc_pidpath.restype = ctypes.c_int
+target = os.path.realpath(sys.argv[1])
+for pid in subprocess.check_output(['/bin/ps', '-axo', 'pid=']).split():
+    path = ctypes.create_string_buffer(4096)
+    if library.proc_pidpath(int(pid), path, len(path)) > 0 and os.path.realpath(os.fsdecode(path.value)) == target:
+        print(int(pid))
+PY
+)"
   if [[ -n "$running" ]]; then
     echo "$DEST 종료 후 다시 설치하세요." >&2
     return 1
