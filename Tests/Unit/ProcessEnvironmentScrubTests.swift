@@ -33,9 +33,18 @@ final class ProcessEnvironmentScrubTests: XCTestCase {
 
     /// 真的调 `unsetenv`：设一个假的 CLAUDE_ 变量进来再 apply，进程环境里它得没了。
     func testApplyUnsetsFromProcessEnvironment() {
+        let previous = ProcessInfo.processInfo.environment["CLAUDE_SCRUB_PROBE"]
+        defer {
+            if let previous {
+                setenv("CLAUDE_SCRUB_PROBE", previous, 1)
+            } else {
+                unsetenv("CLAUDE_SCRUB_PROBE")
+            }
+        }
         setenv("CLAUDE_SCRUB_PROBE", "1", 1)
         XCTAssertEqual(ProcessInfo.processInfo.environment["CLAUDE_SCRUB_PROBE"], "1")
-        ProcessEnvironmentScrub.apply()
+        // 시험용 키만 제거해 테스트 실행기의 언어·터미널 환경 보존.
+        ProcessEnvironmentScrub.apply(environment: ["CLAUDE_SCRUB_PROBE": "1"])
         XCTAssertNil(ProcessInfo.processInfo.environment["CLAUDE_SCRUB_PROBE"])
     }
 }

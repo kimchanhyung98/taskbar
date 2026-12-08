@@ -482,6 +482,7 @@ final class AppSettingsStoreTests: XCTestCase {
         let store = AppSettingsStore(defaults: makeDefaults())
         var prepared = false
         var commits = 0
+        var publications = 0
         store.layoutChangeHandler = { kind, mutation in
             XCTAssertEqual(kind, .labelWidth)
             prepared = true
@@ -489,14 +490,17 @@ final class AppSettingsStoreTests: XCTestCase {
             commits += 1
             prepared = false
         }
-        let widthSubscription = store.$windowLabelWidth.dropFirst().sink { _ in XCTAssertTrue(prepared) }
-        defer {
-            widthSubscription.cancel()
+        let widthSubscription = store.$windowLabelWidth.dropFirst().sink { _ in
+            XCTAssertTrue(prepared)
+            publications += 1
         }
+        defer { widthSubscription.cancel() }
         store.setWindowLabelWidth(.default)
         XCTAssertEqual(commits, 0)
+        XCTAssertEqual(publications, 0)
         store.setWindowLabelWidth(WindowLabelWidth(clamping: 40))
         XCTAssertEqual(commits, 1)
+        XCTAssertEqual(publications, 1)
     }
 
     /// 全新安装：Taskbar自己那条**默认常驻**（owner 2026-09-01），系统 Dock 的镜像种子仍是 1.0。
@@ -1731,11 +1735,14 @@ final class AppSettingsStoreTests: XCTestCase {
         var state = PanelVisibilityState()
         state.beginFullscreenTransition(generation: 7)
         XCTAssertFalse(state.isVisible)
+        XCTAssertTrue(state.isHiddenForFullscreen)
         XCTAssertFalse(state.timeoutFullscreenTransition(generation: 6))
         XCTAssertFalse(state.isVisible)
 
         XCTAssertTrue(state.confirmFullscreenTransition(generation: 7))
         XCTAssertFalse(state.isVisible)
+        XCTAssertNil(state.fullscreenTransitionGeneration)
+        XCTAssertTrue(state.isHiddenForFullscreen)
         XCTAssertFalse(state.hideReasons.contains(.fullscreenTransitionPending))
         XCTAssertTrue(state.hideReasons.contains(.fullscreen))
     }
@@ -1749,6 +1756,7 @@ final class AppSettingsStoreTests: XCTestCase {
 
         XCTAssertTrue(state.timeoutFullscreenTransition(generation: 8))
         XCTAssertFalse(state.isVisible)
+        XCTAssertFalse(state.isHiddenForFullscreen)
         XCTAssertTrue(state.hideReasons.contains(.edgeAutoHide))
     }
 
@@ -2329,10 +2337,48 @@ final class AppSettingsStoreTests: XCTestCase {
         }
     }
 
+    func testTaskbarAndMenuPreferencesClampAndSurviveRestart() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.dockPanelHeight.points, 30)
+        XCTAssertEqual(store.windowLabelWidth.points, 171)
+        XCTAssertEqual(store.titleFontSize, 12)
+        XCTAssertEqual(store.taskbarTransparency, 50)
+        XCTAssertEqual(store.startMenuScale, 100)
+        XCTAssertEqual(store.startMenuFontSize, 13)
+        XCTAssertEqual(store.startMenuColumns, 5)
+        XCTAssertEqual(store.recentAppLimit, 5)
+        XCTAssertTrue(store.showsTaskTitles && store.marksWindowState && store.showRecentApps && store.showMenuBarIcon)
+
+        store.setTitleFontSize(99)
+        store.setTaskbarTransparency(-1)
+        store.setStartMenuScale(151)
+        store.setStartMenuFontSize(5)
+        store.setStartMenuColumns(0)
+        store.setRecentAppLimit(12)
+        store.setShowMenuBarIcon(false)
+        store.setShowsTaskTitles(false)
+        store.setMarksWindowState(false)
+        store.setShowRecentApps(false)
+
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.titleFontSize, 16)
+        XCTAssertEqual(reloaded.taskbarTransparency, 0)
+        XCTAssertEqual(reloaded.startMenuScale, 150)
+        XCTAssertEqual(reloaded.startMenuFontSize, 10)
+        XCTAssertEqual(reloaded.startMenuColumns, 3)
+        XCTAssertEqual(reloaded.recentAppLimit, 10)
+        XCTAssertFalse(reloaded.showMenuBarIcon)
+        XCTAssertFalse(reloaded.showsTaskTitles)
+        XCTAssertFalse(reloaded.marksWindowState)
+        XCTAssertFalse(reloaded.showRecentApps)
+    }
+
     private func makeDefaults() -> UserDefaults {
         let suiteName = "io.github.kimchanhyung98.taskbar.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
+        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
         return defaults
     }
 }

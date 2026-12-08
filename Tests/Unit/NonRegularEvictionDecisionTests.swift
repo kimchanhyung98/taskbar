@@ -63,6 +63,7 @@ final class NonRegularEvictionDecisionTests: XCTestCase {
         provider.isRegular = false
         XCTAssertEqual(tracker.evictIfNonRegularForTesting(pid: pid), .evict)
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pid))
+        XCTAssertTrue(tracker.eventReadStatePIDsForTesting.isEmpty)
         XCTAssertFalse(tracker.snapshot.orderedWindowIDs.contains { $0.rawValue.hasPrefix("app-") })
         XCTAssertEqual(tracker.evictIfNonRegularForTesting(pid: pid), .keepUntracked)
     }

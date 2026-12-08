@@ -85,9 +85,15 @@ final class RunningStateSweepDecisionTests: XCTestCase {
 
 @MainActor
 final class RunningApplicationStoreSweepTests: XCTestCase {
+    private final class TestApplication: NSRunningApplication, @unchecked Sendable {
+        override var bundleIdentifier: String? { "test.taskbar.frontmost" }
+    }
+
     private final class TestWorkspace: NSWorkspace {
         private let notifications = NotificationCenter()
+        private let frontmost = TestApplication()
         override var notificationCenter: NotificationCenter { notifications }
+        override var frontmostApplication: NSRunningApplication? { frontmost }
     }
 
     private final class Box {
@@ -97,32 +103,54 @@ final class RunningApplicationStoreSweepTests: XCTestCase {
 
     func testActivationCallbackSeedsCurrentAppAndStopsWithTheStore() async {
         let workspace = TestWorkspace()
+        let payload = [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current]
         var activations: [String?] = []
+        var callback: XCTestExpectation?
         let store = RunningApplicationStore(
             workspace: workspace,
             generationProvider: { _ in nil },
             workspaceObservationProvider: { [] },
-            onActivation: { activations.append($0) }
+            onActivation: {
+                activations.append($0)
+                callback?.fulfill()
+            }
         )
         store.start()
-        XCTAssertEqual(activations.count, 1)
+        defer { store.stop() }
+        XCTAssertEqual(activations, ["test.taskbar.frontmost"])
         activations.removeAll()
+
+        let launch = expectation(description: "실행 알림은 활성화 콜백을 호출하지 않음")
+        launch.isInverted = true
+        callback = launch
+        workspace.notificationCenter.post(
+            name: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            userInfo: payload
+        )
+        await fulfillment(of: [launch], timeout: 0.1)
+        XCTAssertTrue(activations.isEmpty)
+
+        let activated = expectation(description: "활성화한 앱 전달")
+        callback = activated
         workspace.notificationCenter.post(
             name: NSWorkspace.didActivateApplicationNotification,
             object: nil,
-            userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current]
+            userInfo: payload
         )
-        for _ in 0..<100 where activations.isEmpty {
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
+        await fulfillment(of: [activated], timeout: 2)
         XCTAssertEqual(activations, [NSRunningApplication.current.bundleIdentifier])
+
         store.stop()
+        let stopped = expectation(description: "중지 후 활성화 콜백 없음")
+        stopped.isInverted = true
+        callback = stopped
         workspace.notificationCenter.post(
             name: NSWorkspace.didActivateApplicationNotification,
             object: nil,
-            userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current]
+            userInfo: payload
         )
-        try? await Task.sleep(nanoseconds: 10_000_000)
+        await fulfillment(of: [stopped], timeout: 0.1)
         XCTAssertEqual(activations.count, 1)
     }
 
