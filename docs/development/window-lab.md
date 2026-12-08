@@ -78,7 +78,7 @@ sources:
 
 래퍼는 `--` 없는 동일 이름도 허용.[^runner]
 매번 Xcode `window-lab` 스킴을 Debug로 빌드한 뒤 `build/DerivedData/Build/Products/Debug/window-lab` 실행.[^runner]
-빌드 로그는 `/tmp/Taskbar-build.log`에 기록.[^runner]
+빌드 로그는 `build/taskbar-debug-build.log`에 기록.[^runner]
 CLI 분기에는 앱 종료·앱 실행·별도 재서명 호출 없음.[^runner]
 
 ## 시나리오 파일과 공통 입력

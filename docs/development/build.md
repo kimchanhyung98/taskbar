@@ -178,7 +178,8 @@ Debug 설정창에서 여는 개발 콘솔 `App/Scenes/ContentView.swift`는 문
 5. `make test`로 단위 테스트·가용성 경고 확인.
 
 `make init`의 npm 캐시는 `/tmp/taskbar-npm-cache`.
-기본 Derived Data는 `build/DerivedData`.
+서명 없는 빌드·테스트는 `build/VerificationDerivedData` 사용.
+개발 앱은 `build/DerivedData`에 따로 빌드해 검증 과정에서 실행용 번들을 변경하지 않음.
 기본 검사 로그는 `build/xcodebuild-test.log`.[^commands]
 명령별 세부 조건은 [개발과 검증](/docs/development/verification.md) 참조.
 

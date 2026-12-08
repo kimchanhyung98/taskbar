@@ -52,7 +52,7 @@ sources:
 | `make format FILES="경로.swift"` | 지정한 Swift 파일에 `.swift-format` 적용 |
 | `make format-check` | 전체 Swift 소스 포맷 검사. `FILES="경로.swift"`로 대상 지정 가능 |
 
-기본 Derived Data 경로는 `build/DerivedData`.
+서명 없는 빌드와 단위 테스트의 Derived Data 경로는 `build/VerificationDerivedData`.
 단위 테스트 로그는 `build/xcodebuild-test.log`.[^makefile]
 테스트 대상이 0개인 필터 실행은 해당 기능의 검증 근거가 아님.
 
@@ -64,22 +64,35 @@ Bash의 `pipefail`로 테스트 명령·로그 저장의 실패 전달.[^makefil
 Release 번들 ID는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접미사 사용.[^xcode]
 아래 실행·설치 절차는 사용 중인 앱·설정·권한을 보호할 수 있는 조건에서 적용.[^policy]
 
-1. `/Applications/Taskbar.app` 종료.[^policy]
-2. 실행 중인 이 프로젝트 앱 종료.[^policy]
-3. 변경 코드 빌드 및 서명 상태 확인.[^policy]
-4. 앱 재실행.[^policy]
+1. `/Applications/Taskbar.app`이 실행 중이면 먼저 종료.
+2. 저장소 루트에서 `make run` 실행.
+3. Debug 번들 ID `io.github.kimchanhyung98.taskbar.debug`를 사용하는 개발 앱에서 검증.[^xcode][^runner]
+4. 창 추적·전환을 확인하려면 macOS의 손쉬운 사용 설정에서 개발 앱의 허용 상태 확인.
 
-핫 리로드 없음.[^policy]
-`make build` 산출물을 `open`으로 직접 실행하지 않음.[^policy]
-`./Scripts/build_and_run.sh run`은 빌드·서명·실행 경로. 실행 중인 설치본과 설정·권한을 보호할 수 있는 조건에서 사용.[^runner][^policy]
-스크립트의 `--debug` 분기는 빌드 후 LLDB를 실행하며 별도 재서명 단계를 호출하지 않음.[^runner]
+개발 앱은 `build/DerivedData/Build/Products/Debug/Taskbar.app`에 생성.
+코드 변경 후 `make run`으로 다시 빌드·실행. 핫 리로드 없음.
+스크립트는 같은 경로의 이전 개발 앱에 정상 종료를 요청하고 최대 5초 대기. 종료되지 않으면 강제 종료하지 않고 빌드 중단.
+설치된 Release 앱의 실행 여부는 빌드 전후에 확인하며 실행 중이면 개발 앱을 열지 않음.[^runner]
+
+`make run`과 Xcode의 Run은 개발 앱에 `--reset-taskbar-settings`를 전달.
+첫 실행 테마 선택이 끝난 앱은 선택한 테마의 기본값을 복원하고 시작 메뉴의 고정 앱과 순서를 macOS Dock에서 다시 읽음.
+최초 테마 선택이 대기 중이면 안내 창에서 선택.
+`~/.config/taskbar/settings.json`이 있으면 이 초기화를 생략하고 [자동 구성 적용 규칙](/docs/system/settings.md#시작-시-구성-파일-자동-적용)을 따름. 파일이 잘못되어도 기존 설정을 지우지 않음.
+서명 없는 컴파일 전용 `make build` 산출물은 직접 실행하지 않음.[^runner][^makefile]
+Debug와 Release는 각각 별도 환경설정 도메인 사용.[^xcode]
+
+`make run`은 `TASKBAR_SIGNING_IDENTITY`에 지정한 코드 서명 이름 또는 해시를 우선 사용.
+지정한 값이 없고 유효한 서명 ID가 하나면 해당 ID를 선택. 여러 개면 명시적으로 선택해야 함.
+유효한 ID가 없으면 경고를 표시하고 ad hoc 서명 사용.
+Debug 번들 ID와 서명을 검증한 뒤 실행. 인증서를 사용한 빌드는 재빌드 뒤에도 유지되는 서명 식별 조건인지 확인.
+`--debug`도 같은 빌드·서명 검증을 거친 뒤 LLDB로 실행.[^runner]
 
 ## 진단 경로
 
 | 모드 | 역할 |
 |---|---|
 | `--logs` | 앱 실행과 프로세스 로그 스트리밍 |
-| `--telemetry` | 앱 실행과 로컬 로그 서브시스템 스트리밍 |
+| `--telemetry` | 앱 실행 후 Debug·Release 번들 ID의 로컬 로그 서브시스템 스트리밍 |
 | `--launch-trace` | 앱 실행 추적을 `/tmp/launch-trace.log`에 기록 |
 | `--verify` | 빌드·서명·실행 후 프로세스 존재 확인 |
 | `--lab-replay` | WindowLab 관찰 시나리오 재생 |
