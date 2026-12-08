@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import Taskbar
@@ -89,5 +90,93 @@ final class StripWheelScrollTests: XCTestCase {
         let discrete = StripWheelScroll.horizontalStep(for: input(dy: 1, precise: false, inverted: false))
         XCTAssertEqual(precise, 1)
         XCTAssertEqual(discrete, StripWheelScroll.wheelSpeed)
+    }
+}
+
+@MainActor
+final class WheelScrollTargetTests: XCTestCase {
+    func testSelectsTheScrollViewUnderTheWheelArea() throws {
+        let window = makeWindow()
+        defer { window.close() }
+        let root = try XCTUnwrap(window.contentView)
+        let left = NSScrollView(frame: NSRect(x: 0, y: 0, width: 150, height: 100))
+        let right = NSScrollView(frame: NSRect(x: 200, y: 0, width: 150, height: 100))
+        root.addSubview(left)
+        root.addSubview(right)
+        let interceptor = WheelScrollInterceptorView(frame: NSRect(x: 225, y: 20, width: 100, height: 50))
+        root.addSubview(interceptor)
+
+        XCTAssertTrue(interceptor.resolveScrollViewIfNeeded() === right)
+    }
+
+    func testMovingTheWheelAreaReplacesTheCachedScrollView() throws {
+        let window = makeWindow()
+        defer { window.close() }
+        let root = try XCTUnwrap(window.contentView)
+        let left = NSScrollView(frame: NSRect(x: 0, y: 0, width: 150, height: 100))
+        let right = NSScrollView(frame: NSRect(x: 200, y: 0, width: 150, height: 100))
+        root.addSubview(left)
+        root.addSubview(right)
+        let interceptor = WheelScrollInterceptorView(frame: NSRect(x: 25, y: 20, width: 100, height: 50))
+        root.addSubview(interceptor)
+        XCTAssertTrue(interceptor.resolveScrollViewIfNeeded() === left)
+
+        interceptor.setFrameOrigin(NSPoint(x: 225, y: 20))
+
+        XCTAssertTrue(interceptor.resolveScrollViewIfNeeded() === right)
+    }
+
+    func testCachedScrollViewInAnotherWindowIsRejected() throws {
+        let window = makeWindow()
+        let otherWindow = makeWindow()
+        defer {
+            window.close()
+            otherWindow.close()
+        }
+        let root = try XCTUnwrap(window.contentView)
+        let otherRoot = try XCTUnwrap(otherWindow.contentView)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 150, height: 100))
+        root.addSubview(scroll)
+        let interceptor = WheelScrollInterceptorView(frame: NSRect(x: 25, y: 20, width: 100, height: 50))
+        root.addSubview(interceptor)
+        XCTAssertTrue(interceptor.resolveScrollViewIfNeeded() === scroll)
+
+        otherRoot.addSubview(scroll)
+
+        XCTAssertNil(interceptor.resolveScrollViewIfNeeded())
+        let replacement = NSScrollView(frame: NSRect(x: 0, y: 0, width: 150, height: 100))
+        root.addSubview(replacement)
+        XCTAssertTrue(interceptor.resolveScrollViewIfNeeded() === replacement)
+    }
+
+    func testEmptyWheelAreaDoesNotSelectAScrollView() throws {
+        let window = makeWindow()
+        defer { window.close() }
+        let root = try XCTUnwrap(window.contentView)
+        root.addSubview(NSScrollView(frame: NSRect(x: 0, y: 0, width: 150, height: 100)))
+        let interceptor = WheelScrollInterceptorView(frame: .zero)
+        root.addSubview(interceptor)
+
+        XCTAssertNil(interceptor.resolveScrollViewIfNeeded())
+    }
+
+    func testDetachedHierarchyDoesNotSelectAScrollView() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 150, height: 100))
+        root.addSubview(NSScrollView(frame: root.bounds))
+        let interceptor = WheelScrollInterceptorView(frame: root.bounds)
+        root.addSubview(interceptor)
+
+        XCTAssertNil(interceptor.resolveScrollViewIfNeeded())
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        return window
     }
 }

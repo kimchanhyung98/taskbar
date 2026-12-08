@@ -116,7 +116,7 @@ final class WheelScrollInterceptorView: NSView {
 
     @discardableResult
     func resolveScrollViewIfNeeded() -> NSScrollView? {
-        if let scrollView, scrollView.window != nil {
+        if let scrollView, coversWheelArea(scrollView) {
             return scrollView
         }
 
@@ -132,9 +132,15 @@ final class WheelScrollInterceptorView: NSView {
         return nil
     }
 
+    private func coversWheelArea(_ scroll: NSScrollView) -> Bool {
+        guard let window, scroll.window === window, !bounds.isEmpty else { return false }
+        let center = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: scroll)
+        return scroll.bounds.contains(center)
+    }
+
     private func findScrollView(in root: NSView) -> NSScrollView? {
         guard root !== self else { return nil }
-        if let scrollView = root as? NSScrollView {
+        if let scrollView = root as? NSScrollView, coversWheelArea(scrollView) {
             return scrollView
         }
         for subview in root.subviews {
