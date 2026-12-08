@@ -47,6 +47,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
     private let shortcut = GlobalHotKeyShortcut.edgeAutoHideMode
 
     func testStartInstallsThenRegistersWithShortcutIdentity() {
+        let diagnostics = observeDiagnostics()
         let backend = FakeHotKeyBackend()
         let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
 
@@ -58,6 +59,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(backend.registeredHotKeyID?.signature, shortcut.signature)
         XCTAssertEqual(backend.registeredHotKeyID?.id, shortcut.id)
         XCTAssertEqual(backend.registeredExclusive, true, "独占注册是被锁住的行为：组合键被他人持有时必须确定性失败")
+        XCTAssertEqual(diagnostics.count, 0)
     }
 
     func testStartMenuRegistrationDispatchesOnlyItsOwnActionAndKeepsIdentityAfterChangingKeys() {
@@ -109,6 +111,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
     }
 
     func testHandlerInstallFailureDoesNotAttemptRegistration() {
+        let diagnostics = observeDiagnostics()
         let backend = FakeHotKeyBackend()
         backend.installStatus = OSStatus(paramErr)
         let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
@@ -116,9 +119,11 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.start(), .handlerInstallFailed(OSStatus(paramErr)))
         XCTAssertFalse(monitor.isRegistered)
         XCTAssertEqual(backend.calls, ["install"])
+        XCTAssertEqual(diagnostics.count, 1)
     }
 
     func testRegistrationFailureRollsBackInstalledHandler() {
+        let diagnostics = observeDiagnostics()
         let backend = FakeHotKeyBackend()
         backend.registerStatus = OSStatus(eventHotKeyExistsErr)
         let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
@@ -126,18 +131,22 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.start(), .registrationFailed(OSStatus(eventHotKeyExistsErr)))
         XCTAssertFalse(monitor.isRegistered)
         XCTAssertEqual(backend.calls, ["install", "register", "removeHandler"])
+        XCTAssertEqual(diagnostics.count, 1)
     }
 
     func testSecondStartReturnsCachedStatusWithoutRetry() {
+        let diagnostics = observeDiagnostics()
         let backend = FakeHotKeyBackend()
         backend.registerStatus = OSStatus(eventHotKeyExistsErr)
         let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
 
         _ = monitor.start()
         let callsAfterFirst = backend.calls
+        XCTAssertEqual(diagnostics.count, 1)
 
         XCTAssertEqual(monitor.start(), .registrationFailed(OSStatus(eventHotKeyExistsErr)))
         XCTAssertEqual(backend.calls, callsAfterFirst)
+        XCTAssertEqual(diagnostics.count, 1)
     }
 
     func testStopUnregistersBeforeRemovingHandlerAndIsIdempotent() {
@@ -286,5 +295,30 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         let drained = expectation(description: "main queue drained")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 1.0)
+    }
+    private func observeDiagnostics() -> HotKeyDiagnosticCollector {
+        let collector = HotKeyDiagnosticCollector()
+        let token = TaskbarDiagnostics.observe { diagnostic, _ in collector.record(diagnostic) }
+        addTeardownBlock { TaskbarDiagnostics.removeObserver(token) }
+        return collector
+    }
+
+}
+
+private final class HotKeyDiagnosticCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var failureCount = 0
+
+    func record(_ diagnostic: TelemetryDiagnostic) {
+        guard diagnostic == .hotKeyRegistrationFailed else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        failureCount += 1
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return failureCount
     }
 }

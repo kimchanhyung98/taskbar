@@ -35,6 +35,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     let startMenuCatalog = StartMenuCatalog()
     let settingsStore = AppSettingsStore()
+    /// 공유 동의는 일반 설정과 분리하며 허용된 설정 요약만 기록기에 전달.
+    private lazy var telemetry = TelemetryRecorder(
+        transport: PostHogTelemetryTransport(),
+        snapshot: { [settingsStore] in
+            TelemetrySettingsSnapshot(
+                autoHide: settingsStore.edgeAutoHideEnabled,
+                windowLift: settingsStore.windowLiftEnabled,
+                generalWindowLift: settingsStore.generalWindowLiftEnabled,
+                groupTasksByApp: settingsStore.groupTasksByApp,
+                desktopScope: settingsStore.taskbarDesktopScope.rawValue,
+                screenMode: settingsStore.taskbarScreenPlacement.mode.rawValue,
+                startMenuStyle: settingsStore.theme.rawValue
+            )
+        },
+        setLocalLogging: { enabled in
+            IssueLog.shared.setEnabled(enabled && DebugSwitch.issueLog.isEnabled())
+        }
+    )
     lazy var recentAppStore = RecentAppStore(limit: settingsStore.recentAppLimit)
     lazy var runningApplicationStore = RunningApplicationStore(onActivation: { [badgeStore] bundleID in
         badgeStore.acknowledgeActivation(of: bundleID)
@@ -62,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsWindowController = SettingsWindowController(
         store: settingsStore,
         coordinator: settingsCoordinator,
+        telemetry: telemetry,
         collectDiagnostics: { [weak self] includesTitles, completion in
             guard let self else { return }
             DiagnosticSnapshotCollector.collect(
@@ -134,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 行缓冲 stdout：从命令行/后台启动时，print() 输出到文件默认是块缓冲，
         // 日志要攒满缓冲区才落盘。改成行缓冲后每条 print 立即写出，便于实时读日志。
         setvbuf(stdout, nil, _IOLBF, 0)
-        _ = IssueLog.shared
+        telemetry.start()
 
         startMainLoopStallProbeIfTracing()
 
@@ -342,6 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         IssueLog.shared.flush()
+        telemetry.stop()
         releaseHotKey()
         permissionCoordinator?.terminationRequested()
         windowLiftAvoidanceController?.stop()

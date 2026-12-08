@@ -16,6 +16,9 @@ sources:
   - id: ordering
     resource: taskbar 저장소의 App/Composition/StripOrderStore.swift 및 DrawerStore.swift
     title: 작업표시줄과 시작 메뉴 순서 복원
+  - id: diagnostic-storage
+    resource: taskbar 저장소의 App/Composition/TelemetryRecorder.swift 및 Core/Support/TaskbarIdentity.swift
+    title: 동의·설치 ID·미전송 요약의 전용 저장소
   - id: storage-tests
     resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerStoreMigrationTests.swift
     title: 저장·복원 경계 테스트
@@ -255,6 +258,18 @@ Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계�
 위 계약은 코드와 해당 단위 테스트에서 확인 가능한 저장 의미.[^storage-tests]
 실제 사용자 환경의 파일 접근·디스크 쓰기 성공은 별도 시스템 경계 확인 대상.
 
+## 진단 공유 동의와 대기열
+
+진단 요약은 해당 빌드의 `<번들 ID>.telemetry` 도메인을 사용한다. 작업표시줄 설정을 초기화해도 이 저장소의 동의 선택이나 설치 ID는 유지된다.[^diagnostic-storage]
+
+| 키 | 저장 내용과 수명 |
+|---|---|
+| `diagnosticSharingEnabled` | 명시적으로 선택한 공유 여부. 저장된 동의가 없으면 끔 |
+| `installID` | 동의 후 첫 요약에 필요한 임의 UUID. 공유를 꺼도 보관하며 다시 켜면 같은 설치 ID 사용 |
+| `pendingDiagnostics.v1` | 동의 기간의 일별 집계, 전송 대기 이벤트와 재시도 상태. 앱을 종료하면 보관하고, 공유를 끄면 삭제 |
+
+로컬 문제 파일은 이 도메인과 별도로 보관한다. 저장 위치·보관 기간·원격 집계 상한은 [진단과 로그](/docs/system/diagnostics.md) 참조.[^diagnostic-storage]
+
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
@@ -263,3 +278,4 @@ Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계�
 [^app-usage]: [RecentAppStore](/App/Composition/RecentAppStore.swift), [FrequentAppUsage](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests](/Tests/Unit/RecentAppStoreTests.swift).
 
 [^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^diagnostic-storage]: [TelemetryRecorder](/App/Composition/TelemetryRecorder.swift), [TaskbarIdentity](/Core/Support/TaskbarIdentity.swift).

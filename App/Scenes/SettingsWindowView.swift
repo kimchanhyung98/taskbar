@@ -6,6 +6,7 @@ struct SettingsWindowView: View {
 
     @ObservedObject var store: AppSettingsStore
     @ObservedObject var coordinator: SettingsCoordinator
+    @ObservedObject var telemetry: TelemetryRecorder
     @ObservedObject var tabState: SettingsTabState
     @ObservedObject var diagnostics: DiagnosticsSession
     let collectDiagnostics: (Bool, @escaping (String) -> Void) -> Void
@@ -21,6 +22,7 @@ struct SettingsWindowView: View {
             SettingsWindowContent(
                 store: store,
                 coordinator: coordinator,
+                telemetry: telemetry,
                 tabState: tabState,
                 diagnostics: diagnostics,
                 collectDiagnostics: collectDiagnostics,
@@ -34,6 +36,7 @@ struct SettingsWindowView: View {
 struct SettingsWindowContent: View {
     @ObservedObject var store: AppSettingsStore
     @ObservedObject var coordinator: SettingsCoordinator
+    @ObservedObject var telemetry: TelemetryRecorder
     @ObservedObject var tabState: SettingsTabState
     @ObservedObject var diagnostics: DiagnosticsSession
     let collectDiagnostics: (Bool, @escaping (String) -> Void) -> Void
@@ -558,6 +561,16 @@ struct SettingsWindowContent: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         diagnosticsTitlesToggle
+        Toggle(
+            "Share diagnostic summaries",
+            isOn: Binding(get: { telemetry.isEnabled }, set: telemetry.setEnabled)
+        )
+        .disabled(!telemetry.isAvailable && !telemetry.isEnabled)
+        Text(
+            "Send counts of important problems and selected settings to PostHog. Window titles, app names, search terms, and paths are excluded."
+        )
+        .font(.caption).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 8) {
             diagnosticsReportBox
             diagnosticsActionRow
@@ -572,9 +585,16 @@ struct SettingsWindowContent: View {
         VStack(alignment: .leading, spacing: 8) {
             if diagnostics.issueRows.isEmpty {
                 Text("Event Log")
-                Text("Taskbar hasn't noticed anything unusual in the last two weeks.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    telemetry.isEnabled
+                        ? String(localized: "Taskbar hasn't noticed anything unusual in the last two weeks.")
+                        : String(
+                            localized:
+                                "Automatic problem recording is off. You can still collect and copy a diagnostic report."
+                        )
+                )
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 Text("Only problems Taskbar can notice by itself are listed here.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -443,6 +443,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     }
 
     func testLaunchStateStartsFromCacheThenRefreshesFromService() async {
+        let diagnostics = observeDiagnostics()
         let store = makeStore(launchAtLogin: true)
         let launch = LaunchServiceStub(state: .off)
         let coordinator = makeCoordinator(store: store, launch: launch)
@@ -456,9 +457,11 @@ final class SettingsCoordinatorTests: XCTestCase {
         let secondRefreshAccepted = await coordinator.refreshLaunchAtLoginState()
         XCTAssertTrue(secondRefreshAccepted)
         XCTAssertEqual(coordinator.launchAtLoginState, .requiresApproval)
+        XCTAssertTrue(diagnostics.events.isEmpty)
     }
 
     func testLaunchFailureDoesNotChangeStoredMirror() {
+        let diagnostics = observeDiagnostics()
         let store = makeStore(launchAtLogin: false)
         let launch = LaunchServiceStub(state: .off)
         launch.setError = TestError.failed
@@ -469,9 +472,11 @@ final class SettingsCoordinatorTests: XCTestCase {
         }
         XCTAssertFalse(store.launchAtLogin)
         XCTAssertEqual(coordinator.launchAtLoginState, .off)
+        XCTAssertEqual(diagnostics.events, [.loginSettingFailed])
     }
 
     func testLaunchSuccessUpdatesMirrorAndPublishedState() {
+        let diagnostics = observeDiagnostics()
         let store = makeStore(launchAtLogin: false)
         let launch = LaunchServiceStub(state: .off)
         launch.stateAfterSet = .on
@@ -482,9 +487,11 @@ final class SettingsCoordinatorTests: XCTestCase {
         }
         XCTAssertTrue(store.launchAtLogin)
         XCTAssertEqual(coordinator.launchAtLoginState, .on)
+        XCTAssertTrue(diagnostics.events.isEmpty)
     }
 
     func testNativeApplyReadsLivePreviousAndPublishesReadback() async {
+        let diagnostics = observeDiagnostics()
         let store = makeStore(nativeDelay: AppSettingsStore.neverHideDelay)
         let native = NativeDockServiceStub(states: [
             NativeDockAutohideState(enabled: true, delay: 0.4),
@@ -498,6 +505,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(outcome.resolvedDelay, 0.7)
         XCTAssertNil(outcome.error)
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.7)
+        XCTAssertTrue(diagnostics.events.isEmpty)
     }
 
     func testNativeApplyFallsBackToMirrorWhenBothReadsFail() async {
@@ -512,6 +520,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     }
 
     func testNativeFailureAndUnreadableReadbackKeepsLivePrevious() async {
+        let diagnostics = observeDiagnostics()
         let store = makeStore(nativeDelay: 0.2)
         let native = NativeDockServiceStub(states: [
             NativeDockAutohideState(enabled: true, delay: 0.6),
@@ -525,9 +534,11 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertNotNil(outcome.error)
         XCTAssertEqual(outcome.resolvedDelay, 0.6)
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.6)
+        XCTAssertEqual(diagnostics.events, [.nativeDockApplyFailed])
     }
 
     func testNativeFailureStillUsesReadablePartialResult() async {
+        let diagnostics = observeDiagnostics()
         let store = makeStore(nativeDelay: 0.2)
         let native = NativeDockServiceStub(states: [
             NativeDockAutohideState(enabled: true, delay: 0.6),
@@ -541,6 +552,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertNotNil(outcome.error)
         XCTAssertEqual(outcome.resolvedDelay, 0.8)
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.8)
+        XCTAssertEqual(diagnostics.events, [.nativeDockApplyFailed])
     }
 
     /// 只勾了最小化那两条时：一次系统状态都不该读，镜像一个字不该动。
@@ -589,6 +601,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     }
 
     func testSandboxUnavailableDoesNotWriteOrChangeMirror() async {
+        let diagnostics = observeDiagnostics()
         let store = makeStore(nativeDelay: 0.5)
         let native = NativeDockServiceStub(isAvailable: false)
         let coordinator = makeCoordinator(store: store, native: native)
@@ -599,6 +612,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(outcome.resolvedDelay, 0.5)
         XCTAssertTrue(native.appliedDelays.isEmpty)
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.5)
+        XCTAssertTrue(diagnostics.events.isEmpty)
     }
 
     func testNativeDockRequestedDelayIsSeparateFromLegacyMirrorAndPersistsOnlyExplicitChoices() {
@@ -712,6 +726,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     }
 
     func testNativeDockStartupFailureDoesNotReapplyOrRestoreOtherInstanceSettings() async {
+        let diagnostics = observeDiagnostics()
         let native = NativeDockServiceStub()
         let store = makeStore()
         store.setNativeDockRequestedDelay(0.8)
@@ -728,6 +743,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertNil(terminationError)
         XCTAssertTrue(native.events.isEmpty)
         XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
+        XCTAssertEqual(diagnostics.events, [.nativeDockSessionStartFailed])
     }
 
     func testNativeDockRestoreFailureSharesTheOriginalTask() async {
@@ -1358,6 +1374,51 @@ final class SettingsCoordinatorTests: XCTestCase {
         defaults.set(nativeDelay, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay")
         return AppSettingsStore(defaults: defaults)
     }
+    func testNativeDockRestoreFailureIsRecordedOnlyForTheOriginalTask() async {
+        let diagnostics = observeDiagnostics()
+        let native = NativeDockServiceStub()
+        native.restoreError = TestError.failed
+        let coordinator = makeCoordinator(native: native)
+
+        let first = await coordinator.finishNativeDockSession()
+        let repeated = await coordinator.finishNativeDockSession()
+
+        XCTAssertNotNil(first)
+        XCTAssertNotNil(repeated)
+        XCTAssertEqual(native.events, ["restore"])
+        XCTAssertEqual(diagnostics.events, [.nativeDockRestoreFailed])
+    }
+
+    func testCancelledSettingOperationsDoNotRecordFailures() async {
+        let diagnostics = observeDiagnostics()
+        let launch = LaunchServiceStub(state: .off)
+        launch.setError = CancellationError()
+        let native = NativeDockServiceStub()
+        native.applyError = CancellationError()
+        native.restoreError = CancellationError()
+        let coordinator = makeCoordinator(launch: launch, native: native)
+
+        guard case .failure(let loginError) = coordinator.setLaunchAtLogin(true) else {
+            return XCTFail("expected cancellation")
+        }
+        let write = await coordinator.applyNativeDock(target: 0.4)
+        let restore = await coordinator.finishNativeDockSession()
+        let startup = await makeCoordinator().startNativeDockSession { throw CancellationError() }
+
+        XCTAssertTrue(loginError is CancellationError)
+        XCTAssertTrue(write.error is CancellationError)
+        XCTAssertTrue(restore is CancellationError)
+        XCTAssertTrue(startup is CancellationError)
+        XCTAssertTrue(diagnostics.events.isEmpty)
+    }
+
+    private func observeDiagnostics() -> SettingsDiagnosticsSpy {
+        let spy = SettingsDiagnosticsSpy()
+        let observer = TaskbarDiagnostics.observe { event, _ in spy.record(event) }
+        addTeardownBlock { TaskbarDiagnostics.removeObserver(observer) }
+        return spy
+    }
+
 }
 
 @MainActor
@@ -1882,4 +1943,21 @@ final class NativeDockRestoreTests: XCTestCase {
         }
     }
 
+}
+
+private final class SettingsDiagnosticsSpy: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [TelemetryDiagnostic] = []
+
+    var events: [TelemetryDiagnostic] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func record(_ event: TelemetryDiagnostic) {
+        lock.lock()
+        defer { lock.unlock() }
+        recorded.append(event)
+    }
 }

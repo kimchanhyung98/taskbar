@@ -445,6 +445,7 @@ final class PermissionOnboardingTests: XCTestCase {
 
     /// 최초 안내와 런타임 복구는 각각 새 모델에서 사용자 요청을 한 번만 전달.
     func testRecoveryOnlyPromptsOnceWhenUserOpensSettings() async {
+        let diagnostics = observeDiagnostics()
         var clock: TimeInterval = 0
         let spy = PermissionSpy(trusted: false)
         let handler = EffectSpy()
@@ -479,6 +480,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertTrue(handler.calls.contains("startApp"))
         XCTAssertFalse(handler.calls.contains("launchNewInstance"))
         XCTAssertNil(coordinator.presentation)
+        XCTAssertTrue(diagnostics.events.isEmpty)
 
         // 실행 중 첫 실패는 스냅샷만 동결, 충분한 간격의 두 번째 실패에서 운영 중단.
         spy.trusted = false
@@ -487,6 +489,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(handler.calls.last, "freezeLift")
         XCTAssertFalse(handler.calls.contains("restoreSystemDock"))
         XCTAssertNil(coordinator.presentation)
+        XCTAssertTrue(diagnostics.events.isEmpty)
 
         clock = 20
         coordinator.sampleTrust(false)
@@ -497,6 +500,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(coordinator.presentation, .recoveryWaiting)
         XCTAssertTrue(handler.calls.contains("suspendPanelsAndStores"))
         XCTAssertTrue(handler.calls.contains("stopWatchdog"))
+        XCTAssertEqual(diagnostics.events, [.permissionLost])
 
         // 반복 표본과 이전 안내 모델의 승인 콜백은 새 복구 단계에 영향을 주지 않음.
         coordinator.sampleTrust(false)
@@ -508,6 +512,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(spy.promptCount, 2)
         staleGrant?()
         XCTAssertEqual(coordinator.phase, .suspended(episode: 2))
+        XCTAssertEqual(diagnostics.events, [.permissionLost])
 
         let currentGrant = made[1].onGranted
         await made[1].checkNow()?.value
@@ -518,6 +523,7 @@ final class PermissionOnboardingTests: XCTestCase {
         currentGrant?()
         XCTAssertEqual(coordinator.phase, phaseBeforeDuplicateGrant)
         XCTAssertEqual(handler.calls, callsBeforeDuplicateGrant)
+        XCTAssertEqual(diagnostics.events, [.permissionLost, .permissionRestored])
 
         // 남은 폴링 타이머를 종료해 다음 테스트로 유출 방지.
         coordinator.quit()
@@ -562,6 +568,7 @@ final class PermissionOnboardingTests: XCTestCase {
     }
 
     func testTerminationBeforeQueuedLaunchStartsSkipsNewInstance() async {
+        let diagnostics = observeDiagnostics()
         var clock: TimeInterval = 0
         let spy = PermissionSpy(trusted: false)
         let handler = EffectSpy()
@@ -593,6 +600,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(coordinator.phase, .terminating)
         XCTAssertEqual(handler.calls.filter { $0 == "restoreLiftedWindows" }.count, 1)
         XCTAssertFalse(handler.calls.contains("launchNewInstance"))
+        XCTAssertEqual(diagnostics.events, [.permissionLost, .permissionRestored])
     }
 
     func testStalledGuideResizesOnceWhenTroubleshootingAppears() async {
@@ -673,6 +681,44 @@ final class PermissionOnboardingTests: XCTestCase {
         _ = machine.handle(.windowsRestored(episode: episode))
         return machine
     }
+    func testRelaunchFailureIsRecordedOnceDespiteRepeatedPermissionChecks() async {
+        let diagnostics = observeDiagnostics()
+        var clock: TimeInterval = 0
+        let spy = PermissionSpy(trusted: false)
+        let handler = EffectSpy()
+        handler.launchResult = .failure(NSError(domain: "PermissionTest", code: 1))
+        let coordinator = PermissionRecoveryCoordinator(
+            handler: handler,
+            permissionService: spy.service,
+            installLocation: .applications,
+            now: { clock }
+        )
+        defer { coordinator.terminationRequested() }
+        coordinator.launched(trusted: true)
+        coordinator.sampleTrust(false)
+        clock = 5
+        coordinator.sampleTrust(false)
+
+        let failed = expectation(description: "Relaunch failed and hotkey was restored")
+        handler.onRegisterHotKey = { failed.fulfill() }
+        spy.trusted = true
+        coordinator.recheck()
+        await fulfillment(of: [failed], timeout: 1)
+        coordinator.sampleTrust(false)
+        coordinator.recheck()
+
+        guard case .relaunchFailed = coordinator.phase else { return XCTFail("expected relaunch failure") }
+        XCTAssertEqual(handler.calls.filter { $0 == "launchNewInstance" }.count, 1)
+        XCTAssertEqual(diagnostics.events, [.permissionLost, .permissionRestored, .permissionRelaunchFailed])
+    }
+
+    private func observeDiagnostics() -> PermissionDiagnosticsSpy {
+        let spy = PermissionDiagnosticsSpy()
+        let observer = TaskbarDiagnostics.observe { event, _ in spy.record(event) }
+        addTeardownBlock { TaskbarDiagnostics.removeObserver(observer) }
+        return spy
+    }
+
 }
 
 /// 只记录调用序列的副作用替身。
@@ -742,5 +788,22 @@ private final class PermissionSpy {
             },
             readOnlyVolumeCheck: { _ in false }
         )
+    }
+}
+
+private final class PermissionDiagnosticsSpy: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [TelemetryDiagnostic] = []
+
+    var events: [TelemetryDiagnostic] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func record(_ event: TelemetryDiagnostic) {
+        lock.lock()
+        defer { lock.unlock() }
+        recorded.append(event)
     }
 }

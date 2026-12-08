@@ -6,6 +6,7 @@ import SwiftUI
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let store: AppSettingsStore
     private let coordinator: SettingsCoordinator
+    private let telemetry: TelemetryRecorder
     /// 「通用」页那颗「重新打开新手引导」按钮。闭包注入：引导窗归 `AppDelegate` 开
     /// （必须直通 `showWelcomeWindow()`，见那边的注释）。
     private let onShowWelcomeGuide: () -> Void
@@ -23,11 +24,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     init(
         store: AppSettingsStore,
         coordinator: SettingsCoordinator,
+        telemetry: TelemetryRecorder,
         collectDiagnostics: @escaping (Bool, @escaping (String) -> Void) -> Void,
         onShowWelcomeGuide: @escaping () -> Void
     ) {
         self.store = store
         self.coordinator = coordinator
+        self.telemetry = telemetry
         self.collectDiagnostics = collectDiagnostics
         self.onShowWelcomeGuide = onShowWelcomeGuide
     }
@@ -45,6 +48,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             rootView: SettingsWindowView(
                 store: store,
                 coordinator: coordinator,
+                telemetry: telemetry,
                 tabState: tabState,
                 diagnostics: diagnostics,
                 collectDiagnostics: collectDiagnostics,
@@ -161,6 +165,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             rootView: SettingsWindowContent(
                 store: store,
                 coordinator: coordinator,
+                telemetry: telemetry,
                 tabState: tabState,
                 diagnostics: diagnosticsSession,
                 collectDiagnostics: collectDiagnostics,

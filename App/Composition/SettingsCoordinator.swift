@@ -235,6 +235,7 @@ final class SettingsCoordinator: ObservableObject {
             refreshLaunchAtLoginStateSoon()
             return .success(())
         } catch {
+            if !(error is CancellationError) { TaskbarDiagnostics.record(.loginSettingFailed) }
             refreshLaunchAtLoginStateSoon()
             return .failure(error)
         }
@@ -410,6 +411,7 @@ final class SettingsCoordinator: ObservableObject {
                     store.setNativeDockRequestedDelay(nil)
                 }
             } catch {
+                if !(error is CancellationError) { TaskbarDiagnostics.record(.nativeDockSessionStartFailed) }
                 return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: error)
             }
             // 권한 안내만 표시하는 동안에는 이전 기록을 복원하고 시스템 Dock을 계속 사용할 수 있게 함.
@@ -444,6 +446,7 @@ final class SettingsCoordinator: ObservableObject {
                 }
                 return nil
             } catch {
+                if !(error is CancellationError) { TaskbarDiagnostics.record(.nativeDockRestoreFailed) }
                 return error
             }
         }
@@ -502,6 +505,7 @@ final class SettingsCoordinator: ObservableObject {
         do {
             try await nativeDockPreferencesService.apply(recommendations: recommendations)
         } catch {
+            if !(error is CancellationError) { TaskbarDiagnostics.record(.nativeDockApplyFailed) }
             writeError = error
         }
 

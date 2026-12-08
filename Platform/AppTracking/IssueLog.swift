@@ -77,6 +77,22 @@ struct IssueEvent: Equatable {
     let kind: IssueKind
     var detail = IssueDetail()
 
+    /// 익명 집계에 허용한 문제 종류와 창 조정 중단 사유만 반환.
+    fileprivate var telemetryDiagnostic: TelemetryDiagnostic? {
+        switch kind {
+        case .phantomHealed: return .phantomHealed
+        case .appUnreadable: return .appUnreadable
+        case .fullscreenFlapping: return .fullscreenFlapping
+        case .windowLiftStopped:
+            switch detail.liftStopReason {
+            case .didNotApply: return .windowLiftDidNotApply
+            case .reverted: return .windowLiftReverted
+            case nil: return nil
+            }
+        case .tabFoldSplit, .seatReleasedEarly, .seatCreatedBySweep: return nil
+        }
+    }
+
     static func phantomHealed(didHeal: Bool) -> Self? {
         didHeal ? Self(kind: .phantomHealed) : nil
     }
@@ -216,9 +232,12 @@ enum IssueList {
 }
 
 final class IssueLog {
-    // Unit tests recompile app sources and drive real AppTracker paths; without this the
-    // release preflight's test run would write fake events into the user's own issue log.
-    static let shared = IssueLog(enabled: DebugSwitch.issueLog.isEnabled() && NSClassFromString("XCTestCase") == nil)
+    // 공유 기록기는 사용자 동의 후 활성화하며 단위 테스트는 격리된 기록기만 사용.
+    static let shared = IssueLog(
+        enabled: false,
+        allowsCollection: NSClassFromString("XCTestCase") == nil,
+        onDiagnostic: TaskbarDiagnostics.record
+    )
     static let retention: TimeInterval = 14 * 24 * 60 * 60
     static let byteLimit = 256 * 1024
     static let aggregationInterval: TimeInterval = 10 * 60
@@ -234,7 +253,9 @@ final class IssueLog {
     }
     private let queue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).issue-log", qos: .utility)
     private let directory: URL
-    private let enabled: Bool
+    private var enabled: Bool
+    private let allowsCollection: Bool
+    private let onDiagnostic: ((TelemetryDiagnostic) -> Void)?
     private let now: () -> Date
     private let schedulesTimer: Bool
     private let aggregationInterval: TimeInterval
@@ -248,23 +269,44 @@ final class IssueLog {
         enabled: Bool = DebugSwitch.issueLog.isEnabled(),
         now: @escaping () -> Date = Date.init,
         schedulesTimer: Bool = true,
-        aggregationInterval: TimeInterval = IssueLog.aggregationInterval
+        aggregationInterval: TimeInterval = IssueLog.aggregationInterval,
+        allowsCollection: Bool = true,
+        onDiagnostic: ((TelemetryDiagnostic) -> Void)? = nil
     ) {
         self.directory = directory
-        self.enabled = enabled
+        self.enabled = enabled && allowsCollection
+        self.allowsCollection = allowsCollection
+        self.onDiagnostic = onDiagnostic
         self.now = now
         self.schedulesTimer = schedulesTimer
         self.aggregationInterval = aggregationInterval
-        if enabled {
+        if self.enabled {
             queue.async { [self] in perform { try trim(at: now()) } }
         }
     }
 
     deinit { timer?.cancel() }
 
+    /// 기록 요청과 같은 큐에서 동의 변경을 적용하고 철회 시 미저장 사건을 폐기.
+    func setEnabled(_ enabled: Bool) {
+        queue.sync {
+            guard allowsCollection, self.enabled != enabled else { return }
+            self.enabled = enabled
+            if enabled {
+                perform { try trim(at: now()) }
+            } else {
+                timer?.cancel()
+                timer = nil
+                pending.removeAll()
+            }
+        }
+    }
+
     func record(_ event: IssueEvent?, bundleID: String?, at: Date = Date()) {
-        guard enabled, let event else { return }
+        guard let event else { return }
         queue.async { [self] in
+            guard enabled else { return }
+            if let onDiagnostic, let diagnostic = event.telemetryDiagnostic { onDiagnostic(diagnostic) }
             perform {
                 try flushClosed(at: at)
                 let key = Key(kind: event.kind, bundleID: bundleID ?? "unknown", scope: event.detail.aggregationScope)
@@ -292,13 +334,11 @@ final class IssueLog {
 
     /// A read never seals an open aggregation window.
     func entries() -> [IssueLogEntry] {
-        guard enabled else { return [] }
-        return queue.sync { snapshot() }
+        queue.sync { enabled ? snapshot() : [] }
     }
 
     func reportLines() -> [String] {
-        guard enabled else { return [] }
-        return queue.sync { snapshot().suffix(50).map(\.rawLine) }
+        queue.sync { enabled ? snapshot().suffix(50).map(\.rawLine) : [] }
     }
 
     private func snapshot() -> [IssueLogEntry] {
@@ -310,7 +350,6 @@ final class IssueLog {
 
     /// Termination is the only caller that seals windows before their deadlines.
     func flush() {
-        guard enabled else { return }
         queue.sync {
             perform {
                 for value in pending.values.sorted(by: { $0.entry.ts < $1.entry.ts }) { try append(value.entry) }
@@ -410,7 +449,7 @@ final class IssueLog {
     }
 
     private func perform(_ action: () throws -> Void) {
-        guard !failed else { return }
+        guard enabled, !failed else { return }
         do { try action() } catch {
             failed = true
             timer?.cancel()
