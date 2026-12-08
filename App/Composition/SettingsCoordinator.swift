@@ -70,6 +70,46 @@ final class SettingsCoordinator: ObservableObject {
     private var isNativeDockSessionEnding = false
     private var canUseNativeDockPreferences = true
 
+    @Published private(set) var isChangingActivation = false
+    var activationHandler: ((Bool) async throws -> Void)?
+    private var activationTask: Task<Void, Never>?
+
+    /// 복원 중에는 재입력을 막고 완료 후 상태 확정. 중단 실패도 실행 중으로 오인하지 않도록 처리.
+    func setEnabled(_ enabled: Bool, onError: @escaping (Error) -> Void = { _ in }) {
+        guard !isChangingActivation, enabled != store.isEnabled, let activationHandler else { return }
+        isChangingActivation = true
+        if !enabled { store.setEnabled(false) }
+        activationTask = Task { @MainActor in
+            defer {
+                isChangingActivation = false
+                activationTask = nil
+            }
+            do {
+                try await activationHandler(enabled)
+                store.setEnabled(enabled)
+            } catch {
+                store.setEnabled(false)
+                onError(error)
+            }
+        }
+    }
+
+    func waitForActivationChange() async { await activationTask?.value }
+
+    /// 일시 정지 복원이 끝난 뒤 새 Dock 세션 시작. 종료·권한 복구와는 호출 경로 분리.
+    func resumeNativeDockSession() async -> Error? {
+        if let nativeDockTermination {
+            if await nativeDockTermination.value != nil {
+                self.nativeDockTermination = nil
+                if let error = await finishNativeDockSession() { return error }
+            }
+        }
+        nativeDockStartup = nil
+        nativeDockTermination = nil
+        isNativeDockSessionEnding = false
+        return await startNativeDockSession()
+    }
+
     init(
         store: AppSettingsStore,
         drawerStore: DrawerStore,
@@ -196,6 +236,7 @@ final class SettingsCoordinator: ObservableObject {
     /// `nil` = 恢复默认 ⌥⇧⌘D。注册失败时 `GlobalHotKeyMonitor.update` 已自行回退旧键，
     /// 这里不用善后，只把失败报给界面。
     func applyEdgeToggleShortcut(_ stored: StoredHotKeyShortcut?) -> Result<Void, HotKeyChangeError> {
+        guard !isChangingActivation else { return .failure(.registrationFailed) }
         let target: GlobalHotKeyShortcut
         if let stored {
             if let rejection = HotKeyShortcutValidation.validate(
@@ -214,7 +255,7 @@ final class SettingsCoordinator: ObservableObject {
         {
             return .failure(.conflictsWithTaskbarAction)
         }
-        guard hotKeyRegistrar(target) == .registered else {
+        guard !store.isEnabled || hotKeyRegistrar(target) == .registered else {
             return .failure(.registrationFailed)
         }
         store.setEdgeToggleShortcut(stored)
@@ -223,6 +264,7 @@ final class SettingsCoordinator: ObservableObject {
 
     /// 시작 메뉴 단축키는 유효한 조합만 등록하고 nil이면 등록을 해제.
     func applyStartMenuShortcut(_ stored: StoredHotKeyShortcut?) -> Result<Void, HotKeyChangeError> {
+        guard !isChangingActivation else { return .failure(.registrationFailed) }
         if let stored {
             if let rejection = HotKeyShortcutValidation.validate(
                 keyCode: stored.keyCode,
@@ -235,7 +277,10 @@ final class SettingsCoordinator: ObservableObject {
                 return .failure(.conflictsWithTaskbarAction)
             }
         }
-        guard startMenuHotKeyRegistrar(stored.map(GlobalHotKeyShortcut.init(startMenu:))) == .registered else {
+        guard
+            !store.isEnabled
+                || startMenuHotKeyRegistrar(stored.map(GlobalHotKeyShortcut.init(startMenu:))) == .registered
+        else {
             return .failure(.registrationFailed)
         }
         store.setStartMenuShortcut(stored)
@@ -249,6 +294,14 @@ final class SettingsCoordinator: ObservableObject {
 
     /// 기본 단축키 등록에 성공한 뒤 테마를 적용하고 실패하면 이전 등록을 복구.
     func applyTheme(_ theme: TaskbarTheme) -> Result<Void, HotKeyChangeError> {
+        guard !isChangingActivation else { return .failure(.registrationFailed) }
+        if !store.isEnabled {
+            store.setEdgeToggleShortcut(nil)
+            store.setStartMenuShortcut(nil)
+            endLayoutEditing()
+            store.applyThemeDefaults(theme)
+            return .success(())
+        }
         let previousStart = store.startMenuShortcut.map(GlobalHotKeyShortcut.init(startMenu:))
         let previousEdge = store.edgeToggleShortcut
         let defaultEdge = GlobalHotKeyShortcut.edgeAutoHideMode

@@ -57,6 +57,7 @@ struct SettingsWindowContent: View {
         // **不许写死宽度**：外面套着 ScrollView，刚性宽度在可视区变窄时会被居中 = 整页平移。
         // 弹性宽度下左边缘恒在 padding 处，最多重排换行。测高探针给的仍是 contentWidth 的提案。
         .frame(maxWidth: .infinity, alignment: .leading)
+        .disabled(coordinator.isChangingActivation)
         .onReceive(store.objectWillChange) { tabState.pendingTheme = nil }
         .alert(item: $presentedAlert) { alert in
             guard let actionTitle = alert.actionTitle, let action = alert.action else {
@@ -85,6 +86,23 @@ struct SettingsWindowContent: View {
     /// disclosure this page owes (scroll reversal) sits behind that row's help button.
     private var generalPane: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Toggle(
+                "Enabled",
+                isOn: Binding(
+                    get: { store.isEnabled },
+                    set: { enabled in
+                        coordinator.setEnabled(enabled) { error in
+                            presentedAlert = SettingsAlert(
+                                title: String(localized: "Couldn’t Change Activation"),
+                                message: error.localizedDescription
+                            )
+                        }
+                    }
+                )
+            )
+            .toggleStyle(.switch)
+            .padding(.horizontal, Self.paneMargin)
+            .padding(.top, Self.paneMargin)
             GeneralSettingsPane(store: store, coordinator: coordinator, session: tabState)
                 .padding(.horizontal, Self.paneMargin)
                 .padding(.top, Self.paneMargin)

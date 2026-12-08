@@ -1100,6 +1100,92 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(edgeCalls, 1)
     }
 
+    func testPauseCoalescesInputAndKeepsFailureDisabled() async {
+        let store = makeStore()
+        let coordinator = makeCoordinator(store: store)
+        var completion: CheckedContinuation<Void, Never>?
+        var calls: [Bool] = []
+        coordinator.activationHandler = { enabled in
+            calls.append(enabled)
+            await withCheckedContinuation { completion = $0 }
+        }
+        coordinator.setEnabled(false)
+        XCTAssertFalse(store.isEnabled)
+        XCTAssertTrue(coordinator.isChangingActivation)
+        XCTAssertThrowsError(try coordinator.applyTheme(.windows10).get())
+        XCTAssertThrowsError(try coordinator.applyEdgeToggleShortcut(nil).get())
+        XCTAssertThrowsError(try coordinator.applyStartMenuShortcut(nil).get())
+        coordinator.setEnabled(true)
+        while completion == nil { await Task.yield() }
+        XCTAssertEqual(calls, [false])
+        completion?.resume()
+        await coordinator.waitForActivationChange()
+        XCTAssertFalse(coordinator.isChangingActivation)
+        coordinator.activationHandler = { _ in throw CancellationError() }
+        var failure = false
+        coordinator.setEnabled(true) { _ in failure = true }
+        await coordinator.waitForActivationChange()
+        XCTAssertTrue(failure)
+        XCTAssertFalse(store.isEnabled)
+    }
+
+    func testPausedSettingsDoNotRegisterGlobalShortcutsAndResetOnlyPresetValues() {
+        let suite = "PausedSettingsTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSettingsStore(defaults: defaults)
+        store.setEnabled(false)
+        store.setStartIcon("png", png: Data([1, 2, 3]))
+        var options = StartMenuPreferences()
+        options.listFraction = 0.62
+        options.showsPins = false
+        store.setStartMenuPreferences(options)
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { _ in
+                XCTFail("Paused registration")
+                return .monitorUnavailable
+            },
+            startMenuHotKeys: { _ in
+                XCTFail("Paused registration")
+                return .monitorUnavailable
+            }
+        )
+        let shortcut = StoredHotKeyShortcut(
+            keyCode: UInt32(kVK_ANSI_A),
+            carbonModifiers: UInt32(cmdKey | shiftKey),
+            glyphs: "⇧⌘A"
+        )
+        XCTAssertNoThrow(try coordinator.applyStartMenuShortcut(shortcut).get())
+        XCTAssertNoThrow(try coordinator.applyEdgeToggleShortcut(nil).get())
+        XCTAssertNoThrow(try coordinator.applyTheme(.windows10).get())
+        XCTAssertEqual(store.startMenuPreferences, StartMenuPreferences())
+        XCTAssertEqual(store.startIcon, "win10")
+        XCTAssertFalse(store.isThemeCustomized)
+        XCTAssertFalse(store.isEnabled)
+        XCTAssertEqual(store.startIconPNG, Data([1, 2, 3]))
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(reloaded.isEnabled)
+        XCTAssertEqual(reloaded.startMenuPreferences, StartMenuPreferences())
+    }
+
+    func testDockSessionCanResumeAfterPauseAndRestoreAgain() async {
+        let store = makeStore()
+        let native = NativeDockServiceStub()
+        let coordinator = makeCoordinator(store: store, native: native)
+        let startError = await coordinator.startNativeDockSession()
+        XCTAssertNil(startError)
+        let finishError0 = await coordinator.finishNativeDockSession()
+        XCTAssertNil(finishError0)
+        let resumeError = await coordinator.resumeNativeDockSession()
+        XCTAssertNil(resumeError)
+        let outcome = await coordinator.applyNativeDock(target: 0.8)
+        XCTAssertNil(outcome.error)
+        XCTAssertEqual(native.appliedRecommendations.last?.autoHideDelay, 0.8)
+        let finishError1 = await coordinator.finishNativeDockSession()
+        XCTAssertNil(finishError1)
+    }
+
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
         drawer: DrawerStore? = nil,

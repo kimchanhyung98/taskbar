@@ -189,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let error = await self.settingsCoordinator.startNativeDockSession(
-                    reapplyRequestedDelay: trusted
+                    reapplyRequestedDelay: trusted && self.settingsStore.isEnabled
                 ) {
                     let deadline = ProcessInfo.processInfo.systemUptime + 5
                     // 이전 인스턴스가 Dock 복원을 마친 뒤 현재 세션의 기준값을 읽도록 대기.
@@ -216,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.settingsStore.toggleEdgeAutoHideMode()
             }
             edgeToggleHotKey = hotKey
-            let hotKeyStatus = hotKey.start()
+            let hotKeyStatus = settingsStore.isEnabled ? hotKey.start() : .registered
             if hotKeyStatus != .registered {
                 Logger(subsystem: TaskbarIdentity.bundleID, category: "hotkey")
                     .warning("常驻切换全局快捷键注册失败：\(String(describing: hotKeyStatus), privacy: .public)，本次启动不重试")
@@ -323,8 +323,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sender.reply(toApplicationShouldTerminate: true)
                 return
             }
+            await self.settingsCoordinator.waitForActivationChange()
             async let dockError = self.settingsCoordinator.finishNativeDockSession()
-            if let controller = self.windowLiftAvoidanceController,
+            if let controller = self.windowLiftAvoidanceController, self.cachedAccessibilityTrusted,
                 await self.permissionService.queryTrust()
             {
                 await controller.stopAndRestore()
@@ -650,12 +651,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
         badgeStore.start()
-        // 任务条真的起来了才谈得上「建议怎么配」。放在这里而不是启动那一刻，是因为
-        // 用户得先看见任务条长什么样，那句「它俩都在屏幕底边会互相遮挡」才有所指。
-        presentWelcomeGuideIfNeeded()
         // 探针结论（2026-07-06,阶段0探针3）：访达窗口 AX 属性表虽列有 AXDocument 但恒无值
         // （kAXErrorNoValue），AXProxy/AXTitleUIElement 也只有文件夹名无路径——「拖任务条访达
         // 窗口图标固定文件夹」不可行,已按预案砍掉,拖入固定区只走真实文件 URL（系统拖放）。
+    }
+
+    /// 사용자 일시 정지는 권한 복구와 구분. 설정 창을 열어 둔 채 감시·패널·단축키 중단.
+    private func changeActivation(_ enabled: Bool) async throws {
+        guard terminationTask == nil else { throw CancellationError() }
+        if enabled {
+            guard cachedAccessibilityTrusted, await permissionService.queryTrust() else { throw CancellationError() }
+            if let error = await settingsCoordinator.resumeNativeDockSession() { throw error }
+            guard cachedAccessibilityTrusted, terminationTask == nil else {
+                _ = await settingsCoordinator.finishNativeDockSession()
+                throw CancellationError()
+            }
+            hotKeysReleased = false
+            let shortcut = settingsStore.edgeToggleShortcut.map(GlobalHotKeyShortcut.init(stored:)) ?? .edgeAutoHideMode
+            let edgeStatus = edgeToggleHotKey?.update(shortcut: shortcut)
+            let startStatus = updateStartMenuHotKey(
+                settingsStore.startMenuShortcut.map(GlobalHotKeyShortcut.init(startMenu:))
+            )
+            guard edgeStatus == .registered, startStatus == .registered else {
+                releaseHotKey()
+                _ = await settingsCoordinator.finishNativeDockSession()
+                throw NSError(
+                    domain: "TaskbarActivation",
+                    code: 1,
+                    userInfo: [
+                        NSLocalizedDescriptionKey: String(
+                            localized:
+                                "A shortcut is in use by another app. Change it in settings and try enabling again."
+                        )
+                    ]
+                )
+            }
+            startTaskbarRuntime()
+        } else {
+            releaseHotKey()
+            closeWelcomeWindow()
+            stopTaskbarRuntime()
+            let controller = windowLiftAvoidanceController
+            async let dockError = settingsCoordinator.finishNativeDockSession()
+            if cachedAccessibilityTrusted, await permissionService.queryTrust() {
+                await controller?.stopAndRestore()
+                windowLiftAvoidanceController = nil
+            }
+            if let error = await dockError { throw error }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -734,7 +777,12 @@ extension AppDelegate: PermissionEffectHandler {
         guard !hasStartedApp else { return }
         hasStartedApp = true
         cachedAccessibilityTrusted = true
-        startTaskbarRuntime()
+        settingsCoordinator.activationHandler = { [weak self] enabled in
+            guard let self else { throw CancellationError() }
+            try await self.changeActivation(enabled)
+        }
+        if settingsStore.isEnabled { startTaskbarRuntime() } else { releaseHotKey() }
+        presentWelcomeGuideIfNeeded()
     }
 
     func setActivationPolicy(_ policy: PermissionActivationPolicy) {
@@ -768,6 +816,7 @@ extension AppDelegate: PermissionEffectHandler {
     }
 
     func registerHotKey() {
+        guard settingsStore.isEnabled else { return }
         hotKeysReleased = false
         guard !isRecordingHotKey else { return }
         _ = edgeToggleHotKey?.start()
@@ -853,6 +902,11 @@ extension AppDelegate: PermissionEffectHandler {
         settingsWindowController.close()
         // 欢迎引导同理，而且更刺眼：任务条已经没了，屏幕上还留着一扇教你怎么配置它的窗。
         closeWelcomeWindow()
+        stopTaskbarRuntime()
+    }
+
+    private func stopTaskbarRuntime() {
+        windowLiftSettingSubscription = nil
         badgeSubscriptions.removeAll()
         runtime.onToggleStartMenu = nil
         panelCoordinator?.suspendAndRelease()
