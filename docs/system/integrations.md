@@ -58,7 +58,7 @@ Debug 또는 버전에 `dev`가 포함된 개발 빌드는 `TASKBAR_POSTHOG_TEST
 
 ## 업데이트 시작과 선택
 
-임시 실행 위치가 아닌 앱에서 `AppDelegate`가 업데이트 서비스 시작.
+임시 실행 위치가 아닌 Release 앱에서 `AppDelegate`가 업데이트 서비스 시작.
 손쉬운 사용 권한 승인 완료 여부와 별개로 시작 가능.
 읽기 전용 볼륨·App Translocation의 임시 복사본에서는 시작 생략.[^app-entry]
 설치 위치 판단은 [권한과 복구](/docs/system/permissions.md) 참조.
@@ -67,7 +67,13 @@ Debug 또는 버전에 `dev`가 포함된 개발 빌드는 `TASKBAR_POSTHOG_TEST
 사용자의 이후 선택은 Sparkle에서 보관하며 `AppSettingsStore`에 중복 저장하지 않음.[^updater]
 자동 확인을 끄면 설정 창의 자동 다운로드 항목 비활성화.
 이때 저장된 자동 다운로드 선택 자체를 지우거나 이미 준비된 설치를 취소하는 별도 코드는 없음.
-수동 확인은 About과 메뉴의 동일한 업데이트 서비스 사용.[^settings-flow]
+수동 확인은 정보 영역의 동일한 업데이트 서비스를 사용하며, 확인·다운로드 중에는 중복 요청을 전달하지 않음.[^settings-flow]
+
+정보 영역의 **베타 업데이트 받기**는 기본 끄기.
+켜면 새 업데이트 확인에서 정식과 `beta` 채널을 함께 허용하고, 끄면 정식 채널만 허용.
+선택은 앱 재실행 뒤에도 복원하며 테마 변경·일반 구성 가져오기·설정 초기화로 바꾸지 않음.
+변경할 때 자동 확인이 켜져 있으면 다음 확인을 다시 예약.
+이미 찾거나 다운로드한 업데이트의 진행·설치는 취소하지 않으므로 설정 화면에도 적용 범위를 안내.[^updater][^settings-flow]
 
 Release는 `SUFeedURL`의 HTTPS 주소와 `SUPublicEDKey`의 Base64 32바이트 Ed25519 키를 함께 검증.
 기본 `Info.plist`에는 두 값이 없으므로 업데이터 시작·수동 확인 모두 비활성화. Debug는 배포 설정 유무와 관계없이 비활성화.
@@ -117,7 +123,7 @@ Release는 `SUFeedURL`의 HTTPS 주소와 `SUPublicEDKey`의 Base64 32바이트 
 
 | 테스트 | 확인 계약 |
 |---|---|
-| `ScheduledUpdatePresentationTests` | 최초·반복·수동 안내와 내려받은 업데이트의 재확인 조건 |
+| `ScheduledUpdatePresentationTests` | 최초·반복·수동 안내, 내려받은 업데이트의 재확인 조건, 베타 참여의 기본값·저장·복원·채널 선택 |
 | `SettingsCoordinatorTests` | 공유 업데이트 서비스와 설정 전달 |
 
 테스트는 업데이트 선택과 서비스 전달을 확인하며 실제 외부 서버 성공을 보장하지 않음.[^integration-tests]

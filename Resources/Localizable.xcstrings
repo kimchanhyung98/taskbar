@@ -7411,6 +7411,54 @@
           }
         }
       }
+    },
+    "Receive beta updates": {
+      "comment": "베타 업데이트 참여 설정.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receive beta updates"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ベータ版のアップデートを受け取る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "베타 업데이트 받기"
+          }
+        }
+      }
+    },
+    "Applies to new update checks. Updates already found or downloaded may still be installed.": {
+      "comment": "베타 참여 설정의 적용 시점과 기존 업데이트의 처리 안내.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to new update checks. Updates already found or downloaded may still be installed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次回以降のアップデート確認に適用されます。検出済みまたはダウンロード済みのアップデートは、引き続きインストールされる場合があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 업데이트 확인부터 적용합니다. 이미 찾거나 다운로드한 업데이트는 설치될 수 있습니다."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

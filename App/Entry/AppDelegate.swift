@@ -231,8 +231,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             _ = statusMenuController
 
-            // DMG의 임시 사본을 제외하고 정상 설치된 사본에서만 업데이트 시작.
+            #if !DEBUG
+            // 개발 빌드와 DMG의 임시 사본을 제외하고 정상 설치된 사본에서만 업데이트 시작.
             updateService.start()
+            #endif
         }
 
         let coordinator = PermissionRecoveryCoordinator(

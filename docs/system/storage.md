@@ -22,6 +22,9 @@ sources:
   - id: storage-tests
     resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerStoreMigrationTests.swift
     title: 저장·복원 경계 테스트
+  - id: update-storage
+    resource: taskbar 저장소의 Core/Support/ScheduledUpdatePresentation.swift 및 App/Composition/SparkleUpdateService.swift
+    title: 베타 업데이트 참여 저장
   - id: app-usage
     resource: taskbar 저장소의 App/Composition/RecentAppStore.swift 및 FrequentAppUsage.swift
     title: 최근 앱·주간 사용 빈도 저장
@@ -280,6 +283,14 @@ Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계�
 JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동의를 포함하지 않음.
 자세한 범위와 명령은 [구성 파일](/docs/system/settings.md#사용자-구성-저장불러오기) 참조.
 
+## 업데이트 참여 선택
+
+`io.github.kimchanhyung98.taskbar.receivesBetaUpdates`는 앱 환경설정 도메인에 저장하는 Bool.
+저장값이 없거나 실제 Bool이 아니면 베타 참여 끄기로 처리.
+사용자가 바꾸기 전에는 기본값을 영구 저장소에 쓰지 않음.
+테마 적용·설정 초기화·일반 구성 JSON은 이 선택을 변경하지 않음.
+자동 확인·다운로드 설정은 기존처럼 Sparkle이 소유.[^update-storage]
+
 ## 진단 공유 동의와 대기열
 
 진단 요약은 해당 빌드의 `<번들 ID>.telemetry` 도메인을 사용한다. 작업표시줄 설정을 초기화해도 이 저장소의 동의 선택이나 설치 ID는 유지된다.[^diagnostic-storage]
@@ -301,3 +312,5 @@ JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동
 
 [^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
 [^diagnostic-storage]: [TelemetryRecorder](/App/Composition/TelemetryRecorder.swift), [TaskbarIdentity](/Core/Support/TaskbarIdentity.swift).
+
+[^update-storage]: [업데이트 선택 저장](/Core/Support/ScheduledUpdatePresentation.swift), [Sparkle 서비스](/App/Composition/SparkleUpdateService.swift).

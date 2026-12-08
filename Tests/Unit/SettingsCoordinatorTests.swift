@@ -124,6 +124,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         let updates = UpdateControlStub()
         updates.automaticallyChecksForUpdates = false
         updates.automaticallyDownloadsUpdates = false
+        updates.receivesBetaUpdates = true
         var shortcuts: [GlobalHotKeyShortcut] = []
         let coordinator = makeCoordinator(
             store: store,
@@ -155,6 +156,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertTrue(store.launchAtLogin)
         XCTAssertFalse(updates.automaticallyChecksForUpdates)
         XCTAssertFalse(updates.automaticallyDownloadsUpdates)
+        XCTAssertTrue(updates.receivesBetaUpdates)
     }
 
     func testThemeSwitchRestoresConflictingStartMenuRegistrationWhenDefaultKeyTransferFails() {
@@ -950,6 +952,8 @@ final class SettingsCoordinatorTests: XCTestCase {
 
         updates.canCheckForUpdates = false
         XCTAssertFalse(coordinator.canCheckForUpdates)
+        coordinator.checkForUpdates()
+        XCTAssertEqual(updates.checkCount, 2)
         updates.isUpdaterAvailable = false
         XCTAssertFalse(coordinator.isUpdaterAvailable)
     }
@@ -964,6 +968,23 @@ final class SettingsCoordinatorTests: XCTestCase {
 
         updates.automaticallyChecksForUpdates = true
         XCTAssertTrue(coordinator.automaticallyChecksForUpdates)
+    }
+
+    func testBetaUpdateTogglePassesChoiceAndAnnouncesItToTheSettingsWindow() {
+        let updates = UpdateControlStub()
+        let coordinator = makeCoordinator(updates: updates)
+        var announcements = 0
+        let subscription = coordinator.objectWillChange.sink { announcements += 1 }
+        defer { subscription.cancel() }
+
+        XCTAssertFalse(coordinator.receivesBetaUpdates)
+        coordinator.receivesBetaUpdates = true
+        XCTAssertTrue(updates.receivesBetaUpdates)
+        XCTAssertTrue(coordinator.receivesBetaUpdates)
+        XCTAssertEqual(announcements, 1)
+
+        updates.receivesBetaUpdates = false
+        XCTAssertFalse(coordinator.receivesBetaUpdates)
     }
 
     /// 업데이터에 전달한 토글 변경도 설정 창에 알림. 실제 값과 체크박스 표시의 불일치 방지.
@@ -1768,6 +1789,7 @@ private final class UpdateControlStub: UpdateControlling {
     var isPendingUpdateReadyToInstall = false
     var automaticallyChecksForUpdates = true
     var automaticallyDownloadsUpdates = true
+    var receivesBetaUpdates = false
     private(set) var checkCount = 0
 
     private let subject = PassthroughSubject<Void, Never>()
