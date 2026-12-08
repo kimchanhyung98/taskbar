@@ -88,16 +88,16 @@ final class FinderNewWindowTargetTests: XCTestCase {
             release.wait()
             return true
         }
-        XCTAssertEqual(probe.check(home), .unknown)  // hung past the timeout
-        XCTAssertEqual(probe.check(home), .unknown)  // slot still held: answered at once
+        XCTAssertEqual(probe.check(home), .unknown)  // 제한 시간을 넘긴 조회
+        XCTAssertEqual(probe.check(home), .unknown)  // 이전 조회가 진행 중이면 즉시 반환
         XCTAssertEqual(probe.check(home), .unknown)
         XCTAssertEqual(calls.value, 1)
 
-        release.signal()  // the hung check finally returns
+        release.signal()  // 멈춰 있던 조회 완료 허용
         let freed = expectation(description: "slot freed")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { freed.fulfill() }
         wait(for: [freed], timeout: 1)
-        release.signal()  // let the next check through immediately
+        release.signal()  // 다음 조회는 대기 없이 완료
         XCTAssertEqual(probe.check(home), .directory)
         XCTAssertEqual(calls.value, 2)
     }

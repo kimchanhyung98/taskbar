@@ -1,14 +1,11 @@
 import XCTest
 
-/// 补扫准入纯决策层（ScanAdmissionDecision）。
-///
-/// 核心负例是第一条：原始 AX 列表非空、但过滤后一个合格窗口都没有时必须拒收。旧实现用
-/// `!snaps.isEmpty` 判定，把只有假窗口的 App 也收编了——而活着但零座位的 AppEntry 永不删除，
-/// 任务栏上会留下一张擦不掉的 app-* 卡。过滤动作必须发生在 `prepare` 内部（而不是由调用方传
-/// 一个数字进来），否则"生产代码误传 snaps.count"这一失败模式测不出来。
+/// 적격 창이 있거나 창이 없음을 확인한 일반 앱을 등록하는 판정 검증.
+/// 원본 AX 목록이 비어 있지 않아도 필터 결과가 비면 거부.
+/// AX 조회 실패와 정상적인 빈 창 목록을 구분.
 final class ScanAdmissionDecisionTests: XCTestCase {
 
-    /// 假窗口：真 AXWindowSnapshot 含非可选 AXUIElement，单测无法凭空构造，所以纯决策层走泛型。
+    /// 실제 AXUIElement 생성 없이 적격 여부를 주입할 수 있는 대역 창.
     private struct FakeWindow: Equatable {
         let name: String
         let eligible: Bool
@@ -41,9 +38,9 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         )
     }
 
-    // MARK: - 过滤接线（核心）
+    // MARK: - 추적할 창 선별
 
-    /// 原始 3 个窗口、全不合格 → eligible 为空 → 拒收。锁的就是本次修复的那条接线。
+    /// 원본 창이 3개라도 모두 부적격이면 빈 필터 결과로 거부.
     func testRawWindowsPresentButNoneEligibleIsRejected() {
         let raw = [
             FakeWindow(name: "透明面板", eligible: false),
@@ -58,7 +55,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         XCTAssertEqual(verdict(prepared), .skipNoEligible)
     }
 
-    /// 混合集合：带出去的必须是过滤后的那一个窗口本身，不是原始数组。
+    /// 승인 결과에는 원본 배열 대신 필터를 통과한 창 자체만 전달.
     func testMixedWindowsCarryOnlyEligibleOnes() {
         let keeper = FakeWindow(name: "真窗口", eligible: true)
         let raw = [FakeWindow(name: "假窗口", eligible: false), keeper, FakeWindow(name: "假窗口2", eligible: false)]
@@ -69,7 +66,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         XCTAssertEqual(verdict(prepared), .admit)
     }
 
-    /// AX 读失败（.unread）与"读到 0 个窗口"是两回事，各自有独立结论。
+    /// AX 읽기 실패와 정상적으로 확인한 빈 창 목록은 별도 결과로 판정.
     func testUnreadIsDistinctFromEmpty() {
         let unread = ScanAdmissionDecision.prepare(rawWindows: nil, isEligible: isEligible)
         XCTAssertTrue(unread.readFailed)
@@ -83,7 +80,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         XCTAssertEqual(verdict(empty, isTerminated: true), .skipTerminated)
     }
 
-    // MARK: - 进程代际（pid 复用）
+    // MARK: - 프로세스 세대 일치 판정
 
     private func eligiblePrepared() -> ScanAdmissionDecision.Prepared<FakeWindow> {
         ScanAdmissionDecision.prepare(
@@ -116,7 +113,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         XCTAssertEqual(verdict(eligiblePrepared(), probed: identityA, current: other), .skipIdentityMismatch)
     }
 
-    /// pid 被复用的真实签名：同 pid 同 bundleID，但启动时刻变了（秒/微秒任一不同都算）。
+    /// PID와 번들 ID가 같아도 시작 시각의 초·마이크로초 중 하나가 다르면 다른 프로세스.
     func testDifferentStartTimeIsIdentityMismatch() {
         let laterSec = ScanAdmissionDecision.ProcessIdentity(
             pid: identityA.pid,
@@ -135,7 +132,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         XCTAssertEqual(verdict(eligiblePrepared(), probed: identityA, current: laterUsec), .skipIdentityMismatch)
     }
 
-    /// 启动时刻单方缺失 = 进程已经没了，保守拒收，等下一轮补扫。
+    /// 한쪽 시작 시각을 확인하지 못하면 같은 프로세스임을 입증할 수 없어 다음 탐색까지 보류.
     func testMissingStartTimeOnOneSideIsIdentityMismatch() {
         let missing = ScanAdmissionDecision.ProcessIdentity(
             pid: identityA.pid,
@@ -147,7 +144,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         XCTAssertEqual(verdict(eligiblePrepared(), probed: missing, current: identityA), .skipIdentityMismatch)
     }
 
-    /// 双方都缺失也不放行——不能用"两边都不知道"当作同一个进程的证据。
+    /// 양쪽 시작 시각이 없어도 동일한 프로세스라는 증거로 사용하지 않음.
     func testMissingStartTimeOnBothSidesIsIdentityMismatch() {
         let missing = ScanAdmissionDecision.ProcessIdentity(
             pid: identityA.pid,
@@ -158,7 +155,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
         XCTAssertEqual(verdict(eligiblePrepared(), probed: missing, current: missing), .skipIdentityMismatch)
     }
 
-    // MARK: - 进程态（回调时重查）
+    // MARK: - 콜백 시점의 프로세스 상태 재확인
 
     func testAlreadyTrackedIsRejectedEvenWithEligibleWindows() {
         XCTAssertEqual(verdict(eligiblePrepared(), alreadyTracked: true), .skipAlreadyTracked)

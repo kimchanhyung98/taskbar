@@ -2,8 +2,7 @@ import Foundation
 import ServiceManagement
 
 enum LaunchAtLoginState: Equatable {
-    /// 系统那边的登录项列表打不开（只有 macOS 12 的老接口会走到这里）。
-    /// 不再表示「系统版本太低」——12 和 13+ 都有各自的接入路径。
+    /// macOS 12의 로그인 항목 목록을 열 수 없는 상태. OS 버전 미지원과는 별개.
     case unsupported
     case off
     case on
@@ -23,6 +22,7 @@ struct LaunchAtLoginMenuPresentation: Equatable {
         self.showsSettingsItem = showsSettingsItem
     }
 
+    /// 승인 대기는 체크 표시 없이 시스템 설정 진입점 제공.
     init(state: LaunchAtLoginState) {
         switch state {
         case .unsupported:
@@ -50,6 +50,7 @@ struct LaunchAtLoginMenuPresentation: Equatable {
 }
 
 enum LaunchAtLoginMenuModel {
+    /// 사용할 수 없는 상태는 무시하고, 승인 대기는 다시 활성화 요청.
     static func requestedEnabledValue(afterSelecting state: LaunchAtLoginState) -> Bool? {
         switch state {
         case .unsupported:
@@ -69,11 +70,8 @@ protocol LaunchAtLoginServicing {
     func openSystemSettings()
 }
 
-/// 真正碰系统的那一层，按系统版本二选一：macOS 13+ 是 `SMAppService`（`ModernLoginItemBackend`），
-/// macOS 12 是老的登录项列表（`LegacyLoginItemBackend`）。
-///
-/// `readState()` 会在 `LaunchAtLoginService` 的后台队列上被调用（菜单路径不许在主线程做系统 I/O），
-/// 所以实现不能依赖主线程；`setEnabled` / `openSettings` 仍在主线程被调用。
+/// macOS 13 이상은 SMAppService, macOS 12는 기존 로그인 항목 목록 사용.
+/// 읽기는 백그라운드 큐에서, 변경과 설정 열기는 메인 스레드에서 호출.
 protocol LaunchAtLoginBackend: Sendable {
     func readState() -> LaunchAtLoginState
     func setEnabled(_ enabled: Bool) throws
@@ -92,6 +90,7 @@ final class LaunchAtLoginService: LaunchAtLoginServicing {
         self.backend = backend
     }
 
+    /// 메뉴 표시를 막지 않도록 전용 직렬 큐에서 시스템 상태 조회.
     func currentState() async -> LaunchAtLoginState {
         let backend = backend
         let readerQueue = readerQueue
@@ -110,8 +109,7 @@ final class LaunchAtLoginService: LaunchAtLoginServicing {
         backend.openSettings()
     }
 
-    /// 两条路注册的都是**当前正在运行的 bundle**：开发构建上勾选会把登录项钉在 `build/DerivedData/…` 上
-    /// （规矩见 `.claude/rules/build-and-release.md`）。
+    /// 현재 실행 중인 번들을 등록. 개발 빌드에서는 DerivedData의 앱 경로가 로그인 항목이 됨.
     nonisolated static func systemBackend() -> any LaunchAtLoginBackend {
         if #available(macOS 13.0, *) {
             return ModernLoginItemBackend()
@@ -120,8 +118,7 @@ final class LaunchAtLoginService: LaunchAtLoginServicing {
     }
 }
 
-/// macOS 13+：`SMAppService.mainApp`。`register()` 后可能停在 `.requiresApproval`，
-/// 要用户去「系统设置 → 通用 → 登录项与扩展」批准，这不是失败。
+/// macOS 13 이상 로그인 항목 관리. 등록 후 승인 대기는 실패와 구분.
 @available(macOS 13.0, *)
 struct ModernLoginItemBackend: LaunchAtLoginBackend {
     func readState() -> LaunchAtLoginState {
@@ -140,6 +137,7 @@ struct ModernLoginItemBackend: LaunchAtLoginBackend {
         SMAppService.openSystemSettingsLoginItems()
     }
 
+    /// 승인 대기와 활성 상태를 구분하고 미등록·미발견 상태는 꺼짐으로 표시.
     private static func mapStatus(_ status: SMAppService.Status) -> LaunchAtLoginState {
         switch status {
         case .enabled:
@@ -155,9 +153,9 @@ struct ModernLoginItemBackend: LaunchAtLoginBackend {
 }
 
 enum LaunchAtLoginError: LocalizedError {
-    /// 登录项列表打不开（老接口返回 nil）。
+    /// 기존 로그인 항목 목록을 열 수 없는 상태.
     case unsupported
-    /// 插入 / 删除被系统拒绝。
+    /// 시스템이 항목 추가 또는 삭제를 거부한 상태.
     case writeFailed
 
     var errorDescription: String? {

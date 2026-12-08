@@ -13,7 +13,7 @@ final class BuildProvenanceTests: XCTestCase {
     }
 
     func testDebugBuildIsMarkedRegardlessOfLocation() {
-        // 事故现场：登录项钉在 DerivedData 上，开机起来的是这个包。
+        // 로그인 항목이 DerivedData의 개발 번들을 가리키는 경우도 개발 빌드로 판정.
         XCTAssertEqual(
             BuildProvenance.suffix(
                 isDebugBuild: true,
@@ -22,7 +22,7 @@ final class BuildProvenanceTests: XCTestCase {
             ),
             String(localized: "Debug Build")
         )
-        // 开发构建即使被拷进 /Applications 也仍然是开发构建：Debug 判断优先于位置判断。
+        // Debug 빌드는 Applications로 복사해도 개발 빌드 유지, 경로보다 빌드 종류 우선.
         XCTAssertEqual(
             BuildProvenance.suffix(
                 isDebugBuild: true,
@@ -41,7 +41,7 @@ final class BuildProvenanceTests: XCTestCase {
             ),
             String(localized: "Not Installed")
         )
-        // 回滚备份包也在 /Applications 之外，同样要能认出来。
+        // Applications 밖의 복구용 사본도 별도 위치로 식별.
         XCTAssertEqual(
             BuildProvenance.suffix(
                 isDebugBuild: false,
@@ -53,7 +53,7 @@ final class BuildProvenanceTests: XCTestCase {
     }
 
     func testInstalledPrefixRequiresTrailingSlashSoLookalikePathsAreNotInstalled() {
-        // 少了结尾斜杠就会把这个路径误判成已安装位置。
+        // Applications 접두사만 같은 다른 디렉터리를 설치 위치로 오인하지 않도록 경계 확인.
         XCTAssertEqual(
             BuildProvenance.suffix(
                 isDebugBuild: false,
@@ -126,7 +126,7 @@ final class BuildProvenanceTests: XCTestCase {
             ),
             String(format: String(localized: "Version %@"), "0.7.0") + " · " + String(localized: "Debug Build")
         )
-        // 两者都缺时整行不显示，后缀也不该凭空造出一行。
+        // 기본 정보가 둘 다 없으면 접미사만으로 빈 행을 만들지 않음.
         XCTAssertNil(
             BuildProvenance.versionTitle(
                 version: nil,

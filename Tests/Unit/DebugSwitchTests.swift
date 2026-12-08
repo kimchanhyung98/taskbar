@@ -1,6 +1,6 @@
 import XCTest
 
-/// `DebugSwitch` 的极性锁：迁移前各调用点的 `!= "0"` / `== "1"` 语义必须逐字保留。
+/// 환경 변수의 기본값과 명시적 재정의 검증.
 final class DebugSwitchTests: XCTestCase {
     func testKillSwitchIsOnUnlessExplicitlyZero() {
         let s = DebugSwitch.eventAxAsync

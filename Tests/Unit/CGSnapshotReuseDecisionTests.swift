@@ -1,7 +1,7 @@
 import CoreGraphics
 import XCTest
 
-/// CG 全表复用门控的纯决策锁：静态条件序、探针比对、杀开关旁路。
+/// CG 전체 목록 재사용의 선행 조건·탐색 결과·기능 해제 분기 검증.
 final class CGSnapshotReuseDecisionTests: XCTestCase {
     private func input(
         reuseEnabled: Bool = true,
@@ -60,7 +60,7 @@ final class CGSnapshotReuseDecisionTests: XCTestCase {
     }
 
     func testNegativeAgeIsExpiredNotEternal() {
-        // 单调钟异常（如注入的测试时钟回拨）按过期处理，不能反向放大复用窗口。
+        // 주입한 단조 시계가 역행하면 캐시를 만료시켜 재사용 시간이 늘어나는 상황 차단.
         XCTAssertEqual(
             CGSnapshotReuseDecision.preVerdict(input(cacheAge: -1)),
             .captureAndPrime(.cacheExpired)
@@ -89,7 +89,7 @@ final class CGSnapshotReuseDecisionTests: XCTestCase {
     }
 
     func testInactiveObserverForcesCapture() {
-        // 观察者不在 → AX 事件到不了 → 代数判据失效，必须现拍。
+        // AX 관찰자가 없으면 이벤트 세대를 신뢰할 수 없으므로 CG 목록 새로 조회.
         XCTAssertEqual(
             CGSnapshotReuseDecision.preVerdict(input(observerActive: false)),
             .captureAndPrime(.observerInactive)

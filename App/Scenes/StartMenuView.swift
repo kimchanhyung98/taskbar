@@ -85,6 +85,7 @@ struct StartMenuView: View {
                     fontSize: fontSize,
                     move: { command in
                         if command == .left || command == .right {
+                            // 검색 중에는 좌우 방향키를 입력 커서 이동에 사용.
                             guard !searching, selection != nil else { return false }
                         }
                         selection = StartMenuInteraction.move(
@@ -221,6 +222,7 @@ struct StartMenuView: View {
         return usesTiles ? [historySection, listSection, pinnedSection] : [listSection, pinnedSection, historySection]
     }
 
+    /// 검색 필드의 키보드 탐색과 마우스 클릭이 같은 페이지 전환 사용.
     private var catalogNavigationButton: some View {
         Button(showsAllCatalog ? String(localized: "Back") : String(localized: "All apps"), action: toggleCatalog)
             .padding(4)
@@ -233,6 +235,7 @@ struct StartMenuView: View {
         selection = nil
     }
 
+    /// 이름별 구역과 최근·고정 앱을 배치하고 키보드 선택 항목으로 스크롤.
     private func appList(
         _ results: [StartMenuApp],
         historyApps: [StartMenuApp],
@@ -290,6 +293,7 @@ struct StartMenuView: View {
         }
     }
 
+    /// 고정·최근 영역은 각각 스크롤하고 한 영역을 숨기면 남은 영역이 전체 공간 사용.
     private func rightSections(_ pinned: [StartMenuPin], history: [StartMenuApp], columns: Int) -> some View {
         GeometryReader { geometry in
             let hasHistory =
@@ -401,6 +405,7 @@ struct StartMenuView: View {
         return app.categoryDisplayName
     }
 
+    /// 설정한 열 수를 공간에 맞춰 줄이고 미설치 안내의 단어가 잘리지 않도록 최소 너비 확보.
     private func pinnedColumns(_ pinned: [StartMenuPin], width: CGFloat) -> Int {
         let spacing: CGFloat = usesTiles ? 4 : 2
         var minimumWidth = 36 * scale
@@ -443,6 +448,7 @@ struct StartMenuView: View {
         }
     }
 
+    /// 설치된 앱은 실행 버튼으로, 없는 앱은 해제 가능한 자리표시자로 표시.
     private func pinnedCell(_ pin: StartMenuPin) -> some View {
         let key = "pin-" + pin.id
         let name = pin.application?.name ?? AppDisplayNameResolver.displayName(for: pin.id)
@@ -534,6 +540,7 @@ struct StartMenuView: View {
 
     private static let pinType = UTType(exportedAs: "io.github.kimchanhyung98.taskbar.start-menu-pin")
 
+    /// Windows 10은 사용 빈도 순위, 다른 테마는 최근 목록과 빈 상태 안내 표시.
     private func historyList(_ apps: [StartMenuApp]) -> some View {
         Group {
             sectionHeading(usesTiles ? String(localized: "Frequently used apps") : String(localized: "Recent apps"))
@@ -546,6 +553,7 @@ struct StartMenuView: View {
         }
     }
 
+    /// 같은 앱이 최근·전체 목록에 함께 있어도 호버와 키보드 선택은 영역별로 구분.
     private func row(_ app: StartMenuApp, section: StartMenuSection) -> some View {
         let key = StartMenuSelection(section: section, bundleID: app.bundleID).scrollID
         return Button {
@@ -571,6 +579,7 @@ struct StartMenuView: View {
         .padding(.horizontal, 6)
     }
 
+    /// 시작 메뉴·작업 표시줄 고정을 독립적으로 처리하고 최근 항목에만 기록 제거 제공.
     @ViewBuilder
     private func menu(for app: StartMenuApp, recentItem: Bool) -> some View {
         let id = app.bundleID
@@ -595,6 +604,7 @@ struct StartMenuView: View {
         }
     }
 
+    /// 설치되지 않은 앱도 해당 위치에서 고정 해제.
     private func unpinButton(_ id: String) -> some View {
         Button(String(localized: "Unpin from Start menu")) {
             pins.remove(id)
@@ -621,6 +631,7 @@ struct StartMenuView: View {
         RoundedRectangle(cornerRadius: usesTiles ? 0 : 5).fill(active ? Color.primary.opacity(0.11) : .clear)
     }
 
+    /// 이전 행의 지연된 이탈 이벤트가 현재 호버 행을 지우지 않도록 식별자 확인.
     private func hover(_ key: String, inside: Bool) {
         if inside { hoveredID = key } else if hoveredID == key { hoveredID = nil }
     }

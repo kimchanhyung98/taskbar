@@ -1,23 +1,9 @@
 import Foundation
 
-/// 同一应用的几张窗口卡共享的那一段标题，不承担区分作用，从标签上去掉（issue #41）。
-///
-/// Safari 开两个同配置窗口时标题是「个人 — 起始页」「个人 — 哔哩哔哩」，「个人 —」在两张卡上
-/// 一模一样，却把真正区分窗口的后半截挤过 `WindowTitleTextMetrics.maximumWidth`（140pt）截断。
-/// 应用名后缀（`WindowDisplayTitle.trimmingAppNameSuffix`）是这件事的一个特例，但够不着
-/// 配置文件名这种**前缀**式重复，也够不着「mio: 」这种不是应用名的重复。
-///
-/// **动态是有意的**（owner 2026-09-04）：再开一个「工作」配置的窗口后，「个人」开始能区分窗口，
-/// 于是三张卡都重新显示它。标签因此会随窗口开关变长变短——这正是「只显示当前能区分的部分」。
-///
-/// 调用点在投影层（`DockStripView.makeProjection`），按**这条 bar 上实际显示的卡**分组：
-/// 多屏模式 ④ 下每块屏只显示本屏的窗口，公共段各屏不同，在数据层按全集算会把某块屏上
-/// 仅剩的一张卡剥掉它唯一的区分信息。
+/// 현재 작업표시줄에 표시한 같은 앱의 창 제목에서 공통 접두사와 접미사를 제거.
+/// 창이 추가되거나 화면별로 항목 구성이 달라지면 제목을 구분하는 데 필요한 부분도 다시 계산.
 enum StripSharedAffixTrim {
-    /// 同一应用的一组标题 → 去掉公共前缀 / 后缀之后的标题（顺序与入参一一对应）。
-    ///
-    /// **全有或全无**：任何一条会被截空、或公共段切不到分隔符边界，就整组原样返回。
-    /// 只截其中几张卡是最坏的结果——用户看到的是一排对不齐的半截标题。
+    /// 입력 순서를 유지하고, 각 단계에서 구분자가 없거나 한 제목이라도 비면 해당 단계의 제목 유지.
     static func trimmingSharedAffixes(_ titles: [String]) -> [String] {
         guard titles.count >= 2 else { return titles }
 
@@ -25,12 +11,11 @@ enum StripSharedAffixTrim {
         return trimmingSharedSuffix(afterPrefix)
     }
 
-    // MARK: - 前缀
+    // MARK: - 공통 접두사 제거
 
     private static func trimmingSharedPrefix(_ titles: [String]) -> [String] {
         guard let raw = sharedPrefix(titles), !raw.isEmpty else { return titles }
-        // **回退到最后一个分隔符边界**。这一步不能省：「mio: Notifications」和「mio: New Tab」
-        // 的原始公共前缀是「mio: N」（两个词都以 N 开头），直接切会得到「otifications」。
+        // 공통 문자열이 단어 중간에서 끝나면 마지막 구분자까지만 제거.
         guard let cut = raw.range(ofLastSeparatorBoundary: separators)?.upperBound else { return titles }
         let affix = String(raw[raw.startIndex..<cut])
         guard !affix.isEmpty else { return titles }
@@ -39,17 +24,19 @@ enum StripSharedAffixTrim {
         return isAcceptable(trimmed) ? trimmed.map(cleaned) : titles
     }
 
+    /// 모든 제목에 공통인 가장 긴 접두사 탐색.
     private static func sharedPrefix(_ titles: [String]) -> String? {
         titles.dropFirst().reduce(titles[0]) { $0.commonPrefix(with: $1) }
     }
 
-    // MARK: - 后缀
+    // MARK: - 공통 접미사 제거
 
+    /// 제목을 역순으로 비교해 공통 접미사를 찾은 뒤 원래 순서의 구분자에 맞춰 제거.
     private static func trimmingSharedSuffix(_ titles: [String]) -> [String] {
         let reversed = titles.map { String($0.reversed()) }
         guard let rawReversed = sharedPrefix(reversed), !rawReversed.isEmpty else { return titles }
         let raw = String(rawReversed.reversed())
-        // 后缀方向找**第一个**分隔符边界（在反转前的字符串里看就是最靠左的那个）。
+        // 원래 문자열의 첫 구분자부터 끝까지 공통 접미사로 처리.
         guard let cut = raw.range(ofFirstSeparatorBoundary: separators)?.lowerBound else { return titles }
         let affix = String(raw[cut..<raw.endIndex])
         guard !affix.isEmpty else { return titles }
@@ -58,9 +45,9 @@ enum StripSharedAffixTrim {
         return isAcceptable(trimmed) ? trimmed.map(cleaned) : titles
     }
 
-    // MARK: - 护栏
+    // MARK: - 제거 후 제목 검증
 
-    /// 截完之后每一条都必须还剩下东西。留一条空标签，那张卡就成了一张没名字的窗口卡。
+    /// 한 항목이라도 표시할 문자가 없어지면 해당 단계의 축약을 취소.
     private static func isAcceptable(_ trimmed: [String]) -> Bool {
         trimmed.allSatisfy { !cleaned($0).isEmpty }
     }
@@ -69,8 +56,7 @@ enum StripSharedAffixTrim {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// 分隔符边界。比 `WindowDisplayTitle` 那张表多了冒号——它只服务尾部应用名，
-    /// 而「mio: 」这种前缀式重复靠的正是冒号。长的排前面，避免短的先命中切掉半个。
+    /// 프로필명 뒤 콜론도 경계로 인정하며 긴 구분자를 먼저 확인.
     static let separators = [
         " — ", " – ", " - ", " | ", " · ", " » ", " > ",
         "：", ": ", "—", "–", "|", "·", "»", ">", ":", "-",
@@ -78,13 +64,13 @@ enum StripSharedAffixTrim {
 }
 
 extension String {
-    /// 落在本串内的**最后一个**分隔符出现位置（用于回退公共前缀）。
+    /// 공통 접두사에서 끝 위치가 가장 뒤인 구분자 범위 선택.
     fileprivate func range(ofLastSeparatorBoundary separators: [String]) -> Range<String.Index>? {
         separators.compactMap { range(of: $0, options: .backwards) }
             .max { $0.upperBound < $1.upperBound }
     }
 
-    /// 落在本串内的**第一个**分隔符出现位置（用于收紧公共后缀）。
+    /// 공통 접미사에서 시작 위치가 가장 앞인 구분자 범위 선택.
     fileprivate func range(ofFirstSeparatorBoundary separators: [String]) -> Range<String.Index>? {
         separators.compactMap { range(of: $0) }
             .min { $0.lowerBound < $1.lowerBound }

@@ -10,7 +10,7 @@ final class AccessibilityPermissionModel: ObservableObject {
 
     @Published private(set) var state: PermissionOnboardingState
 
-    /// 一次性回调。触发后立即置 nil，避免排队的定时器再喂一次。
+    /// 실행 직전 해제해 대기 중인 타이머가 승인 결과를 다시 전달하지 않도록 처리.
     var onGranted: (() -> Void)?
     var onTrustStatusChanged: ((Bool) -> Void)?
 
@@ -40,14 +40,15 @@ final class AccessibilityPermissionModel: ObservableObject {
         self.state = .initial(installLocation: installLocation, isTrusted: initialTrusted)
     }
 
+    /// 최초 상태를 즉시 확인한 뒤 권한이 없는 안정된 위치에서만 1초 주기 감시 시작.
     func startPolling() {
-        // 临时副本待在那个位置永远拿不到有效授权，轮询没有意义。
+        // 임시 사본은 설치 위치 이동 전까지 승인 대기 생략.
         guard installLocation.allowsAccessibilityPrompt, !isStopped else { return }
         if pollingStartedAt == nil { pollingStartedAt = now() }
         checkNow()
         guard state != .granted, timer == nil else { return }
 
-        // `.common` 模式：菜单跟踪 / 模态期间也要继续走，否则用户开完开关切回来没反应。
+        // 메뉴 추적·모달 UI에서도 권한 변경을 감지하도록 common 모드에 타이머 등록.
         let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.checkNow() }
         }
@@ -56,7 +57,7 @@ final class AccessibilityPermissionModel: ObservableObject {
         self.timer = timer
     }
 
-    /// 弹一次系统原生请求框。临时位置一次都不弹。
+    /// 안정된 설치 위치에서 미승인 상태일 때 시스템 안내를 한 번만 요청.
     func requestSystemPromptIfNeeded() {
         guard installLocation.allowsAccessibilityPrompt,
             !isStopped,
@@ -71,6 +72,7 @@ final class AccessibilityPermissionModel: ObservableObject {
         checkNow()
     }
 
+    /// 조회 중 들어온 타이머·활성화·버튼 요청은 같은 작업을 공유.
     @discardableResult
     func checkNow() -> Task<Void, Never>? {
         guard installLocation.allowsAccessibilityPrompt, !isStopped else { return nil }
@@ -87,6 +89,7 @@ final class AccessibilityPermissionModel: ObservableObject {
         return task
     }
 
+    /// 현재 안내에서 받은 승인만 한 번 전달.
     private func applyTrust(_ trusted: Bool) {
         if trusted != lastObservedTrust {
             lastObservedTrust = trusted

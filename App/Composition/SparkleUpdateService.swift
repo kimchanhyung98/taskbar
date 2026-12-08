@@ -3,72 +3,24 @@ import Combine
 import OSLog
 import Sparkle
 
-/// Sparkle 的薄封装。**两个界面入口（状态栏菜单 / 设置窗口）只认这一个对象**，
-/// 别让 `SPUStandardUpdaterController` 散到三处去——这是原来 `UpdateCheckMenuState`
-/// 把"在飞守卫"放在共享层的同一条纪律，理由也一样：各写一份迟早会漂。
-///
-/// ## 为什么必须实现 gentle reminders
-///
-/// Taskbar是 `.accessory` 应用（没有程序坞图标）。Sparkle 自己的头文件
-///（`SPUStandardUserDriverDelegate.h`）写死了这种应用的默认行为：
-///
-/// > For background running applications, when `immediateFocus` is `NO` the standard user
-/// > driver will always want to show the update alert immediately, **but behind other
-/// > running applications**.
-///
-/// 也就是说**定时检查**发现新版时，更新窗口会安安静静地出现在所有窗口背后，用户根本看不见。
-/// 这和 2026-07-29 那位真实用户报的「检查更新失效」是同一个坑——那次是 `NSAlert` 没先
-/// `activate`，修法是 `runModalInForeground`；这次换了个框架，病因一模一样。
-///
-/// 所以这里声明支持 gentle reminders，并在真正要展示更新时把 App 带到前台。
-/// 用户主动点「检查更新」的那条路不受影响（Sparkle 保证用户发起的检查一定置前）。
-///
-/// ## Why the quiet re-sighting aborts the session instead of hiding the window
-///
-/// Sparkle's own gentle-reminder hook (`standardUserDriverShouldHandleShowingScheduledUpdate`
-/// returning `NO`) keeps the update session *open* — the alert exists but is not shown, so the
-/// delegate's reminder can bring it back with `checkForUpdates`. An open session also blocks
-/// every later scheduled check (`SPUUpdater` only schedules the next one when a session ends),
-/// so a user who dismissed the alert once never heard about a newer release until relaunch.
-/// The 「same version, one interruption」 rule therefore lives in
-/// `updater(_:shouldProceedWithUpdate:updateCheck:)`: throwing there aborts the session before
-/// any UI, Sparkle schedules the next check as usual, and the menu-bar badge keeps reminding.
-///
-/// ## Automatic downloads: one window, then the menu row
-///
-/// With `automaticallyDownloadsUpdates` on, a background check downloads silently and leaves
-/// Sparkle's installer waiting; Sparkle **always** installs it when the app quits (by design, not
-/// switchable). We decline `willInstallUpdateOnQuit`'s immediate-install block — taking it holds
-/// the session open and Sparkle can no longer show its update window, so release notes would never
-/// be seen. Instead, when that cycle ends we start one more background check, which resumes the
-/// waiting installer and shows the window once with 「安装并重启应用 / 退出应用时安装」. Later background
-/// checks skip the feed and re-open that same window (weekly while an installer waits, every check
-/// for a download still awaiting an administrator password), so `mayPerform` refuses them once it
-/// was shown; the menu row (a user-initiated check) brings it back.
+/// 상태 메뉴와 설정 화면이 공유하는 Sparkle 업데이터. 자동 확인·다운로드 설정은 Sparkle에서 소유.
+/// Dock 아이콘이 없는 앱의 자동 알림은 버전별 한 번만 전면 표시하고 이후에는 메뉴 배지 유지.
+/// 같은 버전의 재확인은 UI만 숨기지 않고 세션을 종료해 다음 예약 확인이 계속되도록 처리.
+/// 자동 다운로드는 종료 시 설치됨. 즉시 설치 블록은 받지 않고 주기 종료 후 한 번 더 확인해 안내 표시.
+/// 다운로드된 업데이트의 반복 자동 확인은 차단하되 사용자 확인은 항상 허용.
 @MainActor
 final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling {
-    /// Sparkle 是否处于可以发起检查的状态（正在检查、正在下载时为 false）。
-    /// 两个界面的「检查更新」按钮都读它，取代原来手写的在飞守卫。
+    /// 확인·다운로드 중에는 false. 두 화면의 업데이트 확인 버튼이 공유하는 실행 가능 상태.
     @Published private(set) var canCheckForUpdates = false
     var isUpdaterAvailable: Bool { controller != nil }
 
-    /// 定时检查发现的、还没被处理掉的新版版本号（`nil` = 没有）。状态栏靠它决定
-    /// 图标上要不要点那个小圆点、菜单里那条写「检查更新…」还是「安装 0.9.2…」。
-    ///
-    /// ⚠️ **不要在「用户瞄了一眼更新窗口」时清掉它**。原来的写法是收到
-    /// `standardUserDriverDidReceiveUserAttention` 就清，于是用户关掉窗口之后界面上
-    /// 一点痕迹都不留——owner 2026-08-20 报的「没有主动推送」有一半是这么来的。
-    /// 它只在**用户真的做了选择**（装了 / 跳过了）或**后续检查发现已经没有更新**时才撤。
+    /// 발견한 대기 버전. 창을 보거나 닫은 사실만으로 제거하지 않고 설치·건너뛰기·업데이트 없음에서 해제.
     @Published private(set) var pendingUpdateVersion: String?
 
-    /// `pendingUpdateVersion`'s installer is prepared and waits for a relaunch (the menu row then says
-    /// 「重启以更新到 …」). Only Sparkle's `.installing` stage counts: a `.downloaded` update that still
-    /// needs an administrator password is not ready. Cleared together with `pendingUpdateVersion`.
+    /// 설치 준비가 끝난 .installing 단계에서만 true. 관리자 암호가 필요한 .downloaded 단계는 제외.
     @Published private(set) var isPendingUpdateReadyToInstall = false
 
-    /// `pendingUpdateVersion` is downloaded (`.downloaded` or `.installing`). Sparkle resumes such an
-    /// update on every background check without reading the feed, so this drives the `mayPerform`
-    /// refusal. Cleared together with `pendingUpdateVersion`.
+    /// .downloaded 또는 .installing 단계 표시. 피드 없이 같은 창을 다시 여는 자동 확인을 차단할 때 사용.
     private var isPendingUpdateDownloaded = false
 
     #if DEBUG
@@ -80,51 +32,38 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
     private var controller: SPUStandardUpdaterController?
     private var canCheckObservation: NSKeyValueObservation?
 
-    /// 已经为哪个版本抢过一次前台。**只在内存里**——不落盘就没有新的数据边界，
-    /// 代价只是重启Taskbar后同一个版本会再当面提醒一次，这可以接受。
+    /// 이번 실행에서 전면 안내한 버전. 디스크에 저장하지 않으므로 앱 재실행 시 다시 안내 가능.
     private var announcedVersion: String?
 
-    /// Set when an automatic download finished preparing the installer; the end of that cycle
-    /// starts the background check that shows the update window (see the type comment).
+    /// 자동 다운로드 준비가 끝나면 현재 주기 종료 뒤 업데이트 창을 한 번 표시하도록 예약.
     private var showsPreparedUpdateAfterCycle = false
 
     private let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "update")
 
-    /// Domain of the error thrown to abort a quiet re-sighting; Sparkle logs it once per aborted check.
+    /// 같은 버전의 조용한 재확인 세션을 종료하는 오류 도메인. 중단된 확인마다 Sparkle 로그에 기록.
     private static let quietAbortErrorDomain = "\(TaskbarIdentity.bundleID).update"
 
-    /// 自动检查更新。设置窗口那个勾选项直接读写它。
-    ///
-    /// 真值存在 Sparkle 自己那边（`SUEnableAutomaticChecks` / 用户偏好），**不要**在
-    /// `AppSettingsStore` 里另存一份镜像：两份状态一定会漂，而这个偏好 Sparkle 自己也会写。
+    /// Sparkle의 자동 확인 설정을 직접 사용. AppSettingsStore에 별도 사본을 저장하지 않음.
     var automaticallyChecksForUpdates: Bool {
         get { controller?.updater.automaticallyChecksForUpdates ?? false }
         set { controller?.updater.automaticallyChecksForUpdates = newValue }
     }
 
-    /// Download (and, on quit, install) updates in the background. Initial value is
-    /// `SUAutomaticallyUpdate` in Info.plist; Sparkle persists the user's choice itself, so it is not
-    /// mirrored into `AppSettingsStore` either.
+    /// 백그라운드 다운로드와 종료 시 설치 설정. 초기값은 SUAutomaticallyUpdate, 이후 저장은 Sparkle 소유.
     var automaticallyDownloadsUpdates: Bool {
         get { controller?.updater.automaticallyDownloadsUpdates ?? false }
         set { controller?.updater.automaticallyDownloadsUpdates = newValue }
     }
 
-    /// `UpdateControlling`：把 SwiftUI 的变更通道摊平成一个普通 publisher，
-    /// 好让 `SettingsCoordinator` 不必知道这里是不是 `ObservableObject`。
+    /// Sparkle의 구체 타입을 노출하지 않고 코디네이터에 상태 변경만 전달.
     var changes: AnyPublisher<Void, Never> {
         objectWillChange.map { _ in () }.eraseToAnyPublisher()
     }
 
-    /// 启动更新器。
-    ///
-    /// ⚠️ **只在非临时副本的正常运行分支调用**。挂载在 DMG 里的那份临时副本去更新自己毫无意义
-    /// （它卸载就没了），而且会在系统里留下痕迹——和 `AppDelegate` 不给临时副本注册全局热键、
-    /// 不向系统申请权限是同一条理由。
+    /// 유효한 피드가 있는 정상 실행에서 한 번 시작. 임시 DMG 복사본에서는 호출하지 않음.
     func start() {
         guard feedURL != nil, controller == nil else { return }
-        // updaterDelegate 也是自己：状态栏那个提示要在**用户做出选择之后**才撤，
-        // 而「装了 / 跳过了」「这一轮没找到更新」只有 updater 侧的回调会说。
+        // 설치·건너뛰기·업데이트 없음 콜백을 받아 대기 버전 표시의 해제 시점 관리.
         let controller = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: self,
@@ -132,14 +71,13 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
         )
         self.controller = controller
 
-        // canCheckForUpdates 是 Sparkle 用 KVO 发布的，不是 Combine。桥过来给两个界面用。
+        // Sparkle KVO를 두 화면에서 관찰할 수 있는 Published 상태로 연결.
         canCheckForUpdates = controller.updater.canCheckForUpdates
         canCheckObservation = controller.updater.observe(
             \.canCheckForUpdates,
             options: [.initial, .new]
         ) { [weak self] _, change in
-            // 只用 KVO 送来的 Bool（`.new` + `.initial` 保证有值），不在这个 Sendable 回调里回读
-            // `updater`——它是主 actor 隔离的对象，严格并发下不允许从这里碰。
+            // Sendable 콜백에서는 제공된 Bool만 사용하고 메인 액터의 updater를 다시 읽지 않음.
             guard let value = change.newValue else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -148,11 +86,7 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
         }
     }
 
-    /// 用户主动检查。Sparkle 自带全套界面（有新版 / 已是最新 / 查不到），
-    /// 所以这里不再需要 `UpdateCheckAlertContent` 那套自绘文案。
-    ///
-    /// **提示不在这里撤**：点进来只是把更新窗口叫出来，用户可能又把它关掉；
-    /// 撤的时机统一在「做了选择」或「已经没有更新」那两条回调里。
+    /// 사용자 확인은 Sparkle 기본 UI로 처리. 창을 다시 열어도 대기 버전 표시는 유지.
     func checkForUpdates() {
         guard canCheckForUpdates else { return }
         controller?.checkForUpdates(nil)
@@ -160,18 +94,11 @@ final class SparkleUpdateService: NSObject, ObservableObject, UpdateControlling 
 }
 
 extension SparkleUpdateService: SPUStandardUserDriverDelegate {
-    /// 声明我们会自己管"温和提醒"。不声明的话下面几个回调 Sparkle 根本不会调。
+    /// 예약 업데이트의 표시 시점을 직접 관리하도록 gentle reminders 활성화.
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
 
-    /// Sparkle 即将展示一个更新。
-    ///
-    /// `state.userInitiated == false` 表示这是**定时检查**的结果——`.accessory` 应用的这种
-    /// 更新窗会被压在所有窗口后面，不 activate 就等于没提示（2026-07-29 那次「检查更新失效」
-    /// 是同一个病）。所以第一次遇见某个版本时把 App 带到前台。A scheduled re-sighting of the
-    /// same version never reaches this point: `updater(_:shouldProceedWithUpdate:updateCheck:)`
-    /// aborts it before Sparkle builds the alert, so only the menu-bar badge remains.
-    ///
-    /// 用户自己点出来的检查不碰 activate：那条路 Sparkle 已经保证置前。
+    /// 자동 확인의 새 버전은 최초 한 번 앱을 활성화. 사용자 확인의 전면 표시는 Sparkle에 위임.
+    /// 같은 버전의 자동 재확인은 shouldProceedWithUpdate에서 먼저 중단되므로 여기까지 도달하지 않음.
     nonisolated func standardUserDriverWillHandleShowingUpdate(
         _ handleShowingUpdate: Bool,
         forUpdate update: SUAppcastItem,
@@ -183,12 +110,11 @@ extension SparkleUpdateService: SPUStandardUserDriverDelegate {
         let isReady = state.stage == .installing
         Task { @MainActor [weak self] in
             guard let self else { return }
-            // 不管这一轮开不开窗，状态栏都要知道「有一版在等着」。
+            // 창 표시 여부와 관계없이 메뉴에서 대기 버전과 다운로드 상태를 확인할 수 있도록 유지.
             self.pendingUpdateVersion = version
             if isDownloaded { self.isPendingUpdateDownloaded = true }
             if isReady { self.isPendingUpdateReadyToInstall = true }
-            // The window is on its way already (e.g. Sparkle re-checks immediately for a critical
-            // update), so the follow-up check after the download cycle must not run later on its own.
+            // 중요 업데이트 등으로 이미 창을 표시하면 다운로드 주기 뒤의 추가 확인 예약 취소.
             self.showsPreparedUpdateAfterCycle = false
             switch ScheduledUpdatePresentation.decide(
                 version: version,
@@ -199,8 +125,7 @@ extension SparkleUpdateService: SPUStandardUserDriverDelegate {
                 self.announcedVersion = version
                 NSApp.activate(ignoringOtherApps: true)
             case .remindQuietly, .deferToSparkle:
-                // `.remindQuietly` is unreachable here (aborted in `shouldProceedWithUpdate`);
-                // Sparkle brings user-initiated alerts forward itself.
+                // 조용한 재확인은 앞 단계에서 중단되며 사용자 요청 창은 Sparkle이 직접 전면 표시.
                 break
             }
         }
@@ -208,18 +133,8 @@ extension SparkleUpdateService: SPUStandardUserDriverDelegate {
 }
 
 extension SparkleUpdateService: SPUUpdaterDelegate {
-    /// Sparkle picked `updateItem` from the appcast and asks whether to go on with it.
-    ///
-    /// A **background** check that finds the version already announced in this run is aborted
-    /// here by throwing. Nothing reaches the screen (`SPUScheduledUpdateDriver` surfaces errors
-    /// only after an alert was shown), `updaterDidNotFindUpdate` is not on this path so
-    /// `pendingUpdateVersion` and the badge survive, and — the point of it — the session ends,
-    /// so Sparkle schedules the next check and a *newer* version can announce itself at the next
-    /// tick. Doing this through `standardUserDriverShouldHandleShowingScheduledUpdate` instead
-    /// would hold the session open and silently stop all later checks (see the type comment).
-    ///
-    /// User-initiated checks always proceed: the badge row's `checkForUpdates()` relies on that
-    /// to bring the alert back.
+    /// 이미 안내한 버전의 자동 확인만 오류로 중단해 UI 없이 세션 종료와 다음 예약 확인을 허용.
+    /// 업데이트 없음 콜백과 다른 경로이므로 메뉴 배지는 유지하며 사용자 확인은 계속 진행.
     func updater(
         _ updater: SPUUpdater,
         shouldProceedWithUpdate updateItem: SUAppcastItem,
@@ -232,8 +147,7 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
             announcedVersion: announcedVersion
         )
         guard outcome == .remindQuietly else { return }
-        // The badge normally already shows this version; re-asserting it costs nothing and
-        // covers a reminder lost to a transient state change.
+        // 일시적인 상태 변경으로 배지가 지워졌더라도 현재 대기 버전을 다시 표시.
         pendingUpdateVersion = version
         throw NSError(
             domain: Self.quietAbortErrorDomain,
@@ -245,9 +159,8 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
         )
     }
 
-    /// Refuses background checks that would only re-open an already-shown downloaded update
-    /// (`ScheduledUpdatePresentation.allowsCheck`). Throwing ends the session and Sparkle schedules
-    /// the next check; no UI is shown for a background check.
+    /// 다운로드된 버전의 반복 자동 확인 차단. 대기 설치 프로그램은 피드 대신 기존 창을 다시 열기 때문.
+    /// 설치 대기는 주 단위, 관리자 암호 대기는 매 확인마다 반복될 수 있으므로 세션 시작 전에 중단.
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
         let readyVersion = isPendingUpdateDownloaded ? pendingUpdateVersion : nil
         guard
@@ -267,9 +180,7 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
         )
     }
 
-    /// An automatic download finished and the installer waits for quit. Returning `false` declines
-    /// the immediate-install block on purpose (see the type comment); the update is shown once
-    /// when this cycle ends.
+    /// 자동 다운로드가 완료되면 종료 시 설치 상태를 기록하고 즉시 설치 블록은 받지 않음.
     func updater(
         _ updater: SPUUpdater,
         willInstallUpdateOnQuit item: SUAppcastItem,
@@ -284,8 +195,7 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
         return false
     }
 
-    /// Called after the session has ended; starting a check here also makes Sparkle skip
-    /// scheduling, which the new check's own completion then does.
+    /// 주기가 끝나면 준비된 업데이트를 표시할 추가 확인 시작. 다음 예약은 추가 확인 종료 후 설정.
     func updater(
         _ updater: SPUUpdater,
         didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
@@ -293,14 +203,12 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
     ) {
         guard showsPreparedUpdateAfterCycle else { return }
         showsPreparedUpdateAfterCycle = false
-        // `checkForUpdatesInBackground` ignores the automatic-checks switch; honour it here.
+        // 백그라운드 확인 API 자체는 자동 확인 설정을 무시하므로 호출 전에 사용자 설정 확인.
         guard updater.automaticallyChecksForUpdates else { return }
         updater.checkForUpdatesInBackground()
     }
 
-    /// One line per scheduled check so「为什么没查更新」has evidence in Console
-    /// (`log show --predicate 'subsystem == "io.github.kimchanhyung98.taskbar" AND category == "update"'`).
-    /// Silence here after an update was found is exactly the bug this file guards against.
+    /// 예약 확인의 다음 실행 시간을 기록해 자동 업데이트가 중단됐는지 진단 가능하도록 유지.
     func updater(_ updater: SPUUpdater, willScheduleUpdateCheckAfterDelay delay: TimeInterval) {
         logger.info("next scheduled update check in \(Int(delay), privacy: .public)s")
     }
@@ -310,10 +218,7 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
         feedURL?.absoluteString
     }
 
-    /// 用户对这次更新做了选择。装了 / 跳过了 / 稍后再说——前两种要把状态栏的提示撤掉。
-    ///
-    /// 「稍后再说」(`.dismiss`) **不撤**：那正是「我知道了，但先不弄」，小圆点留着才对，
-    /// 否则又回到「关掉窗口就什么都不剩」的老样子。
+    /// 설치·건너뛰기에서만 대기 표시 해제. 나중에 선택은 메뉴 배지와 다운로드 상태 유지.
     func updater(
         _ updater: SPUUpdater,
         userDidMake choice: SPUUserUpdateChoice,
@@ -332,8 +237,7 @@ extension SparkleUpdateService: SPUUpdaterDelegate {
         }
     }
 
-    /// 这一轮检查没找到更新——说明用户已经在最新版上了（可能是他自己手动装的），
-    /// 状态栏那个提示该撤了。
+    /// 후속 확인에서 업데이트가 없으면 대기 버전과 다운로드·설치 준비 상태를 함께 해제.
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
         pendingUpdateVersion = nil
         isPendingUpdateDownloaded = false

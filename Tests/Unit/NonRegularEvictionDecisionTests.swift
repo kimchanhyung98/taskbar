@@ -2,8 +2,7 @@ import ApplicationServices
 import CoreGraphics
 import XCTest
 
-/// Locks the gate order of `NonRegularEvictionDecision` and the tracker wiring that drops a
-/// zero-seat entry once its process is no longer `.regular` (the Ice settings-window case).
+/// 일반 앱이 보조 앱으로 바뀌고 실제 창이 없어지면 앱 항목까지 제거하는 조건 검증.
 @MainActor
 final class NonRegularEvictionDecisionTests: XCTestCase {
     private let pid: pid_t = 5151
@@ -20,9 +19,9 @@ final class NonRegularEvictionDecisionTests: XCTestCase {
     }
 
     func testSeatsOutrankPolicyAndFinderOutranksSeats() {
-        // A process that left .regular but still owns a real window keeps its seat.
+        // regular가 아니어도 실제 창을 소유한 프로세스는 작업 유지.
         XCTAssertEqual(verdict(hasSeats: true, isRegular: false), .keepHasSeats)
-        // Finder's persistent entry is never evicted, seats or not.
+        // Finder는 실제 창의 유무와 무관하게 추적 항목 유지.
         XCTAssertEqual(verdict(isFinder: true, hasSeats: true, isRegular: false), .keepFinder)
     }
 
@@ -37,11 +36,11 @@ final class NonRegularEvictionDecisionTests: XCTestCase {
         )
         tracker.installFixtureForTesting(makeApp(pid: pid, cgWindowID: cgWindowID))
 
-        // Still regular while the window is open → the entry stays.
+        // 아직 regular인 프로세스의 항목은 유지.
         provider.isRegular = true
         XCTAssertEqual(tracker.evictIfNonRegularForTesting(pid: pid), .keepHasSeats)
 
-        // The window truly closes (gone from AX and CG) → zero seats, still tracked.
+        // AX·CG 양쪽에서 창이 사라지면 창 작업만 제거하고 앱 추적 유지.
         let emptyCG = AppTrackerCGWindowSnapshot(
             allWindowIDs: [],
             onScreenWindowIDs: [],
@@ -59,7 +58,7 @@ final class NonRegularEvictionDecisionTests: XCTestCase {
         XCTAssertEqual(tracker.evictIfNonRegularForTesting(pid: pid), .keepRegular)
         XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pid))
 
-        // The process flips back to .accessory → the seatless entry (and its app-* chip) goes.
+        // 창이 없는 프로세스가 accessory로 전환되면 추적 항목과 app-* 작업 제거.
         provider.isRegular = false
         XCTAssertEqual(tracker.evictIfNonRegularForTesting(pid: pid), .evict)
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pid))

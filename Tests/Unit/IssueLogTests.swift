@@ -47,7 +47,7 @@ final class IssueLogTests: XCTestCase {
         XCTAssertNil(IssueEvent.fullscreenFlapping(toggles: 3, alreadyReported: false))
         XCTAssertNil(IssueEvent.fullscreenFlapping(toggles: 5, alreadyReported: true))
 
-        // Closing within three seconds, merging tabs and closing without a notification are observations.
+        // 3초 이내 닫기, 탭 병합, 알림 없는 닫기는 관찰 기록으로 분류.
         for (age, reason, destroyed) in [
             (3.0, InventorySeatReleasedReason.leftCGList, true),
             (9.0, .mergedIntoTabbedWindow, false), (3.0, .hiddenWithoutDestroy, false),
@@ -73,7 +73,7 @@ final class IssueLogTests: XCTestCase {
             IssueEvent.seatReleasedEarly(seat(age: 3), reason: .processGone, hasDestroyEvidence: false, at: at)
         )
 
-        // A normal new window and a newly admitted app are never issues.
+        // 정상적인 새 창과 처음 추적하는 앱은 문제 기록에서 제외.
         XCTAssertNil(IssueEvent.seatCreatedBySweep(alreadyTracked: true, source: .windowCreated, isNewSeat: true))
         XCTAssertNil(IssueEvent.seatCreatedBySweep(alreadyTracked: false, source: .periodicReconcile, isNewSeat: true))
         for source in [InventoryReconcileSource.seed, .initialEnumeration] {
@@ -84,7 +84,7 @@ final class IssueLogTests: XCTestCase {
             IssueEvent.seatCreatedBySweep(alreadyTracked: true, source: .periodicReconcile, isNewSeat: true)?.kind,
             .seatCreatedBySweep
         )
-        // Independent minimized windows of different sizes can reach the split branch at launch.
+        // 실행 시 크기가 다른 독립된 최소화 창도 분리 분기에 도달 가능.
         let split = try XCTUnwrap(IssueEvent.tabFoldSplit(isMinimized: true, hasPlacedSeat: true, createdNewSeat: true))
         XCTAssertFalse(split.kind.isIssue)
         XCTAssertNil(IssueEvent.tabFoldSplit(isMinimized: false, hasPlacedSeat: true, createdNewSeat: true))
@@ -119,14 +119,14 @@ final class IssueLogTests: XCTestCase {
         XCTAssertEqual(entries.first { $0.detail.builtInScreen == true }?.detail.screenScale, 2)
         XCTAssertTrue(entries.contains { $0.detail.liftStopReason == .reverted && $0.detail.screenWidth == nil })
         XCTAssertTrue(entries.allSatisfy { $0.kind.isIssue && !$0.kind.statusLabel.isEmpty })
-        // One user-facing row per app per day, whatever the display.
+        // 화면과 관계없이 같은 앱의 하루 기록은 사용자에게 한 행으로 표시.
         XCTAssertEqual(IssueList.rows(entries).count, 1)
     }
 
     func testUnreadStreakIgnoresOtherUnreadReadsAndReportsOnceUntilSuccess() {
         var streak = IssueUnreadStreak()
         XCTAssertNil(streak.read(source: .periodicReconcile, timed: true, unread: true))
-        // A skipped periodic round makes no call; event and compatibility failures do not count or reset.
+        // 생략한 주기는 호출 자체가 없음. 이벤트·호환 경로의 실패는 연속 실패를 늘리거나 초기화하지 않음.
         XCTAssertNil(streak.read(source: .windowCreated, timed: true, unread: true))
         XCTAssertNil(streak.read(source: .periodicReconcile, timed: false, unread: true))
         XCTAssertEqual(streak.count, 1)

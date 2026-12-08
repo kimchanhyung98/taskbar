@@ -1,27 +1,23 @@
 import Foundation
 
-/// 应用级图标右键菜单顶部的「窗口列表」条目（像原生 Dock：✓ = 前台窗口，◇ = 已最小化）。
-/// 只出现在「一个图标代表整个应用」的入口（保留 / 消息区 / 抽屉 / 访达常驻卡）；
-/// 具体窗口卡自己就是那个窗口，不列（owner 2026-08-24）。
+/// 앱 단위 항목의 컨텍스트 메뉴에 표시할 창. 전면·최소화 상태를 구분.
 struct WindowMenuEntry: Equatable {
     enum Marker: Equatable {
         case none
-        /// 该应用的前台（active）窗口——原生 Dock 打 ✓ 的那一行。
+        /// 해당 앱의 전면 창을 체크 표시로 구분.
         case front
-        /// 整组都已最小化——原生 Dock 打 ◇ 的那一行。点击走 activate，会还原它。
+        /// 그룹 전체가 최소화된 경우 마름모로 표시하고 선택 시 복원.
         case minimized
     }
 
-    /// 点击后交给 `runtime.activate(windowID:)` 的动作目标（组的当前代表成员）。
+    /// 메뉴에서 선택한 그룹을 활성화할 대표 창 ID.
     let actionWindowID: String
     let title: String
     let marker: Marker
 }
 
 enum WindowListMenuPlan {
-    /// 从快照取某 bundle 的全部窗口，按 strip 顺序、按 `groupID` 折叠（原生标签组一组一行，
-    /// 后台标签不单列——与任务条的单座位模型同口径）。**只读快照、不做 AX**：
-    /// 菜单在右键瞬间同步构建（menus.md），任何现场盘点都会卡住这一下。
+    /// AX를 동기 조회하지 않고 현재 스냅샷에서 같은 앱의 네이티브 탭 그룹을 한 행으로 구성.
     static func entries(
         snapshot: DockSnapshot,
         bundleID: String,
@@ -34,7 +30,7 @@ enum WindowListMenuPlan {
             guard let record = snapshot.windows[id],
                 record.bundleIdentifier == bundleID,
                 pid == nil || record.pid == pid,
-                // app-* 兜底座位不是真窗口；已在关闭途中 / 已消失的也不列。
+                // 앱 대체 항목과 닫기 대기·소멸 상태의 창은 목록에서 제외.
                 !record.groupID.hasPrefix("app-"),
                 record.status != .closedPending,
                 record.status != .disappeared
@@ -47,7 +43,7 @@ enum WindowListMenuPlan {
             }
         }
         return groups.map { members in
-            // 代表窗与 `StripItem.init(members:)` 同一规则：active ?? 首个可见成员 ?? 首个。
+            // 그룹의 활성 창, 최소화·숨김이 아닌 첫 창, 첫 구성원 순으로 대표 선택.
             let representative =
                 members.first { $0.status == .active }
                 ?? members.first { $0.status != .minimized && $0.status != .hidden }

@@ -15,6 +15,7 @@ final class AccessibilitySource {
     private var previousObservationsBySignature: [String: SystemObservation] = [:]
     private var previousHiddenSignatures: Set<String> = []
 
+    /// AX 접근이 가능한 실행 앱만 조사. Finder는 별도 관찰기에서 처리.
     func observe() -> [SystemObservation] {
         guard AXIsProcessTrusted() else { return [] }
         let now = Date()
@@ -53,6 +54,7 @@ final class AccessibilitySource {
             nextObservationsBySignature[signature] = observation
         }
 
+        // 이번에 조사한 PID에서 이전 창 서명이 사라졌을 때만 소멸 관찰 생성.
         for (signature, previous) in previousObservationsBySignature
         where nextObservationsBySignature[signature] == nil && scannedPIDs.contains(previous.pid) {
             observations.append(
@@ -78,6 +80,7 @@ final class AccessibilitySource {
         return observations
     }
 
+    /// 창 역할·크기와 앱 적격 정책을 통과한 창에서 최소화·숨김·숨김 해제 변화를 구분.
     private func observeWindows(for app: NSRunningApplication, now: Date) -> [SystemObservation] {
         let isAppHidden = app.isHidden
 
@@ -161,6 +164,7 @@ final class AccessibilitySource {
         )
     }
 
+    /// CG 창 번호가 없는 관찰도 대조할 수 있도록 PID·제목·반올림한 프레임으로 식별.
     private func observationSignature(_ observation: SystemObservation) -> String {
         let title = observation.title?.lowercased() ?? "<untitled>"
         let frame =
@@ -200,12 +204,8 @@ struct AccessibilityWindowActionExecutor {
         fileprivate let element: AXUIElement
     }
 
-    /// 最快的一档：直接用 `AppTracker` 盘点时存下的 AX 元素（`AXElementCache`），只花一次
-    /// `_AXUIElementGetWindow` 校验它仍指向期望的窗口，预算 50ms。
-    ///
-    /// 为什么值得单独一档：既有的快路径要依次问 `AXFocusedWindow` → `AXMainWindow` → 全量
-    /// `AXWindows`，而**最小化的窗口既不是 focused 也不是 main**，必然走到最后那步；偏偏最小化的
-    /// App 常在打盹，这一整套能把 100ms 预算吃光，再转 500ms 的慢路径。缓存这一档把它压到 ≤50ms。
+    /// 조사 때 저장한 AX 요소의 CG 창 ID만 50ms 안에 확인해 재사용.
+    /// 최소화 창은 포커스·주 창 조회로 찾기 어려우므로 100ms ID 탐색과 500ms 목록 조회에 앞서 시도.
     func captureHandleFromCache(
         _ cgWindowID: CGWindowID,
         pid: Int32,
@@ -217,19 +217,19 @@ struct AccessibilityWindowActionExecutor {
         }
         switch reader.matchesCGWindowID(cgWindowID, element: element, messagingTimeout: 0.05) {
         case .some(true):
-            // title / bounds 用快照值补齐——同 `fastHandle`，绝不透传 nil（透传 nil 会让后面
-            // recapture 的 bestMatch 对任何 ≥2 窗口的应用必然返回 nil，静默废掉救援路径）。
+            // 재탐색에 쓸 제목·프레임은 스냅샷에서 보충. 둘 다 없으면 여러 창 사이에서 대상을 구별할 수 없음.
             return WindowHandle(pid: pid, title: title, bounds: bounds, element: element)
         case .some(false):
-            // 读到了、但已经换了窗口（cgWindowID 复用）——这条缓存必须作废。
+            // ID가 바뀐 요소만 캐시에서 폐기.
             AXElementCache.shared.remove(pid: pid, cgWindowID: cgWindowID)
             return nil
         case .none:
-            // 读不到 ≠ 陈旧。留着缓存，本次回落既有捕获链。
+            // 통신 실패 시 캐시는 보존하고 이번 요청만 다음 탐색 경로로 전달.
             return nil
         }
     }
 
+    /// 창 번호로 얻은 핸들에 스냅샷 정보를 더해 이후 재탐색에 사용.
     func captureHandleByCGWindowID(
         _ cgWindowID: CGWindowID,
         pid: Int32,
@@ -249,6 +249,7 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
+    /// 미리보기 동작은 현재 AX 요소의 PID와 CG 창 ID가 모두 일치할 때만 허용.
     private func matchesPreviewWindow(
         _ handle: WindowHandle,
         cgWindowID: CGWindowID,
@@ -391,6 +392,7 @@ struct AccessibilityWindowActionExecutor {
         return true
     }
 
+    /// CG 창 번호로 찾지 못한 경우 제목·프레임이 유일하게 일치하는 창으로 핸들 구성.
     func captureHandle(
         for target: WindowTarget,
         attempts: Int = 1,
@@ -414,9 +416,10 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
+    /// AX 최소화 속성 변경 후 확인. 미반영 시 최소화 버튼을 눌러 다시 확인.
     func minimize(_ handle: WindowHandle) -> ActionExecution {
         if chipProbeEnabled {
-            // Read-only survey, intentionally absent from the default click path.
+            // 진단을 켠 경우에만 클릭 경로에서 AX 속성을 추가 조회.
             let role = reader.stringAttribute(kAXRoleAttribute as CFString, from: handle.element, maxAttempts: 1)
             let subrole = reader.stringAttribute(kAXSubroleAttribute as CFString, from: handle.element, maxAttempts: 1)
             let hasMinimizeButton =
@@ -453,8 +456,7 @@ struct AccessibilityWindowActionExecutor {
         }
 
         guard let button = axElementAttribute(kAXMinimizeButtonAttribute as CFString, from: handle.element) else {
-            // 无最小化按钮但回读已是收起态（AXDialog 类窗口，Release 实测 2026-08-26）：
-            // 目标状态已成立就是成功，报失败会让乐观态误回弹。
+            // 버튼 없는 대화상자도 이미 최소화된 상태라면 성공 처리.
             let verified = reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element)
             return ActionExecution(
                 success: verified == true,
@@ -479,6 +481,7 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
+    /// 최소화 해제 후 재조회. 핸들이 유효하지 않을 때는 같은 창을 다시 찾아 한 번 시도.
     func restore(_ handle: WindowHandle) -> ActionExecution {
         if setMinimized(false, for: handle) {
             _ = AXUIElementPerformAction(handle.element, kAXRaiseAction as CFString)
@@ -517,6 +520,7 @@ struct AccessibilityWindowActionExecutor {
         activate(handle, requiresFocusedConfirmation: false)
     }
 
+    /// 복원·키 창 지정·전면 전환을 순서대로 처리하고 Finder에서는 대상 창 포커스까지 확인.
     func activate(
         _ handle: WindowHandle,
         requiresFocusedConfirmation: Bool,
@@ -528,49 +532,26 @@ struct AccessibilityWindowActionExecutor {
         awaitOnScreenBeforeFocus: Bool = false
     ) -> Bool {
         let runningApp = NSRunningApplication(processIdentifier: handle.pid)
-        // `knownMinimized` 来自快照，只作**肯定**的快路径用（2026-08-11）：快照说它最小化，就直接
-        // 还原，省掉一次对打盹 App 的 AX 往返——那正是「点最小化的窗口最慢」里最后一段等待。
-        // 反过来**不能**用：快照说「没最小化」时仍必须现读，否则一次陈旧快照就会让窗口回不来。
-        // 误判方向也无害：对一个其实没最小化的窗口写 `minimized = false` 是空操作。
+        // 스냅샷의 최소화 값이 참이면 AX 왕복을 생략. 거짓일 때는 오래된 값일 수 있어 현재 상태 확인.
         if knownMinimized || reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element) == true {
-            // R2 序（2026-08-22 矩阵）：无非最小化兄弟时先切前台、微秒级紧跟还原——
-            // AppKit 进程内把还原窗口直接立为 key，红绿灯在还原动画期间即为彩色，
-            // 消掉「窗口出现后补聚焦」的过程（外部事件在动画期间进不了 App 事件队列，
-            // 矩阵 R0/R1/R3 实证补发无效，唯一的原生同款路径就是让 App 自己做）。
-            // 判定见 MinimizedRestorePreActivation；有兄弟时走下面的原有顺序。
+            // 최소화되지 않은 다른 창이 없을 때만 앱을 먼저 전면 전환. AppKit이 복원 중인 창을 곧바로 키 창으로 지정.
             if preActivateForRestore, let wid = knownCGWindowID {
                 postSkyLightFrontSwitchOnly(pid: handle.pid, windowID: wid)
             }
             guard setMinimized(false, for: handle) else { return false }
-            // 回屏等待(2026-08-25 midMin/midMinWait 探针,仅连点先验路径):unminimize 落在
-            // genie 尾段时窗口有约 40-100ms 离屏空窗,聚焦(含前台切换)若在空窗内被处理,
-            // AppKit 会把可见兄弟**持久**提拔(访达 gap300 实测 1/3 踩中:+381ms B2 压 A1,
-            // 目标回屏后伤害仍在);等 wid 回到 CG 在屏后再发聚焦,脏配置复测 2/2 干净,
-            // 通常只等 ≤50ms(等待时长可从 DOCK_CLICK_TRACE 的 total 看出)。R2 预切路径与
-            // 普通还原(目标本就稳定离屏,聚焦排队到还原动画尾,v3 实测 5/5)保持原序不动。
+            // 최소화 직후 복원 시 40~100ms 동안 화면에서 사라질 수 있으므로 CG 재등장까지 대기. 이때 포커스를 주면 다른 창이 올라옴.
             if awaitOnScreenBeforeFocus, !preActivateForRestore, let wid = knownCGWindowID {
                 waitForWindowOnScreen(wid)
             }
-            // 恢复→切换必须紧贴、中间零 AX 问询（2026-07-05 探针 v3）：最小化恢复不做提前
-            // 聚焦——B1 还在 order-out 时任何切前台（含 kCPSNoWindows、不发 make-key 的裸
-            // psn 切换）都会让 App 自动提拔可见兄弟 B2 压到旧前台 A1 上（持久 z 序变化）。
-            // 唯一干净路径：unminimize 之后立即用快照 wid 发完整 SkyLight 聚焦，make-key
-            // 此刻正确落在刚恢复的 B1 上；间隔微秒级，re-asserter 源（Ghostty/Chromium 系
-            // ~450ms 才回浮）来不及抢，激活闪不回归（500ms 最坏空窗实测无闪）。
+            // 복원 요청 직후 스냅샷의 창 ID에 포커스 전달. 중간 AX 조회로 지연되면 기존 전면 앱이 다시 올라올 수 있음.
             if let wid = knownCGWindowID {
                 postSkyLightWindowFocus(pid: handle.pid, windowID: wid)
             }
-            // 恢复后立刻把 App 内部焦点键回本窗口（kAXMain = App 内切窗的标准 AX 通道）。
-            // 对「仍最小化的窗口」发过的 make-key 会被 App 落到可见兄弟窗口上；不纠正的话，
-            // 键盘输入和「最小化回上一个 App」的 focused-window 保护都会错到兄弟窗口
-            // （2026-07-03 Chrome/访达 B1B2 实测）。
+            // 앱 내부의 주 창도 지정해 같은 앱의 다른 창으로 키 입력이 전달되는 상황 방지.
             AXUIElementSetAttributeValue(handle.element, kAXMainAttribute as CFString, kCFBooleanTrue)
         }
 
-        // Trial focus patch: target the concrete window first so standard app activation
-        // does not briefly restore a sibling/previous key window over the requested one.
-        // 顺序固定为「先 SkyLight（前置 + make-key down）后 kAXRaiseAction」——AltTab 同序，
-        // CLI 连续切换实证（2026-08-22）；raise 是连续切换能持续生效的一环，不是可选项。
+        // 대상 창에 SkyLight 포커스를 먼저 주고 AXRaise 수행. 연속 전환 시에도 대상 창을 맨 앞으로 이동.
         let focusedViaSkyLight = focusWindowViaSkyLight(pid: handle.pid, element: handle.element)
         let raised = AXUIElementPerformAction(handle.element, kAXRaiseAction as CFString) == .success
         if !focusedViaSkyLight, runningApp?.isActive != true {
@@ -588,10 +569,7 @@ struct AccessibilityWindowActionExecutor {
         return focusedViaSkyLight || raised || runningApp?.isActive == true
     }
 
-    /// 等窗口回到 CG 在屏列表(layer-0 onscreen)。Platform 首个 CG 轮询;语义与
-    /// `scratch/minrestore_probe.swift` 的 midMinWait 变体一致(探针用全表 contains,这里用
-    /// 单窗查询判 onscreen+layer0)。2ms 步长、0.9s 上限与探针一致、超时照做不阻塞(全仓惯例);
-    /// 只在 actionQueue 后台线程上运行。
+    /// 백그라운드에서 화면에 보이는 레이어 0 창인지 2ms마다 확인. 최대 0.9초 후 포커스 시도 계속.
     @discardableResult
     private func waitForWindowOnScreen(_ windowID: CGWindowID, cap: TimeInterval = 0.9) -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + cap
@@ -608,11 +586,8 @@ struct AccessibilityWindowActionExecutor {
         return false
     }
 
-    /// Finder answers every AX call with `cannotComplete` while its main thread sits in file
-    /// coordination (a Trash count on a dead network mount: up to ~1s, `Docs/05`), and the handle's
-    /// 100ms messaging timeout turns that into a silent no-op:
-    /// the front was already handed off, the window stayed open. Only that error is retried, within
-    /// a bounded budget; any other answer is final.
+    /// Finder의 파일 조정 등으로 AX 응답이 100ms 한도를 넘을 수 있어 cannotComplete만 제한 시간 안에서 재시도.
+    /// 네트워크 볼륨이 응답하지 않으면 Finder가 약 1초간 다른 AX 요청도 처리하지 못할 수 있음.
     func close(_ handle: WindowHandle) -> Bool {
         let deadline = Date().addingTimeInterval(0.6)
         var attempts = 0
@@ -641,6 +616,7 @@ struct AccessibilityWindowActionExecutor {
         return false
     }
 
+    /// 이전 핸들의 제목과 프레임을 이용해 같은 PID에서 창을 다시 찾음.
     private func recapture(from handle: WindowHandle) -> WindowHandle? {
         captureHandle(
             for: WindowTarget(
@@ -651,6 +627,7 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
+    /// 포커스 확인에 실패하면 핸들을 다시 찾아 제한 시간까지 대상 요소와 비교.
     private func confirmFocused(
         _ handle: WindowHandle,
         timeout: TimeInterval,
@@ -679,24 +656,20 @@ struct AccessibilityWindowActionExecutor {
         return CFEqual(focusedWindow, handle.element)
     }
 
-    /// 最小化前的前台交接：决定把前台交给谁（规则与理由见 `MinimizeHandoffTarget`）。
-    /// 两道闸保留：目标 App 得在前台、且这扇窗就是它的 focused window——右键最小化后台兄弟不抢焦点。
-    /// CG 列表只取 pid / wid / layer，**不读 `kCGWindowName`**（需要屏幕录制权限，装机版没有，
-    /// 2026-08-23 实测原标题守卫让交接从未生效）；候选资格改由快照成员身份决定。
+    /// 전면 앱의 포커스 창을 최소화하거나 닫을 때 바로 아래의 창을 인계 대상으로 선택.
+    /// 화면 기록 권한이 필요한 창 제목은 읽지 않고 CG의 PID·창 ID·레이어와 스냅샷으로 판별.
     func findBackgroundActivationTarget(
         for handle: WindowHandle,
         record: WindowRecord,
         snapshot: DockSnapshot,
         focusedReadBudget: TimeInterval = 0
     ) -> MinimizeHandoffTarget.Verdict {
-        // isActive（即时读）而非 NSWorkspace.frontmostApplication（滞后缓存）：SkyLight 激活后
-        // ~1.5s 内读缓存会误判"App 不在前台"，静默跳过预切 → macOS 提拔同 App 兄弟窗口。
+        // SkyLight 전환 직후 약 1.5초 뒤처질 수 있는 workspace 캐시 대신 실행 앱의 활성 상태 확인.
         guard NSRunningApplication(processIdentifier: handle.pid)?.isActive == true else { return .none }
 
         let appElement = AXUIElementCreateApplication(handle.pid)
         AXUIElementSetMessagingTimeout(appElement, 0.2)
-        // Only `cannotComplete` (a busy app) is retried within the budget — a "no focused window"
-        // answer is final, so a background sibling never waits here.
+        // 포커스 읽기가 cannotComplete일 때만 재시도. 포커스 창이 없다는 응답은 그대로 확정.
         let deadline = Date().addingTimeInterval(focusedReadBudget)
         var focused: AXUIElement?
         var readError = AXError.success
@@ -748,7 +721,7 @@ struct AccessibilityWindowActionExecutor {
         return verdict
     }
 
-    // MARK: - Front process and window-targeted focus helpers
+    // MARK: - 전면 앱 전환과 대상 창 포커스
 
     private typealias GetProcessForPIDFunc =
         @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
@@ -766,13 +739,8 @@ struct AccessibilityWindowActionExecutor {
         return nil
     }()
 
-    /// 最小化前的前台交接（M4，2026-08-23 矩阵 0/20 提拔）：`_SLPSSetFrontProcessWithOptions`
-    /// 以 `kCPSNoWindows` 切前台——**不抬交接 App 的任何窗口**，被收的窗口从最上层正常收起，收完
-    /// 下面那扇自然就在最前；然后**等目标 App 自己通过 AX 回答「不在前台」**（典型 9–13ms，
-    /// 上限 100ms）再最小化。`NSRunningApplication.isActive` 瞬间就翻、不能当这个闸：
-    /// 它翻了之后目标 App 仍可能没处理完失活，此时最小化 AppKit 照样提拔兄弟（矩阵 M1/M2/M3
-    /// 各 1–3/10；加 AX 闸后 M4/M5 均 0/20）。旧的公开 API `SetFrontProcessWithOptions(FrontWindowOnly)`
-    /// 会先把交接窗口抬到被收窗口之上，动画从别人背后开始，已弃用。
+    /// 다른 창을 올리지 않는 kCPSNoWindows로 인계 앱을 전면 전환한 뒤 원래 앱이 AX에서 비활성이 될 때까지 대기.
+    /// NSRunningApplication.isActive는 앱의 이벤트 처리보다 먼저 바뀔 수 있음. 일반 최소화는 최대 100ms 대기.
     func switchFrontmostForHandoff(
         toPID pid: pid_t,
         windowID: CGWindowID,
@@ -812,10 +780,7 @@ struct AccessibilityWindowActionExecutor {
         return true
     }
 
-    /// LaunchServices-free activation for the hand-off: `kAXFrontmostAttribute = true` on the
-    /// target's application element still activates on macOS 26 (~110ms), unlike the window-level
-    /// AX focus writes. It raises the target's key window before the switch lands, which is why it
-    /// runs only when no process serial number can be resolved for the SkyLight route.
+    /// PSN을 구할 수 없을 때 AXFrontmost로 인계 앱 활성화. 해당 앱의 키 창도 올라올 수 있어 보조 경로로만 사용.
     private func activateApplicationViaAccessibility(pid: pid_t) -> Bool {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.2)
@@ -841,11 +806,7 @@ struct AccessibilityWindowActionExecutor {
     private static let skyLightFocusEnabled =
         DebugSwitch.skylightFocus.isEnabled(in: ProcessInfo.processInfo.environment)
 
-    /// pid → PSN, remembered per process generation: `GetProcessForPID` resolves through
-    /// LaunchServices and fails transiently for live processes (it and
-    /// `NSRunningApplication(processIdentifier:)` failed for the same pid at the same instant on
-    /// 2026-09-15, which skipped the hand-off pre-switch and let Finder promote a sibling). A PSN
-    /// seen earlier for the same process generation is served when the lookup fails.
+    /// LaunchServices 조회가 일시적으로 실패할 때 같은 PID·시작 시각에 저장한 PSN만 재사용.
     private static let serialNumbers = ProcessGenerationCache<ProcessSerialNumber>()
 
     private static func processSerialNumber(for pid: pid_t) -> ProcessSerialNumber? {
@@ -858,12 +819,12 @@ struct AccessibilityWindowActionExecutor {
         return serialNumbers.value(for: pid)
     }
 
-    /// 仅做 `_SLPSSetFrontProcessWithOptions` 前切、不发 make-key down（还原预激活用：
-    /// down 要等 unminimize 之后发，见 activate() 还原分支的 R2 序注释）。
+    /// 복원 전에는 앱만 전환. 키 창 지정 이벤트는 최소화 해제 후 전송.
     fileprivate static let kCPSUserGenerated: UInt32 = 0x200
-    /// 切前台但不抬该 App 的任何窗口（最小化交接用，见 `switchFrontmostForHandoff`）。
+    /// 최소화 인계 시 해당 앱의 창을 올리지 않는 전면 전환 옵션.
     fileprivate static let kCPSNoWindows: UInt32 = 0x400
 
+    /// 알려진 창 ID와 PSN으로 전면 프로세스만 변경하고 키 창 지정은 보류.
     @discardableResult
     fileprivate func postSkyLightFrontSwitchOnly(
         pid: pid_t,
@@ -876,21 +837,10 @@ struct AccessibilityWindowActionExecutor {
         return true
     }
 
-    /// Shared SkyLight focus core: front-process switch + one synthetic make-key mouse-down for a
-    /// known cgWindowID. Pure event posts — no AX round-trips, so it never blocks on a
-    /// napping target app. Byte layout is load-bearing (see AGENTS.md); do not vary it.
-    ///
-    /// 2026-08-22 换布局：旧的成对 0x0d make-key 事件在 macOS 26 (Tahoe) 上被 WindowServer
-    /// 静默忽略（调用全部返回成功、焦点纹丝不动，CLI 探针实证），点标签后 kAXFocusedWindow
-    /// 停在旧窗口 → 快照永远等不到 .active → 同应用切窗失效 + toggle 误最小化。现布局
-    /// 移植自 AltTab（macOS 26.5 实测有效，src/macos/api-wrappers/SkyLight.framework.swift）：
-    /// 按 windowID 投递一枚合成 kCGEventLeftMouseDown（0x08=0x01），只发 down 不发 up——
-    /// down 单独即交付 key，且半次点击永远无法激活任何控件；落点 (300_000, 300_000) 远在
-    /// 任何窗口右下之外（NaN 会被部分 App 消毒成 (0,0) 误点左上控件；贴框点会落进
-    /// resize 抓取区）。缓冲区 0x100 而记录声明长度仍 0xf8：macOS 14.7.4+ 的
-    /// CGSEncodeEventRecord 会越界读到 0xf8 之外，短缓冲会 SIGABRT。
-    /// 事件后必须紧跟 kAXRaiseAction 才能连续切换（本文件 focusWindowViaSkyLight /
-    /// activate() 均保持该顺序；CLI 连续 4 次切换实证）。
+    /// 알려진 CG 창 ID를 대상으로 AX 왕복 없이 전면 전환과 키 창 지정 이벤트 전송.
+    /// macOS 26에서 무시되는 0x0d 쌍 대신 창 지정 mouse-down 한 번 사용. 이후 AXRaise가 연속 전환을 보완.
+    /// 컨트롤·크기 조절 영역을 건드리지 않도록 좌표 (300000, 300000) 사용. NaN은 일부 앱에서 원점으로 바뀜.
+    /// macOS 14.7.4 이상 인코더가 선언 길이 0xf8 이후를 읽을 수 있어 실제 버퍼는 0x100바이트 확보.
     @discardableResult
     fileprivate func postSkyLightWindowFocus(pid: pid_t, windowID: CGWindowID) -> Bool {
         guard Self.skyLightFocusEnabled else { return false }
@@ -905,18 +855,16 @@ struct AccessibilityWindowActionExecutor {
         return postSkyLightMakeKeyDown(pid: pid, windowID: windowID)
     }
 
-    /// 只发 make-key 的合成 mouse-down，不切前台（字节布局见上）。最小化交接后给接手 App 的那扇
-    /// 窗口补 key 用：`kCPSNoWindows` 前切让 App 成了前台却没有 key 窗口（owner 2026-08-23
-    /// 「聚焦是空的」），收起目标后补这一枚 down，接手窗口立刻成 key（矩阵 M6 5/5）。
+    /// 전면 앱을 변경하지 않고 지정 창에 mouse-down만 전송. 인계 후 새 전면 앱의 키 창 확정.
     @discardableResult
     fileprivate func postSkyLightMakeKeyDown(pid: pid_t, windowID: CGWindowID) -> Bool {
         guard Self.skyLightFocusEnabled else { return false }
         guard let focus = Self.skyLightFocus, var psn = Self.processSerialNumber(for: pid) else { return false }
 
         var event = [UInt8](repeating: 0, count: 0x100)
-        event[0x04] = 0xf8  // 记录声明长度（不随缓冲区变）
-        event[0x08] = 0x01  // kCGEventLeftMouseDown；只发 down，不发 up
-        event[0x3a] = 0x10  // 用途未知；yabai / Hammerspoon / AltTab 均置 0x10
+        event[0x04] = 0xf8  // 버퍼 크기와 별개인 레코드 선언 길이
+        event[0x08] = 0x01  // kCGEventLeftMouseDown만 전송
+        event[0x3a] = 0x10  // 호환 구현에서 공통으로 사용하는 값으로 용도 미확인
         var wid = windowID
         withUnsafeBytes(of: &wid) { bytes in
             for index in 0..<4 {
@@ -935,23 +883,19 @@ struct AccessibilityWindowActionExecutor {
         return true
     }
 
-    /// 最小化交接的收尾：目标已收起，给接手 App 的窗口补 key（见 `postSkyLightMakeKeyDown`）。
+    /// 최소화·닫기가 끝난 뒤 인계 대상 창을 키 창으로 지정.
     func makeKeyAfterHandoff(pid: pid_t, windowID: CGWindowID) {
         postSkyLightMakeKeyDown(pid: pid, windowID: windowID)
     }
 
-    /// 提前聚焦（激活闪根治 2026-07-03）：点击瞬间用快照里已知的 cgWindowID 直接切前台，
-    /// 抢在任何可能阻塞 400–900ms 的 AX 问询（句柄捕获 / 最小化读取 / cgID 读取）之前。
-    /// 空窗期正是 Ghostty / Chromium 系前台 App 把自己窗口抢回顶层造成激活闪的窗口期。
-    /// 仅限可见窗口：最小化窗口不能提前切换（App 会提拔可见兄弟窗口，2026-07-05 探针），
-    /// 它们走 activate() 里「unminimize 后立即切换」的路径（knownCGWindowID）。
+    /// 사용자가 보이는 창을 클릭하면 400~900ms 걸릴 수 있는 AX 조회 전에 스냅샷 ID로 포커스 전환.
+    /// 최소화 창은 형제 창이 먼저 올라올 수 있어 복원 직후까지 전환 보류.
     @discardableResult
     func focusWindowEarly(pid: pid_t, cgWindowID: CGWindowID) -> Bool {
         postSkyLightWindowFocus(pid: pid, windowID: cgWindowID)
     }
 
-    /// Best-effort windowID-targeted focus. Return false only when we cannot even
-    /// attempt the route; SkyLight return codes are not a fallback signal.
+    /// 대상 창에 SkyLight 전환을 시도할 수 있었는지 반환. SkyLight 반환 코드는 보조 경로 전환 조건에서 제외.
     @discardableResult
     func focusWindowViaSkyLight(pid: pid_t, element: AXUIElement) -> Bool {
         guard Self.skyLightFocusEnabled else { return false }
@@ -999,7 +943,7 @@ struct AccessibilityWindowActionExecutor {
 
 struct ActionExecutionSwitches: Equatable {
     let fastWindowHandleEnabled: Bool
-    /// `DOCK_AX_ELEMENT_CACHE=0` 关掉「缓存元素」那一档，回到 fast / fallback 两档。
+    /// 요소 캐시를 끄면 CG 창 ID 탐색부터 시작.
     let axElementCacheEnabled: Bool
     let chipProbeEnabled: Bool
     let minimizeAppFallbackEnabled: Bool
@@ -1043,10 +987,7 @@ enum WindowPreviewActionPlan {
 }
 
 enum WindowHandleCapturePlan {
-    /// 三档，从快到慢：**缓存元素（零枚举）→ 按 cgWindowID 现问（100ms）→ 全量标题/几何链（500ms）**。
-    ///
-    /// `justUnhid` 对**前两档**一律禁用：刚 unhide 出来的 App，其 AX 元素可能仍在过渡态，
-    /// 缓存里那个更是最小化/隐藏之前存的，两者都不可信，必须走带重试的慢路径（既有规则，不变）。
+    /// 캐시·창 ID(100ms)·제목과 프레임(500ms) 순으로 탐색. 숨김을 방금 해제한 앱은 전환 중인 요소를 피해 마지막 경로 사용.
     static func capture<Handle>(
         cachedEnabled: Bool,
         fastEnabled: Bool,
@@ -1063,10 +1004,7 @@ enum WindowHandleCapturePlan {
         return fallback()
     }
 
-    /// `knownMinimized` 的 activate 禁止 app 级兜底(2026-08-25,无条件生效、不挂沉降门开关):
-    /// `activateAppWithWindowRecovery` raise 的是 `visibleWindows[0]`——对最小化目标永远还原
-    /// 不了它,只会把兄弟窗口带到前面(owner 连点实测的确切出处)。捕获全败就返回失败让乐观态
-    /// 回弹,与 2026-08-11「minimize 捕获失败绝不 hide 整 App」同构,故同样不挂开关。
+    /// 최소화 창 활성화에서 핸들을 못 찾으면 실패 처리. 앱 단위 복구는 첫 번째 보이는 창을 올려 다른 창을 조작할 수 있음.
     static func usesAppFallbackAfterCaptureFailure(
         requestKind: PlatformActionRequest.ActionKind,
         isFinderWindow: Bool,
@@ -1080,12 +1018,8 @@ enum WindowHandleCapturePlan {
     }
 }
 
-/// 还原前预激活判定（2026-08-22 还原时序矩阵）：仅当目标 App 除目标窗口外
-/// **没有任何非最小化窗口**时，才允许「先切前台、紧跟还原」（R2 序）——那时 AppKit
-/// 无可提拔对象，进程内 deminiaturize-as-key 让红绿灯在还原动画期间即为彩色（原生观感）。
-/// 存在任何非最小化兄弟（可见 / 隐藏 / disappeared 一律保守算数）时禁用：矩阵实证
-/// 即便切换与还原微秒级相邻，AppKit 仍会把可见兄弟持久抬到旧前台之上（07-05 护栏
-/// 在新事件机制下依然成立）。纯函数，FinderP0Tests 锁行为。
+/// 같은 앱의 다른 창이 모두 최소화된 경우에만 복원 전 앱 활성화 허용.
+/// 숨김·소멸 상태도 최소화로 보지 않음. 남아 있는 창이 복원 대상보다 먼저 올라오는 상황 방지.
 enum MinimizedRestorePreActivation {
     static func canPreActivate(snapshot: DockSnapshot, target: WindowRecord) -> Bool {
         !snapshot.windows.values.contains {
@@ -1149,6 +1083,7 @@ struct PlatformActionExecutor {
         }
     }
 
+    /// 창 없는 앱 카드의 종료는 누른 뒤에도 같은 프로세스이고 실제 AX 창 수가 0일 때만 요청.
     func quitWindowlessPreviewApp(pid: pid_t, actionID: String, processStart: timeval, isCurrent: () -> Bool) -> Bool {
         guard AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid),
             app.activationPolicy == .regular, pid != ProcessInfo.processInfo.processIdentifier,
@@ -1222,16 +1157,14 @@ struct PlatformActionExecutor {
         else {
             return false
         }
-        // 沉降门先验(v2,2026-08-25):门层刚对该窗口派发过 minimize(priorWindow 内)。
-        // 只作**肯定**信号合成进 knownMinimized——真最小化走实测锁死的 v3 还原序;其实没
-        // 最小化时 unminimize 是无害空操作 + 正常聚焦。绝不反向使用(affirmative-only)。
+        // 직전 최소화 요청은 복원 순서를 선택하는 긍정 신호로만 사용. 이미 복원된 창의 최소화 해제는 상태 변화 없음.
         let effectiveKnownMinimized = forcedMinimizedPrior || record.status == .minimized
 
         if record.id.rawValue.hasPrefix("app-") {
             return executeAppFallback(request: request, record: record)
         }
 
-        // New window needs no window handle — just activate the app and send Cmd+N.
+        // 새 창은 창 핸들 없이 앱에 Command-N 전달.
         if request.kind == .newWindow {
             return performNewWindow(record: record)
         }
@@ -1242,17 +1175,8 @@ struct PlatformActionExecutor {
 
         let isFinderWindow = FinderWindowRules.isFinder(bundleIdentifier: record.bundleIdentifier)
 
-        // 提前聚焦（激活闪根治 2026-07-03）：仅 activate + 跨 App + 可见窗口，
-        // 访达也包含（confirmFocused 保护路径在后面照常执行；访达的多次捕获重试空窗更长，
-        // 曾是"只剩访达还闪"的原因）。必须发生在下面的句柄捕获之前 —— 捕获/恢复对目标 App
-        // 的 AX 问询可阻塞数百毫秒，这段空窗正是仍聚焦的旧前台 App（Ghostty / Chromium 系）
-        // 把窗口抢回顶层的窗口期。隐藏 App 的窗口不提前（unhide 流程另算）。
-        // 最小化窗口【不】提前（2026-07-05 探针 v0–v3）：B1 仍 order-out 时任何切前台都会
-        // 让 App 把可见兄弟 B2 提拔到旧前台之上（持久 z 序 bug）；改为 activate() 里
-        // unminimize 之后立即切换（见 knownCGWindowID 路径），实测同样无闪。
-        // 沉降门先验在飞时跳过提前聚焦(2026-08-25):连点风暴中快照可能仍陈旧地写着
-        // inactive,而窗口实际在 genie 中/屏外——此时提前聚焦的前台切换就是 07-05 矩阵里
-        // 3/3 提拔兄弟的裸切换(owner 点击日志实锤该路径在风暴中触发过)。
+        // 다른 앱의 보이는 창으로 전환할 때만 AX 탐색 전 포커스 지정.
+        // 숨김·최소화·최소화 진행 중인 창은 먼저 전환하면 같은 앱의 다른 창이 올라올 수 있어 제외.
         if request.kind == .activateWindow,
             !forcedMinimizedPrior,
             let cgWindowID = record.cgWindowID,
@@ -1278,9 +1202,7 @@ struct PlatformActionExecutor {
             title: record.title,
             bounds: record.bounds
         )
-        // After unhide, skip the fast cgWindowID path — it may return a handle whose AX
-        // element is still transitioning. Use the retry-capable captureHandle instead.
-        // 命中的是哪一档，是这轮改动能不能证明有效的关键分类信息（缓存 / 快路径 / 全量链）。
+        // 숨김 해제 직후에는 AX 요소가 전환 중일 수 있어 캐시·창 ID 경로를 건너뛰고 재시도 가능한 탐색 사용.
         var captureTier = "none"
         let handle = WindowHandleCapturePlan.capture(
             cachedEnabled: switches.axElementCacheEnabled,
@@ -1380,13 +1302,8 @@ struct PlatformActionExecutor {
                     return retryExec.success
                 }
             }
-            // 还原动画期的写入丢弃（2026-08-26 Release 实测）：还原 genie 未结束时，
-            // kAXMinimized 写入与最小化按钮点击都被应用丢弃（11–16ms 快速失败、回读 false）。
-            // 中途反向打断不可行（scratch/minrestore_probe 2026-08-25），有界重试等窗口恢复
-            // 接受写入后立刻补上这一击——是能达到的最早收起时点。8×120ms 总覆盖 ~1s
-            //（访达 887ms 动画；同日 Release 实测 27/27 次首试 +250ms 即成功，故间隔收紧到
-            // 120ms 磨掉落地零头）；只走失败路径，正常收起零成本。全部失败则照旧返回失败、
-            // 乐观态回弹。
+            // 복원 애니메이션 중 앱이 최소화 속성 쓰기와 버튼 요청을 무시할 수 있어 실패한 경우만 120ms 간격으로 최대 8회 재시도.
+            // 약 887ms인 Finder 복원 애니메이션도 포함. 끝까지 실패하면 낙관적 상태 해제.
             if minExec.verifiedMinimized != true {
                 for attempt in 1...8 {
                     usleep(120_000)
@@ -1408,8 +1325,7 @@ struct PlatformActionExecutor {
             }
             return false
         case .closeWindow:
-            // Same hand-off as minimize: closing the active app's key window otherwise makes AppKit
-            // raise that app's next window over whatever was directly beneath.
+            // 전면 창 닫기에도 최소화와 같은 인계 절차 적용. AppKit이 같은 앱의 다음 창을 먼저 올리는 상황 방지.
             let handoff = beginHandoff(
                 handle: handle,
                 record: record,
@@ -1441,10 +1357,7 @@ struct PlatformActionExecutor {
         var preSwitched = false
     }
 
-    /// How long the hand-off may wait on the target app's AX before acting anyway. Minimize keeps
-    /// the 100ms cap (the click must not lag behind the genie); close has no animation to protect,
-    /// and a loaded Finder answers AX in 100–400ms right after a front switch — closing before it
-    /// has processed the deactivation is exactly what promotes a sibling.
+    /// 최소화는 애니메이션 지연을 줄이도록 비활성 대기를 100ms로 제한. 닫기는 바쁜 Finder의 100~400ms 응답을 고려해 500ms 허용.
     struct HandoffPatience {
         let focusedReadBudget: TimeInterval
         let deactivationCap: TimeInterval
@@ -1452,8 +1365,7 @@ struct PlatformActionExecutor {
         static let close = HandoffPatience(focusedReadBudget: 0.5, deactivationCap: 0.5)
     }
 
-    /// Front hand-off before the frontmost focused window leaves the screen (minimize or close):
-    /// whoever is directly beneath takes the front (`MinimizeHandoffTarget`).
+    /// 전면 앱의 키 창이 화면에서 사라지기 전 바로 아래 창에 전면 상태 인계.
     private func beginHandoff(
         handle: AccessibilityWindowActionExecutor.WindowHandle,
         record: WindowRecord,
@@ -1467,8 +1379,7 @@ struct PlatformActionExecutor {
             snapshot: snapshot,
             focusedReadBudget: patience.focusedReadBudget
         )
-        // 接手者预测尽早回传（动作尚未执行）：越早写乐观 .active，越能覆盖极快的
-        // 「收窗 1 → 点窗 2」第二击。动作失败时预测由顶替清除自愈（目标仍 .active 兑现）。
+        // 연속 클릭이 이전 상태를 읽지 않도록 실제 최소화·닫기 전에 활성화 예측 전달. 실패한 예측은 다음 스냅샷에서 정정.
         switch verdict {
         case .switchTo(_, _, let windowID), .siblingTakesOver(let windowID):
             onHandoffActivePrediction?(windowID)
@@ -1489,7 +1400,7 @@ struct PlatformActionExecutor {
         return handoff
     }
 
-    /// After the window is gone: key the hand-off window, or activate its app if the pre-switch was unavailable.
+    /// 원래 창이 사라진 뒤 인계 대상 창을 키 창으로 지정. 사전 전환이 불가능했으면 해당 앱만 활성화.
     private func finishHandoff(_ handoff: Handoff) {
         if handoff.preSwitched, let targetPID = handoff.targetPID, let handoffWindowID = handoff.windowID {
             windowExecutor.makeKeyAfterHandoff(pid: targetPID, windowID: handoffWindowID)
@@ -1507,6 +1418,7 @@ struct PlatformActionExecutor {
         }
     }
 
+    /// 창 핸들이 필요 없는 앱 단위 요청 실행. 닫기는 앱 전체에 대체 적용하지 않음.
     private func executeAppFallback(request: PlatformActionRequest, record: WindowRecord) -> Bool {
         let runningApp = NSRunningApplication(processIdentifier: record.pid)
 
@@ -1525,17 +1437,11 @@ struct PlatformActionExecutor {
         }
     }
 
-    /// Opens a new window for a window-backed app by activating it and synthesizing
-    /// the standard Cmd+N key equivalent.
-    ///
-    /// v1 limitations (accepted, documented in README/Backlog): apps where Cmd+N means
-    /// "new document" (Pages/TextEdit) yield a new document; apps not bound to Cmd+N
-    /// do nothing. Covers ~90% of common apps. v2 upgrade path is AX menu traversal
-    /// for a "New Window" item.
+    /// 대상 앱을 활성화한 뒤 해당 PID에 Command-N 전달. 앱의 키 바인딩에 따라 새 창 또는 새 문서가 열림.
     private func performNewWindow(record: WindowRecord) -> Bool {
         guard let runningApp = NSRunningApplication(processIdentifier: record.pid) else { return false }
         runningApp.activate(options: [.activateIgnoringOtherApps])
-        // Short tick so activation settles before the key equivalent is delivered.
+        // 앱이 전면 전환을 처리할 시간을 준 뒤 키 입력 전달.
         usleep(80_000)
         return postCommandN(toPID: record.pid)
     }
@@ -1586,8 +1492,7 @@ private func axBoolAttribute(_ attribute: CFString, from element: AXUIElement) -
 }
 
 private func axElementAttribute(_ attribute: CFString, from element: AXUIElement) -> AXUIElement? {
-    // 跨进程 AX 返回值的类型由对方进程决定，实现有 bug 的 App 可能返回别的 CF 类型。
-    // 不验类型直接 bitcast 是未定义行为，强制转换会直接 trap——代价都是整条任务条崩掉，先验类型再转。
+    // 외부 앱이 돌려준 CF 타입을 검증해 잘못된 AX 요소 캐스팅 방지.
     guard let value = axCopyAttributeValue(attribute, from: element),
         CFGetTypeID(value) == AXUIElementGetTypeID()
     else {
@@ -1603,7 +1508,7 @@ private func axFrame(of element: AXUIElement) -> CGRect? {
         return nil
     }
 
-    // 同上：位置 / 尺寸也可能不是 AXValue，先验 CF 类型再转（`FrontmostWindowGeometryObserver` 同一条守则）。
+    // 위치와 크기를 읽기 전에 반환 객체가 AXValue인지 확인.
     guard CFGetTypeID(positionAX) == AXValueGetTypeID(),
         CFGetTypeID(sizeAX) == AXValueGetTypeID()
     else {
@@ -1625,6 +1530,7 @@ private func axFrame(of element: AXUIElement) -> CGRect? {
     return CGRect(origin: point, size: size)
 }
 
+/// AX 통신 실패(cannotComplete)만 정해진 횟수까지 재시도.
 private func axCopyAttributeValue(
     _ attribute: CFString,
     from element: AXUIElement,

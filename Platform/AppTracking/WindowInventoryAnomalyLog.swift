@@ -12,7 +12,7 @@ enum InventoryReconcileSource: String, Codable {
     case titleChanged
     case frontmostPoll
     case periodicReconcile
-    /// A read dispatched to carry absence probes (`AbsentSeatReleaseDecision`).
+    /// 창 누락 확인 요청을 전달하기 위한 조회.
     case absenceProbe
 }
 
@@ -49,8 +49,7 @@ enum InventoryReconcileReadMode: String, Codable {
     case untimed
 }
 
-/// An unread reconcile round is recorded separately because it intentionally has no
-/// `InventoryReconcileContext`: creating that context advances diagnostic round clocks.
+/// 조회 실패 회차의 별도 기록. 진단 회차 시계를 진행시키는 InventoryReconcileContext는 생성하지 않음.
 struct InventoryReconcileUnreadPayload: Codable, Equatable {
     let pid: Int32
     let bundleID: String?
@@ -104,6 +103,7 @@ enum InventorySeatCreationReason: String, Codable {
     case offscreenNonMinimized
     case visibleUnclaimed
 
+    /// 첫 좌석·탭 분리·최소화·화면 밖 순으로 좌석 생성 원인 분류.
     static func classify(
         hasPlacedSeat: Bool,
         isTearOut: Bool,
@@ -124,6 +124,7 @@ struct InventoryPhantomOwner: Equatable {
 }
 
 enum InventoryPhantomOwnerResolution {
+    /// 소유 후보가 정확히 하나일 때만 유령 좌석 이력 병합 허용.
     static func uniqueOwner(from candidates: [InventoryPhantomOwner]) -> InventoryPhantomOwner? {
         candidates.count == 1 ? candidates[0] : nil
     }
@@ -188,21 +189,20 @@ struct InventoryPhantomHealedPayload: Codable, Equatable {
     let ownerCandidateCount: Int
 }
 
-/// Stable-seat release reasons, including values retained for historical JSONL interpretation.
+/// 좌석 해제 사유. 과거 JSONL 해석에 필요한 기존 값도 유지.
 enum InventorySeatReleasedReason: String, Codable {
     case processGone
     case leftCGList
-    /// Historical schema value. Current inventory code must not infer closure from AX absence.
+    /// 과거 스키마 호환 값. 현재 구현에서는 AX 누락만으로 닫힘 판단 금지.
     case absentBeyondGrace
     case phantomHealed
-    /// Seat merged into another window as a native tab (TabMergeDecision).
+    /// 다른 창의 네이티브 탭으로 병합되어 좌석 해제.
     case mergedIntoTabbedWindow
-    /// Window hidden without a destroy notification, confirmed twice (AbsentSeatReleaseDecision).
+    /// 파괴 알림 없이 숨겨졌음을 두 번 확인한 창의 좌석 해제.
     case hiddenWithoutDestroy
 }
 
-/// One landed absence probe. Written for every probe so a user log shows what the old AX element
-/// of a still-held window answered when the fallback did not release it.
+/// 누락 확인 결과 한 건. 좌석을 해제하지 않은 경우도 기존 AX 요소의 응답을 기록.
 struct InventoryAbsenceProbePayload: Codable, Equatable {
     let context: InventoryReconcileContext?
     let pid: Int32
@@ -210,22 +210,20 @@ struct InventoryAbsenceProbePayload: Codable, Equatable {
     let seatToken: String
     let cgWindowID: CGWindowID
     let instanceID: UInt64
-    /// `dead` / `alive` / `unknown`.
+    /// 요소 상태: dead / alive / unknown.
     let element: String
     let elementMinimized: Bool?
     let elementErrorCode: Int32?
     let windowSpaceIDs: [Int]?
     let currentSpaceIDs: [Int]?
     let spaceClass: String
-    /// `release` / `markFirst` / `holdMark` / `notHidden:<reason>`.
+    /// 판정 값: release / markFirst / holdMark / notHidden:<reason>.
     let verdict: String
     let probeCount: Int
     let firstHiddenAgeMs: Int?
 }
 
-/// 座位释放日志载荷。批量 `processGone` 路径发生在 `reconcileSeats` 之外，没有本轮 AX/CG 采样，
-/// 也没有 `InventoryReconcileContext`——因此这些字段一律省略或为 nil，绝不伪造为 0/false。
-/// 身份字段用稳定的 `pid + seatToken`；附带内存中已有的 bundleID、当前 activeCgID 与座位状态。
+/// 프로세스 종료 시에는 AX·CG 관측값이 없으므로 창 식별자와 이미 알려진 상태만 기록.
 struct InventorySeatReleasedPayload: Codable, Equatable {
     let reason: InventorySeatReleasedReason
     let context: InventoryReconcileContext?
@@ -240,7 +238,7 @@ struct InventorySeatReleasedPayload: Codable, Equatable {
     let bounds: InventoryLogRect?
 }
 
-/// 座位释放的内存快照。从 `AppEntry` 投影出纯值，供批量和逐座位释放路径共用。
+/// 프로세스 단위와 창 단위 해제에서 공유하는 창 상태 스냅샷.
 struct InventorySeatReleaseSnapshot {
     let pid: pid_t
     let bundleID: String?
@@ -257,12 +255,14 @@ struct InventorySeatReleaseSnapshot {
     }
 }
 
-/// 纯函数：把内存座位快照按原顺序转成 `processGone` 载荷。供单测验证顺序与数量。
+/// 메모리에 보관된 창 순서를 따라 해제 기록을 구성.
 enum InventorySeatReleasePlan {
+    /// 새 관측 없이 프로세스 소멸 사유의 좌석 해제 목록 구성.
     static func processGonePayloads(for snapshot: InventorySeatReleaseSnapshot) -> [InventorySeatReleasedPayload] {
         payloads(for: snapshot, reason: .processGone, context: nil)
     }
 
+    /// 저장된 좌석 상태를 지정 해제 사유와 대조 회차에 연결.
     static func payloads(
         for snapshot: InventorySeatReleaseSnapshot,
         reason: InventorySeatReleasedReason,
@@ -293,13 +293,12 @@ struct InventoryOrderProjectionChangedPayload: Codable, Equatable {
     let appKeyByChipID: [String: String]
 }
 
-/// 调用方（视图层）能观测到的那一半：**不含 `previousLiveIDs`**。
-/// 「上一轮是什么」只有顺序层自己知道，由它在落日志时补上——调用点传个空数组再被覆盖是误导。
-/// 构造它本身有成本（整份 appKey 字典 + 三个数组），所以**只在日志开着时才构造**。
+/// 화면에서 관측한 작업 순서. 이전 순서는 순서 저장소가 로그 생성 시 결합.
 struct InventoryOrderProjectionSample: Equatable {
     let currentLiveIDs: [String]
     let appKeyByChipID: [String: String]
 
+    /// 기존 스키마 v1 로그와 호환되도록 사라진 영역은 빈 배열로 기록.
     func payload(previousLiveIDs: [String]) -> InventoryOrderProjectionChangedPayload {
         InventoryOrderProjectionChangedPayload(
             previousLiveIDs: previousLiveIDs,
@@ -389,8 +388,8 @@ struct InventoryShadowPoolPayload: Codable, Equatable {
     let cgWindowCount: Int
 }
 
-/// Per-window AX notification subscription diagnostics (`WindowSubscriptionLedger`). Correlate by
-/// `pid + cgWindowID + instanceID`; instance ids are never reused within a session.
+/// 창별 AX 알림 구독 진단. pid + cgWindowID + instanceID로 연결.
+/// instanceID는 같은 세션에서 재사용하지 않음.
 struct InventoryWindowSubscriptionPayload: Codable, Equatable {
     enum Event: String, Codable {
         case attempt
@@ -399,9 +398,9 @@ struct InventoryWindowSubscriptionPayload: Codable, Equatable {
     }
 
     let event: Event
-    /// Reconcile that ran an initial / renewal attempt; nil for retries and notifications.
+    /// 초기·갱신 구독을 실행한 대조 회차. 재시도·알림이면 nil.
     let context: InventoryReconcileContext?
-    /// Retry flush that ran a retry attempt.
+    /// 재시도를 실행한 처리 묶음의 ID.
     let flushID: UInt64?
     let pid: Int32
     let bundleID: String?
@@ -409,12 +408,12 @@ struct InventoryWindowSubscriptionPayload: Codable, Equatable {
     let instanceID: UInt64?
     let previousInstanceID: UInt64?
     let kind: WindowSubscriptionAttemptKind?
-    /// Raw `AXError` per notification actually sent this attempt; absent = not tried.
+    /// 실제 전송한 알림별 AXError 원시값. 항목이 없으면 미시도.
     let results: [String: Int32]?
     let stop: WindowSubscriptionStop?
     let covered: Bool?
     let durationMs: Double?
-    /// destroyNotified: whether it removed the current subscription (false = a replaced element).
+    /// 파괴 알림이 현재 구독을 제거했는지 여부. 교체 전 요소의 알림이면 false.
     let removedCurrent: Bool?
 
     init(
@@ -455,7 +454,7 @@ struct InventorySubscriptionRetryCandidateEntry: Codable, Equatable {
     let cgWindowID: CGWindowID
 }
 
-/// One retry flush: every due retry collected in one main-thread turn, and the single one run.
+/// 메인 처리 회차에서 모은 재시도 후보와 실제 실행한 한 건의 기록.
 struct InventorySubscriptionRetryFlushPayload: Codable, Equatable {
     let flushID: UInt64
     let candidates: [InventorySubscriptionRetryCandidateEntry]
@@ -502,6 +501,7 @@ enum WindowInventoryLogEvent: Encodable {
         }
     }
 
+    /// 이벤트 종류는 외부 봉투에 두고 본문에는 해당 payload만 직렬화.
     func encode(to encoder: Encoder) throws {
         switch self {
         case .sessionStart(let payload): try payload.encode(to: encoder)
@@ -531,6 +531,7 @@ struct WindowInventoryLogConfiguration {
     let maxFileSize: Int
     let archiveCount: Int
 
+    /// 환경 변수의 명시적 1·0을 우선하고 그 외에는 사용자 설정 적용.
     static func resolvedEnabled(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         defaults: UserDefaults = .standard
@@ -542,6 +543,7 @@ struct WindowInventoryLogConfiguration {
         }
     }
 
+    /// 사용자 Library 아래에 로그 경로와 크기·보관 개수 기본값 구성.
     static func live(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         defaults: UserDefaults = .standard,
@@ -563,12 +565,14 @@ struct WindowInventoryLogConfiguration {
 }
 
 enum WindowInventoryDiagnosticRelations {
+    /// 빈 제목을 제외하고 제로폭 문자·양끝 공백·대소문자 정규화 후 비교.
     static func normalizedTitlesMatch(_ lhs: String?, _ rhs: String?) -> Bool {
         let lhs = normalizedTitle(lhs)
         let rhs = normalizedTitle(rhs)
         return !lhs.isEmpty && lhs == rhs
     }
 
+    /// 진단용 제목 비교에서 제로폭 문자와 양끝 공백 제거.
     private static func normalizedTitle(_ title: String?) -> String {
         let scalars =
             title?.unicodeScalars.filter { scalar in
@@ -583,6 +587,7 @@ enum WindowInventoryDiagnosticRelations {
 }
 
 enum InventoryAbsenceEpisode {
+    /// 연속 누락의 시작 시각을 유지하며 구간 ID가 없으면 생성.
     static func beginIfNeeded(
         absentSince: inout Date?,
         episodeID: inout UUID?,
@@ -612,6 +617,7 @@ struct InventoryPhantomHeldDeduplicator {
 
     private var reasonsByEpisode: [Key: Set<PhantomSeatDecision.HoldReason>] = [:]
 
+    /// 같은 PID·좌석·누락 구간에서 유지 사유가 바뀐 경우에만 기록 허용.
     mutating func shouldRecord(
         pid: Int32,
         seatToken: String,
@@ -689,6 +695,7 @@ final class WindowInventoryAnomalyLog {
         self.queue?.setSpecific(key: queueKey, value: 1)
     }
 
+    /// 활성화된 로그 큐에서 순번을 부여하고 JSONL 한 줄씩 기록.
     func record(_ event: WindowInventoryLogEvent, at occurredAt: Date = Date()) {
         guard let queue else { return }
         queue.async { [self] in
@@ -714,6 +721,7 @@ final class WindowInventoryAnomalyLog {
         }
     }
 
+    /// 자기 큐 안에서 동기 대기하지 않도록 확인한 뒤 예약 기록 완료 대기.
     func flush() {
         guard let queue else { return }
         if DispatchQueue.getSpecific(key: queueKey) == nil {
@@ -725,6 +733,7 @@ final class WindowInventoryAnomalyLog {
         configuration.directoryURL.appendingPathComponent("window-inventory.\(index).jsonl")
     }
 
+    /// 프로세스 내부·외부 잠금 아래 불완전한 끝줄 복구와 파일 회전 후 추가 기록.
     private func append(_ data: Data) throws {
         Self.processWriteLock.lock()
         defer { Self.processWriteLock.unlock() }
@@ -756,6 +765,7 @@ final class WindowInventoryAnomalyLog {
         try writeAll(data, to: fileFD)
     }
 
+    /// 로그 디렉터리를 생성하고 현재 사용자만 접근하도록 권한 설정.
     private func ensureDirectory() throws {
         try fileManager.createDirectory(
             at: configuration.directoryURL,
@@ -767,6 +777,7 @@ final class WindowInventoryAnomalyLog {
         }
     }
 
+    /// 현재 사용자만 읽고 쓸 수 있는 추가 기록용 로그 파일 열기.
     private func openCurrentFile() throws -> Int32 {
         let fd = Darwin.open(currentFileURL.path, O_CREAT | O_RDWR | O_APPEND, S_IRUSR | S_IWUSR)
         guard fd >= 0 else { throw posixError("open log") }
@@ -777,6 +788,7 @@ final class WindowInventoryAnomalyLog {
         return fd
     }
 
+    /// 중단된 기록의 마지막 불완전한 줄만 제거하고 기록 위치 복원.
     private func repairTrailingPartialLine(fileFD: Int32) throws -> off_t {
         let end = Darwin.lseek(fileFD, 0, SEEK_END)
         guard end >= 0 else { throw posixError("seek log") }
@@ -790,6 +802,7 @@ final class WindowInventoryAnomalyLog {
         return off_t(length)
     }
 
+    /// 가장 오래된 보관본을 제거하고 기존 로그를 뒤 번호부터 이동.
     private func rotateFiles() throws {
         let oldest = archiveURL(configuration.archiveCount)
         if fileManager.fileExists(atPath: oldest.path) {
@@ -807,6 +820,7 @@ final class WindowInventoryAnomalyLog {
         }
     }
 
+    /// 부분 쓰기를 이어가며 데이터 전체를 기록하거나 오류 전달.
     private func writeAll(_ data: Data, to fileFD: Int32) throws {
         try data.withUnsafeBytes { rawBuffer in
             guard let baseAddress = rawBuffer.baseAddress else { return }
@@ -819,6 +833,7 @@ final class WindowInventoryAnomalyLog {
         }
     }
 
+    /// 첫 기록 실패 이후 쓰기를 중단하고 실패 원인을 한 번만 보고.
     private func disable(after error: Error) {
         disabledAfterFailure = true
         guard !didReportFailure else { return }
@@ -826,6 +841,7 @@ final class WindowInventoryAnomalyLog {
         failureReporter(String(describing: error))
     }
 
+    /// 현재 POSIX 오류 번호와 작업명을 보존하는 NSError 구성.
     private func posixError(_ operation: String) -> NSError {
         NSError(
             domain: NSPOSIXErrorDomain,
@@ -834,6 +850,7 @@ final class WindowInventoryAnomalyLog {
         )
     }
 
+    /// UTC 시각을 소수 초가 포함된 ISO 8601 문자열로 기록.
     private static func timestampString(from date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

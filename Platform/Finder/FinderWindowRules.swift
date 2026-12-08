@@ -9,6 +9,7 @@ enum FinderWindowRules {
         bundleIdentifier == Self.bundleIdentifier
     }
 
+    /// 주 창 또는 최소화된 Finder 대화상자에서 제목과 40포인트 이상 크기를 확인.
     static func isTrackable(
         title: String?,
         role: String?,
@@ -39,12 +40,8 @@ enum FinderWindowRules {
         return true
     }
 
-    /// Finder reports every minimized window as `AXDialog` (folder windows, every tab of a
-    /// minimized tab group, Get Info, the copy-progress window alike) and flips it back to
-    /// `AXStandardWindow` on restore. The generic rule rejects dialogs, so a window minimized
-    /// before launch would never seat. Admit the pair `min=true + AXDialog` for Finder only;
-    /// every Finder window measured is a standard window while visible, so this admits nothing
-    /// that would not already carry a card while visible. Title and frame checks still apply.
+    /// Finder는 최소화된 폴더 창·탭·정보·복사 진행 창을 AXDialog로 보고하고, 복원 후 AXStandardWindow로 변경.
+    /// 시작 전 최소화된 창도 추적하도록 이 조합만 예외 허용. 제목·프레임 검사는 동일하게 적용.
     private static func isMinimizedMainWindow(role: String?, subrole: String?, isMinimized: Bool) -> Bool {
         isMinimized
             && role == (kAXWindowRole as String)

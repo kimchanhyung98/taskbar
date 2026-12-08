@@ -37,7 +37,7 @@ final class WindowDisplayTitleTests: XCTestCase {
         )
     }
 
-    // MARK: - trimmingAppNameSuffix（issue #41）
+    // MARK: - 창 제목의 앱 이름 접미사 제거 (원본 이슈 #41)
 
     func testTrailingAppNameSuffixIsRemoved() {
         XCTAssertEqual(
@@ -80,7 +80,7 @@ final class WindowDisplayTitleTests: XCTestCase {
         )
     }
 
-    /// 去掉后只剩分隔符 / 空白时必须原样留着——否则卡上会出现一张没有标签的窗口卡。
+    /// 앱 이름 제거 후 구분자·공백만 남으면 빈 작업 제목을 막기 위해 원문 유지.
     func testTitleThatWouldBecomeEmptyIsKept() {
         for title in ["- Google Chrome", " - Google Chrome", "— Google Chrome"] {
             XCTAssertEqual(
@@ -97,7 +97,7 @@ final class WindowDisplayTitleTests: XCTestCase {
         )
     }
 
-    /// v1 只处理后缀式重复；应用名在开头的应用原样返回（有需要再扩）。
+    /// 앱 이름이 접미사로 반복되는 경우만 제거. 접두사 형태는 원문 유지.
     func testLeadingAppNameIsOutOfScopeForNow() {
         XCTAssertEqual(
             WindowDisplayTitle.trimmingAppNameSuffix("Safari — 起始页", appName: "Safari"),

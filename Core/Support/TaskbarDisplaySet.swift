@@ -1,17 +1,17 @@
 import Foundation
 
-/// 多屏任务条的单元集合纯判定（③④，2026-09-02）。编排层据此决定要建 / 拆哪些
-/// `PanelCoordinator` 单元。**按 display UUID 记屏，永不按 `NSScreen.screens` 序号。**
+/// 다중 화면 작업표시줄을 화면 배열 인덱스가 아닌 디스플레이 UUID로 식별.
 enum TaskbarDisplaySet {
     struct Diff: Equatable {
-        /// 顺序与 `current` 一致。
+        /// 현재 화면 순서로 추가할 UUID.
         let added: [String]
-        /// 顺序与 `previous` 一致。
+        /// 이전 화면 순서로 제거할 UUID.
         let removed: [String]
-        /// 顺序与 `current` 一致。
+        /// 현재 화면 순서로 유지할 UUID.
         let kept: [String]
     }
 
+    /// 화면 연결 전후의 UUID 목록에서 패널 추가·제거·유지 대상을 계산.
     static func diff(previous: [String], current: [String]) -> Diff {
         let previousSet = Set(previous)
         let currentSet = Set(current)

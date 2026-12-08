@@ -1,13 +1,12 @@
 import CoreGraphics
 import XCTest
 
-/// Pass B「最小化折叠」纯决策层（TabFoldDecision）。
-/// 背景：Ghostty 最小化多标签窗口时把所有标签暴露成 min=true 的 AX 窗口；后台标签是 order-out
-/// 窗口，移动/缩放后 AX 几何停留在过时值。判定四级：成员关系 → 影子标签池 → frame 精确匹配
-/// → 尺寸兜底。影子池 = 上一轮「在 CG 却不在 AX」的 id（order-out 标签签名，免疫 dock 重启）。
+/// 최소화한 백그라운드 탭의 중복 항목 방지 검증.
+/// 멤버십·그림자 탭·프레임 일치·크기 일치 순으로 판정.
+/// 그림자 탭은 직전 CG에는 있지만 AX에는 없던 ID로, 앱 재시작 뒤에도 재구성 가능.
 final class TabFoldDecisionTests: XCTestCase {
 
-    // 与 AppTracker.frameKey 同构的测试用 key（pid 固定即可）
+    // AppTracker.frameKey와 같은 좌표 반올림 규칙으로 비교 키 생성.
     private func fk(_ b: CGRect?) -> String? {
         guard let b else { return nil }
         return
@@ -44,23 +43,23 @@ final class TabFoldDecisionTests: XCTestCase {
 
     private let frame = CGRect(x: 172, y: 87, width: 1191, height: 831)
 
-    // MARK: - 既有行为锁定
+    // MARK: - 창 위치와 크기로 탭 그룹 판정
 
     func testSameFrameBackgroundTabFolds() {
-        // 窗口没动过：后台标签与座位逐像素同 frame → 精确匹配折叠
+        // 움직이지 않은 탭은 대표 항목과 프레임이 같으므로 정확 일치로 병합.
         let v = verdict(cg: 240522, bounds: frame, placed: [seat(cg: 249469, bounds: frame)])
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .exactFrame))
     }
 
     func testMovedWindowFoldsBySizeFallback() {
-        // 窗口移动过：后台标签坐标过时（旧位置），尺寸没变 → 尺寸兜底折叠（6412015 行为）
+        // 이동 후 좌표만 오래된 탭은 동일 크기로 병합.
         let moved = frame.offsetBy(dx: 300, dy: -60)
         let v = verdict(cg: 240522, bounds: frame, placed: [seat(cg: 249469, bounds: moved)])
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .sameSize))
     }
 
     func testNonMinimizedOverlappingWindowGetsNewSeat() {
-        // 非 min 的同 frame 窗口 = 两个独立窗口重叠的合法场景 → 照常新建座位
+        // 최소화하지 않은 두 창의 중첩은 합법적인 별도 창으로 처리.
         let v = verdict(
             cg: 240522,
             bounds: frame,
@@ -72,7 +71,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testOnScreenCandidateDoesNotSizeMatch() {
-        // 在屏窗口不是后台标签：即使同尺寸也不走尺寸兜底（独立窗口该有自己的座位）
+        // 화면에 보이는 후보는 크기가 같아도 백그라운드 탭으로 병합하지 않음.
         let moved = frame.offsetBy(dx: 300, dy: 0)
         let v = verdict(
             cg: 240522,
@@ -83,24 +82,23 @@ final class TabFoldDecisionTests: XCTestCase {
         XCTAssertEqual(v, .newSeat)
     }
 
-    // MARK: - 洞 1：缩放后几何全过时 → 成员关系兜住
-
     func testUnknownVisibilityDoesNotFoldMinimizedWindowsBySizeAlone() {
         let moved = frame.offsetBy(dx: 300, dy: 0)
         let candidate = verdict(cg: 240522, bounds: frame, onScreen: nil, placed: [seat(cg: 249469, bounds: moved)])
         XCTAssertEqual(candidate, .newSeat)
     }
 
+    // MARK: - 창 크기 변경 후 탭 그룹 소속 판정
+
     func testResizedWindowSplitsWithoutMembership() {
-        // 缩放过的窗口：后台标签坐标和尺寸都过时 → 精确匹配、尺寸兜底双失败。
-        // 无成员关系且不在影子池（如 dock 重启后第一轮）→ 只能新建座位（锁定这个缺口的存在）。
+        // 좌표와 크기가 모두 오래되고 멤버십·그림자 이력이 없으면 새 항목 생성.
         let resized = CGRect(x: 172, y: 87, width: 900, height: 600)
         let v = verdict(cg: 240522, bounds: frame, placed: [seat(cg: 249469, bounds: resized)])
         XCTAssertEqual(v, .newSeat)
     }
 
     func testResizedWindowFoldsByMembership() {
-        // 同上，但候选曾是该座位的活跃标签 → 成员折叠，与几何无关（洞 1 根治）
+        // 이전에 대표 탭이었던 후보는 오래된 좌표·크기와 무관하게 멤버십으로 병합.
         let resized = CGRect(x: 172, y: 87, width: 900, height: 600)
         let v = verdict(
             cg: 240522,
@@ -110,12 +108,10 @@ final class TabFoldDecisionTests: XCTestCase {
         XCTAssertEqual(v, .fold(ownerActiveCgID: 249469, reason: .membership))
     }
 
-    // MARK: - 洞 2：min 滞后竞态 → 成员关系不看 min 标志
+    // MARK: - 최소화 상태 반영 지연 시 탭 그룹 판정
 
     func testMinLagRaceFoldsByMembership() {
-        // 最小化瞬间：后台标签已暴露(min=true)，但活跃座位的 min 还没翻真（AX 滞后），
-        // 且窗口移动过（精确匹配已失败）。尺寸兜底被 min 门槛挡住 → 旧逻辑分裂；
-        // 成员折叠不看座位 min 标志 → 折叠（洞 2 根治）
+        // 대표 창의 최소화 상태가 늦게 반영되어도 탭 멤버십이 있으면 병합.
         let moved = frame.offsetBy(dx: 300, dy: -60)
         let v = verdict(
             cg: 240522,
@@ -126,7 +122,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testMinLagRaceWithoutMembershipStillSplits() {
-        // 同竞态、无成员关系、不在影子池：尺寸兜底仍要求座位已标 min（保守，防误并独立窗口）→ 新建
+        // 멤버십·그림자 이력이 없고 대표 창의 최소화도 미확정이면 별도 창으로 유지.
         let moved = frame.offsetBy(dx: 300, dy: -60)
         let v = verdict(
             cg: 240522,
@@ -136,12 +132,11 @@ final class TabFoldDecisionTests: XCTestCase {
         XCTAssertEqual(v, .newSeat)
     }
 
-    // MARK: - 影子标签池（成员历史被 dock 重启清零后的重启安全层）
+    // MARK: - 재시작 후 그림자 탭 후보의 그룹 판정
 
     func testShadowPoolFoldsDespiteStaleGeometryAndMinLag() {
-        // 缺口 A 核心：dock 重启后历史为空 + 窗口移动且缩放过（几何双失败）+ min 滞后竞态
-        // （座位 min 还没翻真）。候选上一轮在 CG 却不在 AX（影子标签签名）→ 池折叠，
-        // 唯一座位归属 + 学习。
+        // 재시작 후 멤버십·기하 정보가 불충분하고 최소화 상태가 늦어도 그림자 이력으로 병합.
+        // 대표 항목이 하나이므로 소유 관계도 학습.
         let resized = CGRect(x: 500, y: 300, width: 900, height: 600)
         let v = verdict(
             cg: 240522,
@@ -153,7 +148,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testShadowPoolRequiresMinimizedCandidate() {
-        // 拽出标签变可见：它上一轮还是影子（order-out），现在 min=false → 必须正常分卡，池不拦
+        // 그림자 탭을 끌어내어 보이는 창으로 만들면 별도 항목 생성.
         let v = verdict(
             cg: 240522,
             bounds: frame.offsetBy(dx: 400, dy: 0),
@@ -166,13 +161,13 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testShadowPoolWithNoPlacedSeatsCreatesSeat() {
-        // 零已放置座位时池不折叠——否则真最小化窗口组连一张代表卡都建不出来
+        // 대표 항목이 없으면 최소화된 창 묶음의 첫 항목 생성.
         let v = verdict(cg: 240522, bounds: frame, shadow: true, placed: [])
         XCTAssertEqual(v, .newSeat)
     }
 
     func testShadowPoolMultiSeatFoldsWithoutLearning() {
-        // 多座位归属歧义：仍折叠（不裂卡），但归属 nil = 不学习（宁可少学不误记）
+        // 대표 항목이 여러 개이면 중복은 병합하되 불명확한 소유 관계는 학습하지 않음.
         let v = verdict(
             cg: 240522,
             bounds: CGRect(x: 1, y: 2, width: 300, height: 200),
@@ -186,7 +181,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testMembershipWinsOverShadowPool() {
-        // 成员关系优先于影子池：多座位时池只能折不能归属，成员关系能精确归属 → 先查成员
+        // 멤버십이 있으면 여러 후보 중 정확한 소유자를 선택하므로 그림자 이력보다 우선.
         let v = verdict(
             cg: 240522,
             bounds: frame,
@@ -200,8 +195,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testRealMinimizedWindowNotInShadowPoolGetsSeat() {
-        // seed 时真最小化的独立窗口：min=true 但从一开始就在 AX（不是影子）、几何与已有座位
-        // 不匹配 → 照常新建座位（不能被折没）
+        // 처음부터 AX에 있는 독립 최소화 창은 그림자 탭이 아니므로 별도 항목 생성.
         let v = verdict(
             cg: 240522,
             bounds: CGRect(x: 50, y: 50, width: 400, height: 300),
@@ -210,11 +204,10 @@ final class TabFoldDecisionTests: XCTestCase {
         XCTAssertEqual(v, .newSeat)
     }
 
-    // MARK: - 防误并 / 歧义
+    // MARK: - 소유 창이 불분명한 탭 처리
 
     func testReusedCgIDAfterPurgeDoesNotFold() {
-        // cgID 复用防护的决策层面：销毁后历史/影子池已被清除（purgeFromSeatHistories/CG 交集），
-        // 复用的 cgID 不在任何座位历史里 → 只能靠几何，几何不匹配就新建，不误吸
+        // 소멸 후 이력을 정리한 CG ID가 재사용되면 기하 정보가 일치할 때만 병합.
         let v = verdict(
             cg: 240522,
             bounds: CGRect(x: 50, y: 50, width: 400, height: 300),
@@ -224,7 +217,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testAmbiguousMembershipFoldsWithoutLearning() {
-        // 两个座位历史都认领同一 cgID（异常残留）→ 仍折叠（不裂卡），但归属 nil = 不学习
+        // 같은 CG ID를 두 항목이 소유한 이력이 남으면 병합하되 소유 관계는 학습하지 않음.
         let v = verdict(
             cg: 240522,
             bounds: frame,
@@ -237,7 +230,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testAmbiguousFrameMatchFoldsWithoutLearning() {
-        // 两个座位同 frame（窗口重叠）→ 折叠但不学习（宁可少学，不误记归属）
+        // 프레임이 같은 항목이 여러 개이면 병합하되 소유 관계는 학습하지 않음.
         let v = verdict(
             cg: 240522,
             bounds: frame,
@@ -247,7 +240,7 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 
     func testMembershipWinsOverGeometry() {
-        // 成员关系优先于精确匹配：候选在座位 A 历史里，却与座位 B 同 frame → 归 A
+        // 다른 항목의 프레임과 일치해도 멤버십에 기록된 소유자 우선.
         let v = verdict(
             cg: 240522,
             bounds: frame,
@@ -260,9 +253,8 @@ final class TabFoldDecisionTests: XCTestCase {
     }
 }
 
-/// 幽灵座位自愈纯判定（PhantomSeatDecision）：五门槛全过才释放，宁可不愈不误删。
-/// 幽灵座位 = 折叠失手时从 min=true 爆发候选裂出来的多余座位（典型：dock 启动时窗口已最小化，
-/// seed 无历史无影子池），还原窗口后它离开 AX、仍在 CG，被 min 保留规则永久扣住。
+/// 잘못 분리된 최소화 탭 항목은 다섯 조건을 모두 만족할 때만 해제.
+/// 복원 후 AX에서 사라지고 CG에만 남은 항목을 정리하되 실제 창 보호.
 final class PhantomSeatDecisionTests: XCTestCase {
 
     private func release(
@@ -287,27 +279,27 @@ final class PhantomSeatDecisionTests: XCTestCase {
     }
 
     func testEverSeenVisibleProtectsRealWindow() {
-        // Safari 式真窗口：可见过 → 最小化后整个离开 AX 也永不自愈（最小化不丢卡是硬护栏）
+        // 한 번이라도 보인 창은 최소화 후 AX에서 사라져도 보호.
         XCTAssertFalse(release(everSeenVisible: true))
     }
 
     func testUnderThresholdDoesNotRelease() {
-        // AX 偶发漏读一两轮不算幽灵
+        // 일시적인 AX 누락은 정리 대상으로 판단하지 않음.
         XCTAssertFalse(release(axAbsentFor: 9.9))
     }
 
     func testHungAppDoesNotRelease() {
-        // 本轮 AX 一个窗口都没读到（app 挂死）→ 按兵不动
+        // 앱 정지 등으로 이번 AX 조회에 창이 하나도 없으면 유지.
         XCTAssertFalse(release(axReadSawWindows: false))
     }
 
     func testLoneSeatNeverReleases() {
-        // 孤座位永不自愈：app 仅有的卡不能被自愈删掉
+        // 앱에 남은 유일한 항목은 보호.
         XCTAssertFalse(release(siblings: 0))
     }
 
     func testCgGoneIsNotHealingBusiness() {
-        // 出了 CG 是真关闭，走既有删除路径，自愈不管
+        // CG에서도 사라진 창은 기존 닫힘 처리 경로에 위임.
         XCTAssertFalse(release(cgStillPresent: false))
     }
 
@@ -414,10 +406,8 @@ final class PhantomSeatDecisionTests: XCTestCase {
     }
 }
 
-/// Pass A「并入标签」纯决策层（TabMergeDecision）。
-/// 背景（2026-09-12 访达实测）：「合并所有窗口」/ 把标签拖进别的窗后，原窗成为 order-out 后台标签——
-/// 离开 AX、仍在 CG、onscreen=false、CG bounds 被改成所属窗口的 frame。旧路径无条件保座位 → 一扇窗
-/// 两张卡，随后同 frame 两个老座位让切标签顶替失效，每切一次再裂一张。
+/// 다른 창으로 병합된 탭의 이전 항목 해제 검증.
+/// AX에서 사라지고 CG에만 남은 탭이 새 대표 창의 프레임을 따를 때 중복 항목 정리.
 final class TabMergeDecisionTests: XCTestCase {
 
     private func fk(_ b: CGRect?) -> String? {
@@ -434,7 +424,7 @@ final class TabMergeDecisionTests: XCTestCase {
     private let oldFrame = CGRect(x: 268, y: 311, width: 1227, height: 504)
 
     func testMergedTabReleasesAndLearnsOwner() {
-        // 实测形态：座位存的 AX 帧还是旧窗位置，CG bounds 已跟着所属窗走；兄弟座位 AX 在场同 frame。
+        // 저장한 AX 프레임은 이전 위치지만 CG 프레임은 현재 대표 창의 위치를 반영.
         let v = TabMergeDecision.verdict(
             candidateIsOnScreen: false,
             candidateCGBounds: mergedFrame,
@@ -446,7 +436,7 @@ final class TabMergeDecisionTests: XCTestCase {
     }
 
     func testOnScreenCandidateIsNeverReleased() {
-        // 真可见窗口的一次 AX 漏读：CG 说它在屏上 → 保座位，哪怕有同 frame 的兄弟（两窗重叠是合法场景）。
+        // CG에 보이는 창은 AX에서 잠시 누락되어도 보호. 같은 프레임의 별도 창 허용.
         let v = TabMergeDecision.verdict(
             candidateIsOnScreen: true,
             candidateCGBounds: mergedFrame,
@@ -458,7 +448,7 @@ final class TabMergeDecisionTests: XCTestCase {
     }
 
     func testNoCoFramedVisibleSiblingRetains() {
-        // 离屏 + 没有同 frame 的可见兄弟：可能是关窗后赖在 CG（走 tombstone）或别的，不在这里判。
+        // 화면 밖 후보에 같은 프레임의 보이는 대표 창이 없으면 기존 경로에서 판단.
         let v = TabMergeDecision.verdict(
             candidateIsOnScreen: false,
             candidateCGBounds: oldFrame,
@@ -470,7 +460,7 @@ final class TabMergeDecisionTests: XCTestCase {
     }
 
     func testMinimizedSiblingDoesNotOwn() {
-        // 同 frame 的兄弟自己是 min=true（最小化爆发中的标签）→ 不算可见归属，保守保座位。
+        // 같은 프레임의 대표 후보도 최소화 상태이면 소유자로 인정하지 않음.
         let v = TabMergeDecision.verdict(
             candidateIsOnScreen: false,
             candidateCGBounds: mergedFrame,

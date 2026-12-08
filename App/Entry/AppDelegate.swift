@@ -13,11 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ?? "Taskbar"
     }
 
-    /// Must be the **first** stored property: every other store writes defaults inside its own
-    /// init, so a snapshot taken one step later can no longer tell a prior install apart.
+    /// 다른 저장소의 초기화가 기본 설정을 쓰기 전에 기존 설치 여부를 판별하도록 첫 번째로 보관.
     private let installLineage = InstallLineage.capture()
     private let inventoryLog = WindowInventoryAnomalyLog()
-    /// 在场屏幕表的唯一来源：窗口清单（归属键）与任务条投影（多屏 ④ 按屏过滤）都读它。
+    /// 창의 화면 귀속 판정과 작업표시줄의 화면별 필터가 같은 화면 목록을 공유.
     let displayTopologyStore = DisplayTopologyStore(initialSnapshot: DisplayIdentity.topologySnapshot())
     private(set) lazy var runtime = AppRuntime(
         inventoryLog: inventoryLog,
@@ -70,7 +69,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchAtLoginService: launchAtLoginService,
         nativeDockPreferencesService: nativeDockPreferencesService,
         updateService: updateService,
-        // 改键的真实注册入口。临时副本没有 monitor（也进不了设置窗口），兜底报失败。
         hotKeyRegistrar: { [weak self] shortcut in
             guard let self, !self.hotKeysReleased, !self.isRecordingHotKey else { return .monitorUnavailable }
             return self.edgeToggleHotKey?.update(shortcut: shortcut) ?? .monitorUnavailable
@@ -97,15 +95,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onShowDebugConsole: { [weak self] in self?.showDebugConsole() },
         onExportDebugSnapshot: { [weak self] in self?.exportDebugSnapshot() }
     )
-    /// 常驻切换全局快捷键。回调只切设置（经 settingsStore），不经过 panelCoordinator——
-    /// 后者在权限引导完成前是 nil，settingsStore 从 AppDelegate 构造起即存在。
+    /// 권한 안내 중에도 단축키가 동작하도록 설정 저장소를 직접 사용.
     private var edgeToggleHotKey: GlobalHotKeyMonitor?
     private var startMenuHotKey: GlobalHotKeyMonitor?
     private var hotKeysReleased = false
     private var isRecordingHotKey = false
     private var terminationTask: Task<Void, Never>?
     private var debugWindow: NSWindow?
-    /// 只在 `DOCK_HOVER_TRACE=1` 时存在，见 `startMainLoopStallProbeIfTracing`。
+    /// 호버 추적을 켠 경우에만 사용하는 메인 루프 측정 타이머.
     private var mainLoopStallProbe: Timer?
     private var permissionWindow: NSWindow?
     private var permissionHostingView: NSHostingView<PermissionOnboardingWindowContent>?
@@ -115,8 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var badgeSubscriptions: Set<AnyCancellable> = []
     private var startMenuHistorySubscription: AnyCancellable?
     private var windowLiftSettingSubscription: AnyCancellable?
-    /// Lives for the whole process: the guide windows need the appearance too, so it is never
-    /// cancelled with the taskbar's subscriptions.
+    /// 안내 창에도 같은 외관을 적용하므로 작업표시줄 구독을 해제한 뒤에도 프로세스 종료까지 유지.
     private var appearanceSubscription: AnyCancellable?
     private let permissionService = PermissionService()
     private var installLocation: AppInstallLocation = .other
@@ -138,17 +134,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onQuit: { NSApp.terminate(nil) }
     )
 
+    /// 신규 설치 기본값과 앱 외관을 먼저 준비하고 실행 위치·권한에 따라 작업표시줄 또는 안내 창으로 분기.
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 行缓冲 stdout：从命令行/后台启动时，print() 输出到文件默认是块缓冲，
-        // 日志要攒满缓冲区才落盘。改成行缓冲后每条 print 立即写出，便于实时读日志。
+        // 백그라운드 실행 중에도 로그를 한 줄씩 기록.
         setvbuf(stdout, nil, _IOLBF, 0)
         telemetry.start()
 
         startMainLoopStallProbeIfTracing()
 
         let isFreshInstall = installLineage == .pristine
-        // 全新安装把最大化避让播种为开；老用户维持关（它会改写别人应用的窗口尺寸，
-        // 不能靠一次升级静默打开）。理由见 `AppSettingsStore.prepareThemeForFreshInstall`。
+        // 새 설치에만 테마·Dock·고정 앱 초기값 적용. 기존 사용자의 설정은 변경하지 않음.
         if isFreshInstall {
             settingsStore.prepareThemeForFreshInstall(lineage: installLineage)
             settingsStore.prepareNativeDockForFreshInstall(lineage: installLineage)
@@ -157,24 +152,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // The appearance setting is applied here and only here (`nil` = follow macOS). The frosted
-        // material and Liquid Glass follow the **window's** `effectiveAppearance`, and SwiftUI's
-        // `colorScheme` — which picks the `DockThemeTokens` column — comes from the same place, so
-        // text and plate flip together. Do not set `appearance` on an individual panel or hosting
-        // view: every window leaves it unset and inherits this one, including those created later
-        // on demand (drawer, bubble, drag carrier) and the menus. The stack popups pin `darkAqua`
-        // on their glass view alone (`stack-popup.md`).
-        //
-        // It stays ahead of the three launch branches (relocation guide, permission guide, normal
-        // start) so each one's first window opens in the right appearance. `@Published` emits the
-        // current value on subscription, which is what applies it at launch.
+        // 권한 안내 창부터 작업표시줄까지 같은 앱 외관을 상속.
         appearanceSubscription = settingsStore.$appearanceMode
             .sink { NSApp.appearance = $0.nsAppearance }
 
-        // 位置分类必须排在接管其他实例和注册热键**之前**。
-        // 挂载磁盘映像双击运行时，那份临时副本一旦执行 terminateOtherInstances()，
-        // 就会把用户正在用的 /Applications 实例杀掉，自己却只显示一个搬家引导；
-        // 抢注了全局热键还会让正常实例的 ⌥⇧⌘D 失灵。
+        // 디스크 이미지의 임시 복사본이 설치본을 종료하거나 단축키를 선점하지 않도록 실행 위치를 먼저 확인.
         let location = AppInstallLocation(
             bundleURL: Bundle.main.bundleURL,
             isReadOnlyVolume: { [permissionService] in permissionService.isReadOnlyVolume($0) }
@@ -188,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 실행 위치와 최초 권한 결과가 준비되면 해당 사본의 단축키·안내·런타임 시작.
     private func finishLaunch(location: AppInstallLocation, trusted: Bool) {
         cachedAccessibilityTrusted = trusted
         logPermissionLaunch(installLocation: location, isTrusted: trusted)
@@ -214,9 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.presentWelcomeGuideIfNeeded()
             }
 
-            // 先注册热键再建状态菜单：菜单构建时要读注册状态决定是否显示快捷键提示。
-            // Carbon 热键不依赖辅助功能权限，不用等权限引导分支。
-            // 用户自定义过就用存的组合；坏数据在 store 读入时已回落 nil（= 默认 ⌥⇧⌘D）。
+            // 상태 메뉴가 단축키 등록 결과를 읽으므로 메뉴 생성 전에 등록.
             let shortcut =
                 settingsStore.edgeToggleShortcut.map(GlobalHotKeyShortcut.init(stored:))
                 ?? .edgeAutoHideMode
@@ -250,8 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             _ = statusMenuController
 
-            // 自动更新只在正常安装的副本上跑。挂载在 DMG 里的临时副本更新自己毫无意义
-            // ——它卸载就没了——和上面不给它注册全局热键、不向系统申请权限是同一条理由。
+            // DMG의 임시 사본을 제외하고 정상 설치된 사본에서만 업데이트 시작.
             updateService.start()
         }
 
@@ -266,8 +246,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if StartupConfiguration.launchError != nil { openSettings(nil) }
     }
 
+    /// 앱이 다시 활성화되면 5초 권한 확인 주기를 기다리지 않고 현재 상태를 재확인.
     func applicationDidBecomeActive(_ notification: Notification) {
-        // 用户从系统设置切回来时立刻复检，不用等下一次轮询。
         permissionCoordinator?.applicationDidBecomeActive()
         if !installLocation.isTransient {
             Task { @MainActor [weak self] in
@@ -276,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 실행 위치와 권한 시작 상태를 기록하되 번들 경로는 해시로 보호.
     private func logPermissionLaunch(installLocation: AppInstallLocation, isTrusted: Bool) {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "unknown"
@@ -291,14 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// 同一个 bundle id 的另一份包（`/Applications` 正式包 vs 构建目录里的开发包）可以
-    /// 同时运行，屏幕上就会出现两条一模一样的任务条，测到的是哪个版本谁也说不清——
-    /// 2026-07-21 因此把一个其实没验证过的修复判成「不行」并整个回退。
-    ///
-    /// 采取「后启动的接管」：新实例踢掉旧实例。反过来（新的自己退出）会挡住开发时的
-    /// 验证构建，也和 `Scripts/build_and_run.sh` 先 pkill 再启动的既有行为矛盾。
-    /// 用礼貌的 `terminate()` 而不是强杀，让旧实例的 `stopAndRestore` 把被抬起的窗口
-    /// 还原回去；只有它迟迟不退时才强制结束，避免"两个任务条"这个原始症状复发。
+    /// 같은 번들 ID의 기존 인스턴스에 먼저 정상 종료를 요청해 창 복원 시간을 보장.
+    /// 3초 뒤에도 실행 중인 인스턴스만 강제 종료.
     private func terminateOtherInstances() -> [NSRunningApplication] {
         guard let bundleID = Bundle.main.bundleIdentifier else { return [] }
         let myPID = ProcessInfo.processInfo.processIdentifier
@@ -326,6 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return others
     }
 
+    /// Dock 설정과 앱 창 복원을 함께 시작하고 완료된 뒤 AppKit의 지연 종료 요청에 응답.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // 최초 조회 중에는 이 프로세스가 Dock 설정이나 다른 창을 변경하기 전.
         if let launchPermissionCheck {
@@ -361,13 +337,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    /// 종료 확정 후 진단 이력을 저장하고 백그라운드 감시와 전용 Space를 해제.
     func applicationWillTerminate(_ notification: Notification) {
         IssueLog.shared.flush()
         telemetry.stop()
         releaseHotKey()
         permissionCoordinator?.terminationRequested()
         windowLiftAvoidanceController?.stop()
-        // 私有空间进程一死 WindowServer 自会回收，这里只是不留垃圾空间。
         panelCoordinator?.overlaySpaceHost?.tearDown()
         startMenuHistorySubscription = nil
         recentAppStore.stop()
@@ -375,7 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runtime.stop()
     }
 
-    // MARK: - 首次运行欢迎引导
+    // MARK: - 첫 실행 안내
 
     /// 런타임 시작과 Dock 세션 준비가 모두 끝나면 최초 권장 설정 안내를 판정.
     private func presentWelcomeGuideIfNeeded() {
@@ -404,6 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 이미 열린 첫 실행 안내 창을 재사용하고 새 창의 높이는 현재 화면의 가용 영역으로 제한.
     private func showWelcomeWindow(
         initialTheme: TaskbarTheme? = nil,
         dockGuide: WelcomeGuideDecision.Outcome = .present
@@ -462,11 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// 「应用推荐设置」：按用户勾了哪几条写系统 Dock 偏好。隐藏那一档是自动隐藏 + 不唤醒
-    /// （owner 2026-08-20 定的推荐档位）。
-    ///
-    /// 走 `applyNativeDock(recommendations:)` 这个唯一写入口，四象限回读和镜像同步都是白拿的；
-    /// 别在这里另起一条 defaults 写入。三条合成一次 `killall Dock`，屏幕只闪一次。
+    /// 선택한 권장 설정을 한 번에 적용해 시스템 Dock을 한 번만 재시작.
     private func applyWelcomeSelection(_ selection: WelcomeGuideSelection) {
         guard settingsStore.isEnabled, !settingsCoordinator.isChangingActivation else { return }
         if settingsStore.isFirstRunThemePending, let theme = selection.theme,
@@ -510,13 +483,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 「以后再说」，以及直接叉掉窗口。**照样记成已看过**——不再骚扰；
-    /// 想改的人走状态栏菜单里那条系统 Dock 滑杆。
+    /// 테마 선택을 건너뛰면 현재 기본값을 유지하고 Dock 안내 종료.
     private func dismissWelcomeGuide() {
         settingsStore.finishWelcomeGuide(theme: nil, dockGuide: welcomeDockGuide)
         closeWelcomeWindow()
     }
 
+    /// 프로그램에서 안내를 닫을 때는 사용자가 직접 닫은 것으로 기록되지 않도록 먼저 delegate 분리.
     private func closeWelcomeWindow() {
         guard let window = welcomeWindow else { return }
         welcomeWindow = nil
@@ -525,8 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.close()
     }
 
-    /// 引导窗口。文案长度随状态变化很大（排障区展开时几乎翻倍），
-    /// 所以宽度固定、高度跟着内容走，并以当前屏幕可视高度封顶。
+    /// 상태에 따라 길이가 달라지는 권한 안내를 현재 화면의 가용 높이 안에 배치.
     private func showPermissionWindow() {
         guard let coordinator = permissionCoordinator else { return }
         if let permissionWindow {
@@ -554,11 +526,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// 권한 안내의 자연 높이를 가용 화면 높이로 제한하고 변경 전 창 중심 유지.
     private func resizePermissionWindowToFit() {
         guard let window = permissionWindow, let coordinator = permissionCoordinator else { return }
 
-        // 用一次性探针量「不加滚动时的自然高度」：真正的根视图外面套了 ScrollView，
-        // 它自己的 fittingSize 量不出内容有多高。
+        // ScrollView의 바깥 크기 대신 실제 안내 콘텐츠의 자연 높이를 측정.
         let probe = NSHostingView(rootView: PermissionOnboardingView(coordinator: coordinator))
         probe.setFrameSize(NSSize(width: PermissionOnboardingView.contentWidth, height: 0))
         probe.layoutSubtreeIfNeeded()
@@ -571,7 +543,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let before = window.frame
         window.setContentSize(size)
-        // 保持视觉中心不动，别让窗口在文案变长时往下窜。
+        // 높이를 바꿀 때 창의 중심을 유지.
         let after = window.frame
         window.setFrameOrigin(
             NSPoint(
@@ -588,6 +560,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionHostingView = nil
     }
 
+    /// 창·앱 목록과 배지 구독을 연결한 뒤 화면별 패널과 창 회피 컨트롤러 시작.
     private func startTaskbarRuntime() {
         displayTopologyStore.apply(DisplayIdentity.topologySnapshot())
         runningApplicationStore.start()
@@ -636,8 +609,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             displayTopologyStore: displayTopologyStore
         )
         panelCoordinator = coordinator
-        // Menu height slider ↔ every bar's grip-drag transaction. Weak: the orchestrator is
-        // dropped on permission loss.
         settingsCoordinator.layoutSessionBeginHandler = { [weak coordinator] kind in
             coordinator?.beginLayoutSession(kind) ?? 0
         }
@@ -647,9 +618,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsCoordinator.layoutSessionAcceptsHandler = { [weak coordinator] token, kind in
             coordinator?.layoutSession.accepts(token, kind: kind) == true
         }
-        // 右键任务条 / 胶囊弹Taskbar菜单。走到这里说明已授权且不是临时副本，
-        // 状态栏菜单必然已经建好（`applicationDidFinishLaunching` 的非临时分支），
-        // 不存在"凭空造出一个状态栏图标"的问题。
         coordinator.onRequestTaskbarMenu = { [weak self] event, view in
             self?.statusMenuController.popUpFromTaskbar(with: event, in: view)
         }
@@ -676,9 +644,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
         badgeStore.start()
-        // 探针结论（2026-07-06,阶段0探针3）：访达窗口 AX 属性表虽列有 AXDocument 但恒无值
-        // （kAXErrorNoValue），AXProxy/AXTitleUIElement 也只有文件夹名无路径——「拖任务条访达
-        // 窗口图标固定文件夹」不可行,已按预案砍掉,拖入固定区只走真实文件 URL（系统拖放）。
     }
 
     /// 사용자 일시 정지는 권한 복구와 구분. 설정 창을 열어 둔 채 감시·패널·단축키 중단.
@@ -739,16 +704,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Dock 또는 Finder에서 다시 열면 앱을 중복 실행하지 않고 설정 진입점으로 전달.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openSettings(nil)
         return false
     }
 
-    /// 设置窗口的存在前提是「任务条正常在跑」。
-    ///
-    /// 临时副本、还没授权、以及权限丢失后的恢复态，此刻用户唯一该做的事都是处理引导窗口——
-    /// 这时再开一个完整设置面，只会盖在引导窗口上，而且里面的开关全都作用于一条根本没起来的
-    /// 任务条（少数派用户 2026-08-03 反馈的正是这个自相矛盾的画面）。所以一律改为把引导窗口置前。
+    /// 작업표시줄 실행 전에는 설정 요청 시 권한 또는 설치 안내 창을 전면에 표시.
     @objc func openSettings(_ sender: Any?) {
         guard let permissionCoordinator else { return }
         if permissionCoordinator.presentation != nil {
@@ -764,6 +726,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runtime.exportDebugSnapshot()
     }
 
+    /// 기존 진단 창이 있으면 전면에 표시하고 없을 때만 공유 런타임으로 생성.
     func showDebugConsole() {
         if let existing = debugWindow {
             existing.makeKeyAndOrderFront(nil)
@@ -788,14 +751,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         debugWindow = window
     }
 
-    /// 主线程卡顿探针：只在 `DOCK_HOVER_TRACE=1` 时才装（`HoverTrace.isEnabled` 是常量，
-    /// 关闭时这个计时器根本不创建，日常一分钱开销都没有）。
-    ///
-    /// 8ms 一次、跑在 `.common`——**必须是 `.common`**，否则菜单/拖拽期间它自己先停了，
-    /// 而那正是最想量的时段。
+    /// 메뉴와 드래그 중에도 지연을 측정하도록 추적 타이머를 공통 실행 모드에 등록.
     private func startMainLoopStallProbeIfTracing() {
         guard HoverTrace.isEnabled else { return }
-        // 计时器回调是 Sendable 闭包，不能直接改捕获的 var；装进一个只在主线程用的盒子。
+        // Sendable 타이머 클로저가 메인 스레드에서만 시계를 갱신.
         let clock = StallProbeClock(expected: CACurrentMediaTime() + 0.008)
         let timer = Timer(timeInterval: 0.008, repeats: true) { _ in
             let now = CACurrentMediaTime()
@@ -808,9 +767,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 }
 
-// MARK: - 权限状态机的副作用执行
+// MARK: - 권한 상태별 처리
 
 extension AppDelegate: PermissionEffectHandler {
+    /// 권한 확인 알림이 중복돼도 저장소와 패널은 한 번만 시작.
     func startApp() {
         guard !hasStartedApp else { return }
         hasStartedApp = true
@@ -828,8 +788,7 @@ extension AppDelegate: PermissionEffectHandler {
         case .accessory:
             NSApp.setActivationPolicy(.accessory)
         case .regular:
-            // 没有权限时任务条不会创建任何面板，保持 accessory 会让用户只能看到一个
-            // 不一定明显的状态栏图标；先用普通应用策略把引导窗口带到前台。
+            // 권한 안내를 쉽게 찾을 수 있도록 일반 앱으로 표시.
             NSApp.setActivationPolicy(.regular)
         }
     }
@@ -892,11 +851,9 @@ extension AppDelegate: PermissionEffectHandler {
 
     func terminateSelf() { NSApp.terminate(nil) }
 
-    // MARK: 运行期恢复
+    // MARK: - 권한 복구
 
-    /// 5 秒一采样。防抖判定在纯 `PermissionLossDetector` 里，这里只负责喂数据。
-    /// 注意这**不是**窗口快照的保护机制——那个由 `WindowLiftAvoidanceController`
-    /// 自己在轮询里自检；有会话/待还原状态时仍是 0.2 秒，空闲无快照时才降到 1 秒。
+    /// 5초 간격으로 권한 상태를 확인. 창 위치 복원용 스냅샷은 창 회피 컨트롤러가 별도로 관리.
     func startWatchdog() {
         stopWatchdog()
         permissionWatchdogGate.start()
@@ -916,6 +873,7 @@ extension AppDelegate: PermissionEffectHandler {
         permissionWatchdogGate.stop()
     }
 
+    /// 권한 조회는 직렬 큐에서 실행하고 감시를 중단하기 전 세대의 결과는 폐기.
     private func schedulePermissionProbe() {
         guard let generation = permissionWatchdogGate.beginProbe() else { return }
         Task { [weak self, permissionService] in
@@ -926,6 +884,7 @@ extension AppDelegate: PermissionEffectHandler {
         }
     }
 
+    /// 권한이 불확실한 동안 기존 창 복원 좌표를 유지.
     func freezeLiftSnapshots() {
         windowLiftAvoidanceController?.beginPermissionUncertainty()
     }
@@ -935,11 +894,10 @@ extension AppDelegate: PermissionEffectHandler {
         windowLiftAvoidanceController?.endPermissionUncertainty()
     }
 
+    /// 권한 회복 중에는 창 위치 복원에 필요한 컨트롤러를 남기고 패널과 데이터 구독 해제.
     func suspendPanelsAndStores() {
-        // 设置窗口也要一起收：权限一丢任务条整条被拆掉，留着一扇改任务条外观的窗
-        // 既没有意义，也会挡住紧接着弹出的恢复引导。
         settingsWindowController.close()
-        // 欢迎引导同理，而且更刺眼：任务条已经没了，屏幕上还留着一扇教你怎么配置它的窗。
+        // 권한 복구를 위해 작업표시줄을 중단할 때 Dock 설정 안내도 닫음.
         closeWelcomeWindow()
         stopTaskbarRuntime()
     }
@@ -974,19 +932,17 @@ extension AppDelegate: PermissionEffectHandler {
         windowLiftAvoidanceController = nil
     }
 
+    /// 새 프로세스를 명시적으로 열고 성공·실패를 권한 복구 절차에 반환.
     func launchNewInstance(episode: UInt64) async -> Result<Void, Error> {
         let configuration = NSWorkspace.OpenConfiguration()
-        // 这里制造第二个实例是**故意**的：新实例的 terminateOtherInstances() 会来收掉本实例。
-        // 和「build_and_run.sh 里禁用 open -n」那条护栏不是一回事——那条禁的是构建脚本
-        // 不等旧进程退出就凭空多开一份，制造出两条一模一样的任务条。
+        // 새 인스턴스가 기존 인스턴스를 종료하고 복구된 권한으로 작업표시줄을 시작.
         configuration.createsNewApplicationInstance = true
         configuration.activates = true
         let url = Bundle.main.bundleURL
 
         return await withCheckedContinuation { continuation in
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
-                // 这个 completion 在并发队列上回调。这里只 resume，
-                // 后续动状态机 / 热键 / 界面的活儿都在协调器的 @MainActor Task 里做。
+                // 상태 및 UI 갱신은 대기 중인 메인 액터에서 처리.
                 if let error {
                     continuation.resume(returning: .failure(error))
                 } else {
@@ -998,12 +954,7 @@ extension AppDelegate: PermissionEffectHandler {
 }
 
 extension AppDelegate: NSWindowDelegate {
-    /// 用户直接叉掉欢迎引导，等同「以后再说」——**照样要记成已看过**，
-    /// 否则叉一次、下次启动又弹一次。
-    ///
-    /// 程序主动关窗那条路（`closeWelcomeWindow()`）不会走到这里：它先把 `welcomeWindow`
-    /// 置 nil、把 delegate 摘掉，然后才 `close()`。所以这个回调只代表「用户自己关的」，
-    /// 不会和 `applyWelcomeSelection(_:)` / `dismissWelcomeGuide()` 重复标记。
+    /// 사용자가 직접 닫은 안내 창만 읽음으로 표시. 프로그램에서 닫을 때는 delegate를 먼저 해제.
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === welcomeWindow else { return }
         welcomeWindow = nil
@@ -1012,7 +963,7 @@ extension AppDelegate: NSWindowDelegate {
     }
 }
 
-/// 主循环卡顿探针的时钟（只在主线程的定时器回调里读写；`@unchecked` 因为 Timer 闭包要求 Sendable）。
+/// 메인 스레드의 타이머에서만 읽고 쓰는 지연 측정 기준 시각.
 private final class StallProbeClock: @unchecked Sendable {
     var expected: CFTimeInterval
     init(expected: CFTimeInterval) { self.expected = expected }

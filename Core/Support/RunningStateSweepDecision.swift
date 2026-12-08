@@ -1,7 +1,6 @@
 import Foundation
 
-/// Pure reconciliation between the launch-notification projection and a fresh workspace sample.
-/// Missing workspace observations are deliberately unknown; POSIX generation is the only death signal.
+/// 작업공간 알림으로 추적한 앱과 최신 프로세스 표본을 대조. 작업공간에 없다는 이유만으로 종료 판정 금지.
 enum RunningStateSweepDecision {
     struct Generation: Hashable {
         let pid: pid_t
@@ -44,6 +43,7 @@ enum RunningStateSweepDecision {
         let nonRegularConfirmations: [Observation]
     }
 
+    /// PID와 시작 시각이 일치하는 관측만 반영하고 종료·PID 재사용은 이전 세대에서 제거.
     static func plan(
         trackedByPID: [pid_t: Tracked],
         observationsByPID: [pid_t: Observation],
@@ -72,6 +72,7 @@ enum RunningStateSweepDecision {
             switch observation.activationPolicy {
             case .regular:
                 regularUpserts.append(observation)
+            // 일반 앱이 아닌 프로세스는 이미 추적 중인 동일 번들·세대만 확인.
             case .nonRegular:
                 if let tracked = trackedByPID[pid],
                     tracked.generation == observation.generation,

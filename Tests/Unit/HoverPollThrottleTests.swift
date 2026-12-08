@@ -13,7 +13,7 @@ final class HoverPollThrottleTests: XCTestCase {
             return XCTFail("应挂收尾")
         }
         XCTAssertEqual(after, 0.023, accuracy: 0.0001)
-        // 收尾已挂，窗口内后续事件全部丢弃。
+        // 마지막 이벤트 처리가 예약됐으면 같은 구간의 후속 이벤트는 생략.
         XCTAssertEqual(t.eventArrived(now: 100.015), .drop)
         XCTAssertEqual(t.eventArrived(now: 100.020), .drop)
     }
@@ -23,7 +23,7 @@ final class HoverPollThrottleTests: XCTestCase {
         _ = t.eventArrived(now: 100)
         _ = t.eventArrived(now: 100.010)
         t.trailingFired(now: 100.033)
-        // 收尾之后一个新窗口：立刻来的事件仍被节流，窗口满后放行。
+        // 마지막 처리 시각부터 새 제한 구간을 시작하고 구간 종료 후 다시 허용.
         XCTAssertNotEqual(t.eventArrived(now: 100.040), .run)
         XCTAssertEqual(t.eventArrived(now: 100.070), .run)
     }
@@ -37,7 +37,7 @@ final class HoverPollThrottleTests: XCTestCase {
     func testResetClearsPendingTrailing() {
         var t = HoverPollThrottle(minInterval: 0.033)
         _ = t.eventArrived(now: 100)
-        _ = t.eventArrived(now: 100.010)  // trailing scheduled
+        _ = t.eventArrived(now: 100.010)  // 후속 처리 예약.
         t.reset()
         XCTAssertEqual(t.eventArrived(now: 100.011), .run)
     }

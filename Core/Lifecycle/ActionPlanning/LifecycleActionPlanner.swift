@@ -11,6 +11,7 @@ enum UserIntentAction: String, Hashable, Sendable {
     case newWindow
 }
 
+/// 작업표시줄의 입력 의도와 대상 창을 함께 보관.
 enum UserIntent: Hashable, Sendable {
     case toggle(WindowID)
     case activate(WindowID)
@@ -48,6 +49,7 @@ enum UserIntent: Hashable, Sendable {
     }
 }
 
+/// 창 상태와 현재 전면 앱을 기준으로 클릭을 플랫폼 요청으로 변환.
 enum LifecycleActionPlanner {
     enum Plan {
         case ready(PlatformActionRequest)

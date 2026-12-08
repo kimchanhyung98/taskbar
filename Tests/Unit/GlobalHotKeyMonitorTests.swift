@@ -1,7 +1,7 @@
 import Carbon.HIToolbox
 import XCTest
 
-/// 可脚本化的 Carbon 替身：录制调用顺序，模拟安装/注册失败与事件序列。
+/// Carbon 호출 순서·설치 및 등록 실패·키 이벤트를 제어하는 대역.
 private final class FakeHotKeyBackend: HotKeyBackend {
     var installStatus: OSStatus = noErr
     var registerStatus: OSStatus = noErr
@@ -18,8 +18,7 @@ private final class FakeHotKeyBackend: HotKeyBackend {
         return installStatus
     }
 
-    /// 一次性结果队列（update 的「新键失败、回退旧键成功」需要两次 register 各给各的结果）；
-    /// 队列空了回落到常驻的 registerStatus。
+    /// 등록 호출별 결과 큐. 새 키 실패 후 이전 키 복원 등을 재현하며, 소진 후 기본 상태 사용.
     var registerStatusQueue: [OSStatus] = []
 
     func register(keyCode: UInt32, modifiers: UInt32, hotKeyID: EventHotKeyID, exclusive: Bool) -> OSStatus {
@@ -104,7 +103,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         monitor.stop()
         XCTAssertFalse(monitor.isRegistered)
 
-        // 主动 stop 后再 start 必须真实重新注册，不能拿缓存的 .registered 谎报。
+        // 정지 뒤 재시작은 이전 등록 결과를 재사용하지 않고 실제 등록 재시도.
         XCTAssertEqual(monitor.start(), .registered)
         XCTAssertTrue(monitor.isRegistered)
         XCTAssertEqual(backend.calls, ["install", "register", "unregister", "removeHandler", "install", "register"])
@@ -181,7 +180,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         _ = monitor.start()
 
         XCTAssertTrue(backend.send(.pressed(signature: shortcut.signature, id: shortcut.id)))
-        // 系统按键重复：属于我们的键要吞掉（handled），但不再次回调。
+        // 담당 단축키의 자동 반복은 소비하되 동작 콜백은 다시 실행하지 않음.
         XCTAssertTrue(backend.send(.pressed(signature: shortcut.signature, id: shortcut.id)))
         drainMainQueue()
         XCTAssertEqual(fired, 1)
@@ -270,7 +269,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
         _ = monitor.start()
 
-        // 新键注册失败（被别人占用），回退时旧键要注册回去且成功。
+        // 새 키가 이미 사용 중이면 이전 단축키를 다시 등록해 복원.
         backend.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
         XCTAssertEqual(monitor.update(shortcut: customShortcut), .registrationFailed(OSStatus(eventHotKeyExistsErr)))
         XCTAssertTrue(monitor.isRegistered, "回退后旧键重新生效")

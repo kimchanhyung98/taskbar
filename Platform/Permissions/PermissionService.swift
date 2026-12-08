@@ -1,10 +1,8 @@
 import ApplicationServices
 import Foundation
 
-/// 辅助功能权限的 I/O 层。三个入口都可注入，好让引导逻辑脱离系统状态做单测。
-///
-/// 注意：本文件同时编进 window-lab target，那里没有 `AccessibilityPermissionDecision.swift`，
-/// 所以这里只提供「卷是不是只读」这个原始事实，安装位置的分类留给调用方去组合。
+/// 손쉬운 사용 신뢰 상태·시스템 안내 요청·볼륨 읽기 전용 여부를 제공하는 주입 가능한 I/O 경계.
+/// WindowLab에서도 사용하므로 설치 위치 분류는 호출자가 담당.
 struct PermissionService {
     private static let trustQueue = DispatchQueue(label: "taskbar.accessibility-trust", qos: .userInitiated)
     private let trustCheck: () -> Bool
@@ -34,14 +32,13 @@ struct PermissionService {
         }
     }
 
-    /// 弹系统原生请求框，同时把本应用注册进辅助功能列表。
-    /// **只能在稳定安装位置调用**——临时副本调了会在系统里留下一条指向该副本的死记录。
+    /// 안정된 설치 위치에서만 미승인 사본에 대한 시스템 안내 요청. 안내는 비동기이며 반환값은 요청 시점의 신뢰 상태.
     @discardableResult
     func requestAccessibilityPermission() -> Bool {
         promptRequest()
     }
 
-    /// `nil` = 读不到卷信息（卷刚被卸载之类）。
+    /// 볼륨이 분리되는 등 메타데이터를 읽지 못하면 nil 반환.
     func isReadOnlyVolume(_ url: URL) -> Bool? {
         readOnlyVolumeCheck(url)
     }

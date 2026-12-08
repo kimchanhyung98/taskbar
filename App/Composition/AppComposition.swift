@@ -4,6 +4,7 @@ import CoreGraphics
 import Foundation
 import os
 
+/// 작업표시줄의 일반 상태와 분리해 갱신하는 진단용 피드백·관측 상태.
 @MainActor
 final class DebugRuntimeState: ObservableObject {
     @Published private(set) var feedbackEntriesByWindowID: [String: IntentFeedbackState.Entry] = [:]
@@ -20,34 +21,26 @@ final class DebugRuntimeState: ObservableObject {
     }
 }
 
+/// 창 추적·사용자 의도·실행 결과를 연결하고 UI에 필요한 상태 게시.
 @MainActor
 final class AppRuntime: ObservableObject {
     @Published private(set) var snapshot: DockSnapshot = .empty
     @Published private(set) var hiddenDesktopWindowIDs: Set<String> = []
     @Published private(set) var hasRequiredPermissions: Bool = false
     let debugState: DebugRuntimeState
-    /// 乐观状态 overlay（见 OptimisticWindowState 注释）。UI 渲染与 toggle 规划
-    /// 优先读这里；快照兑现预测或超时（静默回弹）后清除。
+    /// UI와 전환 계획이 공유하는 예측 상태. 스냅샷에서 확인되거나 제한 시간이 지나면 해제.
     @Published private(set) var optimisticStatesByWindowID: [String: OptimisticWindowState] = [:]
-    /// 标签跟随抑制（`WindowTitleSettle`）：卡 id → 冻结期间该显示的标题。只覆盖投影层的**标签**，
-    /// `StripItem.title`、气泡与菜单仍是清单里的原始标题。
+    /// 제목 변경이 안정될 때까지 작업 레이블에만 적용하는 임시 제목. 툴팁과 메뉴는 원래 제목을 사용.
     @Published private(set) var heldLabelTitlesByChipID: [String: String] = [:]
     private var titleSettle = WindowTitleSettle()
     private var titleSettleTimer: Timer?
     private let titleSettleEnabled = DebugSwitch.titleSettle.isEnabled(in: ProcessInfo.processInfo.environment)
-    /// 「在运行但没窗口」图标的显式住址（多屏 ④：bundleID → display UUID，会话内、不持久化）。
-    /// 由跨屏拖动写入；**不放进窗口清单**——清单里可能根本没有这个 app 的条目（零座位的保留应用走
-    /// 占位显示），写进清单就落空、卡回主屏（owner 2026-09-02 第四轮）。这个 app 一有真窗口就清掉，
-    /// 之后由清单里「窗口最后所在的屏」接管。投影层：显式住址 > 清单里的最后所在屏 > 主屏。
+    /// 창 없는 앱을 다른 화면으로 옮긴 위치를 세션 동안 보관. 실제 창이 생기면 그 창의 화면이 우선.
     @Published private(set) var noWindowHomeByBundle: [String: String] = [:]
     private static let displayTraceEnabled = DebugSwitch.displayTrace.isEnabled(in: ProcessInfo.processInfo.environment)
     private let displayTraceLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "display-trace")
-    /// The window gate: an app launched from the drawer is held here until it has a real window.
-    /// Its drawer cell keeps the not-running look and keeps bouncing instead of stopping the moment
-    /// the process appears (a GUI process being up ≠ its UI being up). `.regular` apps wait for a real
-    /// window; `.accessory` menu-bar apps (Tailscale and the like) pass once the process has finished
-    /// launching and its policy is stable. Cleared on a real window, a confirmed windowless app, a
-    /// failed launch, or a 20s timeout.
+    /// 프로세스 출현만으로 실행 완료를 확정하지 않는 앱 실행 대기 집합.
+    /// 일반 앱은 실제 창, 메뉴 막대 앱은 실행 완료와 안정된 정책 확인 후 해제. 실패·20초 만료도 해제 조건.
     @Published private(set) var launchingBundleIDs: Set<String> = []
 
     private lazy var appLauncher = AppLaunchController(
@@ -76,15 +69,15 @@ final class AppRuntime: ObservableObject {
     private let debugSnapshotLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "debug-snapshot")
     private let chipProbeLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "ChipProbe")
     private static let chipProbeEnabled = DebugSwitch.chipProbe.isEnabled(in: ProcessInfo.processInfo.environment)
-    /// 最小化沉降门杀开关（默认开）。关掉时既不记 minimize 锚也不 hold，派发路径与旧行为逐位一致。
+    /// 최소화 직후의 활성화 지연과 최소화 시각 기록을 함께 제어.
     private static let settleGateEnabled = DebugSwitch.minimizeSettleGate.isEnabled(
         in: ProcessInfo.processInfo.environment
     )
-    /// 过渡宽限杀开关（默认开）。关掉时兄弟顶替清除回到 2026-08-22 原语义（无过渡豁免）。
+    /// 다른 창이 전면에 오는 도중 예측 상태에 유예 시간을 적용할지 결정.
     private static let handoffActiveGraceEnabled = DebugSwitch.handoffActiveGrace.isEnabled(
         in: ProcessInfo.processInfo.environment
     )
-    /// 交接预测杀开关（默认开）。关掉时收起交接不再给接手窗口写乐观 .active 预测。
+    /// 창을 숨기거나 최소화할 때 다음 활성 창을 예측할지 결정.
     private static let handoffActivePredictionEnabled = DebugSwitch.handoffActivePrediction.isEnabled(
         in: ProcessInfo.processInfo.environment
     )
@@ -103,6 +96,7 @@ final class AppRuntime: ObservableObject {
         self.isAccessibilityTrusted = isAccessibilityTrusted
     }
 
+    /// 창 추적과 데스크톱 필터를 한 번 연결하고 미확정 상태가 있을 때만 보조 타이머 시작.
     func start(settingsStore: AppSettingsStore) {
         guard snapshotSubscription == nil else { return }
         startedAt = Date()
@@ -118,15 +112,14 @@ final class AppRuntime: ObservableObject {
 
         observeDesktopScope(settingsStore)
 
-        // 计时器不在这里起：启动瞬间反馈态和乐观态都是空的，没有任何要对账的东西。
-        // 它的存亡统一由 updateFeedbackTimer() 决定（见该方法注释）。
+        // 피드백과 예측 상태가 있을 때만 타이머를 시작.
         updateFeedbackTimer()
     }
 
-    /// runtime 是否在跑。计时器的重启门就看它——不新增平行的 bool 标志，
-    /// 免得两个状态各说各话（`stop()` 会把 subscription 置 nil）。
+    /// 중지 이후 도착한 실행 결과가 타이머를 다시 시작하지 않도록 구독 상태를 확인.
     private var isRunning: Bool { snapshotSubscription != nil }
 
+    /// 추적·구독·보류 동작·앱 실행 세션을 해제해 정지 뒤 예약 실행 방지.
     func stop() {
         intentPipeline.cancelPendingPlan()
         tracker.stop()
@@ -148,6 +141,7 @@ final class AppRuntime: ObservableObject {
         appLauncher.stopLaunchSessions()
     }
 
+    /// 창·Space·화면·설정 변경을 합쳐 현재 데스크톱 필터를 별도 직렬 큐에서 계산.
     private func observeDesktopScope(_ settingsStore: AppSettingsStore) {
         let changes = Publishers.Merge(
             NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification),
@@ -214,6 +208,7 @@ final class AppRuntime: ObservableObject {
         for held in heldActionsByWindowID.values { held.workItem.cancel() }
     }
 
+    /// 현재 메모리 스냅샷을 내보내고 파일 저장 실패는 진단 로그로 기록.
     func exportDebugSnapshot() {
         do {
             let url = try TaskbarDebugSnapshotExporter.export(snapshot: snapshot)
@@ -223,7 +218,7 @@ final class AppRuntime: ObservableObject {
         }
     }
 
-    // MARK: - Actions
+    // MARK: - 창 조작과 화면 간 이동
 
     func toggle(windowID: String) { trigger(.toggle(WindowID(rawValue: windowID))) }
     func activate(windowID: String) { trigger(.activate(WindowID(rawValue: windowID))) }
@@ -319,8 +314,7 @@ final class AppRuntime: ObservableObject {
         return success
     }
 
-    /// 跨屏投放的分派：真窗口卡 → 搬窗口；`app-*` 兜底卡 / 保留占位（没有窗口可搬）→ 改这个 app
-    /// 「无窗口图标住哪块屏」的会话记忆（`AppTracker.noteNoWindowHome`），④ 下那张卡随即换条。
+    /// 창이 있는 작업은 창을 옮기고, 창 없는 앱은 현재 세션의 표시 화면을 변경.
     func handleCrossStripDrop(payload: DragPayload, toDisplayUUID uuid: String) {
         if let item = payload.item, !item.isAppLevelFallback {
             if Self.displayTraceEnabled {
@@ -341,15 +335,11 @@ final class AppRuntime: ObservableObject {
         }
     }
 
-    /// 跨屏拖窗（多屏 ③④，owner 2026-09-02）：窗口图标松在另一块屏的任务条上 → 窗口搬到那块屏，
-    /// **只搬不置前**。先乐观改清单里的归属键（卡当场跳到目标条），再在动作队列上写 AX 帧
-    ///（`AXWindowReader.setFrame`，项目里唯一的几何写入口）；写不成就把键改回去（卡飞回来源条）。
-    /// 标签组只搬代表窗口；全屏 / 不可写的窗口就是「写不成」。
+    /// 포커스를 유지하면서 창을 대상 화면으로 이동. 탭 그룹은 대표 창만 이동.
+    /// 화면 귀속을 먼저 갱신한 뒤 AX 위치를 쓰고 실제 이동 여부를 확인.
     func moveWindow(item: StripItem, toDisplayUUID uuid: String) {
         guard !item.isAppLevelFallback else { return }
-        // `item` 是起拖那一刻拍下的；拖动途中座位的当前标签可能换了（切标签 / 顶替），按座位 token
-        // （`StripItem.id`）在**此刻**的快照里找现在的 cgWindowID，找不到才用起拖时那个——否则
-        // `noteWindowMoved` 找不到座位就整个不搬，卡落地后弹回来源条。
+        // 드래그 도중 탭이 바뀔 수 있으므로 현재 스냅샷의 작업 ID로 창 번호를 다시 조회.
         let representative = StripItem.items(from: tracker.snapshot).first { $0.id == item.id } ?? item
         guard let cgWindowID = representative.cgWindowID, cgWindowID != 0 else { return }
         let table = displayTableProvider()
@@ -374,8 +364,7 @@ final class AppRuntime: ObservableObject {
         let trace = Self.displayTraceEnabled ? displayTraceLogger : nil
         Self.actionQueue.async { [weak self] in
             let reader = AXWindowReader()
-            // AX 里根本找不到这扇窗（关完窗口后赖在 CG 里的离屏 / 幽灵窗口，卡看着就是「有圆点没窗口」）：
-            // 没有东西可搬，拖动的含义就是「改住址」——把键钉在目标屏，直到它下次真的在 AX 里可见。
+            // AX에서 사라진 창은 다시 나타날 때까지 지정한 화면에 표시.
             guard let handle = reader.captureHandle(forPID: pid, cgWindowID: cgWindowID, messagingTimeout: 0.1),
                 let current = reader.frame(of: handle.element, messagingTimeout: 0.1)
             else {
@@ -391,9 +380,7 @@ final class AppRuntime: ObservableObject {
                 return
             }
             let frame = WindowDisplayMove.targetFrame(window: current, from: source, to: target)
-            // 成败看**回读帧归属到的屏**（`WindowDisplayMove.landedOnTarget`），不按 ±2pt 判：跨屏时 AppKit
-            // 常自己修正几 pt，按像素判失败会把已经搬过去的窗口又挪回来。所以不传 `restoreOnFailureTo`，
-            // 没到目标屏时自己写回原帧。
+            // AppKit의 좌표 보정을 허용하도록 다시 읽은 프레임의 화면 귀속으로 성공 여부를 판정.
             let result = reader.setFrame(
                 frame,
                 for: handle.element,
@@ -408,8 +395,7 @@ final class AppRuntime: ObservableObject {
                 trace?.info(
                     "moveWindow landed pid=\(pid) cg=\(cgWindowID) frame=\(String(describing: landedFrame), privacy: .public)"
                 )
-                // 冻结从真正写完这一刻重新起算：乐观写那一刻起的 1.5s 有大半花在两次 AX 往返 + 写帧上，
-                // 剩下的不够挡住随后落地的旧位置读。
+                // AX 쓰기가 끝난 시점부터 이전 위치 관측값의 반영을 잠시 보류.
                 Task { @MainActor [weak self] in
                     self?.tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid, hold: .brief)
                 }
@@ -419,8 +405,7 @@ final class AppRuntime: ObservableObject {
                 "moveWindow setFrame failed pid=\(pid) cg=\(cgWindowID) result=\(String(describing: result), privacy: .public) landed=\(String(describing: landedFrame), privacy: .public)"
             )
             _ = reader.setFrame(current, for: handle.element, messagingTimeout: 0.1, verificationTolerance: 8)
-            // 写不成：窗口在屏上（用户看得见的真窗口，全屏 / 不可写）→ 回滚，卡飞回来源条；
-            // 不在屏上（离屏 / 幽灵）→ 当「改住址」钉死到目标屏。由清单按 on-screen 集合判。
+            // 표시 중인 창은 이동 실패 시 원래 화면으로 복원. 화면에 없는 창은 대상 화면을 기억.
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let verdict = self.tracker.resolveFailedWindowMove(
@@ -434,8 +419,9 @@ final class AppRuntime: ObservableObject {
         }
     }
 
-    // MARK: - Private
+    // MARK: - 사용자 입력에 따른 창 동작 계획과 실행
 
+    /// 이전 보류 동작을 정리한 뒤 계획·예측·피드백을 먼저 반영하고 실제 동작 실행.
     private func trigger(_ intent: UserIntent) {
         // 사용자 입력 이후의 메인 스레드 지연을 구분하기 위한 추적 시작 시점.
         HoverTrace.action("\(intent.action)", phase: "begin")
@@ -484,9 +470,7 @@ final class AppRuntime: ObservableObject {
         routeThroughSettleGate(request: request, requestID: requestID)
     }
 
-    /// 用户动作的执行队列。并发（保持与旧 `Task.detached` 相同的并行度：连点两下不互相排队），
-    /// `.userInitiated`（这是人在等的路径，优先于任何后台盘点）。
-    /// 视图层的读盘也走这里（拖应用进条时读 Info.plist），理由同铁律：不占 Swift 协作池。
+    /// 사용자 입력의 동기식 AX 호출을 처리하는 별도 동시 큐. 입력이 백그라운드 창 조사 뒤에서 대기하는 일을 방지.
     static let actionQueue = DispatchQueue(
         label: "\(TaskbarIdentity.bundleID).window-action",
         qos: .userInitiated,
@@ -718,9 +702,10 @@ final class AppRuntime: ObservableObject {
         return true
     }
 
+    /// 최신 관측값을 기준으로 실행 대기·제목 안정화·피드백·예측·보류 동작을 함께 조정.
     private func handleSnapshotUpdate(_ newSnapshot: DockSnapshot) {
         if snapshot != newSnapshot { snapshot = newSnapshot }
-        // 显式住址只管「没窗口」的那段：这个 app 一有真窗口就清掉，之后由清单里「窗口最后所在的屏」接管。
+        // 실제 창이 생기면 창 없는 앱에 지정한 화면을 해제.
         if !noWindowHomeByBundle.isEmpty {
             for record in newSnapshot.windows.values where record.cgWindowID != nil {
                 if let bid = record.bundleIdentifier, noWindowHomeByBundle[bid] != nil {
@@ -744,8 +729,7 @@ final class AppRuntime: ObservableObject {
         }
     }
 
-    /// 每轮快照喂一次 `WindowTitleSettle`；有卡被冻结就按它给的最早放开时刻起一枚一次性计时器，
-    /// 到点用当前快照再喂一轮（原始标题没再变就会放开）。只在冻结表真的变了才发布。
+    /// 동결한 제목 중 가장 이른 해제 시점에 스냅샷을 다시 확인. 표시 제목이 바뀔 때만 발행.
     private func reconcileTitleSettle(with newSnapshot: DockSnapshot) {
         guard titleSettleEnabled else { return }
         var rawTitles: [String: String] = [:]
@@ -768,6 +752,7 @@ final class AppRuntime: ObservableObject {
         }
     }
 
+    /// 새 스냅샷이 없어도 시간 경과에 따른 피드백·예측 만료와 보류 실행 재평가.
     private func tickFeedback() {
         intentPipeline.reconcile(with: snapshot)
         publishFeedbackEntries()
@@ -776,23 +761,13 @@ final class AppRuntime: ObservableObject {
         updateFeedbackTimer()
     }
 
-    /// 把 pipeline 的反馈态投影到独立调试状态——**先比较再写**。
-    ///
-    /// `@Published` 不做相等性判断，`willSet` 一律通知。调试消费者现在只观察
-    /// `DebugRuntimeState`，反馈变化不会再使任务条与抽屉失效。
-    /// 同文件的 `reconcileOptimisticStates` 和 `BadgeStore.readOnce` 早就是「先比较再写」，
-    /// 只有这条漏了。
+    /// 피드백 변경은 별도 디버그 상태에 반영해 작업표시줄의 불필요한 갱신을 방지.
     private func publishFeedbackEntries() {
         let next = intentPipeline.feedbackState.entriesByWindowID
         debugState.setFeedbackEntries(next)
     }
 
-    /// 反馈计时器按需运行：只有反馈态或乐观态非空时才需要周期性对账（pending 超时转
-    /// failure、结果展示到期清除、乐观态超时静默回弹）。两者都空 = 没有任何会随时间
-    /// 变化的东西，一次空转都不该有。
-    ///
-    /// 时间语义完全不变：仍是 0.5s 周期 + 0.05s tolerance，4s pending / 1.5s 结果展示
-    /// 的 retention 也没动——变的只是「没事做的时候不转」。
+    /// 만료할 피드백이나 예측이 있을 때만 주기적으로 스냅샷과 대조.
     private func updateFeedbackTimer() {
         let shouldTick = FeedbackTickPolicy.shouldTick(
             isRunning: isRunning,
@@ -812,13 +787,12 @@ final class AppRuntime: ObservableObject {
         feedbackTimer = timer
     }
 
-    // MARK: - Optimistic Overlay
+    // MARK: - 창 상태 예측과 실제 관측값 대조
 
-    /// 超时上限对齐 pending retention（IntentFeedbackState.FeedbackPhase.pending）。
+    /// 피드백 대기 제한 시간과 예측 상태 만료 시간을 일치시킴.
     private static let optimisticTimeout: TimeInterval = 4.0
 
-    /// 按计划出的动作写预测态。hideApp 只盖被点的那张 chip，同 app 其他窗口
-    /// 等快照（v1 接受）。close / quit / newWindow 不写（窗口要消失 / 是别的窗口）。
+    /// 앱 숨김 예측은 클릭한 작업에만 적용. 같은 앱의 다른 창은 실제 스냅샷을 따름.
     private func applyOptimisticState(for request: PlatformActionRequest, wasMinimizedAtPlan: Bool) {
         let state: OptimisticWindowState?
         switch request.kind {
@@ -835,8 +809,7 @@ final class AppRuntime: ObservableObject {
         optimisticStatesByWindowID[windowID.rawValue] = state
     }
 
-    /// 兑现 / 回滚：真实快照达到预测态（或窗口消失）→ 清除；超时没兑现 → 静默
-    /// 回弹到真实态（不加额外提示，AX 动作失败本身罕见）。
+    /// 스냅샷이 예측을 확인하거나 창이 사라지면 예측을 해제. 기한 안에 확인되지 않으면 관측 상태로 복귀.
     private func reconcileOptimisticStates(now: Date = Date()) {
         guard !optimisticStatesByWindowID.isEmpty else { return }
         let next = optimisticStatesByWindowID.filter { windowID, state in
@@ -877,8 +850,7 @@ final class AppRuntime: ObservableObject {
         }
     }
 
-    /// 对齐 feedback reconcile 的口径：minimize / hide 可能短暂表现为 disappeared
-    ///（Finder 最小化反馈 bug 的教训），也算兑现。
+    /// 최소화와 숨김은 스냅샷에서 잠시 사라진 상태로 관측될 수 있음.
     private static func optimisticConfirmed(predicted: WindowStatus, actual: WindowStatus) -> Bool {
         if predicted == actual { return true }
         if (predicted == .minimized || predicted == .hidden) && actual == .disappeared { return true }

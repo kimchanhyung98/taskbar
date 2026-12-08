@@ -1,15 +1,11 @@
 import CoreGraphics
 import Foundation
 
-/// `scanNonAdmittedApps()` 的 per-候选探测门控。改造前每个「永远不会被准入」的后台常规 app
-/// 每 5 秒都要吃一次 100ms 超时的 AX 探测、永不停歇；本门控用两个免费判据把稳态探测降到零：
-/// - **CG 在场判据**：候选在本 tick CG 全表（layer-0，含最小化/隐藏/其它 Space）没有任何窗口
-///   → 没有可准入之物（座位创建必须有可解析的 cgWindowID），跳过。
-/// - **记忆判据**：上次探测结论是「无合格窗口」、进程代际未变、CG 窗口集也没变 → 结论仍然
-///   成立，跳过。`.unread`（挂死 app）**永不记忆**，保持原 5s 重试。
-/// 三个强制探测的兜底优先于一切跳过：CG 捕获失败（失败与空集不可区分，Docs/26 硬约束）、
-/// 60s 慢速全扫到期（封住任何门控漏洞）、workspace 启动通知置脏。
-/// 启动后的 0.5/1/2/4s 四轮补扫完全绕过本门控（不传 tick 快照即旁路）。
+/// 등록되지 않은 앱의 반복 AX 탐색을 CG 창 존재 여부와 동일 세대의 이전 판정으로 제한.
+/// layer-0 전체 집합에는 최소화·숨김·다른 Space도 포함. 창이 없으면 슬롯을 만들 수 없어 생략.
+/// 합격 창이 없던 세대·CG 집합이 같으면 생략하되 unread는 저장하지 않아 5초 재시도 유지.
+/// 매번 최대 100ms 대기를 피하면서도 CG 실패·60초 전체 탐색·workspace 변경 시에는 강제 확인.
+/// 시작 후 0.5·1·2·4초의 초기 보충 탐색은 이 제한을 적용하지 않음.
 enum ScanProbeGateDecision {
     static let defaultFullScanInterval: TimeInterval = 60
 
@@ -44,6 +40,7 @@ enum ScanProbeGateDecision {
         case skipMemoized
     }
 
+    /// 강제 확인 조건을 우선하고 같은 세대·CG 집합의 확정된 빈 결과만 재사용.
     static func verdict(_ input: Input) -> Verdict {
         if input.captureFailed { return .probe(.captureFailed) }
         if input.slowFullScanDue { return .probe(.fullScanDue) }

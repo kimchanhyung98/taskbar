@@ -34,7 +34,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertTrue(gate.completeProbe(generation: currentGeneration))
     }
 
-    // MARK: - 安装位置
+    // MARK: - 앱 실행 위치 분류
 
     func testClassifiesStableLocations() {
         XCTAssertEqual(location("/Applications/Taskbar.app"), .applications)
@@ -42,7 +42,7 @@ final class PermissionOnboardingTests: XCTestCase {
             location(NSHomeDirectory() + "/Applications/Taskbar.app"),
             .applications
         )
-        // 可写的外置卷 / 网络盘是合法安装位置，不该被当成临时副本误伤。
+        // 쓰기 가능한 외장·네트워크 볼륨은 임시 사본으로 오인하지 않음.
         XCTAssertEqual(location("/Volumes/Samsung T7/Taskbar.app", readOnly: false), .other)
         XCTAssertEqual(location("/Users/someone/Downloads/Taskbar.app"), .other)
     }
@@ -55,7 +55,7 @@ final class PermissionOnboardingTests: XCTestCase {
         )
     }
 
-    /// App Translocation 的判据是路径，不是卷的读写性——先于卷判定命中。
+    /// App Translocation은 볼륨 쓰기 가능 여부보다 경로로 먼저 판정.
     func testTranslocationWinsOverVolumeReadability() {
         XCTAssertEqual(
             location("/Volumes/Foo/AppTranslocation/XYZ/d/Taskbar.app", readOnly: false),
@@ -63,7 +63,7 @@ final class PermissionOnboardingTests: XCTestCase {
         )
     }
 
-    /// 读不到卷信息时一律放行：宁可漏拦，也不要把位置正常的用户锁死在搬家页上。
+    /// 볼륨 정보가 없으면 정상 설치를 차단하지 않도록 쓰기 가능한 위치로 처리.
     func testUnknownVolumeReadabilityIsTreatedAsWritable() {
         XCTAssertEqual(location("/Volumes/Whatever/Taskbar.app", readOnly: nil), .other)
     }
@@ -78,13 +78,13 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertFalse(AppInstallLocation.applications.isTransient)
     }
 
-    /// 临时副本即使当前已受信也要先搬家：那份授权会随副本一起消失。
+    /// 임시 사본은 현재 권한이 있어도 사본 제거 후 권한을 유지할 수 없어 이동 안내 우선.
     func testRelocationWinsEvenWhenTransientCopyIsAlreadyTrusted() {
         let state = PermissionOnboardingState.initial(installLocation: .readOnlyVolume, isTrusted: true)
         XCTAssertEqual(state, .moveToApplications(.readOnlyVolume))
     }
 
-    // MARK: - 引导步骤
+    // MARK: - 권한 안내 상태 전환
 
     func testWaitingBecomesStalledAtEightSecondsAndGrantedWhenTrusted() {
         let waiting = PermissionOnboardingState.waiting
@@ -98,7 +98,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(state.updated(isTrusted: true, elapsed: 99, stallAfter: 8), state)
     }
 
-    // MARK: - 轮询模型
+    // MARK: - 권한 상태 주기적 확인
 
     func testSlowPermissionCheckKeepsMainThreadFreeAndIgnoresGrantAfterQuit() async {
         let started = expectation(description: "권한 조회 시작")
@@ -210,13 +210,13 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(model.state, .granted)
     }
 
-    // MARK: - 丢失防抖
+    // MARK: - 권한 해제 확정 전 반복 확인
 
     func testFirstFalseIsUncertainAndTwoSustainedFalsesAreLost() {
         var detector = PermissionLossDetector()
         XCTAssertEqual(detector.record(trusted: true, at: 0), .stable)
         XCTAssertEqual(detector.record(trusted: false, at: 10), .uncertain)
-        // 连续两次但间隔不够（定时器和 didBecomeActive 可能挨着来）→ 还不算丢失。
+        // 두 번 연속 실패해도 최소 간격이 지나지 않았으면 권한 상실로 확정하지 않음.
         XCTAssertEqual(detector.record(trusted: false, at: 14.999), .uncertain)
         XCTAssertEqual(detector.record(trusted: false, at: 15), .lost)
     }
@@ -225,7 +225,7 @@ final class PermissionOnboardingTests: XCTestCase {
         var detector = PermissionLossDetector()
         XCTAssertEqual(detector.record(trusted: false, at: 0), .uncertain)
         XCTAssertEqual(detector.record(trusted: true, at: 100), .stable)
-        // 清零之后重新开始计数与计时。
+        // 정상 응답 이후의 실패는 횟수와 경과 시간을 새로 계산.
         XCTAssertEqual(detector.record(trusted: false, at: 200), .uncertain)
     }
 
@@ -238,7 +238,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(detector.record(trusted: false, at: 7), .lost)
     }
 
-    /// 乱序/提前到达的采样不许把锚点往回拨，否则一串抖动能无限推迟判定。
+    /// 순서가 뒤바뀐 표본이 최초 실패 시각을 이동시켜 판정을 늦추지 않도록 유지.
     func testEarlyArrivingFalseDoesNotResetTheAnchor() {
         var detector = PermissionLossDetector()
         XCTAssertEqual(detector.record(trusted: false, at: 10), .uncertain)
@@ -246,7 +246,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(detector.record(trusted: false, at: 15), .lost)
     }
 
-    // MARK: - 状态机
+    // MARK: - 권한 상태별 전환과 후속 동작
 
     func testTransientLaunchNeverPromptsOrStartsApp() {
         var machine = PermissionRecoveryMachine()
@@ -352,7 +352,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertFalse(effects.contains(.terminateSelf))
     }
 
-    /// 失败分支把热键注册回来了，重试必须再释放一次，不能因为「上次释放过」就跳过。
+    /// 실패 후 복원된 단축키는 재시도 시 다시 해제한 뒤 새 인스턴스 실행.
     func testRetryReleasesTheHotKeyAgain() {
         var machine = relaunchingMachine()
         guard case let .relaunching(episode) = machine.phase else { return XCTFail("expected relaunching") }
@@ -376,10 +376,9 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertEqual(machine.handle(.retryRequested), [])
     }
 
-    // MARK: - 展示态
+    // MARK: - 상태별 권한 안내 표시
 
-    /// 首次授权和运行期恢复的排障文案必须分开：首次授权是当前进程继续启动，
-    /// 既没有「自动重启」，也不存在本轮被抬起的窗口残留。
+    /// 최초 권한 허용은 현재 프로세스에서 계속 실행하므로 창 복원·재시작이 필요한 복구 안내와 구분.
     func testStalledAndRecoveryStalledArePresentedSeparately() {
         XCTAssertEqual(
             PermissionRecoveryMachine.presentation(phase: .onboarding(episode: 1), onboarding: .stalled),
@@ -405,7 +404,7 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertNil(PermissionRecoveryMachine.presentation(phase: .terminating, onboarding: .stalled))
     }
 
-    // MARK: - 协调器：episode 隔离
+    // MARK: - 권한 복구 회차 간 상태 분리
 
     func testLiftSelfCheckResumesOnNextHealthyWatchdogSample() {
         let handler = EffectSpy()
@@ -652,8 +651,6 @@ final class PermissionOnboardingTests: XCTestCase {
         XCTAssertFalse(handler.calls.contains("startWatchdog"))
     }
 
-    // MARK: - Helpers
-
     private func location(_ path: String, readOnly: Bool? = false) -> AppInstallLocation {
         AppInstallLocation(
             bundleURL: URL(fileURLWithPath: path, isDirectory: true),
@@ -721,7 +718,7 @@ final class PermissionOnboardingTests: XCTestCase {
 
 }
 
-/// 只记录调用序列的副作用替身。
+/// 부작용 호출 순서만 기록하는 대역.
 @MainActor
 private final class EffectSpy: PermissionEffectHandler {
     var calls: [String] = []

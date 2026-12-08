@@ -28,7 +28,7 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         pairs.map { .init(pid: $0.0, cgWindowID: $0.1) }
     }
 
-    /// B1 > A > B2：压在下面的是别的 App → 交给 A（pid + 它那扇窗口）。
+    /// B1 > A > B2 순서에서는 바로 아래의 다른 앱 A와 해당 창으로 포커스 인계.
     func testOtherAppDirectlyBeneathIsSwitchedTo() {
         let b1 = record("b1", pid: 2, wid: 21, status: .active)
         let a = record("a", pid: 1, wid: 11)
@@ -41,7 +41,7 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
-    /// B1 > B2 > A：紧贴在下的是兄弟 → 不交接，让 AppKit 原生提拔 B2。
+    /// B1 > B2 > A 순서에서는 같은 앱의 B2를 AppKit이 활성화하도록 명시적 인계 생략.
     func testSiblingDirectlyBeneathTakesOver() {
         let b1 = record("b1", pid: 2, wid: 21, status: .active)
         let b2 = record("b2", pid: 2, wid: 22)
@@ -54,7 +54,7 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         XCTAssertEqual(verdict, .siblingTakesOver(windowID: WindowID(rawValue: "b2")))
     }
 
-    /// 中间夹着没被任务条收编的窗口（不在快照里）→ 跳过，取下一个。
+    /// 중간에 있는 미추적 창은 건너뛰고 스냅샷의 다음 창 선택.
     func testUnadmittedWindowsAreSkipped() {
         let b1 = record("b1", pid: 2, wid: 21, status: .active)
         let a = record("a", pid: 1, wid: 11)
@@ -66,7 +66,7 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
-    /// 目标之上的条目（浮在上面的别的窗口）不算候选。
+    /// 최소화 대상보다 위에 있는 창은 인계 후보에서 제외.
     func testEntriesAboveTargetAreIgnored() {
         let b1 = record("b1", pid: 2, wid: 21, status: .active)
         let c = record("c", pid: 3, wid: 31)
@@ -79,7 +79,7 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
-    /// 目标不在 CG 列表里（cgWindowID 未知）→ 从头扫。
+    /// CG 창 번호가 없어 대상 위치를 찾지 못하면 최상단부터 검색.
     func testTargetMissingFromZOrderScansFromTop() {
         let b1 = record("b1", pid: 2, wid: nil, status: .active)
         let a = record("a", pid: 1, wid: 11)
@@ -91,7 +91,7 @@ final class MinimizeHandoffTargetTests: XCTestCase {
         XCTAssertEqual(verdict, .switchTo(pid: 1, cgWindowID: 11, windowID: WindowID(rawValue: "a")))
     }
 
-    /// 没有可交接的在屏窗口 → none（兜底路径由调用方决定）。
+    /// 인계할 화면 위 창이 없으면 none 반환. 대체 경로는 호출자가 결정.
     func testNoCandidateYieldsNone() {
         let b1 = record("b1", pid: 2, wid: 21, status: .active)
         let hidden = record("h", pid: 1, wid: 11, status: .hidden)

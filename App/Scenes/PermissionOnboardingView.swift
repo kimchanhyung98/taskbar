@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 窗口的根视图。滚动条平时不出现——窗口高度由内容自然高度决定，
-/// 只有在被屏幕高度截断时才真的需要滚。
+/// 콘텐츠 높이로 창을 구성하고 화면 높이가 부족한 경우에만 스크롤 허용.
 struct PermissionOnboardingWindowContent: View {
     @ObservedObject var coordinator: PermissionRecoveryCoordinator
 
@@ -15,10 +14,10 @@ struct PermissionOnboardingWindowContent: View {
 }
 
 struct PermissionOnboardingView: View {
-    /// 视图只观察这一个源。
+    /// 권한 안내의 단일 상태 공급자.
     @ObservedObject var coordinator: PermissionRecoveryCoordinator
 
-    /// 内容宽度固定：窗口高度由 `fittingSize` 决定，宽度不能跟着文案长短抖。
+    /// 문구 길이에 따라 너비가 흔들리지 않도록 고정하고 fittingSize로 높이만 측정.
     static let contentWidth: CGFloat = 520
 
     private var presentation: PermissionPresentation {
@@ -81,7 +80,7 @@ struct PermissionOnboardingView: View {
         )
     }
 
-    // MARK: - 文案
+    // MARK: - 권한 안내 문구
 
     private var symbolName: String {
         switch presentation {
@@ -168,8 +167,9 @@ struct PermissionOnboardingView: View {
         return String(localized: "System Preferences > Security & Privacy > Privacy > Accessibility")
     }
 
-    // MARK: - 按钮
+    // MARK: - 권한 안내 버튼 동작
 
+    /// 권한 대기·복구·재시작 단계에 맞는 동작만 제공.
     @ViewBuilder
     private var actions: some View {
         switch presentation {

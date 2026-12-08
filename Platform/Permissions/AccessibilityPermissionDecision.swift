@@ -1,21 +1,15 @@
 import Foundation
 
-// MARK: - 安装位置
+// MARK: - 앱 실행 위치 판정
 
-/// 当前这份应用副本所在的位置。
-///
-/// macOS 的辅助功能授权绑在**具体的应用副本**上。跑在只读卷（挂载的磁盘映像）或
-/// App Translocation 临时路径上的副本，用户就算在系统设置里打了勾也永远不会生效——
-/// 授权记录指向的是一份卸载/退出就消失的副本。所以这两种位置要先请用户搬家，
-/// 而且**绝不能**向 TCC 发起注册请求，免得在系统里留下一条指向临时副本的死记录。
+/// 실행 중인 앱 사본의 위치 분류. 읽기 전용 볼륨과 App Translocation은 사본이 사라질 수 있어 권한 등록 차단.
 enum AppInstallLocation: String, Equatable {
     case applications
     case readOnlyVolume
     case appTranslocation
     case other
 
-    /// - Parameter isReadOnlyVolume: 返回 `nil` 表示读不到卷信息（卷刚被卸载之类）。
-    ///   这时一律按可写处理——宁可漏拦，也不要把位置正常的用户锁死在搬家页上。
+    /// 볼륨 정보를 조회할 수 없으면 이동을 강제하지 않도록 쓰기 가능 위치로 취급.
     init(bundleURL: URL, isReadOnlyVolume: (URL) -> Bool?) {
         let url = bundleURL.standardizedFileURL
         let path = url.path
@@ -38,10 +32,10 @@ enum AppInstallLocation: String, Equatable {
         return false
     }
 
-    /// 临时位置绝不允许向 TCC 注册。
+    /// 임시 사본은 TCC에 등록하지 않음.
     var allowsAccessibilityPrompt: Bool { !isTransient }
 
-    /// 临时副本只当一次性引导壳：不接管其他实例、不注册全局热键、不请求权限。
+    /// 임시 사본은 이동 안내만 표시. 기존 인스턴스 인계·전역 단축키·권한 요청 생략.
     var isTransient: Bool {
         switch self {
         case .readOnlyVolume, .appTranslocation:
@@ -52,13 +46,9 @@ enum AppInstallLocation: String, Equatable {
     }
 }
 
-// MARK: - 引导步骤
+// MARK: - 권한 안내 상태
 
-/// 引导页当前该显示哪一步。
-///
-/// ⚠️ `.stalled` 只表示「等了很久还没拿到权限，该给排障建议了」，**不是**
-/// 「系统里的旧授权记录已经失效」的判定——TCC 数据库读不到，我们既无法证明
-/// 用户到底有没有打开开关，也无法证明旧记录失配。基于它的文案必须一律是条件式的。
+/// 설치 위치와 대기 시간으로 권한 안내 단계 선택. stalled는 일정 시간 미승인 상태이며 기존 TCC 기록의 유효성을 단정할 근거가 아님.
 enum PermissionOnboardingState: Equatable {
     case moveToApplications(AppInstallLocation)
     case waiting
@@ -66,13 +56,14 @@ enum PermissionOnboardingState: Equatable {
     case granted
 
     static func initial(installLocation: AppInstallLocation, isTrusted: Bool) -> Self {
-        // 位置判定优先于受信判定：临时副本即使当前受信，那份授权也会随副本消失。
+        // 임시 사본은 이미 신뢰된 상태여도 설치 위치 안내를 먼저 표시.
         guard installLocation.allowsAccessibilityPrompt else {
             return .moveToApplications(installLocation)
         }
         return isTrusted ? .granted : .waiting
     }
 
+    /// 이동 안내는 현재 사본에서 유지. 안정된 위치에서만 신뢰 상태와 대기 시간에 따라 갱신.
     func updated(isTrusted: Bool, elapsed: TimeInterval, stallAfter: TimeInterval) -> Self {
         if case .moveToApplications = self { return self }
         if isTrusted { return .granted }
@@ -80,26 +71,21 @@ enum PermissionOnboardingState: Equatable {
     }
 }
 
-// MARK: - 运行期丢失防抖
+// MARK: - 실행 중 권한 상실 감지
 
-/// 运行期权限丢失的防抖判定。
-///
-/// 它只决定**用户可见的停运时机**（收起任务条、弹恢复引导）。
-/// 最大化避让的快照保护**不靠它**：有会话/待还原状态时那边仍每 0.2s 轮询一次，
-/// 这里 5s 一次，中间的空窗由 `WindowLiftAvoidanceController` 在 `poll()` 里自检兜住。
+/// 실행 중 권한 상실을 확인해 사용자에게 복구 안내를 표시할 시점 판단.
+/// 창 조정 세션의 스냅샷은 별도 0.2초 검사로 보호하고 권한 감시는 5초 주기로 판정.
 struct PermissionLossDetector: Equatable {
     enum Verdict: Equatable {
-        /// 权限正常。
+        /// 권한이 확인되어 정상 상태 유지.
         case stable
-        /// 读到一次 false。用户无感，但要立刻冻结窗口快照。
+        /// 첫 미승인 표본에서는 화면을 유지하고 창 스냅샷만 동결.
         case uncertain
-        /// 确认丢失：连续读到 false，且已经持续够久。
+        /// 미승인이 연속으로 관찰되고 최소 지속 시간을 충족한 상태.
         case lost
     }
 
-    /// 判定丢失需要的最短持续时间。等于看门狗的一个轮询周期——
-    /// 光看「连续两次」不够：定时器 tick 和 `applicationDidBecomeActive`
-    /// 可能在几十毫秒内连着来两次，那不足以证明权限真的没了。
+    /// 타이머와 앱 활성화 이벤트가 연달아 들어와도 권한 상실을 확정하지 않도록 최소 5초 간격 적용.
     static let minimumSustained: TimeInterval = 5
 
     private var firstFalseAt: TimeInterval?
@@ -107,7 +93,7 @@ struct PermissionLossDetector: Equatable {
 
     init() {}
 
-    /// - Parameter at: **单调**时钟（`ProcessInfo.processInfo.systemUptime`），不是墙钟。
+    /// 시스템 가동 시간으로 미승인 지속 시간을 측정. 정상 표본이 들어오면 누적 상태 초기화.
     mutating func record(trusted: Bool, at: TimeInterval) -> Verdict {
         guard !trusted else {
             firstFalseAt = nil
@@ -115,8 +101,7 @@ struct PermissionLossDetector: Equatable {
             return .stable
         }
 
-        // 锚点只在第一次 false 时落一次：乱序/提前到达的采样不许把它往回拨，
-        // 否则一串抖动的采样会把「已经持续了多久」无限重置。
+        // 지연·역순 표본이 최초 미승인 기준점을 이동시키지 않도록 한 번만 기록.
         if firstFalseAt == nil { firstFalseAt = at }
         consecutiveFalse += 1
 
@@ -126,10 +111,9 @@ struct PermissionLossDetector: Equatable {
     }
 }
 
-// MARK: - 系统设置入口
+// MARK: - 손쉬운 사용 설정 링크
 
 enum AccessibilitySettingsLink {
-    /// 「隐私与安全性 → 辅助功能」深链。`AppDelegate` 和状态菜单共用这一处，
-    /// 别再各自抄一份字符串。
+    /// 앱 시작 경로와 상태 메뉴에서 공유하는 개인정보 보호 및 보안의 손쉬운 사용 설정 링크.
     static let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
 }

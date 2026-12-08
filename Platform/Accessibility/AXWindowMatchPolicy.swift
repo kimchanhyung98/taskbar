@@ -7,6 +7,7 @@ struct AXWindowMatchPolicy {
         let bounds: CGRect?
     }
 
+    /// 알려진 제목·프레임을 모두 만족하는 후보에 점수 부여. 부분 제목 일치는 정확한 일치보다 후순위.
     static func matchScore(
         targetTitle: String?,
         targetBounds: CGRect?,
@@ -43,6 +44,7 @@ struct AXWindowMatchPolicy {
         return score
     }
 
+    /// 최저 점수가 동률이면 잘못된 창을 조작하지 않도록 선택 보류.
     static func uniqueBestMatchIndex(
         targetTitle: String?,
         targetBounds: CGRect?,

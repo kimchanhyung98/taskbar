@@ -2,27 +2,20 @@ import AppKit
 import Carbon
 import OSLog
 
-/// The one place that opens a new Finder window when Finder has none — shared by the taskbar's
-/// persistent Finder chip (`PlatformActionExecutor.executeAppFallback`) and the drawer's Finder icon
-/// (`LauncherChip.performDefaultTap`). The window goes where Finder's own "New Finder windows show"
-/// setting points, as when clicking Finder in the system Dock:
-/// 1. Where `FinderReopenEventGate` allows, send Finder the reopen event (`aevt/rapp`); Finder picks
-///    the location itself for every option. Only a reported error falls through to step 2.
-/// 2. Otherwise open the folder the setting names (`FinderNewWindowTarget`), else the home folder.
-///
-/// `NSWorkspace.openApplication` is no substitute for step 1: on a windowless Finder it only activates.
-/// Blocks for up to `launchTimeout` + 2 × `reopenTimeout`; never call it on the main thread.
+/// 작업 카드와 고정 아이콘에서 창 없는 Finder를 열 때 Finder의 새 창 위치 설정 적용.
+/// 지원 버전에서는 재열기(aevt/rapp)를 먼저 요청. 실패 시 설정의 폴더 또는 홈 폴더 열기.
+/// Finder 시작과 최대 두 번의 이벤트 응답을 기다리므로 메인 스레드에서 호출 금지.
 enum FinderNewWindowOpener {
     private static let logger = Logger(subsystem: TaskbarIdentity.bundleID, category: "FinderNewWindow")
     private static let finderBundleID = "com.apple.finder"
     private static let reopenTimeout: TimeInterval = 3
     private static let launchTimeout: TimeInterval = 5
     private static let procNotFound = -600
-    /// `kAEDoNotPromptForUserConsent`. The reopen event needs no Automation consent (measured), but a
-    /// click must never raise a consent dialog if some macOS version starts asking — it falls back instead.
+    /// 자동화 동의 창을 띄우지 않는 kAEDoNotPromptForUserConsent 플래그.
     private static let noConsentPrompt: UInt = 0x0002_0000
     private static let directoryProbe = BoundedDirectoryProbe(timeout: 0.5)
 
+    /// 재열기 지원 여부와 Finder 응답에 따라 새 창 요청 방법 선택.
     static func openNewWindow() {
         dispatchPrecondition(condition: .notOnQueue(.main))
         let reopenEnabled = FinderReopenEventGate.isEnabled(
@@ -40,14 +33,13 @@ enum FinderNewWindowOpener {
             logger.info(
                 "访达新窗口 重新打开事件 结果=\(String(describing: outcome), privacy: .public) 先启动访达=\(launched) 耗时ms=\(Int(Date().timeIntervalSince(startedAt) * 1000))"
             )
+            // 시간 초과 뒤에도 Finder가 이벤트를 처리할 수 있어 명시적 실패일 때만 폴더 열기로 전환.
             guard case .failed = outcome else { return }
         }
         openFromPreference()
     }
 
-    /// Finder can be quit (the chip's own menu offers Quit), and the reopen event does not launch it
-    /// (`-600`). Launched this way Finder comes up with no window and then takes the event like a
-    /// running Finder, as with the Dock; falling straight back would lose non-folder settings.
+    /// 종료된 Finder는 재열기 이벤트로 시작되지 않으므로 -600일 때 먼저 실행한 뒤 재전송.
     private static func launchFinder() -> Bool {
         guard let finderURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: finderBundleID) else {
             return false
@@ -67,6 +59,7 @@ enum FinderNewWindowOpener {
         var succeeded = false
     }
 
+    /// Finder 번들을 대상으로 응답을 기다리되 사용자 입력과 동의 요청은 차단.
     private static func sendReopenEvent() -> FinderReopenOutcome {
         if let finder = NSRunningApplication.runningApplications(withBundleIdentifier: finderBundleID).first {
             finder.unhide()
@@ -91,6 +84,7 @@ enum FinderNewWindowOpener {
         }
     }
 
+    /// 재열기를 쓸 수 없으면 Finder의 설정 경로를 검사하고 접근 가능한 폴더만 열기.
     private static func openFromPreference() {
         let domain = finderBundleID as CFString
         CFPreferencesAppSynchronize(domain)
@@ -114,8 +108,7 @@ enum FinderNewWindowOpener {
         }
     }
 
-    /// Hands the folder to Finder explicitly, as `FinderTrashClient.openTrash` does; the default
-    /// configuration activates Finder, like the plain `NSWorkspace.open` this replaced.
+    /// Finder에 폴더를 지정해 전달. 명시한 폴더 열기에 실패하면 홈 폴더로 한 번 재시도.
     private static func open(_ url: URL, fallback: URL?) {
         guard let finderURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: finderBundleID) else {
             NSWorkspace.shared.open(url)

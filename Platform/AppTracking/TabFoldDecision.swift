@@ -1,27 +1,15 @@
 import CoreGraphics
 import Foundation
 
-/// Pass B「最小化折叠」的纯决策层：一个未被认领、AX 报最小化的合格窗口，到底是某个已落座
-/// 物理窗口的后台标签（→ 折叠、不另建座位），还是真正独立的窗口（→ 新建座位）？
-///
-/// 背景：最小化一个多标签窗口时，Ghostty 会把该窗口的所有标签一下子暴露成 AX 窗口，全报
-/// min=true。后台标签是 order-out 窗口，收不到 moved/resized 通知——窗口被移动/缩放过之后，
-/// 它们的 AX 坐标和尺寸都停留在过时值，纯几何匹配会失效（一个标签裂一张卡）。
-///
-/// 判定四级，从强到弱：
-/// 1. **成员关系**：候选 cgID 曾是某已放置座位的 activeCgID（标签创建即成为活跃标签 ⇒ 每个
-///    后台标签都进过所属座位的历史）。与几何、min 标志完全无关——同时豁免「移动/缩放后
-///    AX 几何过时」和「min 滞后竞态」两类折叠失效。注意历史是**会话态**（dock 重启清零）。
-/// 2. **影子标签池**：候选 cgID 上一轮対账时「在 CG 全列表、却不在 AXWindows」——这是
-///    order-out 后台标签的签名。(Not unique: a window on another Space also leaves AXWindows
-///    while staying in CG — seated ids are kept out of the pool for that reason.) 池子每轮从活信号重建，**天然免疫 dock 重启**，是成员历史清零后的重启安全层。
-///    仅当已有落座座位时生效：零座位时不折（真最小化窗口组的代表标签必须能建座位）。
-/// 3. **frame 精确匹配**：后台标签与所属窗口逐像素同 frame（窗口没动过时成立）。
-/// 4. **尺寸兜底**：同宽高 ±3 + 屏幕外 + 对应座位已标最小化（窗口移动过、但没缩放过时成立）。
-/// 四级全失败 → 新建座位（对 min=true 候选这是潜在分裂点，调用方打诊断日志）。
+/// 최소화 후보가 기존 창의 숨은 탭인지 별도 창인지 판단하는 두 번째 배치 단계.
+/// Ghostty처럼 최소화 때 모든 탭을 AX 창으로 노출하는 앱은 숨은 탭의 위치·크기가 오래될 수 있음.
+/// 후보가 최소화된 경우 세션 내 과거 탭 소속, 숨은 탭 풀, 같은 프레임, 3pt 미만 크기 차이 순으로 확인.
+/// 탭 소속은 Taskbar 재시작 시 초기화되며 숨은 탭 풀은 매 차례 CG에만 남은 ID로 다시 구성.
+/// 다른 Space의 실제 창을 잘못 접지 않도록 이미 배치한 ID는 탭 풀에서 제외하고 슬롯이 없으면 접지 않음.
+/// 어느 근거도 없으면 새 슬롯을 만들고 호출자가 분리 가능성을 진단 로그로 기록.
 enum TabFoldDecision {
 
-    /// 本轮对账已放置座位的折叠视角摘要。`activeCgID` 仅作回写索引（成员学习），不是身份。
+    /// 현재 차례에 배치한 슬롯의 요약. activeCgID는 소속 기록을 갱신할 인덱스이며 영구 식별자는 아님.
     struct PlacedSeat {
         let activeCgID: CGWindowID
         let bounds: CGRect?
@@ -30,19 +18,20 @@ enum TabFoldDecision {
     }
 
     enum Reason: String {
-        case membership  // 曾是该座位的活跃标签
-        case shadowPool  // 上一轮在 CG 却不在 AX（order-out 后台标签签名）
-        case exactFrame  // frame 逐像素匹配
-        case sameSize  // 同尺寸 + 屏幕外兜底
+        case membership  // 이전에 해당 슬롯의 활성 탭이었던 ID.
+        case shadowPool  // 직전 CG 목록에는 있고 AX에는 없었던 숨은 탭 후보.
+        case exactFrame  // 프레임 일치.
+        case sameSize  // 화면 밖에서 크기로 확인하는 보조 조건.
     }
 
     enum Verdict: Equatable {
-        /// 折叠进已有座位，不另建。`ownerActiveCgID` 非 nil = 归属唯一确定，调用方可把候选
-        /// cgID 记入该座位历史（成员学习：下次折叠不再依赖几何）；nil = 归属歧义，只折叠不学习。
+        /// 새 슬롯 없이 접기. 소속이 유일할 때만 소유 ID를 반환해 다음 판정에 쓸 탭 이력 갱신 허용.
+        /// nil은 소속이 모호하므로 접기만 하고 이력에는 추가하지 않는 상태.
         case fold(ownerActiveCgID: CGWindowID?, reason: Reason)
         case newSeat
     }
 
+    /// 최소화 후보에 강한 소속 근거부터 적용하고 소유 슬롯이 모호하면 이력 학습 생략.
     static func verdict(
         candidateCgID: CGWindowID,
         candidateBounds: CGRect?,
@@ -52,30 +41,28 @@ enum TabFoldDecision {
         placedSeats: [PlacedSeat],
         frameKey: (CGRect?) -> String?
     ) -> Verdict {
-        // 非 min 的未认领窗口是合法新窗口（含"两个独立窗口重叠"和"拽出标签变可见"场景），
-        // 照常新建座位——影子池对 min=false 候选一律不生效。
+        // 겹친 독립 창이나 분리한 탭은 실제 새 창일 수 있으므로 최소화되지 않은 후보는 접지 않음.
         guard candidateIsMinimized else { return .newSeat }
 
-        // 1. 成员关系
+        // 과거 탭 소속이 있으면 오래된 위치·크기에 의존하지 않고 판정.
         let owners = placedSeats.filter { $0.formerCgIDs.contains(candidateCgID) }
         if owners.count == 1 { return .fold(ownerActiveCgID: owners[0].activeCgID, reason: .membership) }
         if owners.count > 1 { return .fold(ownerActiveCgID: nil, reason: .membership) }
 
-        // 2. 影子标签池：唯一座位 → 归属 + 学习；多座位 → 只折叠不学习（宁可少学不误记）。
-        // 零座位不折——否则真最小化窗口组连一张卡都建不出来。
+        // 기존 슬롯이 하나일 때만 숨은 탭의 소속 확정. 슬롯이 없으면 대표 카드를 만들 수 있도록 통과.
         if candidateIsKnownShadow, !placedSeats.isEmpty {
             if placedSeats.count == 1 { return .fold(ownerActiveCgID: placedSeats[0].activeCgID, reason: .shadowPool) }
             return .fold(ownerActiveCgID: nil, reason: .shadowPool)
         }
 
-        // 3. frame 精确匹配
+        // 위치·크기가 유지된 탭은 정규화한 프레임 일치로 확인.
         if let key = frameKey(candidateBounds) {
             let matches = placedSeats.filter { frameKey($0.bounds) == key }
             if matches.count == 1 { return .fold(ownerActiveCgID: matches[0].activeCgID, reason: .exactFrame) }
             if matches.count > 1 { return .fold(ownerActiveCgID: nil, reason: .exactFrame) }
         }
 
-        // 4. 尺寸兜底：屏幕外（非活跃标签）+ 与某已放置的最小化座位宽高相同
+        // 화면 밖 후보는 최소화된 슬롯과 너비·높이 차이가 각각 3pt 미만일 때만 크기로 접기.
         if candidateIsOnScreen == false, let sb = candidateBounds {
             let matches = placedSeats.filter { seat in
                 guard seat.isMinimized, let pb = seat.bounds else { return false }
@@ -89,20 +76,13 @@ enum TabFoldDecision {
     }
 }
 
-/// Pass A「并入标签」的纯决策层：一个已落座、**未最小化、app 未隐藏**的座位，其 activeCgID 这轮
-/// 离开了 AX 却仍在 CG 且没有 destroy tombstone——它是被合并进了另一扇窗（「合并所有窗口」/ 把标签
-/// 拖进别的窗的标签栏），还是只是一次 AX 漏读？
-///
-/// 原生标签 = N 个真实 NSWindow；合并后原窗成为 order-out 后台标签：离开 AX、仍在 CG、`onscreen=false`，
-/// 且 CG bounds 被系统改成了所属窗口的 frame。原来这条路无条件保座位（「AX 缺席不能证明关窗」），于是
-/// 一扇窗两张卡；接着同 frame 有两个老座位，切标签的顶替规则拒绝接手，每切一次再裂一张（2026-09-12 实测）。
-///
-/// 释放条件（全满足）：候选在 CG 里 **不在屏上**（真可见窗口漏读时 CG 说 onscreen=true，不释放）；
-/// 候选的 **CG bounds**（不是座位里过时的 AX 帧）与至少一个 **AX 在场且 min=false** 的兄弟座位逐像素同
-/// frame。归属唯一时回传 owner，调用方把候选记入其历史（下次最小化爆发按成员秒折）。
+/// 최소화·앱 숨김이 아닌 기존 슬롯이 다른 창의 탭으로 합쳐졌는지 판단하는 첫 배치 단계.
+/// 호출자는 AX에서 빠졌으나 CG에는 남고 파괴 근거가 없는 후보만 전달.
+/// 화면 밖 후보의 프레임이 AX에서 확인한 비최소화 형제 슬롯과 같을 때만 해제해 탭 병합 후 카드 중복 방지.
+/// 최신 CG 프레임을 우선하며 없으면 기존 슬롯 프레임 사용. 소유 슬롯이 유일할 때만 탭 이력 갱신 허용.
 enum TabMergeDecision {
 
-    /// 本轮 AX 在场（activeCgID 仍在 eligible 里）的兄弟座位摘要；`bounds` 取本轮 AX 快照的帧。
+    /// 이번 AX 합격 목록에 남아 있는 형제 슬롯. 프레임도 이번 AX 스냅샷 값 사용.
     struct AXPresentSeat {
         let activeCgID: CGWindowID
         let bounds: CGRect?
@@ -110,11 +90,12 @@ enum TabMergeDecision {
     }
 
     enum Verdict: Equatable {
-        /// 并入了标签 → 释放座位。`ownerActiveCgID` 非 nil = 归属唯一，调用方做成员学习。
+        /// 다른 창의 탭으로 합쳐져 슬롯 해제. 소유 ID가 있으면 호출자가 탭 이력 갱신 가능.
         case release(ownerActiveCgID: CGWindowID?)
         case retain
     }
 
+    /// 실제로 화면 위에 있는 후보는 유지하고 비최소화 형제의 프레임과 일치한 후보만 해제.
     static func verdict(
         candidateIsOnScreen: Bool,
         candidateCGBounds: CGRect?,
@@ -131,19 +112,10 @@ enum TabMergeDecision {
     }
 }
 
-/// 幽灵座位自愈的纯决策层。
-///
-/// 幽灵座位 = 折叠判定失手时从 min=true 爆发候选里裂出来的多余座位（典型：dock 启动时窗口
-/// 已最小化，seed 无历史无影子池可用）。它标着 min=true，被「最小化不释放座位」的保留规则
-/// 永久扣住——还原窗口后它的 cgID 只是离开 AX、仍在 CG，卡就一直裂着。
-///
-/// 自愈判定五门槛（全满足才释放，宁可不愈不误删）：
-/// - `everSeenVisible == false`：该座位的 activeCgID 在本会话从未以 min=false 出现在 AX 里。
-///   真窗口几乎必然可见过；这门槛保护 Safari 式「一最小化就整个离开 AX」的真窗口。
-/// - AX 连续缺席 ≥ threshold：不是一两轮漏读。
-/// - cgID 仍在 CG：不在就是真关闭，走既有删除路径，轮不到自愈。
-/// - 本轮 AX 读到了该 app 的窗口：app 挂死/AX 读失败时按兵不动。
-/// - 同 pid 至少一个座位当前在 AX 里：孤座位永不自愈（防误删 app 仅有的卡）。
+/// 초기 최소화 탭을 별도 창으로 오인해 만든 불필요한 슬롯의 보수적 정리 판정.
+/// 다섯 조건을 모두 만족해야 해제: 세션 내 표시 이력 없음, AX 연속 부재가 기한 이상, CG에는 여전히 존재,
+/// 이번 AX 조회에서 앱 창 확인, 같은 PID의 형제 슬롯이 최소 하나 AX에 존재.
+/// 표시 이력과 형제 조건으로 Safari처럼 최소화 시 AX에서 빠지는 실제 창과 앱의 유일한 카드 보호.
 enum PhantomSeatDecision {
     enum HoldReason: String, Codable, Hashable {
         case everSeenVisible
@@ -158,6 +130,7 @@ enum PhantomSeatDecision {
         let holdReasons: Set<HoldReason>
     }
 
+    /// 해제를 막는 모든 근거를 함께 반환해 실제 정리 여부와 진단 설명을 일치시킴.
     static func evaluate(
         everSeenVisible: Bool,
         axAbsentFor: TimeInterval,

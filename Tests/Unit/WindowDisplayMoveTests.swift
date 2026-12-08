@@ -13,23 +13,23 @@ final class WindowDisplayMoveTests: XCTestCase {
         visibleCGFrame: CGRect(x: 1000, y: -175, width: 2000, height: 1175)
     )
 
-    /// 成败看归属屏：AppKit 修正了几 pt 仍算到了；落回来源屏才算没到。
+    /// AppKit이 위치를 조금 보정해도 목적 화면에 속하면 성공. 원래 화면으로 돌아온 경우 실패.
     func testLandedOnTargetJudgesByDisplayNotByPixels() {
         let table = WindowDisplayAttribution.Table(displays: [a, b], primaryUUID: "A")
-        let nudged = CGRect(x: 1106, y: -70, width: 400, height: 300)  // 比请求帧偏了 6/5 pt
+        let nudged = CGRect(x: 1106, y: -70, width: 400, height: 300)  // 요청 프레임에서 가로 6pt, 세로 5pt 보정.
         XCTAssertTrue(WindowDisplayMove.landedOnTarget(actual: nudged, target: "B", table: table))
         let stayed = CGRect(x: 100, y: 125, width: 400, height: 300)
         XCTAssertFalse(WindowDisplayMove.landedOnTarget(actual: stayed, target: "B", table: table))
     }
 
     func testKeepsOffsetFromSourceVisibleOrigin() {
-        let window = CGRect(x: 100, y: 125, width: 400, height: 300)  // 相对 A 可用区偏移 (100, 100)
+        let window = CGRect(x: 100, y: 125, width: 400, height: 300)  // A의 사용 가능 영역에서 (100, 100)만큼 이동한 위치.
         let moved = WindowDisplayMove.targetFrame(window: window, from: a, to: b)
         XCTAssertEqual(moved, CGRect(x: 1100, y: -75, width: 400, height: 300))
     }
 
     func testClampsIntoTargetVisibleArea() {
-        let window = CGRect(x: 1900, y: 800, width: 400, height: 300)  // 在 B 的右下角外
+        let window = CGRect(x: 1900, y: 800, width: 400, height: 300)  // B의 오른쪽 아래 경계 밖에 위치.
         let moved = WindowDisplayMove.targetFrame(window: window, from: b, to: a)
         XCTAssertEqual(moved, CGRect(x: 600, y: 500, width: 400, height: 300))
         XCTAssertTrue(a.visibleCGFrame.contains(moved))

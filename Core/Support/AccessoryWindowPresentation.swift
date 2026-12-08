@@ -1,6 +1,7 @@
 import CoreGraphics
 
 enum AccessoryWindowPresentation {
+    /// 처음에는 선호 화면 가운데에 배치하고, 이후에는 제목 막대 접근과 창 크기를 점검.
     static func repairedFrame(
         windowFrame: CGRect,
         titlebarHeight: CGFloat,
@@ -30,6 +31,7 @@ enum AccessoryWindowPresentation {
             width: windowFrame.width,
             height: max(1, titlebarHeight)
         )
+        // 제목 막대를 실제로 잡을 폭이 있고 필요한 높이(최대 16pt)가 보이면 기존 위치 유지.
         let minimumReachableHeight = min(max(1, titlebarHeight), 16)
         let titlebarReachable = visibleFrames.contains {
             let overlap = titlebar.intersection($0)
@@ -42,6 +44,7 @@ enum AccessoryWindowPresentation {
         return clampedFrame(origin: windowFrame.origin, size: size, in: target)
     }
 
+    /// 첫 표시의 명시적 선호 화면, 최대 겹침 면적, 선호 화면, 첫 화면 순으로 선택.
     private static func targetFrame(
         windowFrame: CGRect,
         visibleFrames: [CGRect],
@@ -63,6 +66,7 @@ enum AccessoryWindowPresentation {
         return visibleFrames[0]
     }
 
+    /// 두 화면 영역이 만나지 않으면 겹침 면적은 0.
     private static func intersectionArea(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
         let intersection = lhs.intersection(rhs)
         guard !intersection.isNull else { return 0 }
@@ -78,6 +82,7 @@ enum AccessoryWindowPresentation {
         )
     }
 
+    /// 창 전체를 대상 표시 영역 안에 넣으며 원래 위치에서 필요한 만큼만 이동.
     private static func clampedFrame(origin: CGPoint, size: CGSize, in bounds: CGRect) -> CGRect {
         CGRect(
             x: min(max(origin.x, bounds.minX), bounds.maxX - size.width),

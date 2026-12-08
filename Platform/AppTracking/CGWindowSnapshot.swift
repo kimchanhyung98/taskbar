@@ -4,20 +4,18 @@ import Foundation
 struct AppTrackerCGWindowSnapshot: Equatable {
     let allWindowIDs: Set<CGWindowID>
     let onScreenWindowIDs: Set<CGWindowID>
-    /// 按属主 pid 分组的 layer-0 窗口 id（影子标签池用：CG(pid) − AX 暴露集 = order-out 后台标签）。
+    /// 소유 PID별 layer 0 창 ID. AX에 없는 CG 창의 배경 탭 후보 판별에 사용.
     let windowIDsByPID: [pid_t: Set<CGWindowID>]
-    /// AX inventory 没有透明度属性；按同轮 CG window id 补齐，供 admission 的 alpha=0 过滤使用。
+    /// AX 조회에 없는 투명도를 같은 CG 창 ID로 보완. alpha=0 등록 제외에 사용.
     let alphaByWindowID: [CGWindowID: Double]
-    /// layer-0 窗口的 `kCGWindowBounds`（Quartz 全局坐标）。多屏 ④ 的 5s tick 用它给**所有**座位
-    /// 重算「在哪块屏」——包括被跳读门控跳过、没有 AX 读的 pid。只做屏归属，不替代 AX 帧。
+    /// layer 0 창의 Quartz 전역 좌표. AX 조회를 생략한 PID도 5초마다 화면 귀속 확인.
+    /// 화면 귀속만 계산하며 AX 프레임은 대체하지 않음.
     let boundsByWindowID: [CGWindowID: CGRect]
-    /// Windows below the normal layer (`kCGWindowLayer < 0`): desktop widgets, wallpaper surfaces.
-    /// A veto-only set for admission — none of these ids appear in the layer-0 fields above.
-    /// Empty on a failed capture, so that round cannot veto anything.
+    /// 데스크톱 위젯·배경처럼 kCGWindowLayer < 0인 창의 등록 제외 집합.
+    /// layer 0 필드에는 포함하지 않으며 촬영 실패 시 빈 집합으로 유지.
     let belowNormalLayerWindowIDs: Set<CGWindowID>
-    /// CG 查询本身失败（返回 nil）。与「真的没有 layer-0 窗口」是两回事：任何拿本快照当
-    /// 「没变化」判据的门控（周期跳读、补扫门控）见此标志必须放弃跳过、走全量路径。
-    /// 既有消费方不读它，失败时的下游行为与从前逐位一致。
+    /// CG 조회 실패 여부. 실제로 layer 0 창이 없는 경우와 구분.
+    /// 주기 조회·보충 검색은 실패를 변화 없음으로 해석하지 않고 전체 경로 실행.
     let captureFailed: Bool
     let layerByWindowID: [CGWindowID: Int]
     let diagnosticOnScreenWindowIDs: Set<CGWindowID>
@@ -55,6 +53,7 @@ struct AppTrackerCGWindowSnapshot: Equatable {
         )
     }
 
+    /// CG 전체 창 목록을 촬영하고 실패와 실제 빈 목록을 구분.
     static func capture(includeDiagnosticDetails: Bool = false) -> AppTrackerCGWindowSnapshot {
         guard let windowInfo = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else {
             return .failed
@@ -62,6 +61,7 @@ struct AppTrackerCGWindowSnapshot: Equatable {
         return parse(windowInfo, includeDiagnosticDetails: includeDiagnosticDetails)
     }
 
+    /// 현재 화면에 보이는 layer 0 창 ID만 가벼운 재사용 탐색으로 조회.
     static func captureOnScreenWindowIDs() -> Set<CGWindowID>? {
         guard
             let windowInfo = CGWindowListCopyWindowInfo(
@@ -74,6 +74,7 @@ struct AppTrackerCGWindowSnapshot: Equatable {
         return layerZeroWindowIDs(in: windowInfo)
     }
 
+    /// CG 원시 사전을 추적용 layer 0 속성과 등록 제외·진단 집합으로 분리.
     static func parse(
         _ windowInfo: [[String: Any]],
         includeDiagnosticDetails: Bool = false
@@ -135,6 +136,7 @@ struct AppTrackerCGWindowSnapshot: Equatable {
         Set(windowInfo.compactMap(layerZeroWindowID(in:)))
     }
 
+    /// 정상 layer와 창 번호가 있는 항목만 추적 창 ID로 변환.
     private static func layerZeroWindowID(in info: [String: Any]) -> CGWindowID? {
         guard let layer = info[kCGWindowLayer as String] as? Int,
             layer == 0,
@@ -146,6 +148,7 @@ struct AppTrackerCGWindowSnapshot: Equatable {
     }
 }
 
+/// 이벤트 조회용 CG 목록과 탐침을 같은 회차의 결과로 보관. 주기 조회는 이 캐시를 거치지 않음.
 struct CGWindowSnapshotCache {
     struct Acquisition: Sendable {
         let snapshot: AppTrackerCGWindowSnapshot

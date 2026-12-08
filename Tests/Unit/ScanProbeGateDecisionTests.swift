@@ -1,7 +1,7 @@
 import CoreGraphics
 import XCTest
 
-/// 补扫探测门控判定矩阵：三个强制探测兜底、两个跳过判据、记忆失效的每条路径。
+/// 강제 탐색·생략 조건과 메모 무효화 경로 검증.
 final class ScanProbeGateDecisionTests: XCTestCase {
     private let identity = ScanAdmissionDecision.ProcessIdentity(
         pid: 4242,
@@ -32,7 +32,7 @@ final class ScanProbeGateDecisionTests: XCTestCase {
     }
 
     func testCaptureFailureAlwaysProbes() {
-        // CG 失败与空集不可区分（Docs/26 硬约束）：即便记忆完好也必须探测。
+        // CG 수집 실패와 빈 결과를 구분할 수 없으므로 유효한 메모가 있어도 탐색.
         XCTAssertEqual(
             ScanProbeGateDecision.verdict(input(captureFailed: true, cgWindowIDs: [], memo: conclusiveMemo())),
             .probe(.captureFailed)
@@ -54,7 +54,7 @@ final class ScanProbeGateDecisionTests: XCTestCase {
     }
 
     func testNoCGWindowsSkipsWithoutMemo() {
-        // CG 全表（含最小化/隐藏/其它 Space）里一个窗口都没有 → 没有可准入之物。
+        // 최소화·숨김·다른 Space를 포함한 CG 전체 목록이 비면 진입 후보 없음.
         XCTAssertEqual(
             ScanProbeGateDecision.verdict(input(cgWindowIDs: [], memo: nil)),
             .skipNoCGWindows
@@ -69,7 +69,7 @@ final class ScanProbeGateDecisionTests: XCTestCase {
     }
 
     func testIdentityChangeInvalidatesMemo() {
-        // pid 复用：代际不匹配的记忆必须作废。
+        // PID 재사용 시 시작 시간이 다른 메모 무효화.
         var stale = conclusiveMemo()
         stale.identity = ScanAdmissionDecision.ProcessIdentity(
             pid: 4242,
@@ -91,7 +91,7 @@ final class ScanProbeGateDecisionTests: XCTestCase {
     }
 
     func testInconclusiveMemoProbes() {
-        // 防御分支：记忆只该收 noEligible 结论，混进其它结论时宁可重探。
+        // 진입 후보 없음이 확정되지 않은 메모는 재탐색.
         var memo = conclusiveMemo()
         memo.verdictWasNoEligible = false
         XCTAssertEqual(

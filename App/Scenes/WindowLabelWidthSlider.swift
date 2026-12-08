@@ -19,6 +19,7 @@ struct WindowLabelWidthSlider: NSViewRepresentable {
         slider.isEnabled = context.environment.isEnabled
     }
 
+    /// 뷰 해체 전 편집 세션을 끝내고 설정 객체를 캡처한 클로저 해제.
     static func dismantleNSView(_ slider: WindowLabelWidthSliderView, coordinator: ()) {
         slider.finishEditing()
         slider.beginEditing = nil
@@ -48,6 +49,7 @@ final class WindowLabelWidthSliderView: NSSlider {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// 손잡이 드래그 동안만 편집 세션을 유지하고 마우스 추적 종료 시 확정.
     override func mouseDown(with event: NSEvent) {
         trackingMouse = true
         let point = convert(event.locationInWindow, from: nil)
@@ -61,6 +63,7 @@ final class WindowLabelWidthSliderView: NSSlider {
         super.mouseDown(with: event)
     }
 
+    /// 방향키는 1포인트씩 조정하고 다른 키는 NSSlider 기본 처리 사용.
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 123, 125: doubleValue -= 1
@@ -73,7 +76,7 @@ final class WindowLabelWidthSliderView: NSSlider {
     }
 
     @objc private func valueChanged() {
-        // A track click is a short commit; a subsequent drag holds a session until mouse-up.
+        // 트랙 클릭은 즉시 확정하고 이어진 드래그는 마우스 업까지 편집 세션 유지.
         if trackingMouse, sessionToken == nil, NSApp.currentEvent?.type == .leftMouseDragged {
             sessionToken = beginEditing?()
         }
@@ -82,6 +85,7 @@ final class WindowLabelWidthSliderView: NSSlider {
         change?(width, sessionToken)
     }
 
+    /// 활성 편집 토큰을 한 번만 종료하여 이전 세션의 후속 변경 차단.
     func finishEditing() {
         if let token = sessionToken { endEditing?(token) }
         sessionToken = nil
@@ -89,6 +93,7 @@ final class WindowLabelWidthSliderView: NSSlider {
 }
 
 private final class WindowLabelWidthSliderCell: NSSliderCell {
+    /// 기본 작업 너비 위치에 복원 기준 눈금 표시.
     override func drawBar(inside rect: NSRect, flipped: Bool) {
         super.drawBar(inside: rect, flipped: flipped)
         let fraction =

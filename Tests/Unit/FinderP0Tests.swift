@@ -1277,7 +1277,7 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    /// Widgetify's desktop widgets: `.regular`, empty title, AXStandardWindow, CG layer -20.
+    /// Widgetify 데스크톱 위젯: `.regular`, 빈 제목, AXStandardWindow, CG 레이어 -20 조합.
     func testAppTrackerEligibilityRejectsBelowNormalLayerWindowsForEveryApp() {
         let eligibility = AppTrackerWindowEligibility()
         func eligible(bundleID: String, title: String, below: Bool) -> Bool {
@@ -1666,8 +1666,7 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    // Finder reports every minimized window as AXDialog; only the min=true pair is admitted,
-    // and the frame / generic-title gates still apply to it.
+    // Finder의 최소화 창은 AXDialog로 보고됨. 최소화 상태와 함께 확인하고 프레임·일반 제목 필터도 적용.
     func testFinderTrackableAdmitsMinimizedDialogSubroleOnly() {
         let bounds = CGRect(x: 297, y: 611, width: 1227, height: 504)
 
@@ -1872,10 +1871,10 @@ final class FinderP0Tests: XCTestCase {
         XCTAssertEqual(items.map(\.sameAppCardCount), [1, 1])
     }
 
-    // MARK: - 原生标签组合并（2026-06-14）
+    // MARK: - macOS 창 탭 그룹
 
     func testStripItemsMergeNativeTabGroupWithIdenticalFrame() {
-        // 真机探路数据（2026-06-13 Ghostty pid 30201，两标签同 frame）
+        // Ghostty에서 두 탭이 같은 프레임을 공유한 사례.
         let frame = CGRect(x: 172, y: 87, width: 1191, height: 831)
         let tabA = WindowRecord(
             id: WindowID(rawValue: "cgw-240522"),
@@ -1905,22 +1904,19 @@ final class FinderP0Tests: XCTestCase {
         XCTAssertEqual(items.count, 1)
         let chip = items[0]
         XCTAssertEqual(Set(chip.memberWindowIDs), ["cgw-240522", "cgw-249469"])
-        // 单个标签组 → 图标-only（与单窗口一致），sameAppCardCount 按合并后的卡计数
+        // 같은 앱에 속한 카드는 탭 그룹을 합친 뒤에 집계.
         XCTAssertEqual(chip.sameAppCardCount, 1)
-        // SwiftUI 身份锚 = AppTracker 分配的稳定座位 token（不随 active cgID 切换 → 不抖）
+        // 활성 탭이 달라져도 SwiftUI에서는 같은 작업으로 식별.
         XCTAssertEqual(chip.id, "tabgrp-30201-s1")
-        // 动作落点 + 标题 = 聚焦（active）标签
+        // 동작과 제목은 현재 선택된 탭을 따름.
         XCTAssertEqual(chip.actionWindowID, "cgw-249469")
         XCTAssertEqual(chip.title, "程序坞-规划")
     }
 
     func testStripItemsBackgroundedTabGroupRepresentsVisibleTab() {
-        // 真机数据（2026-06-14）：原生标签组里，非当前标签在 AX 报告为 .minimized；
-        // 后台窗口（app 非前台）没有任何 .active member。representative 必须选「可见标签」
-        // （唯一 min=0 的那个），而不是 fallback 到最小 cgID 的 anchor——anchor 这里恰好
-        // 落在一个被最小化的后台标签上，旧逻辑会显示错误标题。
+        // 백그라운드 앱의 탭 그룹은 활성 표시가 없을 수 있음. 최소화되지 않은 탭을 대표로 선택해야 제목이 맞음.
         let frame = CGRect(x: 82, y: 107, width: 1191, height: 809)
-        let bgLow = WindowRecord(  // 最小 cgID = anchor，但它是后台（最小化）标签
+        let bgLow = WindowRecord(  // 최소 창 번호를 가진 탭은 현재 최소화 상태.
             id: WindowID(rawValue: "cgw-249469"),
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
@@ -1931,7 +1927,7 @@ final class FinderP0Tests: XCTestCase {
             cgWindowID: 249469,
             groupID: "tabgrp-30201-s1"
         )
-        let visible = WindowRecord(  // 唯一可见标签（min=0 → .inactive，因 app 非前台）
+        let visible = WindowRecord(  // 앱이 백그라운드여도 이 탭은 표시 상태.
             id: WindowID(rawValue: "cgw-254022"),
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
@@ -1958,15 +1954,15 @@ final class FinderP0Tests: XCTestCase {
 
         XCTAssertEqual(items.count, 1)
         let chip = items[0]
-        // 身份锚仍是稳定座位 token（稳定不抖）
+        // 탭 그룹의 안정적인 ID를 유지.
         XCTAssertEqual(chip.id, "tabgrp-30201-s1")
-        // 但标题/动作落点 = 可见标签，不是 anchor
+        // 제목과 입력 대상은 보이는 탭을 따름.
         XCTAssertEqual(chip.title, "发生的")
         XCTAssertEqual(chip.actionWindowID, "cgw-254022")
     }
 
     func testStripItemsDoNotMergeWhenFrameDiffers() {
-        // 同 app 两窗口、近似但不逐像素相同（Chrome 实测高度差 25px）→ 不合并
+        // 같은 앱에서 프레임 높이가 다른 두 창은 별도 작업으로 표시.
         let a = WindowRecord(
             id: WindowID(rawValue: "cgw-1"),
             appID: AppID(rawValue: "com.google.Chrome"),
@@ -1995,7 +1991,7 @@ final class FinderP0Tests: XCTestCase {
     }
 
     func testStripItemsDoNotMergeAcrossDifferentApps() {
-        // 同 frame 但不同 app（Illustrator/Photoshop 实测同 frame）→ pid+bundle 隔离
+        // 서로 다른 앱의 창은 프레임이 같더라도 독립된 작업으로 표시.
         let frame = CGRect(x: 0, y: 32, width: 2560, height: 1410)
         let ai = WindowRecord(
             id: WindowID(rawValue: "cgw-10"),
@@ -2023,9 +2019,7 @@ final class FinderP0Tests: XCTestCase {
         XCTAssertEqual(items.count, 2)
     }
 
-    /// 兄弟顶替即清（2026-08-22）：乐观 .active 落空、同 App 兄弟窗口已被快照证实 .active
-    /// → 该预测必须被清掉，否则残留满 4 秒会把下一次点击误规划成 minimize（macOS 26
-    /// SkyLight make-key 静默失效时的真实症状）。只清 .active 预测，且只认同 pid 的兄弟。
+    /// 같은 프로세스의 다른 창이 활성화됐을 때 남은 활성 예측을 해제해 다음 클릭이 최소화로 잘못 처리되는 현상을 방지.
     func testOptimisticActiveSupersededByActiveSibling() {
         let w1 = WindowID(rawValue: "cg-sibling-1")
         let w2 = WindowID(rawValue: "cg-sibling-2")
@@ -2064,43 +2058,42 @@ final class FinderP0Tests: XCTestCase {
             )
         }
 
-        // 同 pid 兄弟已 .active → 顶替成立
+        // 같은 프로세스의 다른 창이 활성 상태면 예측 해제.
         XCTAssertTrue(
             superseded(
                 predicted: .active,
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
             )
         )
-        // 兄弟 .active 但属于别的 pid → 不算顶替
+        // 다른 프로세스의 활성 창은 현재 예측에 영향을 주지 않음.
         XCTAssertFalse(
             superseded(
                 predicted: .active,
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 2, status: .active)])
             )
         )
-        // 没有任何兄弟 .active → 预测继续等兑现/超时
+        // 같은 앱에서 다른 활성 창이 확인되지 않으면 예측 유지.
         XCTAssertFalse(
             superseded(
                 predicted: .active,
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .inactive)])
             )
         )
-        // 预测不是 .active（minimize 类）→ 与兄弟状态无关，永不因顶替被清
+        // 최소화 예측은 다른 창의 활성 상태와 무관.
         XCTAssertFalse(
             superseded(
                 predicted: .minimized,
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active)])
             )
         )
-        // 自己 .active 不算「兄弟」——兑现路径由 optimisticConfirmed 负责
+        // 대상 창 자체의 활성화는 별도 확인 경로에서 처리.
         XCTAssertFalse(
             superseded(
                 predicted: .active,
                 snapshot: makeSnapshot([record(w1, pid: 1, status: .active)])
             )
         )
-        // 在飞折扣（2026-08-26）：兄弟快照 .active 但它自己有在飞的乐观 .minimized
-        //（用户刚收起它）→ 那是残影，不算顶替者
+        // 다른 창에 최소화 요청이 진행 중이면 이전 활성 스냅샷만으로 예측을 해제하지 않음.
         XCTAssertFalse(
             superseded(
                 predicted: .active,
@@ -2108,7 +2101,7 @@ final class FinderP0Tests: XCTestCase {
                 optimisticStates: [w2.rawValue: OptimisticWindowState(status: .minimized, createdAt: now)]
             )
         )
-        // 兄弟在飞的是乐观 .active（用户点了它）→ 快照 .active 可信，顶替照常成立
+        // 다른 창에 활성화 요청이 있으면 그 창의 활성 스냅샷을 신뢰.
         XCTAssertTrue(
             superseded(
                 predicted: .active,
@@ -2118,11 +2111,8 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    /// 还原宽限（2026-08-26）：还原出身的乐观 .active 在 1.5s 宽限内不被兄弟顶替清掉。
-    /// 访达实测：还原动画期 App 已前台、焦点仍挂可见兄弟，快照短暂证实兄弟 .active，
-    /// 预测 10–530ms 就被顶掉，之后 ~1s 内的收起点击全成了空 activate（「点了不收」）。
-    /// 让位条件：非还原出身 / 过宽限 / 兄弟自己也有乐观 .active（用户真点了兄弟卡）/
-    /// 杀开关关 —— 任一成立即回到 2026-08-22 顶替原语义。
+    /// 복원 애니메이션 중에는 같은 앱의 기존 창에 포커스가 잠시 남을 수 있음.
+    /// 1.5초 유예 중에는 다른 창의 활성화 요청이 있어야 복원 예측을 해제.
     func testRestoreOriginOptimisticActiveSurvivesTransientSiblingActive() {
         let w1 = WindowID(rawValue: "cg-restore-1")
         let w2 = WindowID(rawValue: "cg-restore-2")
@@ -2144,13 +2134,13 @@ final class FinderP0Tests: XCTestCase {
             )
         }
         let now = Date()
-        // 还原动画期的真实快照形态：刚还原的 w1 尚未兑现，兄弟 w2 被短暂证实 .active。
+        // 복원 중인 창이 아직 스냅샷에 반영되지 않은 상태.
         let handoffSnapshot = makeSnapshot([
             record(w1, pid: 1, status: .inactive), record(w2, pid: 1, status: .active),
         ])
         let restoreOrigin = OptimisticWindowState(status: .active, createdAt: now, focusHandoffGrace: true)
 
-        // 还原出身 + 宽限内 + 无兄弟在飞 → 豁免，预测存活
+        // 유예 중에는 복원 예측 유지.
         XCTAssertFalse(
             OptimisticWindowState.supersededByActiveSibling(
                 windowID: w1.rawValue,
@@ -2161,7 +2151,7 @@ final class FinderP0Tests: XCTestCase {
                 handoffGraceEnabled: true
             )
         )
-        // 非还原出身（普通激活）→ 顶替原语义照清
+        // 일반 활성화 예측에는 복원 유예를 적용하지 않음.
         XCTAssertTrue(
             OptimisticWindowState.supersededByActiveSibling(
                 windowID: w1.rawValue,
@@ -2172,7 +2162,7 @@ final class FinderP0Tests: XCTestCase {
                 handoffGraceEnabled: true
             )
         )
-        // 过宽限 → 照清
+        // 유예 시간이 지나면 다른 창의 활성 상태를 반영.
         XCTAssertTrue(
             OptimisticWindowState.supersededByActiveSibling(
                 windowID: w1.rawValue,
@@ -2183,7 +2173,7 @@ final class FinderP0Tests: XCTestCase {
                 handoffGraceEnabled: true
             )
         )
-        // 兄弟自己也持有乐观 .active（用户点了兄弟卡，焦点真被拿走）→ 照清
+        // 다른 창을 직접 활성화하면 그 요청을 우선.
         XCTAssertTrue(
             OptimisticWindowState.supersededByActiveSibling(
                 windowID: w1.rawValue,
@@ -2197,7 +2187,7 @@ final class FinderP0Tests: XCTestCase {
                 handoffGraceEnabled: true
             )
         )
-        // 杀开关关 → 照清
+        // 유예 설정을 끄면 기본 판정을 사용.
         XCTAssertTrue(
             OptimisticWindowState.supersededByActiveSibling(
                 windowID: w1.rawValue,
@@ -2208,7 +2198,7 @@ final class FinderP0Tests: XCTestCase {
                 handoffGraceEnabled: false
             )
         )
-        // 没有兄弟被证实 .active → 核心判定就不成立，与豁免无关
+        // 다른 활성 창이 없으면 유예 여부와 관계없이 예측 유지.
         XCTAssertFalse(
             OptimisticWindowState.supersededByActiveSibling(
                 windowID: w1.rawValue,
@@ -2223,9 +2213,7 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    /// 系统预测证伪（2026-08-26）：交接预测落在实际已收起的窗上时（快照滞后 + 动画期 CG
-    /// 在屏残留），快照 minimized/hidden 即矛盾 → 立即清除，唤醒点击回到 activate。
-    /// 用户自己「还原→再收起」的交替态（非系统预测的 .active + 快照 minimized）绝不能清。
+    /// 시스템의 포커스 인계 예측은 실제 창이 숨김 또는 최소화 상태면 해제. 사용자가 직접 요청한 복원은 유지.
     func testSystemPredictionFalsifiedOnlyClearsSystemPredictions() {
         let now = Date()
         let prediction = OptimisticWindowState(
@@ -2236,14 +2224,14 @@ final class FinderP0Tests: XCTestCase {
         )
         let userRestore = OptimisticWindowState(status: .active, createdAt: now, focusHandoffGrace: true)
 
-        // 系统预测 + 快照 minimized / hidden → 证伪
+        // 숨김 또는 최소화 스냅샷은 시스템의 활성 예측과 모순.
         XCTAssertTrue(OptimisticWindowState.systemPredictionFalsified(state: prediction, actual: .minimized))
         XCTAssertTrue(OptimisticWindowState.systemPredictionFalsified(state: prediction, actual: .hidden))
-        // 快照 inactive（还在等兑现）→ 不证伪
+        // 비활성 스냅샷은 인계 완료를 기다리는 중일 수 있음.
         XCTAssertFalse(OptimisticWindowState.systemPredictionFalsified(state: prediction, actual: .inactive))
-        // 用户还原出身（非系统预测）→ 交替态正常在飞，绝不清
+        // 사용자가 요청한 복원은 대기 중인 동작으로 유지.
         XCTAssertFalse(OptimisticWindowState.systemPredictionFalsified(state: userRestore, actual: .minimized))
-        // 非 .active 预测与证伪无关
+        // 활성화 이외의 예측에는 적용하지 않음.
         XCTAssertFalse(
             OptimisticWindowState.systemPredictionFalsified(
                 state: OptimisticWindowState(status: .minimized, createdAt: now, systemPredicted: true),
@@ -2252,9 +2240,7 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    /// 兄弟激活在飞（2026-08-25）：同 App 另一窗口的乐观 .active 尚未兑现 → toggle 的收起
-    /// 判定必须降级为 activate——来回快点两个可见窗口时，快照/乐观 active 都可能是焦点交接
-    /// 迟滞的残影，误收起是 Release 实测症状。宁可多余激活，绝不错误收起。
+    /// 같은 앱의 다른 창으로 포커스가 이동 중이면 이전 활성 상태만으로 최소화하지 않도록 다시 활성화.
     func testSiblingActivationInFlightDowngradesMinimizeToActivate() {
         let w1 = WindowID(rawValue: "cg-inflight-1")
         let w2 = WindowID(rawValue: "cg-inflight-2")
@@ -2362,9 +2348,7 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    /// 还原前预激活（2026-08-22 还原时序矩阵）：只有目标 App 除目标外全为最小化窗口时
-    /// 才允许「先切前台再还原」；任何非最小化兄弟（含 hidden——App 被激活会整体 unhide，
-    /// 同样有可提拔对象）都禁用。别的 App 的窗口不算兄弟。
+    /// 앱을 미리 활성화해도 다른 창이 앞으로 나오지 않도록 같은 앱의 나머지 창이 모두 최소화된 경우에만 허용.
     func testMinimizedRestorePreActivation() {
         let t1 = WindowID(rawValue: "cg-restore-1")
         let t2 = WindowID(rawValue: "cg-restore-2")
@@ -2387,21 +2371,21 @@ final class FinderP0Tests: XCTestCase {
         }
         let target = record(t1, pid: 1, status: .minimized)
 
-        // 没有任何兄弟 → 可预激活
+        // 다른 창이 없으면 미리 활성화 가능.
         XCTAssertTrue(
             MinimizedRestorePreActivation.canPreActivate(
                 snapshot: makeSnapshot([target]),
                 target: target
             )
         )
-        // 兄弟也是最小化 → 可预激活
+        // 다른 창이 모두 최소화된 경우 미리 활성화 가능.
         XCTAssertTrue(
             MinimizedRestorePreActivation.canPreActivate(
                 snapshot: makeSnapshot([target, record(t2, pid: 1, status: .minimized)]),
                 target: target
             )
         )
-        // 兄弟可见（inactive / active）→ 禁用
+        // 같은 앱의 다른 창이 보이면 미리 활성화하지 않음.
         XCTAssertFalse(
             MinimizedRestorePreActivation.canPreActivate(
                 snapshot: makeSnapshot([target, record(t2, pid: 1, status: .inactive)]),
@@ -2414,14 +2398,14 @@ final class FinderP0Tests: XCTestCase {
                 target: target
             )
         )
-        // 兄弟 hidden → 保守禁用
+        // 앱 활성화는 숨긴 창까지 다시 표시할 수 있음.
         XCTAssertFalse(
             MinimizedRestorePreActivation.canPreActivate(
                 snapshot: makeSnapshot([target, record(t2, pid: 1, status: .hidden)]),
                 target: target
             )
         )
-        // 别的 App 的可见窗口不算兄弟
+        // 다른 앱의 보이는 창은 대상에서 제외.
         XCTAssertTrue(
             MinimizedRestorePreActivation.canPreActivate(
                 snapshot: makeSnapshot([target, record(t2, pid: 2, status: .active)]),
@@ -2549,29 +2533,28 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    // MARK: - 任务条拖动重排 · A 路线排序原语（slice 1，纯逻辑）
+    // MARK: - 작업 순서 유지와 추가
 
-    /// 防打乱核心：手动排成 C A B 后，快照刷新（顺序不变的另一次对账）仍是 C A B。
+    /// 스냅샷을 갱신해도 사용자가 정한 순서를 유지.
     func testReconcileKeepsManualOrderOnUnchangedRefresh() {
         let manual = ["C", "A", "B"]
         let result = StripOrdering.reconcile(remembered: manual, current: ["A", "B", "C"])
         XCTAssertEqual(result, ["C", "A", "B"])
     }
 
-    /// 新窗口进末尾：C A B 状态下新开 D → C A B D（按 current 自然序追加）。
+    /// 새 창은 기존 순서 뒤에 추가.
     func testReconcileAppendsNewcomersAtTail() {
         let result = StripOrdering.reconcile(remembered: ["C", "A", "B"], current: ["A", "B", "C", "D"])
         XCTAssertEqual(result, ["C", "A", "B", "D"])
     }
 
-    /// 多个新窗口同时出现：按 current 里的相对顺序追加到末尾。
+    /// 새 창이 여러 개면 스냅샷 안에서의 상대 순서를 유지.
     func testReconcileAppendsMultipleNewcomersInCurrentOrder() {
         let result = StripOrdering.reconcile(remembered: ["B", "A"], current: ["A", "B", "D", "C"])
         XCTAssertEqual(result, ["B", "A", "D", "C"])
     }
 
-    /// 贴同伴：G 是 ghostty 窗口，拖标签出来成独立窗口 G2(同 app)。即便 ghostty chip 被手动拖到
-    /// 中间，新窗口 G2 也插在 G 右边，而非任务条最右。app 键映射驱动。
+    /// 분리한 탭으로 새 창이 생기면 수동으로 옮긴 기존 앱 작업 옆에 배치.
     func testReconcileInsertsNewWindowNextToSameAppSibling() {
         let appKeyOf = ["A": "a", "G": "ghostty", "B": "b", "G2": "ghostty"]
         let result = StripOrdering.reconcile(
@@ -2582,7 +2565,7 @@ final class FinderP0Tests: XCTestCase {
         XCTAssertEqual(result, ["A", "G", "G2", "B"])
     }
 
-    /// 全新 app 的窗口（没有同 app 同伴）仍追加到末尾，不乱插。
+    /// 같은 앱의 기존 작업이 없으면 맨 뒤에 추가.
     func testReconcileAppendsBrandNewAppAtTail() {
         let appKeyOf = ["A": "a", "G": "ghostty", "B": "b", "X": "x"]
         let result = StripOrdering.reconcile(
@@ -2593,57 +2576,57 @@ final class FinderP0Tests: XCTestCase {
         XCTAssertEqual(result, ["G", "A", "B", "X"])
     }
 
-    /// 关闭（座位真结束 → 从 snapshot 消失）：C A B D 中 A 关闭 → C B D，其余顺序不动。
+    /// 닫힌 작업이 빠져도 나머지 순서를 유지.
     func testReconcileDropsClosedAndPreservesRest() {
         let result = StripOrdering.reconcile(remembered: ["C", "A", "B", "D"], current: ["B", "C", "D"])
         XCTAssertEqual(result, ["C", "B", "D"])
     }
 
-    /// 打散后不自动聚回：同 app 两窗（A1 A2）被手动拆到两端，刷新后仍保持打散，不重新相邻。
+    /// 사용자가 떨어뜨려 배치한 같은 앱의 작업은 자동으로 다시 묶지 않음.
     func testReconcileDoesNotRegroupScatteredSameAppChips() {
         let scattered = ["A1", "B", "A2"]
         let result = StripOrdering.reconcile(remembered: scattered, current: ["A1", "A2", "B"])
         XCTAssertEqual(result, ["A1", "B", "A2"])
     }
 
-    /// 关闭 + 新开复合：旧序里掉一个、又来一个新的，存活项保序、新项进末尾。
+    /// 창이 동시에 열리고 닫혀도 살아 있는 작업들의 상대 순서를 유지.
     func testReconcileHandlesSimultaneousCloseAndOpen() {
         let result = StripOrdering.reconcile(remembered: ["C", "A", "B"], current: ["C", "B", "E"])
         XCTAssertEqual(result, ["C", "B", "E"])
     }
 
-    /// 空记忆（首次）→ 直接采用 current 的自然顺序。
+    /// 저장 순서가 없으면 현재 스냅샷 순서를 따름.
     func testReconcileWithEmptyMemoryAdoptsCurrentOrder() {
         let result = StripOrdering.reconcile(remembered: [], current: ["A", "B", "C"])
         XCTAssertEqual(result, ["A", "B", "C"])
     }
 
-    /// 拖动落右半边：A 拖到 C 右边 → B C A。
+    /// 오른쪽 절반에 놓으면 대상 뒤로 이동.
     func testReorderingDropsAfterTarget() {
         let result = StripOrdering.reordering(["A", "B", "C"], move: "A", relativeTo: "C", after: true)
         XCTAssertEqual(result, ["B", "C", "A"])
     }
 
-    /// 拖动落左半边：A 拖到 C 左边 → B A C。
+    /// 왼쪽 절반에 놓으면 대상 앞으로 이동.
     func testReorderingDropsBeforeTarget() {
         let result = StripOrdering.reordering(["A", "B", "C"], move: "A", relativeTo: "C", after: false)
         XCTAssertEqual(result, ["B", "A", "C"])
     }
 
-    /// 从右往左拖：C 拖到 A 左边 → C A B。
+    /// 앞쪽 항목으로 드래그해도 같은 삽입 규칙을 적용.
     func testReorderingMovesLeftBeforeTarget() {
         let result = StripOrdering.reordering(["A", "B", "C"], move: "C", relativeTo: "A", after: false)
         XCTAssertEqual(result, ["C", "A", "B"])
     }
 
-    /// 落到自己、或任一 id 不存在 → 原样返回。
+    /// 자기 자신이나 사라진 항목은 순서 변경 대상에서 제외.
     func testReorderingGuardsSelfAndMissing() {
         XCTAssertEqual(StripOrdering.reordering(["A", "B"], move: "A", relativeTo: "A", after: true), ["A", "B"])
         XCTAssertEqual(StripOrdering.reordering(["A", "B"], move: "Z", relativeTo: "A", after: true), ["A", "B"])
         XCTAssertEqual(StripOrdering.reordering(["A", "B"], move: "A", relativeTo: "Z", after: false), ["A", "B"])
     }
 
-    /// 落盘保留 tabgrp-* + kept 的 app-*；非 kept 的 app-* / cgw-* 临时键不写盘，且保持相对顺序。
+    /// 창 없는 작업의 앱 ID도 재실행 후 복원. 임시 CG 창 식별자는 제외.
     func testPersistableLiveOrderKeepsOnlyWindowChips() {
         let order = ["tabgrp-1-s1", "app-com.x", "cgw-legacy", "tabgrp-2-s1", "app-com.y"]
         XCTAssertEqual(
@@ -2652,13 +2635,13 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    /// app-* 升级成真窗口：新 id 顶替旧 id，继承原位置（rank）。
+    /// 창 없는 작업이 실제 창으로 바뀔 때 그 자리를 인계.
     func testSubstitutingInheritsRankOnUpgrade() {
         let result = StripOrdering.substituting(["C", "app-com.x", "B"], oldID: "app-com.x", newID: "cgw-42")
         XCTAssertEqual(result, ["C", "cgw-42", "B"])
     }
 
-    /// 顶替的防御：旧 id 不在序列、或新 id 已在序列（防重复）→ 原样返回。
+    /// 저장 순서에 없는 ID나 이미 등록된 ID로 교체할 때는 중복 생성을 방지.
     func testSubstitutingIsGuardedAgainstMissingOrDuplicate() {
         XCTAssertEqual(StripOrdering.substituting(["A", "B"], oldID: "Z", newID: "cgw-42"), ["A", "B"])
         XCTAssertEqual(StripOrdering.substituting(["A", "B"], oldID: "A", newID: "B"), ["A", "B"])

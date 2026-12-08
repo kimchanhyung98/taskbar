@@ -6,9 +6,8 @@ import Foundation
 /// 창 타입은 제네릭으로 받아 실제 AX 요소 없이도 필터 연결 검증 가능.
 enum ScanAdmissionDecision {
 
-    /// 进程代际身份。pid 会被复用：后台探测拿到的 AX element 属于探测那一刻的进程实例，
-    /// 回调时必须确认 pid 背后还是同一个实例。`startTime` 来自 POSIX
-    /// `ProcessLiveness.startTime(pid:)`（活进程必有值）。
+    /// PID·POSIX 시작 시각·번들 ID로 구성한 탐색 대상의 프로세스 세대.
+    /// 비동기 결과를 반영할 때도 같은 세대인지 확인해 이전 프로세스의 AX 요소 사용 방지.
     struct ProcessIdentity: Equatable {
         let pid: pid_t
         let startTimeSec: Int64?
@@ -22,8 +21,7 @@ enum ScanAdmissionDecision {
             self.bundleID = bundleID
         }
 
-        /// 三项全等才算同一进程实例。启动时刻任一侧缺失即判不匹配（保守）：读不到启动时刻
-        /// 说明进程已经没了，本就不该收编，等下一轮补扫即可。
+        /// PID·번들·시작 시각이 모두 같아야 일치. 시작 시각을 읽지 못하면 다음 탐색까지 등록 보류.
         static func matches(probed: Self, current: Self) -> Bool {
             guard probed.pid == current.pid, probed.bundleID == current.bundleID else { return false }
             guard let probedSec = probed.startTimeSec, let currentSec = current.startTimeSec,
@@ -33,7 +31,7 @@ enum ScanAdmissionDecision {
         }
     }
 
-    /// 一次探测的过滤结果。`eligible` 就是准入后要交给 `reconcileSeats` 的那个集合。
+    /// 한 번의 탐색에서 필터링한 결과. eligible은 등록 뒤 슬롯 조정에 그대로 사용.
     struct Prepared<Window> {
         let eligible: [Window]
         let rawCount: Int
@@ -50,8 +48,7 @@ enum ScanAdmissionDecision {
         case skipNoEligible
     }
 
-    /// `rawWindows == nil` 表示这次 AX 读失败（`.unread`）——与"读到 0 个窗口"区分开，前者
-    /// 只是没答上话，后者是确实没有窗口。
+    /// nil은 AX 조회 실패로, 빈 배열은 조회에는 성공했으나 창이 없는 상태로 구분.
     static func prepare<Window>(
         rawWindows: [Window]?,
         isEligible: (Window) -> Bool
@@ -66,8 +63,8 @@ enum ScanAdmissionDecision {
         )
     }
 
-    /// 判定顺序：进程态 → 进程代际 → 读结果 → 合格窗口。
-    /// 代际比对在内部完成（不接 `identityMatches: Bool`，那种入参一样会被误传）。
+    /// 프로세스 상태·세대 일치·조회 성공·창 목록 적격성 순으로 등록 여부 판정.
+    /// 호출자가 일치 여부를 잘못 전달하지 않도록 세대 비교도 내부에서 수행.
     static func verdict<Window>(
         _ prepared: Prepared<Window>,
         probedIdentity: ProcessIdentity,
@@ -83,6 +80,7 @@ enum ScanAdmissionDecision {
             return .skipIdentityMismatch
         }
         if prepared.readFailed { return .skipUnread }
+        // 이미 실행 중인 창 없는 일반 앱도 launch 이벤트로 등록한 앱과 같은 진입점 제공.
         if prepared.rawCount > 0, prepared.eligible.isEmpty { return .skipNoEligible }
         return .admit
     }

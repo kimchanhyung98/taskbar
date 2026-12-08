@@ -5,20 +5,15 @@ import QuartzCore
 import SwiftUI
 import os
 
-// PanelCoordinator · 桌面（Space）相关：常驻所有桌面的成员资格修复（issue #19）与钉进私有空间。
-// 2026-09-05 从 PanelCoordinator.swift 按 extension 拆出，只搬不改。
+// 상주 패널의 전체 데스크톱 소속을 복구하고 전용 Space에 고정.
 extension PanelCoordinator {
-    /// 读回成员资格，把「本该在所有桌面上、实际只剩当前桌面」的面板补回去。
-    ///
-    /// 机制与为什么只有这一种形状管用，见 `AllSpacesMembership`。这里三件事一件都不能省：
-    /// ① 先读回再决定动不动手——健康时零副作用；② 换值必须隔一轮 runloop 再赋回，
-    /// 同一轮里改回去等于没改；③ 赋回之后还要再读一次，**单次修复不保证成功**。
+    /// 일반 데스크톱 소속이 실제로 누락된 패널만 복구.
+    /// 컬렉션 동작을 비운 뒤 다음 실행 루프에서 되돌리고, 다시 읽은 소속에 따라 제한 횟수 안에서 재시도.
     func repairAllSpacesMembershipIfNeeded(attempt: Int = 1) {
         guard Self.spaceMembershipRepairEnabled, !isSuspendedForPermissionLoss else { return }
         if attempt == 1 && spaceMembershipRepairInFlight { return }
         guard let dock = dockPanel else { return }
-        // 钉进私有空间的面板不在任何桌面上，这个修复会把它当「丢了成员资格」反复清空重赋；
-        // 只修没钉住的（宿主不可用时 = 全部，行为同旧）。
+        // 전용 Space에 고정된 패널은 일반 데스크톱에 속하지 않아도 정상. 고정되지 않은 패널만 검사.
         let repairCandidates = allSpacesPanels.filter { panel in
             !(overlaySpaceHost?.isPinned(windowNumber: panel.windowNumber) ?? false)
         }
@@ -37,8 +32,9 @@ extension PanelCoordinator {
         let desktops = layout.orderedSpaceIDs.filter { !layout.fullscreenSpaceIDs.contains($0) }
 
         let broken = repairCandidates.filter { panel in
+            // 소속 조회 실패는 누락이 확인된 상태와 구분.
             guard let owned = WindowSpaceMembershipReader.spaceIDs(forWindowNumber: panel.windowNumber)
-            else { return false }  // 读不到 = 不知道，不能当成「丢了」
+            else { return false }
             return !AllSpacesMembership.missingSpaceIDs(
                 windowSpaceIDs: owned,
                 desktopSpaceIDs: desktops
@@ -68,9 +64,9 @@ extension PanelCoordinator {
         }
     }
 
-    // MARK: - 常驻面板钉进私有空间（桌面互滑时底板不发灰）
+    // MARK: - 오버레이 전용 Space
 
-    /// 把任务条 / 玻璃底板 / 胶囊钉进进程唯一的私有空间。机理与实测边界见 `OverlaySpaceHost`。
+    /// 상주 패널을 프로세스가 공유하는 전용 Space에 고정.
     func pinResidentPanelsIfNeeded() {
         guard let host = overlaySpaceHost, !isSuspendedForPermissionLoss else { return }
         let windowNumbers = allSpacesPanels.map(\.windowNumber)
@@ -80,10 +76,8 @@ extension PanelCoordinator {
         }
     }
 
-    /// 瞬时面板（抽屉 / 弹窗 / 名字气泡）**也要钉进同一空间**——它们都会和任务条那几扇窗口的范围
-    /// （含 20pt 阴影透明边）重叠，而留在桌面空间的窗口不论 `level` 都被合成在私有空间**下面**：
-    /// 抽屉最下一行压在胶囊窗口的阴影边里就发暗，启动弹跳往上一抬又变亮（owner 2026-09-03，
-    /// `DOCK_OVERLAY_SPACE=0` A/B 坐实）。每次 order front 后补钉一次，已钉住的只是一次廉价读回。
+    /// 겹치는 부속 패널도 표시 직후 같은 전용 Space에 고정.
+    /// 일반 데스크톱의 창은 레벨과 무관하게 전용 Space 아래에 합성되어 20pt 그림자 여백과 겹친 부분이 어두워질 수 있음.
     func pinOverlappingPanelIfNeeded(_ panel: NSPanel) {
         guard let host = overlaySpaceHost, !isSuspendedForPermissionLoss, panel.windowNumber > 0 else { return }
         if !host.pin(windowNumbers: [panel.windowNumber]) {

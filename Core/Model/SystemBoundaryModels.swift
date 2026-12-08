@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 
+/// 출처별로 제공할 수 없는 창 식별 정보와 좌표는 선택값으로 전달.
 struct SystemObservation: Hashable, Sendable {
     let timestamp: Date
     let kind: ObservationKind
@@ -13,6 +14,7 @@ struct SystemObservation: Hashable, Sendable {
     let bounds: CGRect?
     let isMinimized: Bool
     let isFocusedWindow: Bool
+    /// 앱 창 목록을 온전히 읽지 못한 관측을 표시.
     let isInventoryDegraded: Bool
 
     init(
@@ -61,6 +63,7 @@ struct SystemObservation: Hashable, Sendable {
     }
 }
 
+/// 플랫폼이 수행할 동작과 대상 창 식별자.
 struct PlatformActionRequest: Hashable, Sendable {
     let kind: ActionKind
     let windowID: WindowID?

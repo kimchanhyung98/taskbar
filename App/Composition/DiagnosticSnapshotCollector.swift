@@ -4,6 +4,7 @@ import Foundation
 
 @MainActor
 enum DiagnosticSnapshotCollector {
+    /// 메인 액터에서 표시 상태를 캡처하고 백그라운드 AX 재조회 후 현재 목록과 대조해 로컬 보고서 생성.
     static func collect(
         runtime: AppRuntime,
         orchestrator: TaskbarScreenOrchestrator?,
@@ -18,6 +19,7 @@ enum DiagnosticSnapshotCollector {
         let admissions = runtime.diagnosticAdmissions
         var apps = tracked
         let trackedPIDs = Set(tracked.map(\.pid))
+        // 추적에 등록되지 않은 일반 앱도 포함해 누락과 적격 창 필터 결과 비교.
         for app in NSWorkspace.shared.runningApplications
         where app.activationPolicy == .regular
             && app.bundleIdentifier != DockWindowEligibilityPolicy.selfBundleIdentifier
@@ -63,7 +65,9 @@ enum DiagnosticSnapshotCollector {
         let keptIDs = Set(kept.bundleIDs)
         let capturedApps = apps
         let capturedPanels = panelLines
+        // 완료 콜백은 큐를 건너 전달하되 메인 액터에서만 호출.
         let deliver: @MainActor @Sendable (String) -> Void = { completion($0) }
+        // 외부 앱의 AX 응답 대기와 보고서 문자열 조립은 UI 이벤트 경로에서 분리.
         AppRuntime.actionQueue.async {
             let recentIssues = IssueLog.shared.reportLines()
             let permissionLines = [
@@ -223,6 +227,7 @@ enum DiagnosticSnapshotCollector {
         ]
     }
 
+    /// 재조회 동안 변할 수 있는 대표 CG ID·과거 ID·최소화 상태를 비교용으로 캡처.
     private static func identity(_ seat: WindowEntry) -> DiagnosticSeatIdentity {
         DiagnosticSeatIdentity(
             token: seat.token,
@@ -241,12 +246,14 @@ enum DiagnosticSnapshotCollector {
         }
     }
 
+    /// 원문 제목을 노출하지 않고 Finder 기본 제목·시스템 필터 조건의 일치 여부만 기록.
     private static func titleRules(_ title: String?) -> String {
         guard let title else { return "titleRules finderGeneric=? filtered=?" }
         return
             "titleRules finderGeneric=\(FinderWindowRules.matchesGenericTitle(title)) filtered=\(DockWindowEligibilityPolicy.matchesFilteredTitle(title))"
     }
 
+    /// 현재 화면 모양·접근성·화면 크기를 진단 시점의 시스템 상태로 수집.
     private static func basicReport(appVersion: String?) -> DiagnosticReport {
         let workspace = NSWorkspace.shared
         let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -264,6 +271,7 @@ enum DiagnosticSnapshotCollector {
         )
     }
 
+    /// sysctl의 크기 조회와 실제 읽기를 모두 확인하고 실패 시 모델 정보 생략.
     private static func hardwareModel() -> String? {
         var size = 0
         guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 1 else { return nil }

@@ -2,9 +2,8 @@ import ApplicationServices
 import CoreGraphics
 import XCTest
 
-/// The absence fallback wired into `AppTracker`: a seat whose window left AX while staying in CG,
-/// not minimized, not hidden. Mirrors the B站 1.18 player window (`main` stays, `player` is hidden
-/// without a destroy notification).
+/// 최소화·앱 숨김 없이 AX에서만 사라지고 CG에는 남은 창의 정리 조건 검증.
+/// Bilibili 1.18의 재생 창이 종료 알림 없이 숨고 기본 창만 남는 사례 재현.
 @MainActor
 final class AppTrackerAbsentSeatTests: XCTestCase {
     private let pid: pid_t = 5151
@@ -12,7 +11,7 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
     private let player: CGWindowID = 20
     private let instance: UInt64 = 7
 
-    // MARK: - Synchronous reconcile path
+    // MARK: - 동기 조회에서 사라진 창 확인
 
     func testHiddenPlayerIsReleasedAfterTwoProbesTwoSecondsApart() {
         let (tracker, clock) = makeTracker()
@@ -76,7 +75,7 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         XCTAssertNil(probe(tracker)?.firstHidden)
     }
 
-    /// The other-Space window: live element, non-current Space → held, mark cleared.
+    /// 다른 Space의 살아 있는 창은 보존하고 숨김 확인 기록 제거.
     func testLiveElementOnAnotherSpaceIsHeld() {
         let (tracker, clock) = makeTracker()
         reconcile(tracker, evidence: evidence(.dead))
@@ -86,8 +85,7 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         XCTAssertNil(probe(tracker)?.firstHidden)
     }
 
-    /// Still in raw AXWindows but filtered out (an AppKit window turns `AXDialog` when minimized):
-    /// never a candidate, even with dead-element evidence.
+    /// 최소화 후 AXDialog로 바뀌어 필터에서 제외돼도 원본 AX 목록에 있으면 정리 대상에서 제외.
     func testWindowStillInRawAXIsNeverACandidate() {
         let (tracker, clock) = makeTracker()
         reconcile(tracker, evidence: evidence(.dead))
@@ -111,7 +109,7 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         XCTAssertTrue(tracker.takeDueAbsenceProbesForTesting(pid: pid).isEmpty)
     }
 
-    /// Seed / scan / legacy reads carry no raw AX set: they neither create nor consume probes.
+    /// 원본 AX 목록이 없는 초기·보완·호환 조회는 부재 확인을 생성하거나 소비하지 않음.
     func testReadWithoutRawAXSetCreatesNoCandidate() {
         let (tracker, _) = makeTracker()
         reconcile(tracker, withoutRawAX: true, evidence: evidence(.dead))
@@ -158,13 +156,13 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         XCTAssertEqual(probe(tracker)?.nextProbeUptime, 1007)
     }
 
-    // MARK: - Event-read path (probes ride the background read)
+    // MARK: - 백그라운드 이벤트 조회에서 사라진 창 확인
 
     func testEventReadsProbeAndReleaseEndToEnd() async {
         let prober = FakeProber(element: .dead, spaces: [1])
         let (tracker, clock) = makeTracker(prober: prober, reader: FixedReader(.success([axWindow(main)])))
         tracker.scheduleEventReadForTesting(pid: pid, source: .focusChanged)
-        // Landing creates the candidate and dispatches the probe read immediately.
+        // 조회 결과를 반영하면 부재 후보를 생성하고 즉시 확인 요청.
         await waitUntil { prober.calls == 1 && !tracker.hasPendingEventReadForTesting(pid: self.pid) }
         XCTAssertEqual(probe(tracker)?.firstHidden?.uptime, 1000)
         XCTAssertTrue(tracker.absenceProbeTimerPIDsForTesting.contains(pid), "confirmation timer armed")
@@ -254,7 +252,7 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowOrder, [])
     }
 
-    // MARK: - Fixtures
+    // MARK: - 테스트 데이터
 
     private func makeTracker(
         enabled: Bool = true,
@@ -398,6 +396,7 @@ final class AppTrackerAbsentSeatTests: XCTestCase {
         )
     }
 
+    /// 부재 확인 작업의 완료를 기다리고 시간 초과는 호출 지점에서 실패 처리.
     private func waitUntil(
         timeoutNanoseconds: UInt64 = 2_000_000_000,
         file: StaticString = #filePath,

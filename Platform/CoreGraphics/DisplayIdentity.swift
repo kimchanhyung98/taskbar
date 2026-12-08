@@ -1,11 +1,8 @@
 import AppKit
 
-/// NSScreen → display UUID（`CGDisplayCreateUUIDFromDisplayID`，基于 EDID，
-/// 拔插 / 换口 / 休眠唤醒后稳定）。任务条「固定到某屏」的持久化身份用它，
-/// **绝不按 `NSScreen.screens` 数组序号记屏**。
-/// 逻辑与 `FullscreenIntentMonitor.swift` 里 `ManagedSpaceLayoutReader.displayUUIDString(for:)`
-/// 同源（那个文件的细节被规则冻结，刻意不共享实现）。
+/// 화면 순서 대신 UUID로 연결 화면 식별. 저장한 화면 선택을 재연결 후에도 같은 장치에 적용.
 enum DisplayIdentity {
+    /// 시스템 화면 번호를 지속적인 화면 선택에 사용할 UUID 문자열로 변환.
     @MainActor
     static func uuidString(for screen: NSScreen) -> String? {
         guard
@@ -18,16 +15,14 @@ enum DisplayIdentity {
         return CFUUIDCreateString(nil, uuid.takeRetainedValue()) as String?
     }
 
-    /// 在场屏幕表：每块能读出 UUID 的屏的 Quartz 帧 + 主屏（`NSScreen.screens.first`，菜单栏那块；
-    /// **不是** `NSScreen.main`，那个跟着 key 窗口跑）。喂给 `WindowDisplayAttribution` / `StripDisplayFilter`。
-    /// 屏参数变化时算一次（`DisplayTopologyStore`），别在热路径上现算。
+    /// 연결 화면의 Quartz 좌표와 주 화면 UUID 조회. 화면 구성 변경 시 한 번 계산해 캐시.
+    /// 주 화면은 메뉴 막대 원점의 `screens.first`이며, 키 창을 따라가는 `NSScreen.main`과 구분.
     @MainActor
     static func attributionTable() -> WindowDisplayAttribution.Table {
         attributionTable(screens: NSScreen.screens)
     }
 
-    /// Builds the table from screens the caller already sampled, so one topology transaction
-    /// never reads `NSScreen.screens` twice.
+    /// 같은 화면 목록에서 좌표와 UUID 계산. 한 번의 구성 갱신 중 화면 목록 재조회 방지.
     @MainActor
     static func attributionTable(screens: [NSScreen]) -> WindowDisplayAttribution.Table {
         let primaryHeight = screens.first?.frame.maxY ?? 0
@@ -50,8 +45,7 @@ enum DisplayIdentity {
         )
     }
 
-    /// Derives the physical display count, the ordered UUIDs and the attribution table from a
-    /// single read.
+    /// 한 번 읽은 화면 목록에서 물리 화면 수, 식별 가능한 UUID와 좌표 표 생성.
     @MainActor
     static func topologySnapshot() -> ScreenTopologySnapshot {
         let screens = NSScreen.screens
@@ -63,9 +57,8 @@ enum DisplayIdentity {
         )
     }
 
-    /// 在场的屏 →（display UUID, 去重后的展示名）。读不出 UUID 的屏不进列表（固定不了它）。
-    /// **有系统 I/O（`localizedName` 会读 IODisplay），别在菜单弹出路径上现算**——
-    /// 调用方应在屏幕参数变化时缓存一份（`StatusMenuController` 即如此）。
+    /// UUID가 확인된 화면만 선택지로 반환하고 중복 표시 이름 구분.
+    /// `localizedName`의 시스템 조회 비용 때문에 메뉴를 열 때마다 호출하지 않고 화면 변경 시 캐시.
     @MainActor
     static func connectedScreenOptions() -> [(uuid: String, title: String)] {
         let identified: [(uuid: String, name: String)] = NSScreen.screens.compactMap { screen in

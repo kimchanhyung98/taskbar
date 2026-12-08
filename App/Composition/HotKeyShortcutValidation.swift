@@ -1,23 +1,21 @@
 import Carbon.HIToolbox
 import Foundation
 
-/// 录制到的组合键被拒绝的理由。给设置窗口挑一句人话用，纯值便于单测。
+/// 단축키 입력 거부 사유. 설정 화면에서 원인별 안내를 선택하는 값.
 enum HotKeyShortcutRejection: Equatable {
-    /// 一个 ⌘ / ⌃ / ⌥ 都没有（含只按了 ⇧ 或什么修饰键都没按）。
+    /// ⌘·⌃·⌥ 없이 Shift만 누르거나 조합키가 없는 경우.
     case missingPrimaryModifier
-    /// 仅 ⌥ 或 ⌥⇧：macOS 15 上已知不可靠（FB15168205），默认快捷键当年就是为躲它挑的。
+    /// macOS 15에서 동작이 불안정한 Option 단독 또는 Option+Shift 조합(FB15168205).
     case unreliableModifiers
-    /// 系统已占用：⌃⌥（VoiceOver 的修饰键组合，不带 ⌘ 时拒绝）、恰好 ⌥⌘D（macOS
-    /// 自己的系统 Dock 显隐键——它归系统持有，注册就是抢，规则同 `GlobalHotKeyShortcut`）。
+    /// Command 없는 Control+Option은 VoiceOver용, 정확히 Option+Command+D는 시스템 Dock용으로 예약.
     case reservedBySystem
-    /// Esc / Delete / 前向 Delete 不能当主键：它们在录制框里另有语义（取消），
-    /// 真拿来当全局键也只会和无数应用内语义打架。
+    /// 입력 취소에 사용하는 Escape·Delete·Forward Delete는 주 키로 사용 금지.
     case forbiddenKey
 }
 
-/// 「这个组合能不能注册成Taskbar的全局快捷键」的纯判定。
-/// App 与测试两个 target 都编译；注册的副作用在 `GlobalHotKeyMonitor`。
+/// Taskbar 전역 단축키로 등록할 수 있는 조합을 판정. 등록은 GlobalHotKeyMonitor에서 처리.
 enum HotKeyShortcutValidation {
+    /// 취소용 키·불안정 조합·시스템 예약 조합을 제외하고 등록 가능한 입력만 허용.
     static func validate(keyCode: UInt32, carbonModifiers: UInt32) -> HotKeyShortcutRejection? {
         let cmd = UInt32(cmdKey)
         let opt = UInt32(optionKey)
@@ -33,7 +31,7 @@ enum HotKeyShortcutValidation {
 
         if carbonModifiers & (cmd | ctl | opt) == 0 { return .missingPrimaryModifier }
         if carbonModifiers == opt || carbonModifiers == (opt | shf) { return .unreliableModifiers }
-        // ⌃⌥ 不带 ⌘ = VoiceOver 修饰键域；带上 ⌘ 的 ⌃⌥⌘X 是常见安全组合，放行。
+        // VoiceOver의 Control+Option 영역만 제외하며 Command를 함께 누른 조합은 허용.
         if carbonModifiers & ctl != 0, carbonModifiers & opt != 0, carbonModifiers & cmd == 0 {
             return .reservedBySystem
         }

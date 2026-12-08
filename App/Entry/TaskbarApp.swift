@@ -17,11 +17,12 @@ enum TaskbarEntry {
 struct TaskbarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    /// 개발 프로세스에서 상속한 환경 변수가 외부 앱 실행에 전달되지 않도록 초기화.
     init() {
-        // 越早越好：之后任何被我们启动的应用继承的都是此刻的环境。理由见 `ProcessEnvironmentScrub`。
         ProcessEnvironmentScrub.apply()
     }
 
+    /// SwiftUI의 설정 명령을 AppDelegate가 관리하는 설정 창에 연결.
     var body: some Scene {
         Settings {
             EmptyView()

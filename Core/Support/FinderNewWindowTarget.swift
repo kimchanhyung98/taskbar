@@ -1,18 +1,12 @@
 import Foundation
 
-/// Where a new Finder window goes when Finder has no window and the user clicks its taskbar chip or
-/// drawer icon, read from Finder's own "New Finder windows show" setting (`com.apple.finder`
-/// `NewWindowTarget` / `NewWindowTargetPath`). This is the fallback behind the reopen event
-/// (`FinderNewWindowOpener`); where that event is enabled Finder picks the location itself.
-///
-/// Only folder targets resolve to a URL. Recents, Computer and iCloud Drive stay `.home`: Finder's
-/// own helper apps for them run an AppleScript whose errors never reach the caller (`Docs/05`), so a
-/// failure there could not fall back. A missing or unknown code is `.home` too — what the click did
-/// before the setting was honoured, never a regression.
+/// Finder 재열기 이벤트를 사용할 수 없을 때 새 창을 열 폴더를 Finder의 NewWindowTarget 설정에서 선택.
+/// 최근 항목·컴퓨터·iCloud Drive처럼 폴더 URL로 열 수 없는 대상과 알 수 없는 설정은 홈 사용.
 enum FinderNewWindowTarget: Equatable {
     case folder(URL)
     case home
 
+    /// 사용자 지정 폴더를 읽지 못하면 홈, 볼륨 경로가 빠지면 루트 디렉터리 사용.
     static func resolve(target: String?, path: String?, home: URL) -> FinderNewWindowTarget {
         switch target {
         case "PfHm": return .home
@@ -30,6 +24,7 @@ enum FinderNewWindowTarget: Equatable {
         if rest.hasPrefix("file://") {
             rest.removeFirst("file://".count)
             if rest.hasPrefix("localhost/") { rest.removeFirst("localhost".count) }
+            // 원격 호스트·깨진 퍼센트 인코딩·널 문자가 있는 경로는 사용하지 않음.
             guard rest.hasPrefix("/"), let decoded = rest.removingPercentEncoding else { return nil }
             rest = decoded
         }
@@ -38,13 +33,12 @@ enum FinderNewWindowTarget: Equatable {
     }
 }
 
-/// How the reopen event came back. Same error semantics as `FinderTrashReply`: a missing or zero
-/// `keyErrorNumber` is no error. A timeout is its own case because it must not fall back — Finder
-/// is busy and the queued event still opens a window later, so opening a folder too would stack two.
+/// 재열기 전송 결과. 시간 초과된 요청은 나중에 창을 열 수 있어 폴더 열기를 재시도하지 않음.
 enum FinderReopenOutcome: Equatable {
     case delivered, timedOut
     case failed(Int)
 
+    /// 전송 오류와 응답 오류 중 시간 초과를 우선하며, 0이거나 누락된 오류는 성공으로 처리.
     static func parse(sendError: Int?, replyError: Int?) -> FinderReopenOutcome {
         let errors = [sendError, replyError].compactMap { $0 }.filter { $0 != 0 }
         if errors.contains(-1712) { return .timedOut }
@@ -54,9 +48,7 @@ enum FinderReopenOutcome: Equatable {
 }
 
 enum FinderReopenEventGate {
-    /// Lowest macOS major version on which the reopen event was measured to open Finder's configured
-    /// location (`Docs/05`). Lower it only after measuring on that version: a delivered event that
-    /// opens nothing cannot be detected, so an unverified version would leave the click dead.
+    /// 이벤트가 전달돼도 새 창이 열렸는지는 알 수 없으므로 동작을 확인한 macOS 27부터 사용.
     static let verifiedMinimumMajorVersion = 27
 
     static func isEnabled(osMajorVersion: Int, killSwitchOn: Bool) -> Bool {
@@ -64,10 +56,7 @@ enum FinderReopenEventGate {
     }
 }
 
-/// Asks whether a URL is a directory without letting a dead network mount hang the caller: `stat`
-/// there blocks for 10s+ (`Docs/05`). At most one check is outstanding per process; while a
-/// timed-out check still holds the slot, new requests get `.unknown` at once instead of piling up
-/// blocked threads. A late result is dropped.
+/// 끊어진 네트워크 볼륨의 파일 조회는 한 번에 하나만 실행. 제한 시간을 넘긴 응답은 폐기.
 final class BoundedDirectoryProbe {
     enum Answer: Equatable { case directory, notDirectory, unknown }
 
@@ -82,6 +71,7 @@ final class BoundedDirectoryProbe {
         self.isDirectory = isDirectory
     }
 
+    /// 이전 조회가 끝나지 않았거나 제한 시간이 지나면 대기 요청을 쌓지 않고 unknown 반환.
     func check(_ url: URL) -> Answer {
         lock.lock()
         guard !busy else {
@@ -104,7 +94,7 @@ final class BoundedDirectoryProbe {
         return value ? .directory : .notDirectory
     }
 
-    /// Follows symlinks; a missing path is "not a directory".
+    /// 심볼릭 링크가 가리키는 디렉터리까지 확인하며 없는 경로는 false.
     static func fileSystemIsDirectory(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue

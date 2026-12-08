@@ -2,8 +2,8 @@ import ApplicationServices
 import CoreGraphics
 import XCTest
 
-/// 周期对账批量后台读（schedulePeriodicBatchRead / completePeriodicBatch）的行为锁：
-/// 每 pid 恰读一次并落地、在途事件读抑制批读、代际变更丢弃落地、`.unread` 不动座位状态。
+/// 주기적 배치 조회의 PID별 단일 실행·결과 반영 검증.
+/// 이벤트 조회 중 배치 생략, 세대 변경 시 결과 폐기, unread 시 기존 작업 보존.
 @MainActor
 final class AppTrackerPeriodicBatchTests: XCTestCase {
     private let pidA: pid_t = 4242
@@ -109,12 +109,12 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.scheduleEventReadForTesting(pid: pidA, source: .windowCreated)
         XCTAssertTrue(tracker.hasPendingEventReadForTesting(pid: pidA))
 
-        // 事件读在途 → 本轮批读必须跳过该 pid，不注册第二个 pending。
+        // 이벤트 조회 중인 PID는 이번 배치에서 제외해 중복 예약 방지.
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
 
         reader.releaseOne()
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
-        // 只有事件读那一次；批读没有为同 pid 排第二次。
+        // 동일 PID에는 이벤트 조회 한 번만 실행.
         XCTAssertEqual(reader.readCount, 1)
     }
 
@@ -132,7 +132,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
 
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
-        // 读还堵在探针里，此刻换代（pid 复用）：落地必须被身份检查拦下。
+        // 조회를 멈춘 상태에서 프로세스 세대를 바꿔 PID 재사용 뒤 결과 반영 차단 확인.
         provider.advanceGeneration()
         reader.releaseOne()
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
@@ -165,7 +165,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertEqual(reader.readCount, 1)
     }
 
-    // MARK: - 跳读门控集成（DOCK_RECONCILE_SKIP 默认开）
+    // MARK: - 주기적 창 조회를 건너뛰는 조건
 
     func testQuiescentPidIsSkippedOnSecondBatch() async {
         let reader = PeriodicBatchReader(resultsByPID: [
@@ -183,7 +183,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
         XCTAssertEqual(reader.readCount, 1)
 
-        // 第二轮：无事件、CG 集不变、上一轮无变化 → 跳过，连 pending 都不注册。
+        // 이벤트·CG 목록·이전 결과가 모두 같으면 조회와 pending 등록 모두 생략.
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         XCTAssertFalse(tracker.hasPendingEventReadForTesting(pid: pidA))
         // 추가 조회가 발생하지 않는지 짧게 기다린 뒤 확인.
@@ -209,7 +209,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         XCTAssertEqual(reader.readCount, 1)
 
-        // AX 最小化事件置脏 → 下一轮必须全读。
+        // AX 최소화 이벤트 이후에는 상태를 다시 읽도록 조회 허용.
         tracker.minimizeForTesting(pid: pidA, cgWindowID: cgWindowA)
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
@@ -233,7 +233,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         XCTAssertEqual(reader.readCount, 1)
 
-        // 该 pid 的 CG layer-0 集合多了一个窗口 → 必须全读。
+        // 해당 PID의 CG layer-0 창 목록이 늘어나면 전체 조회 재개.
         let grown = AppTrackerCGWindowSnapshot(
             allWindowIDs: [cgWindowA, cgWindowB, 99],
             onScreenWindowIDs: [cgWindowA, cgWindowB, 99],
@@ -246,7 +246,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
     }
 
     func testAbsenceClockKeepsReadingEveryBatch() async {
-        // phantom 证据必须按原节奏采样：有缺席时钟的 pid 每一轮都读，绝不跳。
+        // 부재 판정 중인 PID는 증거 수집 간격을 유지하도록 매번 조회.
         let reader = PeriodicBatchReader(resultsByPID: [pidA: .success([])])
         let tracker = AppTracker(
             reader: reader,
@@ -289,7 +289,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         XCTAssertEqual(reader.readCount, 1)
 
-        // 越过 30s 单调时钟兜底 → 强制全读。
+        // 단조 시계 기준 30초의 최대 생략 간격을 넘으면 전체 조회 재개.
         uptime.value = 1031
         tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
@@ -313,7 +313,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertEqual(reader.readCount, 2)
     }
 
-    // MARK: - 前台缓存（下一轮 A）
+    // MARK: - 전면 앱 조회 결과 재사용
 
     func testFrontmostCacheDrivesActiveHighlightWithoutWorkspaceQuery() {
         let tracker = AppTracker(
@@ -323,12 +323,12 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         )
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
 
-        // 缓存说 pidA 在前台 → 该窗口是 active（真实 frontmostApplication 在测试进程里是别人）。
+        // 실제 전경 앱 대신 주입한 PID 캐시로 활성 강조 결정.
         tracker.setFrontmostPIDForTesting(pidA)
         tracker.rebuildSnapshotForTesting()
         XCTAssertEqual(tracker.snapshot.windows[WindowID(rawValue: "cgw-\(cgWindowA)")]?.status, .active)
 
-        // 缓存改指别的进程 → 同一个座位立刻降级为 inactive。
+        // 전경 PID가 바뀌면 기존 작업의 활성 강조 즉시 해제.
         tracker.setFrontmostPIDForTesting(pidB)
         tracker.rebuildSnapshotForTesting()
         XCTAssertEqual(tracker.snapshot.windows[WindowID(rawValue: "cgw-\(cgWindowA)")]?.status, .inactive)
@@ -343,14 +343,13 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         )
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
 
-        // DOCK_FRONTMOST_CACHE=0：每次真查 NSWorkspace，缓存值不参与判定；
-        // 测试进程的真实前台不是 pidA，所以座位不会被点亮。
+        // 캐시 기능을 끄면 NSWorkspace의 실제 전경 앱을 사용하므로 가짜 PID는 활성화되지 않음.
         tracker.setFrontmostPIDForTesting(pidA)
         tracker.rebuildSnapshotForTesting()
         XCTAssertEqual(tracker.snapshot.windows[WindowID(rawValue: "cgw-\(cgWindowA)")]?.status, .inactive)
     }
 
-    // MARK: - CG 全表复用门控（DOCK_CG_SNAPSHOT_REUSE 默认开）
+    // MARK: - Core Graphics 창 목록 재사용
 
     private func makeCountingTracker(
         reuseEnabled: Bool = true,
@@ -391,11 +390,11 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
         tracker.setObserverActiveForTesting(pid: pidA, active: true)
 
-        await runEventRead(tracker)  // 无缓存 → 探针 + 现拍，缓存接上
+        await runEventRead(tracker)  // 캐시가 없어 탐색 후 전체 목록을 수집해 캐시 생성.
         XCTAssertNotNil(tracker.cgSnapshotCacheForTesting())
         let capturesAfterFirst = counters.captures
 
-        await runEventRead(tracker)  // 安静 tick：探针相同 → 复用，全拍数不增
+        await runEventRead(tracker)  // 탐색 결과가 같으면 캐시를 재사용해 전체 수집 횟수 유지.
         XCTAssertEqual(counters.captures, capturesAfterFirst)
     }
 
@@ -409,7 +408,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         await runEventRead(tracker)
         let capturesAfterFirst = counters.captures
 
-        probeBox.value = [cgWindowA, cgWindowB]  // on-screen 集变了（如切了标签）
+        probeBox.value = [cgWindowA, cgWindowB]  // 탭 전환 등으로 화면에 보이는 창 집합 변경.
         await runEventRead(tracker)
         XCTAssertEqual(counters.captures, capturesAfterFirst + 1)
     }
@@ -449,7 +448,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         await runEventRead(tracker)
         let capturesAfterFirst = counters.captures
 
-        tracker.bumpCGEventGenerationForTesting()  // 期间来了 AX/workspace 事件
+        tracker.bumpCGEventGenerationForTesting()  // 중간에 AX·workspace 이벤트 도착.
         await runEventRead(tracker)
         XCTAssertEqual(counters.captures, capturesAfterFirst + 1)
     }
@@ -485,16 +484,15 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
 
         await runEventRead(tracker)
         await runEventRead(tracker)
-        // 与关门前逐位一致：每次事件读各现拍一张。探针计数只可能来自 rebuildSnapshot 的
-        // on-screen 兜底（本用例 seats 不变、不重建），事件读路径必须一次探针都没拍。
+        // 재사용 기능을 끄면 이벤트 조회마다 전체 CG 목록을 새로 읽음.
+        // 작업 변화가 없어 스냅샷도 재구성하지 않으므로 화면 내 ID 탐색 횟수는 0.
         XCTAssertEqual(counters.captures, 2)
         XCTAssertEqual(counters.probes, 0)
         XCTAssertNil(tracker.cgSnapshotCacheForTesting())
     }
 
-    /// A cached table may not veto: once AX lists an id the cache holds as below-normal-layer, the
-    /// read captures fresh. Every other reuse condition holds here (observer active, fixed uptime,
-    /// no event, unchanged probe), so only that check can cause the extra capture.
+    /// AX에 나온 창이 캐시에서 하위 레이어로 분류됐으면 새 CG 목록으로 재확인.
+    /// 관찰자·시각·이벤트·화면 내 ID를 고정해 이 조건만 추가 조회를 유발하는지 검증.
     func testCachedBelowLayerVetoForcesFreshCaptureAndSeatsRaisedWindow() async {
         let counters = CGCallCounters()
         let reader = PeriodicBatchReader(resultsByPID: [
@@ -531,12 +529,12 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
         tracker.setObserverActiveForTesting(pid: pidA, active: true)
 
-        await runEventRead(tracker)  // primes the cache; B is on the desktop layer → no seat
+        await runEventRead(tracker)  // 캐시를 생성하되 데스크톱 레이어의 B는 작업 항목에서 제외.
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowB])
         let tokenA = tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA]?.token
         let capturesAfterFirst = counters.captures
 
-        // B rises to layer 0 while off-screen: the layer-0 on-screen probe does not change.
+        // 화면 밖의 B가 layer 0으로 올라와도 화면 내 layer-0 ID 목록은 그대로 유지.
         table.value = AppTrackerCGWindowSnapshot(
             allWindowIDs: [cgWindowA, cgWindowB],
             onScreenWindowIDs: [cgWindowA],
@@ -550,8 +548,8 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA]?.token, tokenA)
     }
 
-    /// Accepted cost, pinned: a failed capture cannot veto, so a desktop-layer window is seated for
-    /// that round and released by the next successful one.
+    /// CG 조회 실패 시 하위 레이어 여부를 확정할 수 없어 작업을 일시 등록.
+    /// 다음 정상 조회에서 하위 레이어로 확인되면 해당 작업 제거.
     func testFailedCaptureSeatsDesktopLayerWindowUntilNextSuccessfulRound() async {
         let reader = PeriodicBatchReader(resultsByPID: [
             pidA: .success([
@@ -584,9 +582,9 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA])
     }
 
-    // MARK: - Fixtures
+    // MARK: - 창 제거 알림 후 상태 재확인
 
-    /// 关窗口事件必须走限时后台读，不能在主 actor 上触发不限时读（被关窗口的 App 卡住时主线程会冻 ~12s）。
+    /// 창 종료 이벤트는 제한 시간 있는 백그라운드 조회 사용, 메인 액터의 무제한 AX 대기 금지.
     func testWindowDestroyedUsesTimedBackgroundReadNeverUntimedMainActorRead() async {
         let reader = PeriodicBatchReader(resultsByPID: [pidA: .success([])])
         let emptyCG = AppTrackerCGWindowSnapshot(
@@ -610,14 +608,12 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
         XCTAssertEqual(reader.readCount, 1)
         XCTAssertEqual(reader.untimedReadCount, 0)
-        // AX 空 + CG 全列表已无该窗口 → 座位真删。
+        // AX와 CG 전체 목록 양쪽에서 사라진 창은 작업에서도 제거.
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[cgWindowA])
     }
 
-    /// A window is ordered out (destroy notification, still in CG) and, before its follow-up read
-    /// lands, another window of the same app is minimized. The minimize invalidates the in-flight
-    /// read; a fresh read must still follow, or the destroy's 3s tombstone expires unreconciled and
-    /// the hidden window's seat is held for the app's lifetime.
+    /// 창 종료 후속 조회 중 같은 앱의 다른 창을 최소화해도 종료 확인을 다시 예약.
+    /// 무효화된 조회를 재시도하지 않으면 3초 tombstone 만료 뒤 숨긴 작업이 계속 남는 회귀 방지.
     func testMinimizeDuringDestroyFollowUpReadStillReconcilesTheDestroy() async {
         let hidden: CGWindowID = 91
         let minimized: CGWindowID = 92
@@ -654,9 +650,9 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertTrue(tracker.hasPendingEventReadForTesting(pid: pidA))
         tracker.minimizeForTesting(pid: pidA, cgWindowID: minimized)
 
-        reader.releaseOne()  // the destroy's read lands as skipped (generation moved)
+        reader.releaseOne()  // 세대가 바뀌어 소멸 이벤트의 조회 결과 폐기.
         await waitUntil { reader.readCount == 2 }
-        reader.releaseOne()  // the follow-up read
+        reader.releaseOne()  // 후속 조회 완료.
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
 
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA)?.windowsByID[hidden])
@@ -776,6 +772,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         )
     }
 
+    /// MainActor를 양보하며 완료 대기. 부재 검증에서 명시한 경우 외에는 시간 초과를 실패로 기록.
     private func waitUntil(
         timeoutNanoseconds: UInt64 = 2_000_000_000,
         allowsTimeout: Bool = false,
@@ -793,7 +790,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
     }
 }
 
-/// 可注入按 pid 定制结果的限时读探针；可选在读中阻塞（模拟批读在途窗口）。
+/// PID별 AX 결과와 완료 시점을 제어하는 조회 대역. 선택적으로 세마포어에서 대기.
 private final class PeriodicBatchReader: AppTrackerWindowReading, @unchecked Sendable {
     private let lock = NSLock()
     private let semaphore = DispatchSemaphore(value: 0)

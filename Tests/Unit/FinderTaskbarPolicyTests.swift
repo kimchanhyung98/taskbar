@@ -9,7 +9,6 @@ final class FinderTaskbarPolicyTests: XCTestCase {
         XCTAssertFalse(FinderTaskbarPolicy.isFinder(""))
     }
 
-    /// 取消勾选「在程序坞中保留」后，访达的应用级入口就不再显示——这就是整个功能的闸门。
     func testAppLevelEntryFollowsKept() {
         XCTAssertTrue(FinderTaskbarPolicy.showsAppLevelEntry(isKept: true))
         XCTAssertFalse(FinderTaskbarPolicy.showsAppLevelEntry(isKept: false))

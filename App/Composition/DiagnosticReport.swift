@@ -27,6 +27,7 @@ struct DiagnosticReport: Equatable {
 enum DiagnosticText {
     static let byteLimit = 60 * 1024
 
+    /// 홈 경로를 ~로 바꾸고 제어 문자·줄바꿈을 공백으로 정리해 단일 진단 행 유지.
     static func clean(_ value: String, home: String = NSHomeDirectory()) -> String {
         let redacted = home.isEmpty ? value : value.replacingOccurrences(of: home, with: "~")
         return String(
@@ -38,6 +39,7 @@ enum DiagnosticText {
         )
     }
 
+    /// 제목 포함 선택이 없으면 길이만 표시. 포함해도 120자로 제한하고 원문 제어 문자 제거.
     static func title(_ value: String?, include: Bool) -> String {
         guard let value else { return "title: unread" }
         guard !value.isEmpty else { return "title: empty" }
@@ -46,6 +48,7 @@ enum DiagnosticText {
 
     static func flag(_ value: Bool?) -> String { value.map { $0 ? "1" : "0" } ?? "?" }
 
+    /// 문자 중간을 자르지 않으면서 UTF-8 바이트 제한 안의 접두사 반환.
     static func prefix(_ value: String, bytes: Int) -> String {
         var end = value.startIndex
         var count = 0
@@ -92,6 +95,7 @@ struct DiagnosticSnapshotReport {
 
             var hasLines: Bool { !value.entries.isEmpty || !value.inventory.isEmpty || !value.differences.isEmpty }
 
+            /// 차이·재조회 목록·화면 항목 순서로 한 줄씩 제거하며 생략 수 기록.
             mutating func trim() {
                 removed += 1
                 if !value.differences.isEmpty {
@@ -114,6 +118,7 @@ struct DiagnosticSnapshotReport {
         var blocks = applications.map { Block(value: $0) }
         var extras = stripExtras
         var removedExtras = 0
+        /// 필수 정보와 최근 오류를 유지하고 앱·화면 항목의 생략 수를 별도로 표시.
         func render() -> String {
             let live = blocks.filter { !$0.omitted }
             let omitted = blocks.count - live.count
@@ -147,7 +152,7 @@ struct DiagnosticSnapshotReport {
             }) {
                 blocks[victim].omitted = true
             } else {
-                // Even required metadata may exceed the budget on an extreme display topology.
+                // 화면 구성이 매우 커 필수 정보만으로 제한을 넘으면 최근 오류를 남기고 기본 정보를 마지막에 절삭.
                 let tail = DiagnosticText.prefix(issues, bytes: DiagnosticText.byteLimit - 24)
                 return DiagnosticText.prefix(required, bytes: DiagnosticText.byteLimit - tail.utf8.count - 24)
                     + "\n... report truncated" + tail
@@ -164,6 +169,7 @@ struct DiagnosticSeatIdentity: Equatable {
     let formerCgIDs: Set<UInt32>
     let minimized: Bool
 
+    /// 수집 전후의 물리 창 식별 상태를 순서와 무관하게 비교해 관측 중 변경 감지.
     static func unstable(_ before: [Self], _ after: [Self]) -> Bool {
         before.sorted { $0.token < $1.token } != after.sorted { $0.token < $1.token }
     }
@@ -202,6 +208,7 @@ struct DiagnosticInventoryApplication {
     var duplicateStripIDs: [UInt32]
     var cgReadFailed = false
 
+    /// 기억한 창·AX 재조회·실제 표시 항목을 대조하며 읽기 실패와 관측 중 변경을 별도 표기.
     func block(includeTitles: Bool) -> DiagnosticApplicationBlock {
         let unstable = DiagnosticSeatIdentity.unstable(seats.map(\.identity), after)
         let suffix = unstable ? " unstable" : ""
@@ -214,6 +221,7 @@ struct DiagnosticInventoryApplication {
             lines.append(
                 "  \(evidence) E=\(seat.placement) \(DiagnosticText.title(seat.title, include: includeTitles)) \(seat.titleRules)"
             )
+            // AX 읽기 실패는 창 부재의 근거가 아니므로 정상 재조회에서만 불일치 기록.
             if readError == nil
                 && !windows.contains(where: { $0.cgID == id.cgID || $0.cgID.map(id.formerCgIDs.contains) == true })
             {

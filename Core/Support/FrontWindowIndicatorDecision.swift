@@ -1,20 +1,9 @@
 import Foundation
 
-/// Pure decision: which strip chips draw the **front-window bar** (the running dot stretched
-/// into a short capsule) because they stand for the window that is in front right now.
-///
-/// Window-level by design (owner 2026-10-16): only the focused window of the frontmost app,
-/// never every window of that app. `app-*` fallback chips stand for an application, not a
-/// window — their status never carries `.active` and they are excluded explicitly so that
-/// never changes by accident. With no focused window on the bar (desktop clicked, frontmost
-/// app has no window) nothing widens: that is the truthful answer.
-///
-/// The optimistic overlay wins over the snapshot so the bar moves the moment a card is
-/// clicked instead of waiting for the next inventory round; the newest `.active` prediction
-/// is the user's latest intent. A chip whose own window holds an in-flight minimize / hide
-/// prediction is dropped even if the snapshot still says `.active` — the bar must not stay
-/// on a card that is visibly folding away.
+/// 가장 최근의 활성화 예측을 우선해 포커스 배경을 표시할 창 슬롯을 결정.
+/// 앱 대체 항목과 최소화·숨김 처리 중인 창은 강조 대상에서 제외.
 enum FrontWindowIndicatorDecision {
+    /// 진행 중인 활성화 중 가장 최근 항목 하나를 선택하고, 없으면 관측에서 확인한 창을 표시.
     static func frontWindowChipIDs(
         items: [StripItem],
         optimisticStates: [String: OptimisticWindowState]

@@ -161,8 +161,6 @@ struct GeneralSettingsPane: View {
         }
         return AppLanguageOption.current(
             appDomainValue: value,
-            // 真正加载的那份 .lproj——比推断系统语言准：用户在系统设置里给Taskbar单独设了
-            // 第三种语言时界面实际回落英文，这里就答 English。
             effectiveLocalization: Bundle.main.preferredLocalizations.first ?? "en"
         )
     }

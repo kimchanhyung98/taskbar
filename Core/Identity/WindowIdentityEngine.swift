@@ -1,5 +1,6 @@
 import Foundation
 
+/// WindowLab 관측을 창 ID에 연결. CG ID, 복원 근거와 제한 시간 내 제목·프레임 증거를 순서대로 사용.
 final class WindowIdentityEngine {
     private var memory = IdentityMemory()
     private let bridgeTTL: TimeInterval = 5.0
@@ -9,6 +10,7 @@ final class WindowIdentityEngine {
     private let signatureStreakWindow: TimeInterval = 3.0
     private let rules = IdentityRuleEngine()
 
+    /// 앱별 제외 규칙을 통과한 관측만 식별·기록. 기억이나 스냅샷에 ID가 있으면 기존 창으로 분류.
     func identify(observation: SystemObservation, snapshot: DockSnapshot? = nil) -> IdentityDecision {
         let ruleResult = rules.evaluate(observation)
         guard ruleResult.accepted else {
@@ -57,10 +59,12 @@ final class WindowIdentityEngine {
         )
     }
 
+    /// 종료가 확정된 창의 연결과 관측 기억을 함께 제거.
     func retire(windowID: WindowID) {
         memory.retire(windowID: windowID)
     }
 
+    /// CG 연결을 우선하고, 연결이 없으면 복원·목록·스냅샷 순서로 동일 창 근거 확인.
     private func resolvedWindow(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -163,6 +167,7 @@ final class WindowIdentityEngine {
                 confidence: confidence,
                 reason: reason
             )
+        // 충돌한 서명은 스냅샷으로 재추측하지 않고 별도 임시 ID로 분리.
         case .conflict:
             return IdentityResolution(
                 windowID: memory.makeTransientAXWindowID(pid: observation.pid),
@@ -194,6 +199,7 @@ final class WindowIdentityEngine {
         }
     }
 
+    /// 최소화·숨김·사라짐으로 보존된 스냅샷 항목에서 유일한 일치 탐색.
     private func retainedWindowResolution(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -209,6 +215,7 @@ final class WindowIdentityEngine {
         )
     }
 
+    /// 현재 활성·비활성 스냅샷 항목에서 유일한 일치 탐색.
     private func existingLiveWindowResolution(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -224,6 +231,7 @@ final class WindowIdentityEngine {
         )
     }
 
+    /// 같은 PID·앱의 후보에 제목과 프레임을 순차 적용. 복수 후보는 임의 선택하지 않음.
     private func snapshotSeatResolution(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -266,6 +274,7 @@ final class WindowIdentityEngine {
                 )
             }
 
+            // 가장 강한 제목·프레임 근거가 겹치면 더 약한 근거로 같은 후보를 추측하지 않음.
             if titleAndFrameCandidates.count > 1 {
                 return nil
             }
@@ -314,6 +323,7 @@ final class WindowIdentityEngine {
         }
     }
 
+    /// 양쪽 번들 ID를 우선 비교하고, 번들 정보가 없을 때만 앱 이름·PID 대체 ID 허용.
     private func matchesApplication(observation: SystemObservation, record: WindowRecord) -> Bool {
         if let observationBundle = nonEmpty(observation.bundleIdentifier) {
             if let recordBundle = nonEmpty(record.bundleIdentifier) {
@@ -334,6 +344,7 @@ final class WindowIdentityEngine {
         return record.appID.rawValue == "pid-\(observation.pid)"
     }
 
+    /// 기존 레코드도 새 관측과 같은 앱별 정규화 규칙으로 비교.
     private func normalizedRecordTitle(for record: WindowRecord) -> String? {
         let observation = SystemObservation(
             timestamp: Date(),
@@ -360,6 +371,7 @@ final class WindowIdentityEngine {
     }
 }
 
+/// 창별 연결과 최근 증거를 기록. 조회 TTL은 후보 유효성 판정에 사용하며 종료 시 관련 키 제거.
 private struct IdentityMemory {
     var seenWindowIDs: Set<WindowID> = []
     var rememberedExactIDBySignature: [String: TimedWindowID] = [:]
@@ -377,6 +389,7 @@ private struct IdentityMemory {
 
     private let observationStreakDefaultWindow: TimeInterval = 3.0
 
+    /// 정확·제목·프레임 서명과 CG 연결을 함께 기록하고 숨김·복원용 임시 연결 갱신.
     mutating func record(observation: SystemObservation, normalizedTitle: String?, resolvedID: WindowID) {
         let exactSignature = observation.exactSignature(normalizedTitle: normalizedTitle)
         let coarseSignature = observation.coarseSignature(normalizedTitle: normalizedTitle)
@@ -444,6 +457,7 @@ private struct IdentityMemory {
         }
     }
 
+    /// 정확 서명부터 프레임·제목 근거까지 조회. 같은 단계의 최신 후보가 둘 이상이면 충돌 반환.
     func lookupRememberedIdentity(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -506,10 +520,12 @@ private struct IdentityMemory {
         return .none
     }
 
+    /// 명시적으로 퇴역시키기 전까지 유지하는 CG 창 번호 연결 조회. 별도 TTL 미적용.
     func lookupBoundCGWindowID(_ cgWindowID: UInt32) -> WindowID? {
         windowIDByCGWindowID[cgWindowID]
     }
 
+    /// 최신 앱 창 목록 중 근접 프레임의 유일 후보를 우선 연결. 프레임 근거가 없으면 전체 유일 후보만 허용.
     func lookupInventoryBinding(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -551,6 +567,7 @@ private struct IdentityMemory {
         return nil
     }
 
+    /// 정확 서명 다음 제목 서명 순으로 최근 최소화·숨김·사라짐 연결 조회.
     func lookupPendingBridge(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -572,6 +589,7 @@ private struct IdentityMemory {
         return nil
     }
 
+    /// 프레임이 있으면 정확 서명의 연속 관측을 먼저 사용하고, 근거가 없으면 제목 서명으로 보완.
     func recentObservationCount(
         for observation: SystemObservation,
         normalizedTitle: String?,
@@ -597,12 +615,14 @@ private struct IdentityMemory {
         )
     }
 
+    /// 근거가 부족하거나 충돌한 AX 관측은 엔진 내 증가 번호로 분리.
     mutating func makeTransientAXWindowID(pid: Int32) -> WindowID {
         let id = WindowID(rawValue: "ax-\(pid)-transient-\(nextTransientAXSequence)")
         nextTransientAXSequence += 1
         return id
     }
 
+    /// 종료된 창의 모든 서명·CG 연결·복원 기록을 제거하고 관련 연속 관측 횟수 초기화.
     mutating func retire(windowID: WindowID) {
         let exactSignatures = rememberedExactIDBySignature.compactMap { signature, timed in
             timed.id == windowID ? signature : nil
@@ -649,6 +669,7 @@ private struct IdentityMemory {
         }
     }
 
+    /// 마지막 관측과 3초 이내이면 연속 횟수 증가, 그 밖에는 새 연속 관측 시작.
     private func nextObservationEvidence(
         previous: TimedObservationEvidence?,
         timestamp: Date
@@ -740,6 +761,7 @@ private struct IdentityMemory {
         }
     }
 
+    /// 같은 제목의 최신 프레임 중 허용 오차 안에 들어오는 창만 반환.
     private func freshTolerantFrameCandidates(
         for observation: SystemObservation,
         coarseSignature: String,
@@ -810,6 +832,7 @@ private struct TimedObservationEvidence {
 }
 
 extension SystemObservation {
+    /// PID·정규화 제목·프레임 서명으로 정확 비교 키 생성.
     fileprivate func exactSignature(normalizedTitle: String?) -> String {
         let normalizedTitle =
             normalizedTitle ?? title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "untitled"
@@ -819,17 +842,20 @@ extension SystemObservation {
         return "\(pid)|\(normalizedTitle)|\(boundsPart)"
     }
 
+    /// 프레임을 제외한 PID·정규화 제목으로 복원 보조 키 생성.
     fileprivate func coarseSignature(normalizedTitle: String?) -> String {
         let normalizedTitle =
             normalizedTitle ?? title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "untitled"
         return "\(pid)|\(normalizedTitle)"
     }
 
+    /// 제목이 바뀌어도 비교할 수 있도록 PID·프레임만 사용한 키 생성.
     fileprivate func frameSignature() -> String? {
         guard let bounds else { return nil }
         return "\(pid)|frame-only|\(WindowFrameMatchPolicy.signature(for: bounds))"
     }
 
+    /// 프레임이 있으면 정확 키를 먼저 조회하고 항상 제목 키로 보완.
     fileprivate func candidateSignatures(normalizedTitle: String?) -> [String] {
         if bounds != nil {
             return [

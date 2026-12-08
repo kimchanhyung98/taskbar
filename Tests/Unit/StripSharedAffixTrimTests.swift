@@ -8,8 +8,7 @@ final class StripSharedAffixTrimTests: XCTestCase {
         )
     }
 
-    /// 关键用例：原始公共前缀是「mio: N」（两个词都以 N 开头），必须回退到冒号那个边界，
-    /// 否则会切出「otifications」/「ew Tab」。
+    /// 공통 접두사 "mio: N"을 콜론 경계까지만 제거해 "otifications"/"ew Tab" 같은 단어 훼손 방지.
     func testPrefixIsCutBackToASeparatorBoundary() {
         XCTAssertEqual(
             StripSharedAffixTrim.trimmingSharedAffixes(["mio: Notifications", "mio: New Tab"]),
@@ -24,7 +23,7 @@ final class StripSharedAffixTrimTests: XCTestCase {
         )
     }
 
-    /// 一旦有第二种配置，那一段就开始能区分窗口了——整组保持原样（owner 2026-09-04 拍板的动态行为）。
+    /// 다른 프로필이 섞이면 접두사가 창 구분에 필요하므로 그룹 전체의 원문 유지.
     func testAPrefixThatNoLongerMatchesEveryCardIsKept() {
         let titles = ["个人 — 起始页", "个人 — 哔哩哔哩", "工作 — 文档"]
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(titles), titles)
@@ -35,7 +34,7 @@ final class StripSharedAffixTrimTests: XCTestCase {
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(titles), titles)
     }
 
-    /// 截完会让某一条变空 → 整组不动，绝不能只截一部分。
+    /// 하나라도 빈 제목이 되면 일부만 자르지 않고 그룹 전체의 원문 유지.
     func testGroupIsKeptWhenAnyTitleWouldBecomeEmpty() {
         let titles = ["个人 — 起始页", "个人 — "]
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(titles), titles)
@@ -45,7 +44,7 @@ final class StripSharedAffixTrimTests: XCTestCase {
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(["个人 — 起始页"]), ["个人 — 起始页"])
     }
 
-    /// 共同开头不落在分隔符边界上（非结构化重复）→ 不动。
+    /// 공통 접두사가 구분자 경계로 끝나지 않으면 원문 유지.
     func testUnstructuredSharedPrefixIsKept() {
         let titles = ["Report 2026 A", "Report 2026 B"]
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(titles), titles)

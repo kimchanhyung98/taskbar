@@ -3,12 +3,8 @@ import Combine
 import Foundation
 import os
 
-/// Process-state projection for app-level launcher chips.
-///
-/// `AppTracker` remains the sole window-inventory authority and intentionally omits
-/// ordinary apps with no eligible windows. This store independently observes regular
-/// `NSRunningApplication` processes so a pinned icon can still show running/hidden
-/// state after its last window closes. It never reads or mutates a window snapshot.
+/// 마지막 창이 닫혀도 고정 아이콘의 실행·숨김 상태를 유지하는 일반 앱 프로세스 저장소.
+/// 창 목록은 AppTracker만 소유하며 이 저장소는 창 스냅샷을 읽거나 수정하지 않음.
 @MainActor
 final class RunningApplicationStore: ObservableObject {
     @Published private(set) var runningBundleIDs: Set<String> = []
@@ -41,16 +37,9 @@ final class RunningApplicationStore: ObservableObject {
         let task: Task<Void, Never>
     }
 
-    /// KVO on a tracked process's `activationPolicy`. Books quits into a `.prohibited` resident
-    /// and a menu-bar app drops back to `.accessory` when its settings window closes; neither
-    /// posts a workspace notification, so without this the running dot outlives the Dock icon
-    /// until some unrelated activation finally runs a sweep.
-    ///
-    /// Holds the `NSRunningApplication` strongly: the instances handed out by workspace
-    /// notifications and `runningApplications` are transient, and an observed one deallocating
-    /// under a live observation crashes the process (AppKit logs "being deallocated while
-    /// observers are still registered" first). `deinit` invalidates before the object is released,
-    /// so every removal path — prune, `stop()`, store deinit — unregisters in the right order.
+    /// workspace 알림 없이 .prohibited·.accessory로 바뀌는 프로세스의 실행 정책 관측.
+    /// Books 종료나 메뉴 막대 앱의 설정 창 닫기에서도 실행 표시를 갱신할 수 있도록 KVO 사용.
+    /// 관측 객체를 강하게 유지하고 먼저 KVO를 해제해 관측 중 객체 소멸에 따른 충돌 방지.
     private final class PolicyObservation {
         let identity: ProcessIdentity
         let application: NSRunningApplication
@@ -67,9 +56,8 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
-    /// Absolute retry times are 0.2/0.5/1/2/4/8/12/20s after the notification.
-    /// The final bound matches the launch-session fallback: after that the UI has already
-    /// stopped presenting the process as an active launch.
+    /// 알림 이후 누적 0.2·0.5·1·2·4·8·12·20초에 재확인하는 상대 대기 시간.
+    /// 마지막 기한은 앱 실행 세션이 실행 중 표시를 해제하는 20초 제한과 일치.
     private static let policyRecheckSleepNanoseconds: [UInt64] = [
         200_000_000,
         300_000_000,
@@ -81,7 +69,7 @@ final class RunningApplicationStore: ObservableObject {
         8_000_000_000,
     ]
 
-    /// Absolute retry times are 0.05s, 0.15s, 0.5s, 1s, and 2s after termination.
+    /// 종료 알림 이후 누적 0.05·0.15·0.5·1·2초에 생존 여부 재확인.
     private static let terminationRecheckSleepNanoseconds: [UInt64] = [
         50_000_000,
         100_000_000,
@@ -144,6 +132,7 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
+    /// 알림을 한 번 구독하고 현재 일반 앱 프로세스로 초기 실행 상태 구성.
     func start() {
         guard !isStarted else { return }
         isStarted = true
@@ -156,6 +145,7 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
+    /// 알림·재확인 작업·KVO를 해제하고 실행·숨김 집합을 비운 상태 게시.
     func stop() {
         guard isStarted else { return }
         isStarted = false
@@ -180,6 +170,7 @@ final class RunningApplicationStore: ObservableObject {
         hiddenBundleIDs.contains(bundleID)
     }
 
+    /// workspace의 초기 프로세스를 수집한 뒤 한 번만 게시해 부분 목록 노출 방지.
     private func seedRunningApplications() {
         processesByPID.removeAll()
         for application in workspace.runningApplications {
@@ -188,6 +179,7 @@ final class RunningApplicationStore: ObservableObject {
         publishProjection()
     }
 
+    /// 앱 알림은 대상 상태를 즉시 반영하고 깨우기·세션 복귀는 전체 재조정 요청.
     private func subscribeWorkspaceNotifications() {
         let notificationCenter = workspace.notificationCenter
 
@@ -285,6 +277,7 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
+    /// 일반 앱은 즉시 등록하고 실행 정책이 아직 안정되지 않은 앱은 제한된 재확인 예약.
     private func handleAdmissionCandidate(
         _ application: NSRunningApplication,
         publishImmediately: Bool = true
@@ -307,6 +300,7 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
+    /// 일반 앱의 현재 프로세스 세대를 확인한 뒤 숨김 상태와 KVO를 함께 갱신.
     @discardableResult
     private func upsert(
         _ application: NSRunningApplication,
@@ -327,6 +321,7 @@ final class RunningApplicationStore: ObservableObject {
         return true
     }
 
+    /// 같은 PID가 새 프로세스로 재사용되면 이전 세대의 실행 상태 제거.
     @discardableResult
     private func evictStaleProcessState(for identity: ProcessIdentity) -> Bool {
         let pid = identity.generation.pid
@@ -337,6 +332,7 @@ final class RunningApplicationStore: ObservableObject {
         return true
     }
 
+    /// 숨김 알림은 같은 프로세스 세대에만 적용하고 일반 앱 자격이 없으면 추적에서 제외.
     private func update(_ application: NSRunningApplication, isHidden: Bool) {
         let pid = application.processIdentifier
         guard application.activationPolicy == .regular,
@@ -360,10 +356,12 @@ final class RunningApplicationStore: ObservableObject {
         observePolicy(of: application, identity: identity)
     }
 
+    /// 종료 알림보다 POSIX 생존 확인을 우선하여 같은 세대가 남아 있으면 종료 재확인 예약.
     private func handleTermination(_ application: NSRunningApplication) {
         let pid = application.processIdentifier
         let currentGeneration = processGeneration(pid: pid)
 
+        // 실제 프로세스가 사라졌으면 남은 정책·종료 재확인도 즉시 해제.
         guard let currentGeneration else {
             processesByPID.removeValue(forKey: pid)
             cancelPolicyRecheck(forPID: pid)
@@ -388,6 +386,7 @@ final class RunningApplicationStore: ObservableObject {
         scheduleTerminationRechecks(pid: pid, generation: currentGeneration)
     }
 
+    /// 같은 세대의 재요청은 기존 기한을 유지하고 관측 객체·제거 필요 여부만 갱신.
     private func schedulePolicyRechecks(
         for application: NSRunningApplication,
         identity: ProcessIdentity,
@@ -430,7 +429,7 @@ final class RunningApplicationStore: ObservableObject {
         )
     }
 
-    /// Returns true while the bounded retry sequence should continue.
+    /// 실행 중 상태·작업 토큰·프로세스 세대·번들이 모두 일치할 때만 정책 재확인 계속.
     private func recheckPolicy(identity: ProcessIdentity, token: UUID) -> Bool {
         let pid = identity.generation.pid
         guard isStarted,
@@ -445,6 +444,7 @@ final class RunningApplicationStore: ObservableObject {
             return false
         }
 
+        // 한 번 비일반 앱으로 관측된 기존 추적 앱은 다음 확인에서도 같을 때만 제거.
         guard recheck.application.activationPolicy == .regular else {
             if recheck.removeTrackedOnNextNonRegularConfirmation {
                 confirmNonRegular(
@@ -469,6 +469,7 @@ final class RunningApplicationStore: ObservableObject {
         return false
     }
 
+    /// 같은 세대의 종료 확인은 중복하지 않고 2초 이후에도 남아 있으면 5초 간격으로 계속 확인.
     private func scheduleTerminationRechecks(pid: pid_t, generation: ProcessGeneration) {
         if terminationRechecksByPID[pid]?.generation == generation { return }
 
@@ -485,10 +486,7 @@ final class RunningApplicationStore: ObservableObject {
                 guard let self else { return }
                 guard self.recheckTermination(generation: generation, token: token) else { return }
             }
-            // A didTerminate notification can precede POSIX disappearance while an app
-            // performs a long shutdown. Keep a very cheap liveness check until that exact
-            // process generation is gone; otherwise the running projection can stay stale
-            // forever because there will be no second termination notification.
+            // 종료 알림이 실제 소멸보다 먼저 올 수 있으므로 같은 세대가 사라질 때까지 저빈도 확인 유지.
             while !Task.isCancelled {
                 do {
                     try await Task.sleep(nanoseconds: Self.terminationSlowRecheckNanoseconds)
@@ -506,7 +504,7 @@ final class RunningApplicationStore: ObservableObject {
         )
     }
 
-    /// Returns true while the bounded liveness recheck sequence should continue.
+    /// 현재 토큰의 프로세스 세대가 살아 있는 동안만 종료 재확인 계속.
     private func recheckTermination(generation: ProcessGeneration, token: UUID) -> Bool {
         let pid = generation.pid
         guard isStarted,
@@ -529,6 +527,7 @@ final class RunningApplicationStore: ObservableObject {
         return true
     }
 
+    /// 빈 번들 ID를 제외하고 현재 프로세스 세대와 앱 정체성을 함께 구성.
     private func processIdentity(for application: NSRunningApplication) -> ProcessIdentity? {
         guard let bundleID = application.bundleIdentifier, !bundleID.isEmpty,
             let generation = processGeneration(pid: application.processIdentifier)
@@ -540,8 +539,7 @@ final class RunningApplicationStore: ObservableObject {
         generationProvider(pid)
     }
 
-    /// Event-driven full reconciliation. A short one-shot task coalesces ordinary workspace
-    /// notifications; wake/session-resume bypass it because those are the notification-loss boundary.
+    /// 일반 알림의 전체 조정은 2초 간격으로 병합하고 알림 누락이 가능한 깨우기·세션 복귀는 즉시 실행.
     private func requestWorkspaceSweep(force: Bool = false) {
         guard isStarted else { return }
         let now = uptimeProvider()
@@ -568,7 +566,8 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
-    /// Internal for deterministic store tests; production callers go through the throttled request path.
+    /// workspace 관측과 POSIX 세대를 대조해 누락·PID 재사용·정책 변경을 조정.
+    /// 제품 경로는 간격을 제한한 요청을 사용하며 테스트는 이 진입점으로 직접 검증.
     func reconcileWithWorkspace() {
         guard isStarted else { return }
         lastWorkspaceSweepAt = uptimeProvider()
@@ -602,8 +601,7 @@ final class RunningApplicationStore: ObservableObject {
                 isHidden: state.isHidden
             )
         }
-        // 观测里的代际是刚采过的，**直接复用**；只为「被跟踪但本轮没观测到」的 pid 补采。
-        // 重复采样一遍是几十上百个进程 × 两个系统调用，且这里在主线程、每次切应用都可能跑到。
+        // 메인 스레드의 시스템 호출을 줄이도록 관측된 세대는 재사용하고 누락된 추적 PID만 추가 조회.
         var currentGenerations: [pid_t: ProcessGeneration?] = observationsByPID.mapValues { Optional($0.generation) }
         for pid in trackedByPID.keys where !currentGenerations.keys.contains(pid) {
             currentGenerations[pid] = processGeneration(pid: pid)
@@ -620,7 +618,7 @@ final class RunningApplicationStore: ObservableObject {
         apply(plan, applicationsByPID: applicationsByPID)
     }
 
-    /// Shared tail of the full workspace sweep and the one-process KVO sweep.
+    /// 전체 조정과 단일 프로세스 KVO 조정에 같은 제거·등록·재확인 규칙 적용.
     private func apply(
         _ plan: RunningStateSweepDecision.Plan,
         applicationsByPID: [pid_t: NSRunningApplication]
@@ -658,6 +656,7 @@ final class RunningApplicationStore: ObservableObject {
         publishProjection()
     }
 
+    /// 같은 세대·번들의 비일반 앱 전환이 재확인된 경우에만 실행 표시 제거.
     func confirmNonRegular(pid: pid_t, generation: ProcessGeneration, bundleID: String) {
         guard let state = processesByPID[pid],
             state.identity.generation == generation,
@@ -670,8 +669,9 @@ final class RunningApplicationStore: ObservableObject {
         publishProjection()
     }
 
-    // MARK: - Activation Policy Observation
+    // MARK: - 앱 활성화 정책 변경 감시
 
+    /// 추적 세대별 실행 정책을 한 번 관측하고 변경 알림은 메인 액터로 전달.
     private func observePolicy(of application: NSRunningApplication, identity: ProcessIdentity) {
         let pid = identity.generation.pid
         if policyObservationsByPID[pid]?.identity == identity { return }
@@ -687,10 +687,8 @@ final class RunningApplicationStore: ObservableObject {
         )
     }
 
-    /// A one-process sweep through the same pure plan as the full sweep: a flip back to
-    /// `.regular` is an ordinary upsert, an explicit non-regular policy enters the existing
-    /// recheck-then-confirm sequence (0.2s later, same generation and bundle), and an
-    /// unreadable observation is unknown and changes nothing.
+    /// 단일 프로세스에도 전체 조정과 같은 판정 적용. 일반 앱 복귀는 즉시 반영.
+    /// 비일반 전환은 0.2초 뒤 같은 세대·번들로 재확인하고 읽을 수 없는 관측은 미확정으로 유지.
     private func handlePolicyChange(_ application: NSRunningApplication, identity: ProcessIdentity) {
         let pid = identity.generation.pid
         guard isStarted, let state = processesByPID[pid], state.identity == identity else { return }
@@ -726,6 +724,7 @@ final class RunningApplicationStore: ObservableObject {
         apply(plan, applicationsByPID: [pid: application])
     }
 
+    /// 토큰이 지정되면 같은 작업만 취소해 새로 예약한 정책 확인 보호.
     private func cancelPolicyRecheck(forPID pid: pid_t, token: UUID? = nil) {
         guard let recheck = policyRechecksByPID[pid],
             token == nil || recheck.token == token
@@ -734,6 +733,7 @@ final class RunningApplicationStore: ObservableObject {
         recheck.task.cancel()
     }
 
+    /// 등록부를 먼저 비운 뒤 모든 정책 확인 작업에 취소 전달.
     private func cancelAllPolicyRechecks() {
         let rechecks = Array(policyRechecksByPID.values)
         policyRechecksByPID.removeAll()
@@ -742,6 +742,7 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
+    /// 토큰이 지정되면 같은 작업만 취소해 새 프로세스의 종료 확인 보호.
     private func cancelTerminationRecheck(forPID pid: pid_t, token: UUID? = nil) {
         guard let recheck = terminationRechecksByPID[pid],
             token == nil || recheck.token == token
@@ -750,6 +751,7 @@ final class RunningApplicationStore: ObservableObject {
         recheck.task.cancel()
     }
 
+    /// 등록부를 먼저 비운 뒤 모든 종료 확인 작업에 취소 전달.
     private func cancelAllTerminationRechecks() {
         let rechecks = Array(terminationRechecksByPID.values)
         terminationRechecksByPID.removeAll()
@@ -758,8 +760,9 @@ final class RunningApplicationStore: ObservableObject {
         }
     }
 
+    /// 번들별 실행 여부와 모든 인스턴스가 숨겨졌는지를 계산해 변경된 집합만 게시.
     private func publishProjection() {
-        // Every removal path ends here; dropping the entry invalidates its KVO observation.
+        // 추적에서 제거된 세대의 KVO도 이 지점에서 해제.
         policyObservationsByPID = policyObservationsByPID.filter { pid, observation in
             processesByPID[pid]?.identity == observation.identity
         }

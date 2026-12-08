@@ -21,6 +21,7 @@ struct DiagnosticVisibilityHistory {
     private(set) var changes: [DiagnosticVisibilityChange] = []
     private var visibilityByUnit: [String: Bool] = [:]
 
+    /// 같은 화면 단위의 연속된 동일 상태는 생략하고 실제 전환 이력만 최근 40건 보관.
     @discardableResult
     mutating func noteVisibilityChange(
         unit: String,
@@ -74,6 +75,7 @@ final class DiagnosticVisibilityRecorder {
         bursts.removeValue(forKey: unit)
     }
 
+    /// 실제 표시 상태가 바뀐 경우에만 해당 패널의 전체 화면 깜박임 횟수를 집계.
     func noteVisibilityChange(
         unit: String,
         screen: String,
@@ -130,6 +132,7 @@ enum FullscreenSpaceHoldDecision {
         isFullscreen && !hasInputIntent
     }
 
+    /// 대기 세대와 다른 응답은 폐기하고 같은 세대의 최종 확인만 패널에 적용.
     static func disposition(
         isFullscreenVerdict: Bool,
         expectedGeneration: UInt64?,
@@ -140,27 +143,19 @@ enum FullscreenSpaceHoldDecision {
             return expectedGeneration == nil ? .apply : .stale
         }
         guard expectedGeneration == activeGeneration else { return .stale }
-        // 保持存续期间，**非终审裁决一律不放行**——true 也不行。原来的写法
-        // （true 即 .apply）会让退出全屏瞬间 CG 滞后 0.4~0.8s 报出的假 true
-        // 把 120ms 确认保持连根销毁，随后正确的 AX false 因保持已亡被判 .stale
-        // 静默丢弃，条只能等 5 秒对账兜底——「退全屏 2~3 秒才回归」（2026-08-30
-        // 实测，指纹：space-cg true 后无 space-ax 行、揭示行距上条 ax 行 5.098s，
-        // `Docs/05`）。保持期间状态本就是 .fullscreen，true 无事可做；忍 120ms
-        // 让终审 CG+AX 定夺，全→全切换只是晚 120ms 确认、期间条本来就藏着。
+        // 유예 시간에는 중간 판정을 보류하고 최종 CG·AX 판정만 적용.
+        // 전체 화면 종료 직후 CG에 남은 이전 값이 AX 확인 요청을 취소하는 현상을 방지.
         if isFinalWindowedConfirmation { return .apply }
         return .hold
     }
 }
 
-/// A hide decided by the frame≈screen fallback (a screen-covering overlay without the AXFullScreen
-/// flag, e.g. LaunchOS's full-screen launcher) has no event that ends it: the app may order the window
-/// out without changing the active application, so the bar would otherwise wait for the 5s reconcile.
-/// While hidden that way the window is watched through one single-window CG query per tick; the moment
-/// it is gone, off screen or no longer covering the screen, the AX verdict is re-run.
+/// AXFullScreen 표시 없이 화면을 덮은 창은 CG로 해당 창만 감시.
+/// 활성 앱이 바뀌지 않아도 창이 사라지거나 화면을 덮지 않게 되면 5초 주기 확인에 앞서 AX로 재판정.
 enum OverlayWindowWatch {
     static let tickInterval: TimeInterval = 0.25
 
-    /// `isOnscreen == nil` means the window no longer exists.
+    /// 조회 결과가 nil이면 창이 사라진 상태. 화면 밖이거나 더는 화면을 덮지 않을 때에도 재확인.
     static func shouldRecheck(isOnscreen: Bool?, bounds: CGRect?, screenCGFrame: CGRect) -> Bool {
         guard let isOnscreen, isOnscreen, let bounds else { return true }
         let t = FullscreenWindowClassifier.frameTolerance
@@ -171,24 +166,14 @@ enum OverlayWindowWatch {
     }
 }
 
-/// 「常驻所有桌面」的成员资格修复（issue #19）。
-///
-/// macOS 会在**一个全屏空间被销毁的那一刻，把当时处于隐藏状态的 `.canJoinAllSpaces` 窗口
-/// 重新只挂到当前那个桌面上**，其余桌面从此看不到它。2026-08-28 用一个 80 行、与本项目
-/// 无关的独立实验复现（`scratch/space_membership_lab2.swift`），所以这不是Taskbar的 bug，
-/// 但受害的正是我们「进全屏 orderOut / 退全屏 orderFrontRegardless」这套让位机制。
-///
-/// 补不回来的做法（都实测过）：`orderFrontRegardless`、把同样的 `collectionBehavior`
-/// 再赋一遍、`orderOut` + 重设 + `orderFront`。**有效的唯一形状是：换成别的值 → 让它过一轮
-/// runloop → 再赋回**，而且**单次不保证成功**（3 轮实验里有 1 轮要修两次），所以必须
-/// 读回验收 + 重试，不能一发了事。
+/// 전체 화면 Space가 사라질 때 숨겨진 패널이 일반 데스크톱의 일부에서 빠질 수 있음.
+/// 창의 collectionBehavior를 한 실행 루프 동안 바꿨다가 복구하고, 소속을 다시 읽어 필요한 경우 재시도.
 enum AllSpacesMembership {
     static let maxRepairAttempts = 3
-    /// 赋回之后等多久再读回验收。实测 120ms 足够 WindowServer 落定。
+    /// WindowServer가 소속 변경을 반영한 뒤 확인하기 위한 대기 시간.
     static let verifyDelay: TimeInterval = 0.12
 
-    /// 这扇窗还缺哪些普通桌面（全屏空间不算——窗口本来就不该常驻在别人的全屏空间上）。
-    /// 空数组 = 健康。`desktopSpaceIDs` 少于 2 个时永远返回空：单桌面谈不上「丢桌面」。
+    /// 일반 데스크톱 중 창이 빠진 Space 목록. 일반 데스크톱이 하나뿐이면 복구 대상이 없음.
     static func missingSpaceIDs(windowSpaceIDs: [Int], desktopSpaceIDs: [Int]) -> [Int] {
         guard desktopSpaceIDs.count > 1 else { return [] }
         let owned = Set(windowSpaceIDs)
@@ -202,14 +187,10 @@ enum EdgeAutoHideInhibitor: Hashable {
     case dragging
     case startMenu
     case windowPreview
-    /// Taskbar菜单（状态栏图标或任务条右键弹出的那一个）正开着。
-    /// 不挡的话，自动隐藏档位下空闲计时照跑，任务条会从菜单底下缩掉。
+    /// 작업표시줄이나 상태 메뉴를 조작하는 동안 자동 숨김을 보류.
     case taskbarMenuOpen
-    /// A height drag is in progress on this unit's bar. Past the top clamp the pointer leaves
-    /// the panel rect while the button is still down; without this the idle-hide timer
-    /// hides the bar out from under the drag. Set only on the unit being dragged: an
-    /// inhibitor also clears an existing auto-hide, so putting it on every unit would wake
-    /// bars that other screens had hidden.
+    /// 높이 조절 중 포인터가 패널을 벗어나도 드래그한 바만 표시 유지.
+    /// 다른 화면에도 억제를 걸면 그곳의 숨은 바까지 깨어남.
     case interactiveResize
     case interactiveLabelWidth
 }
@@ -228,11 +209,13 @@ struct PanelVisibilityState: Equatable {
         setReason(.fullscreen, active: active)
     }
 
+    /// 입력 예측 단계에서는 전체 화면 확정과 별도의 사유로 패널을 숨김.
     mutating func beginFullscreenTransition(generation: UInt64) {
         fullscreenTransitionGeneration = generation
         hideReasons.insert(.fullscreenTransitionPending)
     }
 
+    /// 같은 세대의 예측 숨김을 확정 숨김으로 전환.
     @discardableResult
     mutating func confirmFullscreenTransition(generation: UInt64) -> Bool {
         guard fullscreenTransitionGeneration == generation else { return false }
@@ -242,6 +225,7 @@ struct PanelVisibilityState: Equatable {
         return true
     }
 
+    /// 만료된 세대의 예측 숨김만 해제하고 다른 숨김 사유는 유지.
     @discardableResult
     mutating func timeoutFullscreenTransition(generation: UInt64) -> Bool {
         guard fullscreenTransitionGeneration == generation else { return false }
@@ -262,6 +246,7 @@ struct PanelVisibilityState: Equatable {
         }
     }
 
+    /// 자동 숨김 설정을 끄거나 조작 중이면 가장자리 숨김만 해제.
     mutating func reconcileEdgeAutoHide(isEnabled: Bool) {
         if !isEnabled || !autoHideInhibitors.isEmpty {
             hideReasons.remove(.edgeAutoHide)
@@ -281,6 +266,7 @@ struct PanelVisibilityState: Equatable {
 enum EdgeAutoHideRuntimeRules {
     static let fixedIdleHideDelay: Double = 0.2
 
+    /// 같은 화면에서 이미 예약한 깨우기는 하단을 벗어나도 되는 화면 이동 요청만 교체 가능.
     static func shouldScheduleWake(
         onPanelScreen: Bool,
         existingRequiresHotZone: Bool?,
@@ -292,6 +278,7 @@ enum EdgeAutoHideRuntimeRules {
         return existingRequiresHotZone && !requiresHotZone
     }
 
+    /// 자동 숨김 상태에서 다른 숨김 이유·조작 억제가 없고 깨우기 지연이 유한할 때만 허용.
     static func canArmWake(state: PanelVisibilityState, delay: Double) -> Bool {
         state.hideReasons.contains(.edgeAutoHide)
             && !state.hideReasons.contains(.fullscreen)
@@ -301,6 +288,7 @@ enum EdgeAutoHideRuntimeRules {
             && delay < AppSettingsStore.neverWakeDelay
     }
 
+    /// 자동 숨김·전체 화면·전환 사유나 조작 억제 조건이 있으면 유휴 숨김 타이머를 예약하지 않음.
     static func canArmIdleHide(state: PanelVisibilityState, delay: Double) -> Bool {
         !state.hideReasons.contains(.edgeAutoHide)
             && !state.hideReasons.contains(.fullscreen)
@@ -309,16 +297,13 @@ enum EdgeAutoHideRuntimeRules {
             && delay != AppSettingsStore.neverHideDelay
     }
 
+    /// 깨우기 지연의 길이와 관계없이 이탈 후 숨김은 고정 지연 사용.
     static func idleHideInterval(for delay: Double) -> Double? {
         guard delay > AppSettingsStore.neverHideDelay else { return nil }
         return fixedIdleHideDelay
     }
 
-    /// 底边唤醒热区（贯穿整条屏幕底边）是否应该压住 idle-hide、阻止武装隐藏计时器。
-    /// 只在"有限唤醒延迟"（0.1–3.0s）时成立：这个区间唤醒和 idle-hide 都在跑，鼠标停在热区内、
-    /// 但任务条矩形外时，两者会互相打架（唤醒→隐藏→唤醒…），必须让热区本身也算"没离开"。
-    /// 999（`neverWakeDelay`，自动隐藏但不唤醒）没有唤醒动作，不存在这种打架，隐藏应照常进行；
-    /// -1（`neverHideDelay`，常驻显示）本来就不会隐藏，压不压都一样。
+    /// 하단 가장자리에서 깨우기와 자동 숨김이 반복되지 않도록 유한한 깨우기 지연을 설정한 동안만 숨김을 보류.
     static func bottomHotZoneSuppressesIdleHide(delay: Double) -> Bool {
         delay != AppSettingsStore.neverHideDelay && delay < AppSettingsStore.neverWakeDelay
     }

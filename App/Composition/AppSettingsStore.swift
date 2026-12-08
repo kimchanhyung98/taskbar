@@ -2,15 +2,9 @@ import Combine
 import Foundation
 import SwiftUI
 
-/// App-wide appearance (settings window → General → Appearance). The bar, capsule, drawer, bubble,
-/// menus, settings and guide windows all follow it; the stack popups stay dark either way.
-///
-/// It is applied as `NSApp.appearance` (`AppDelegate`) and nowhere else: the materials and SwiftUI's
-/// `colorScheme` both derive from the window appearance, so one switch keeps text and plate together.
-///
-/// The raw value is persisted — renaming a case resets everyone who chose it to `system`.
+/// 앱 전체에 적용할 테마. 저장한 rawValue는 버전 간에 유지.
 enum AppearanceMode: String, CaseIterable, Codable {
-    /// Whatever macOS is showing right now, including its own automatic light/dark schedule.
+    /// macOS의 현재 화면 모양과 자동 밝음·어두움 일정을 그대로 사용.
     case system
     case light
     case dark
@@ -69,17 +63,10 @@ final class AppSettingsStore: ObservableObject {
     nonisolated static let neverHideDelay: Double = -1.0
     nonisolated static let neverWakeDelay: Double = 999.0
     static let sliderIndexMax = 31
-    // nonisolated：要在 snapDelay 的默认参数（nonisolated 求值上下文）里引用。
     nonisolated static let defaultNativeDockAutoHideDelay: Double = 1.0
-    /// **全新安装时Taskbar自己那条的档位：常驻**（owner 2026-09-01 定，此前是 0.1 秒唤醒的自动隐藏）。
-    /// 只用在 `register` 那一处。
-    ///
-    /// ⚠️ **和下面那个是两个常量，永远不许合并。** 这个是「首次装上是什么样」，
-    /// 下面那个是「自动隐藏开着时用哪一档」——后者必须是**有限值**，被两处兜底依赖：
-    /// remembered 值不许是 `-1`（否则 ⌥⇧⌘D 从常驻切走还是常驻，快捷键变空操作），
-    /// `snapDelay` 的非有限兜底也不许是 `-1`（否则 NaN 会被解释成「常驻」这个哨兵）。
+
+    /// 테마 적용 전 등록용 상시 표시 기본값. 자동 숨김 복원에 쓰는 유한 지연값과 구분.
     nonisolated static let firstRunEdgeAutoHideDelay: Double = AppSettingsStore.neverHideDelay
-    /// 自动隐藏**开着**时的默认档，也是 remembered 与非有限值的兜底。见上面那条 ⚠️。
     nonisolated static let defaultEnabledEdgeAutoHideDelay: Double = 0.1
 
     @Published private(set) var titleFontSize: Int
@@ -109,38 +96,26 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var recentAppLimit: Int
     @Published private(set) var showRecentApps: Bool
     @Published private(set) var recordsAppUsage: Bool
-    /// 任务条尺寸档位。面板几何与条内所有 chip 尺寸都由它派生。
     @Published private(set) var dockPanelHeight: DockPanelHeight
     @Published private(set) var windowLabelWidth: WindowLabelWidth
     var chipLabelSizing: ChipLabelSizing {
         ChipLabelSizing(width: windowLabelWidth)
     }
-    // The host brackets publication, not a later Combine delivery, so local animations cannot start.
+    // Combine 전달 후가 아닌 값 발행 시점에 호스트가 레이아웃 변경을 감싸 로컬 애니메이션 방지.
     var layoutChangeHandler: ((TaskbarLayoutKind, () -> Void) -> Void)?
     var themeLayoutHandler: ((() -> Void) -> Void)?
     private(set) var isApplyingThemeLayout = false
-    /// 最大化窗口避让任务条（菜单「最大化窗口避开任务条」）。
-    /// **全新安装播种为开，老用户维持关**（owner 2026-09-01；此前所有人默认关）——
-    /// 它配的是同一轮定的「任务条默认常驻」：常驻会压住最大化窗口的底边，避让正好补上。
-    /// 但这个功能会真的去改写**别人应用**的窗口尺寸，所以不能因为一次升级就替老用户打开，
-    /// 새 설치에서는 테마 기본값과 함께 적용.
+    /// 최대화 창을 작업표시줄에서 띄우는 설정. 새 설치에서는 테마 기본값과 함께 적용.
     @Published private(set) var windowLiftEnabled: Bool
     @Published private(set) var generalWindowLiftEnabled: Bool
     @Published private(set) var windowPreviewsEnabled: Bool
-    /// 标准绿灯 / Control-Command-F 输入投递前预测隐藏任务条，默认开启。
     @Published private(set) var fullscreenIntentEnabled: Bool
-    /// 自定义显隐任务条快捷键；nil = 默认 ⌥⇧⌘D。**只由 `SettingsCoordinator.applyEdgeToggleShortcut`
-    /// 在注册成功后写入**——先落盘再注册失败会让存的键和实际生效的键分家。
     @Published private(set) var edgeToggleShortcut: StoredHotKeyShortcut?
     @Published private(set) var startMenuShortcut: StoredHotKeyShortcut?
-    /// See `AppearanceMode`. Missing or unrecognised stored value = `system`.
+    /// 저장값이 없거나 알 수 없는 값이면 시스템 화면 모양 사용.
     @Published private(set) var appearanceMode: AppearanceMode
-    /// 任务条显示位置。默认 `.followMouse` = 现状（底边停留切屏）；`.pinned` 固定到某屏。
     @Published private(set) var taskbarScreenPlacement: TaskbarScreenPlacement
     @Published private(set) var displayButtonScope: TaskbarDisplayButtonScope
-    /// 这台机器已经看过首次运行的欢迎引导（建议隐藏系统 Dock 那一屏）。
-    /// 一次性显示状态，和「有没有真的去隐藏」无关——用户点了「以后再说」也算看过，
-    /// 不再骚扰；想改的人走状态栏菜单里那条系统 Dock 滑杆。
     @Published private(set) var hasSeenWelcome: Bool
     @Published private(set) var nativeDockAutoHideDelay: Double
     var nativeDockRequestedDelay: Double? {
@@ -150,10 +125,7 @@ final class AppSettingsStore: ObservableObject {
         return defaults.bool(forKey: Keys.firstRunNativeDockHidePending) ? Self.neverWakeDelay : nil
     }
     @Published private(set) var edgeAutoHideDelay: Double
-    /// 「自动隐藏」切换（菜单/全局快捷键）从常驻恢复时要回到的延迟值。
-    /// 只允许有限档位（0.1...3.0）或不唤醒（999），绝不允许常驻（-1）本身。
     private(set) var lastEnabledEdgeAutoHideDelay: Double
-    /// 系统 Dock 组的镜像 remembered，规则同上（回退默认档位是 1.0）。
     private(set) var lastEnabledNativeDockAutoHideDelay: Double
 
     var nativeDockAutoHideEnabled: Bool { nativeDockAutoHideDelay != Self.neverHideDelay }
@@ -168,6 +140,7 @@ final class AppSettingsStore: ObservableObject {
     private let defaults: UserDefaults
     private let persistentDomainName: String?
 
+    /// 기존 저장값을 이전·정규화하고 사용자 선택과 새 버전의 알 수 없는 모드는 보존.
     init(
         defaults: UserDefaults = .standard,
         persistentDomainName: String? = nil,
@@ -192,8 +165,6 @@ final class AppSettingsStore: ObservableObject {
             enabledKey: Keys.edgeAutoHideEnabled,
             delayKey: Keys.edgeAutoHideDelay
         )
-        // remembered 键（lastEnabledDelay）不注册默认值：区分「从未写过」和「真实写过」，
-        // 从未写过时由下面的播种逻辑决定，而不是静默拿到一个注册出来的假历史值。
         defaults.register(defaults: [
             Keys.usesGlassBackground: true,
             Keys.showsTaskTitles: true,
@@ -206,7 +177,7 @@ final class AppSettingsStore: ObservableObject {
             Keys.recordsAppUsage: true,
             Keys.fullscreenIntentEnabled: true,
             Keys.nativeDockAutoHideDelay: Self.defaultNativeDockAutoHideDelay,
-            // 首次安装 = 常驻；remembered 的种子仍是有限档，见常量注释。
+            // 등록 기본값은 상시 표시. 자동 숨김 복원용 초기값은 별도의 유한 지연값 사용.
             Keys.edgeAutoHideDelay: Self.firstRunEdgeAutoHideDelay,
         ])
 
@@ -214,6 +185,7 @@ final class AppSettingsStore: ObservableObject {
         taskbarTransparency = Self.storedInteger(defaults, Keys.taskbarTransparency, range: 0...100, fallback: 50)
         taskbarCombineMode =
             TaskbarCombineMode(rawValue: defaults.string(forKey: Keys.taskbarCombineMode) ?? "") ?? .never
+        // 저장된 테마가 없거나 알 수 없는 기존 설치는 Windows 11 배치 유지. 새 설치는 첫 실행에 추천 설정 적용.
         let storedTheme = TaskbarTheme(rawValue: defaults.string(forKey: Keys.startMenuStyle) ?? "") ?? .windows11
         taskbarAlignment =
             TaskbarAlignment(rawValue: defaults.string(forKey: Keys.taskbarAlignment) ?? "") ?? storedTheme.alignment
@@ -249,22 +221,18 @@ final class AppSettingsStore: ObservableObject {
         recentAppLimit = Self.storedInteger(defaults, Keys.recentAppLimit, range: 1...10, fallback: 5)
         showRecentApps = defaults.bool(forKey: Keys.showRecentApps)
         recordsAppUsage = defaults.bool(forKey: Keys.recordsAppUsage)
-        // 有意**不**进上面的 register：缺键即 false = 老用户维持关。
+        // 기존 사용자의 창 크기는 명시적 선택 없이 변경하지 않음.
         // 새 설치에서는 prepareThemeForFreshInstall이 명시적으로 설정.
-        // register 一个 true 会把**所有**从没碰过这个开关的老用户一并打开，而这个功能
-        // 会改写别人应用的窗口尺寸，不能靠一次升级静默生效。
         windowLiftEnabled = defaults.bool(forKey: Keys.windowLiftEnabled)
         generalWindowLiftEnabled = defaults.bool(forKey: Keys.generalWindowLiftEnabled)
         windowPreviewsEnabled = defaults.bool(forKey: Keys.windowPreviewsEnabled)
         // 등록 기본값 없이, 키가 없으면 아직 안내를 보지 않은 상태.
         hasSeenWelcome = defaults.bool(forKey: Keys.hasSeenWelcome)
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
-        // 有意不 register：缺键即 nil = 默认 ⌥⇧⌘D；坏数据（手改过、类型不对）也回落 nil。
         edgeToggleShortcut = Self.storedHotKeyShortcut(defaults.dictionary(forKey: Keys.edgeToggleShortcut))
         startMenuShortcut = Self.storedHotKeyShortcut(defaults.dictionary(forKey: Keys.startMenuShortcut))
-        // Read only, never written back here: a missing key keeps meaning "follow the system".
+        // 키가 없다는 의미를 시스템 따르기로 유지하도록 초기화 시 화면 모양을 다시 저장하지 않음.
         appearanceMode = AppearanceMode(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .default
-        // 有意不 register：缺键即 followMouse = 现状行为，老用户升级无感。
         let pinnedSelection = Self.storedPinnedScreenSelection(
             defaults.dictionary(forKey: Keys.taskbarScreenPinned)
         )
@@ -298,10 +266,7 @@ final class AppSettingsStore: ObservableObject {
             // 이후 버전에서 추가한 모드는 디스크 값을 보존.
             taskbarScreenPlacement = .followMouse
         }
-        // Bar height: the new key wins; a user upgrading from the four-tier releases carries only
-        // the legacy `dockSize` string, which is mapped once (the legacy key is read here and
-        // never written or removed, so a rollback still finds it). Corrupt values fall back to
-        // the native height and are rewritten immediately, like every other key here.
+        // 새 높이 키를 우선 사용하고 없으면 이전 dockSize 단계에서 이전. 되돌리기를 위해 이전 키는 보존.
         dockPanelHeight = Self.storedDockPanelHeight(defaults: defaults)
         windowLabelWidth = WindowLabelWidth(
             clamping: CGFloat(
@@ -342,8 +307,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(lastEnabledEdgeAutoHideDelay, forKey: Keys.edgeAutoHideLastEnabledDelay)
     }
 
-    /// Called on every accepted tick of a height drag (the drag decision already dedupes to
-    /// whole points, so a tick that changes nothing never reaches the publisher or the disk).
+    /// 값 발행과 저장을 같은 레이아웃 트랜잭션에서 수행해 패널과 카드 높이를 함께 변경.
     func setDockPanelHeight(_ value: DockPanelHeight) {
         guard dockPanelHeight != value else { return }
         changeLayout(.height) {
@@ -352,6 +316,7 @@ final class AppSettingsStore: ObservableObject {
         }
     }
 
+    /// 너비 발행과 저장을 애니메이션 없는 레이아웃 변경으로 묶어 표시 불일치 방지.
     func setWindowLabelWidth(_ value: WindowLabelWidth) {
         guard windowLabelWidth != value else { return }
         changeLayout(.labelWidth) {
@@ -360,6 +325,7 @@ final class AppSettingsStore: ObservableObject {
         }
     }
 
+    /// 호스트의 레이아웃 조정과 Published 변경을 애니메이션 없는 트랜잭션에서 함께 실행.
     private func changeLayout(_ kind: TaskbarLayoutKind, mutation: () -> Void) {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -372,7 +338,7 @@ final class AppSettingsStore: ObservableObject {
         }
     }
 
-    /// 只应由 `SettingsCoordinator.applyEdgeToggleShortcut` 在**注册成功后**调用（见属性注释）。
+    /// 운영체제에 단축키를 등록한 후 성공한 조합만 저장.
     func setEdgeToggleShortcut(_ value: StoredHotKeyShortcut?) {
         guard edgeToggleShortcut != value else { return }
         edgeToggleShortcut = value
@@ -573,6 +539,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(value.rawValue, forKey: Keys.appearance)
     }
 
+    /// 유효한 메뉴 토큰을 화면 배치로 변환. 연결이 끊긴 기존 고정 화면 선택은 유지.
     func selectTaskbarScreen(token: String, screens: [(uuid: String, title: String)]) {
         guard let selection = TaskbarScreenMenuPresentation.Selection(token: token) else { return }
         switch selection {
@@ -602,6 +569,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(scope.rawValue, forKey: Keys.displayButtonScope)
     }
 
+    /// 명시적 화면 선택은 첫 설치의 자동 배치 예약을 소비하고 고정 화면의 이름·UUID 저장.
     func setTaskbarScreenPlacement(_ value: TaskbarScreenPlacement) {
         consumeTaskbarPerDisplaySeedIfPresent()
         guard taskbarScreenPlacement != value else { return }
@@ -613,8 +581,6 @@ final class AppSettingsStore: ObservableObject {
                 forKey: Keys.taskbarScreenPinned
             )
         }
-        // 切回 followMouse 时**保留** pinned 字典不删（remembered 惯例，
-        // 同 lastEnabledEdgeAutoHideDelay 的精神：再切回固定档时还记得上次选的屏）。
     }
 
     func applyTaskbarPerDisplaySeed() {
@@ -622,6 +588,7 @@ final class AppSettingsStore: ObservableObject {
         setTaskbarScreenPlacement(.allScreens)
     }
 
+    /// 예약 키가 저장되어 있을 때만 소비. 키가 없는 기존 사용자에게 새 이력 생성 금지.
     func consumeTaskbarPerDisplaySeedIfPresent() {
         guard defaults.object(forKey: Keys.taskbarScreenPerDisplaySeedPending) != nil,
             defaults.bool(forKey: Keys.taskbarScreenPerDisplaySeedPending)
@@ -629,6 +596,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(false, forKey: Keys.taskbarScreenPerDisplaySeedPending)
     }
 
+    /// 저장된 UUID와 화면 이름의 타입을 확인해 손상된 고정 화면 선택 제외.
     private static func storedPinnedScreenSelection(_ dict: [String: Any]?) -> PinnedScreenSelection? {
         guard let dict,
             let uuid = dict["uuid"] as? String, !uuid.isEmpty,
@@ -637,6 +605,7 @@ final class AppSettingsStore: ObservableObject {
         return PinnedScreenSelection(uuid: uuid, name: name)
     }
 
+    /// 저장된 키 코드 범위·수정키 정수·표시 문자열을 확인해 안전하게 등록값 복원.
     private static func storedHotKeyShortcut(_ dict: [String: Any]?) -> StoredHotKeyShortcut? {
         guard let dict,
             let keyCode = dict["keyCode"] as? Int, keyCode >= 0, keyCode <= 0xFFFF,
@@ -668,6 +637,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(value, forKey: Keys.windowLiftEnabled)
     }
 
+    /// 권한 안내를 거치거나 앱을 다시 실행해도 최초 테마 선택을 마칠 수 있도록 예약한다.
     func prepareThemeForFreshInstall(lineage: InstallLineage) {
         guard lineage == .pristine else { return }
         applyThemeDefaults(.default)
@@ -680,6 +650,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.removeObject(forKey: Keys.firstRunThemePending)
     }
 
+    /// 첫 실행과 복원에서 테마 기본값을 한꺼번에 적용해 항목별 패널 재배치 방지.
     func applyThemeDefaults(_ value: TaskbarTheme) {
         let apply = {
             self.isApplyingThemeLayout = true
@@ -771,6 +742,7 @@ final class AppSettingsStore: ObservableObject {
         if startMenuShortcut == nil { defaults.removeObject(forKey: Keys.startMenuShortcut) }
     }
 
+    /// 테마 선택을 마쳐도 일시적으로 읽지 못한 Dock 설정은 다음 실행에서 다시 확인한다.
     func finishWelcomeGuide(theme: TaskbarTheme?, dockGuide: WelcomeGuideDecision.Outcome, hidesDock: Bool = false) {
         finishFirstRunTheme(theme)
         if dockGuide == .present && !hidesDock {
@@ -821,10 +793,10 @@ final class AppSettingsStore: ObservableObject {
         guard defaults.synchronize() else { throw CocoaError(.fileReadUnknown) }
     }
 
+    /// 유한한 지연값만 단계에 맞춰 저장하고 자동 숨김으로 돌아갈 마지막 활성값 보존.
     func setNativeDockAutoHideDelay(_ value: Double) {
         guard value.isFinite else { return }
         let snapped = Self.snapDelay(value, fallbackForNonFinite: Self.defaultNativeDockAutoHideDelay)
-        // remembered 同步先于 active 去重：active 未变时也要修正 remembered。
         if snapped != Self.neverHideDelay, lastEnabledNativeDockAutoHideDelay != snapped {
             lastEnabledNativeDockAutoHideDelay = snapped
             defaults.set(snapped, forKey: Keys.nativeDockAutoHideLastEnabledDelay)
@@ -834,18 +806,10 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(snapped, forKey: Keys.nativeDockAutoHideDelay)
     }
 
-    // 系统 Dock 组刻意不提供盲翻的 toggle 方法：系统状态可被外部改（⌥⌘D / 系统设置），
-    // 盲翻本地存值会在两者脱节时翻错方向。菜单里的显隐命令已于 2026-08-01 删除，
-    // 整组改由滑块 + 确认行表达，翻转这件事交还给系统自己的 ⌥⌘D。
-    //
-    // 因此 `lastEnabledNativeDockAutoHideDelay` 目前**没有读取方**（原先只有那条命令用它来
-    // 恢复「上次的档」）：滑块自己带着位置，不需要记忆。字段与持久化保留——它是用户数据，
-    // 删键属于有损迁移，且命令一旦回归就还要用。不是漏读。
-
+    /// 단계로 정규화한 값만 발행하며 상시 표시 전환 시 마지막 자동 숨김 지연은 보존.
     func setEdgeAutoHideDelay(_ value: Double) {
         guard value.isFinite else { return }
         let snapped = Self.snapDelay(value, fallbackForNonFinite: Self.defaultEnabledEdgeAutoHideDelay)
-        // remembered 同步先于 active 去重：active 未变时也要修正 remembered。
         if snapped != Self.neverHideDelay, lastEnabledEdgeAutoHideDelay != snapped {
             lastEnabledEdgeAutoHideDelay = snapped
             defaults.set(snapped, forKey: Keys.edgeAutoHideLastEnabledDelay)
@@ -855,8 +819,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(snapped, forKey: Keys.edgeAutoHideDelay)
     }
 
-    /// Taskbar的「自动隐藏」切换：常驻 ⇄ 上一次的延迟（含不唤醒 999）。
-    /// 命名避免 "Now"——切到自动隐藏侧不是立即隐藏，仍走原空闲计时与鼠标判定。
+    /// 상시 표시와 마지막 자동 숨김 지연 사이에서 전환.
     func toggleEdgeAutoHideMode() {
         if edgeAutoHideDelay == Self.neverHideDelay {
             setEdgeAutoHideDelay(lastEnabledEdgeAutoHideDelay)
@@ -865,6 +828,7 @@ final class AppSettingsStore: ObservableObject {
         }
     }
 
+    /// 양 끝은 상시 표시·호출 안 함, 내부 30단계는 0.1~3초 지연으로 변환.
     static func delayFromSliderIndex(_ index: Int) -> Double {
         let clamped = min(max(index, 0), sliderIndexMax)
         switch clamped {
@@ -879,6 +843,7 @@ final class AppSettingsStore: ObservableObject {
         }
     }
 
+    /// 센티널을 양 끝 단계로 분리하고 유한 지연은 가장 가까운 0.1초 단계로 변환.
     static func sliderIndexFromDelay(_ value: Double) -> Int {
         guard value > neverHideDelay else { return 0 }
         guard value < neverWakeDelay else { return sliderIndexMax }
@@ -886,11 +851,11 @@ final class AppSettingsStore: ObservableObject {
         return Int(((clamped - finiteDelayMin) / delayStep).rounded()) + 1
     }
 
+    /// 비유한 값은 지정 기본값으로 대체하고 센티널 또는 0.1~3초 단계로 정규화.
     static func snapDelay(
         _ value: Double,
         fallbackForNonFinite fallback: Double = AppSettingsStore.defaultEnabledEdgeAutoHideDelay
     ) -> Double {
-        // NaN/±inf 穿透到下面的 Int(...) 转换会直接 crash（NaN 的比较全为 false，clamp 不生效）。
         guard value.isFinite else { return fallback }
         if value <= neverHideDelay { return neverHideDelay }
         if value >= neverWakeDelay { return neverWakeDelay }
@@ -898,15 +863,12 @@ final class AppSettingsStore: ObservableObject {
         return delayFromSliderIndex(Int(((clamped - finiteDelayMin) / delayStep).rounded()) + 1)
     }
 
-    /// UserDefaults 的 active delay 读取入口。只接受真正的数值对象；字符串、布尔值和非有限值
-    /// 都按该组默认档位回退，避免 `double(forKey:)` 把坏类型静默变成 0.0。
     static func sanitizedStoredDelay(_ value: Any?, fallback: Double) -> Double {
         guard let value = storedNumericValue(value) else { return fallback }
         return snapDelay(value, fallbackForNonFinite: fallback)
     }
 
-    /// remembered 值的防御收口：缺失、类型错误、非有限、吸附后为常驻，一律回退默认档位
-    /// （edge 组 0.1，系统 Dock 组 1.0）。
+    /// 복원용 지연에는 상시 표시 센티널을 저장하지 않고 기본 자동 숨김 지연 사용.
     static func sanitizedLastEnabledDelay(
         _ value: Double?,
         fallback: Double = AppSettingsStore.defaultEnabledEdgeAutoHideDelay
@@ -920,6 +882,7 @@ final class AppSettingsStore: ObservableObject {
         DefaultsValueParsing.finiteNumericValue(value)
     }
 
+    /// 새 숫자 높이, 기존 단계, 기본 높이 순서로 복원.
     private static func storedDockPanelHeight(defaults: UserDefaults) -> DockPanelHeight {
         if let stored = storedNumericValue(defaults.object(forKey: Keys.dockPanelHeight)) {
             return DockPanelHeight(clamping: CGFloat(stored))
@@ -967,6 +930,7 @@ final class AppSettingsStore: ObservableObject {
         }
     }
 
+    /// 이전 꺼짐 값을 상시 표시 센티널로 이전한 뒤 별도 enabled 키 제거.
     private static func migrateLegacyEnabledKey(defaults: UserDefaults, enabledKey: String, delayKey: String) {
         if let storedEnabled = defaults.object(forKey: enabledKey) as? Bool, storedEnabled == false {
             defaults.set(neverHideDelay, forKey: delayKey)
@@ -1017,7 +981,7 @@ private enum Keys {
     static let windowPreviewsEnabled = "io.github.kimchanhyung98.taskbar.windowPreviewsEnabled"
     static let generalWindowLiftEnabled = "io.github.kimchanhyung98.taskbar.generalWindowLiftEnabled"
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
-    /// 自定义显隐快捷键（字典：keyCode / modifiers / glyphs）。缺键 = 默认 ⌥⇧⌘D。
+    /// 사용자 단축키 사전: keyCode / modifiers / glyphs. 키가 없으면 기본 ⌥⇧⌘D 사용.
     static let edgeToggleShortcut = "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
     static let startMenuShortcut = "io.github.kimchanhyung98.taskbar.hotKey.startMenu"
     /// 작업표시줄 배치. 이전 displayMode 키는 읽지 않으며, 누락은 followMouse로 처리.
@@ -1025,7 +989,7 @@ private enum Keys {
     static let displayButtonScope = "io.github.kimchanhyung98.taskbar.taskbarScreen.buttonScope"
     static let showsBadges = "io.github.kimchanhyung98.taskbar.showsBadges"
     static let badgeAttentionEnabled = "io.github.kimchanhyung98.taskbar.badgeAttentionEnabled"
-    /// 固定屏身份（字典：uuid / name）。切回 followMouse 时保留不删。
+    /// 고정 화면 사전: uuid / name. 포인터 따라가기로 바꿔도 마지막 고정 화면 유지.
     static let taskbarScreenPinned = "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"
     /// A fresh install waiting to first see multiple displays. Missing key = existing user,
     /// false = already consumed.

@@ -18,8 +18,8 @@ final class CGWindowSnapshotTests: XCTestCase {
             windowInfo(id: 11, layer: 0, isOnScreen: true, pid: 100),
             windowInfo(id: 12, layer: 0, isOnScreen: false, pid: 100),
             windowInfo(id: 21, layer: 0, isOnScreen: false, pid: 200),
-            windowInfo(id: 22, layer: 1, isOnScreen: true, pid: 200),  // 非 layer 0 不进映射
-            windowInfo(id: 31, layer: 0, isOnScreen: false, pid: nil),  // 缺 pid 只进全集
+            windowInfo(id: 22, layer: 1, isOnScreen: true, pid: 200),  // 레이어가 0이 아니면 PID 매핑에서 제외.
+            windowInfo(id: 31, layer: 0, isOnScreen: false, pid: nil),  // PID가 없으면 전체 ID 집합에만 포함.
         ])
 
         XCTAssertEqual(snapshot.windowIDsByPID[100], [11, 12])
@@ -38,7 +38,7 @@ final class CGWindowSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.alphaByWindowID, [11: 1, 12: 0])
     }
 
-    /// 多屏 ④ 的 tick 遍历靠 `kCGWindowBounds`；只收 layer-0、缺 bounds 的不进映射。
+    /// 화면별 조회에 사용할 bounds는 layer-0 창 중 좌표가 있는 항목만 수집.
     func testParseCapturesBoundsByLayerZeroWindowID() {
         let rect = CGRect(x: 1200, y: 40, width: 800, height: 600)
         let snapshot = AppTrackerCGWindowSnapshot.parse([
@@ -95,7 +95,7 @@ final class CGWindowSnapshotTests: XCTestCase {
         XCTAssertTrue(failed.alphaByWindowID.isEmpty)
     }
 
-    /// Desktop-layer windows (widgets) feed only the veto set; every layer-0 field ignores them.
+    /// 데스크톱 레이어 창은 제외 대상 ID에만 기록하고 layer-0 필드에는 포함하지 않음.
     func testParseCollectsBelowNormalLayerWindowIDsSeparately() {
         let rect = CGRect(x: 16, y: 30, width: 344, height: 359)
         let snapshot = AppTrackerCGWindowSnapshot.parse([

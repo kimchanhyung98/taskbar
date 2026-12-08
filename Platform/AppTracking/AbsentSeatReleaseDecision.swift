@@ -2,26 +2,17 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// Absence fallback for a window an app hides without a destroy notification (B站 1.18 hides its
-/// player window this way: it leaves `AXWindows`, stays in the CG list, keeps its cgID for reuse,
-/// and no `AXUIElementDestroyed` ever reaches us — so the seat used to be held until the app quit).
-///
-/// The evidence (macOS 27, `Docs/05`): only an app-side `orderOut` / `close()` kills the window's
-/// AX element. A minimized window stays in `AXWindows` with a live element, and a window on another
-/// Space keeps a live element answering `min == false` — which is why a cached element's
-/// `kAXMinimizedAttribute == false` must never release a seat. A dead element is also exactly the
-/// case where AppKit posts the destroy notification, so this releases the same class of windows
-/// the tombstone path already releases for apps whose notification does arrive.
-///
-/// Release needs two "hidden" probes 2–10s apart for the same cgID and subscription instance; any
-/// other probe result, a reappearance, or a minimize / hide / create / destroy event in between
-/// restarts the confirmation.
+/// 파괴 알림 없이 AX 목록에서 사라진 창의 슬롯 해제 보조 판정.
+/// Bilibili 1.18은 플레이어를 숨길 때 CG ID를 남기고 파괴 알림을 보내지 않는 사례로 관측.
+/// macOS 27 관측에서 최소화·다른 Space의 창은 AX 요소가 살아 있으므로 minimized=false만으로 해제하지 않음.
+/// 요소가 무효이고 다른 Space에 속하지 않음을 같은 CG ID·구독 인스턴스에서 2~10초 간격으로 두 번 확인해야 해제.
+/// 다른 결과·재등장·최소화·숨김·생성·파괴 이벤트가 끼면 확인을 다시 시작.
 enum AbsentSeatReleaseDecision {
     static let confirmMinInterval: TimeInterval = 2
     static let confirmMaxInterval: TimeInterval = 10
     static let maxProbesPerRead = 4
 
-    /// Delay to the next probe after the `probeCount`-th dispatch: 2s, 5s, 15s, then every 60s.
+    /// 조회 요청 횟수에 따른 다음 대기 시간. 2·5·15초 이후에는 60초 간격 유지.
     static func backoff(afterDispatch probeCount: Int) -> TimeInterval {
         switch probeCount {
         case ...1: return 2
@@ -32,20 +23,21 @@ enum AbsentSeatReleaseDecision {
     }
 
     enum ElementState: Equatable {
-        /// The element answered exactly `kAXErrorInvalidUIElement`.
+        /// kAXErrorInvalidUIElement가 반환된 경우만 요소 소멸로 판정.
         case dead
         case alive(minimized: Bool?)
-        /// Any other error or a timeout: no information.
+        /// 다른 오류·시간 초과는 소멸 근거가 없는 미확정 상태.
         case unknown(errorCode: Int32)
     }
 
     enum SpaceClass: String, Equatable {
         case unknown
-        /// The window belongs to no Space (long hidden).
+        /// 어느 Space에도 속하지 않는 창. 오래 숨긴 창에서 나타날 수 있음.
         case none
         case onlyCurrent
         case includesNonCurrent
 
+        /// 읽기 실패와 비어 있는 Space 목록을 구분하고 현재 Space 밖의 소속 여부 확인.
         static func classify(windowSpaceIDs: [Int]?, currentSpaceIDs: Set<Int>?) -> SpaceClass {
             guard let windowSpaceIDs, let currentSpaceIDs else { return .unknown }
             if windowSpaceIDs.isEmpty { return .none }
@@ -54,8 +46,7 @@ enum AbsentSeatReleaseDecision {
     }
 
     struct Input {
-        /// The evidence was taken for this seat token, this active cgID and the ledger instance the
-        /// seat is subscribed with right now.
+        /// 조회 근거가 현재 슬롯 토큰·활성 CG ID·구독 인스턴스와 모두 일치하는지 여부.
         var evidenceMatchesSeat: Bool
         var element: ElementState
         var spaces: SpaceClass
@@ -75,13 +66,14 @@ enum AbsentSeatReleaseDecision {
 
     enum Verdict: Equatable {
         case release
-        /// First "hidden" probe of a confirmation (or a restart after the window expired).
+        /// 첫 숨김 확인 또는 확인 기한이 지난 뒤의 재시작.
         case markFirst
-        /// Hidden again, but too soon after the first mark to confirm; keep the mark.
+        /// 숨김을 다시 확인했으나 최소 간격 전이므로 첫 기록 유지.
         case holdMark
         case notHidden(NotHiddenReason)
     }
 
+    /// 같은 슬롯의 무효 요소·현재 Space 조건을 확인한 뒤 2~10초의 두 차례 확인 적용.
     static func verdict(_ input: Input) -> Verdict {
         guard input.evidenceMatchesSeat else { return .notHidden(.evidenceMismatch) }
         switch input.element {
@@ -105,8 +97,7 @@ enum AbsentSeatReleaseDecision {
     }
 }
 
-/// Per-seat state of the absence fallback; lives on `WindowEntry`, never in `seatSignature`.
-/// A seat rebuilt from a fresh AX snapshot (`make()`) starts without it.
+/// WindowEntry에 보관하는 부재 확인 상태. 슬롯 서명에는 포함하지 않으며 새 AX 스냅샷으로 재구성 시 초기화.
 struct AbsentSeatProbeState: Equatable {
     struct FirstHiddenMark: Equatable {
         let uptime: TimeInterval
@@ -115,12 +106,12 @@ struct AbsentSeatProbeState: Equatable {
     }
 
     var nextProbeUptime: TimeInterval
-    /// Dispatches, not completed probes: the budget is charged when a read carries the probe.
+    /// 완료가 아닌 요청 횟수. 조회에 탐색을 포함하는 시점에 예산 차감.
     var probeCount: Int = 0
     var firstHidden: FirstHiddenMark?
 }
 
-/// One probe a single-pid event read carries to the background.
+/// 단일 PID 이벤트 조회에 실어 백그라운드로 전달하는 부재 확인 요청.
 struct AbsentSeatProbeRequest {
     let cgWindowID: CGWindowID
     let seatToken: String
@@ -129,6 +120,7 @@ struct AbsentSeatProbeRequest {
     let probeCount: Int
 }
 
+/// 요소 생존과 창·화면의 Space 소속을 함께 담은 조회 근거.
 struct AbsentSeatProbeEvidence {
     let request: AbsentSeatProbeRequest
     let element: AbsentSeatReleaseDecision.ElementState
@@ -144,7 +136,9 @@ protocol AbsentSeatProbing: Sendable {
     func probe(_ request: AbsentSeatProbeRequest, messagingTimeout: TimeInterval) -> AbsentSeatProbeEvidence
 }
 
+/// 제한 시간 안에서 AX 요소와 Space 소속을 확인하는 실제 조회 구현.
 struct LiveAbsentSeatProber: AbsentSeatProbing {
+    /// minimized 속성의 값보다 AX 오류 종류로 요소 생존을 먼저 판정.
     func probe(_ request: AbsentSeatProbeRequest, messagingTimeout: TimeInterval) -> AbsentSeatProbeEvidence {
         AXUIElementSetMessagingTimeout(request.element, Float(messagingTimeout))
         var value: CFTypeRef?
@@ -163,8 +157,7 @@ struct LiveAbsentSeatProber: AbsentSeatProbing {
         )
     }
 
-    // Own SkyLight loading rather than `WindowSpaceMembershipReader` / `ManagedSpaceLayoutReader`:
-    // those live in `FullscreenIntentMonitor.swift`, which the test target does not compile.
+    // 테스트 타깃이 FullscreenIntentMonitor를 빌드하지 않으므로 필요한 SkyLight 심볼만 독립 로드.
     private typealias MainConnectionIDFn = @convention(c) () -> Int32
     private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> CFArray?
     private typealias CopyManagedDisplaySpacesFn = @convention(c) (Int32) -> CFArray?
@@ -183,7 +176,7 @@ struct LiveAbsentSeatProber: AbsentSeatProbing {
             )
         }()
 
-    /// Selector `0x7` = every Space, as Dock uses it. Nil = unreadable (unknown, not "no Space").
+    /// Dock과 같은 0x7 선택자로 모든 Space 조회. nil은 소속 없음이 아닌 조회 실패.
     private static func spaceIDs(of cgWindowID: CGWindowID) -> [Int]? {
         guard cgWindowID > 0, let symbols,
             let raw = symbols.forWindows(symbols.cid, 0x7, [NSNumber(value: cgWindowID)] as CFArray) as? [NSNumber]
@@ -191,7 +184,7 @@ struct LiveAbsentSeatProber: AbsentSeatProbing {
         return raw.map(\.intValue)
     }
 
-    /// Every display's current Space.
+    /// 연결된 화면의 현재 Space 집합 조회. 읽을 수 있는 ID가 없으면 미확정으로 반환.
     private static func currentSpaceIDs() -> Set<Int>? {
         guard let symbols, let displays = symbols.managed(symbols.cid) as? [[String: Any]] else { return nil }
         let ids = displays.compactMap { display -> Int? in

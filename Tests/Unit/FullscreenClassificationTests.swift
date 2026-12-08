@@ -46,9 +46,8 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // LaunchOS's full-screen launcher (probed 2026-10-16): role AXWindow / subrole AXSystemDialog, frame equal
-    // to the whole screen, CG layer 1000, no AXFullScreen flag. The frame fallback hides the bar for it, and
-    // closing it fires no activation change — `OverlayWindowWatch` below is what ends that hide.
+    // AXFullScreen이 없는 화면 크기의 AXSystemDialog도 프레임으로 전체 화면 판정.
+    // 활성 앱 변경 없이 닫히는 오버레이는 OverlayWindowWatch로 숨김 해제.
     func testScreenSizedOverlayWithoutAXFlagIsFullscreen() {
         XCTAssertEqual(
             FullscreenWindowClassifier.classify(
@@ -81,7 +80,7 @@ final class FullscreenClassificationTests: XCTestCase {
         XCTAssertTrue(OverlayWindowWatch.shouldRecheck(isOnscreen: true, bounds: moved, screenCGFrame: screen))
     }
 
-    // 回归：Finder 桌面伪窗口（role=AXScrollArea，frame 恰好等于整屏）不得判为全屏
+    // Finder 데스크톱의 AXScrollArea는 화면과 크기가 같아도 전체 화면에서 제외.
     func testDesktopPseudoWindowWithExactScreenFrameIsNotFullscreen() {
         XCTAssertFalse(
             FullscreenWindowClassifier.isFullscreen(
@@ -155,8 +154,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 全屏幕拼贴（真分屏）：AXFullScreen=true 但只有半屏宽（2026-08-30 实测形状按比例缩到测试屏）。
-    // 修掉的正是旧宽度条款（width > screen×0.7）把它误否、任务条盖在分屏内容上。
+    // 네이티브 분할 화면은 폭이 절반이어도 AXFullScreen이 참이면 전체 화면으로 판정.
     func testSplitViewTileOnThisScreenIsFullscreen() {
         let leftTile = CGRect(x: 0, y: 20, width: 754, height: 962)
         XCTAssertTrue(
@@ -180,8 +178,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 多屏护栏的接棒者：窗口主体在邻屏、只蹭进本屏几十点，不得判为本屏的全屏。
-    // 旧宽度条款曾顺带挡住这类窗口；换成面积归属后由本用例钉住这个行为。
+    // 대부분이 이웃 화면에 있는 창은 현재 화면에 조금 걸쳐도 현재 화면의 전체 화면에서 제외.
     func testFullscreenWindowMostlyOnNeighborScreenIsNotFullscreenHere() {
         let mostlyElsewhere = CGRect(x: 1480, y: -200, width: 1920, height: 1080)
         XCTAssertFalse(
@@ -195,8 +192,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 桌面平铺（26 的默认「分屏」）：半宽但 AXFullScreen=false，走 frame 兜底，不得判为全屏——
-    // 它是普通桌面上的普通窗口，条照常显示（那一半的遮挡归避让议题，不归隐藏）。
+    // 일반 데스크톱의 반쪽 타일 창은 AXFullScreen이 거짓이므로 작업표시줄 숨김 대상에서 제외.
     func testDesktopTiledHalfWindowIsNotFullscreen() {
         let tiled = CGRect(x: 756, y: 20, width: 756, height: 962)
         XCTAssertFalse(
@@ -210,7 +206,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 无 AXFullScreen 标志的无边框全屏（游戏/HTML5）仍走 frame≈整屏兜底
+    // AXFullScreen이 없는 테두리 없는 창도 화면과 프레임이 같으면 전체 화면으로 판정.
     func testBorderlessScreenSizedWindowIsFullscreen() {
         let nearScreen = screen.insetBy(dx: 2, dy: 2)
         XCTAssertTrue(
@@ -224,8 +220,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // Regression (feedback 652f4dc8): an accessory app's screen-sized window at desktop level takes
-    // focus when the desktop is clicked; the frame fallback must not read it as fullscreen.
+    // 데스크톱 레이어의 보조 앱 창은 화면과 크기가 같아도 프레임 기반 전체 화면에서 제외.
     func testScreenSizedWindowBelowNormalLayerIsNotFullscreen() {
         let desktopIconLayer = Int(CGWindowLevelForKey(.desktopIconWindow)) + 1
         XCTAssertFalse(
@@ -249,7 +244,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // An unreadable layer keeps the old verdict, and games above the normal layer still hide the bar.
+    // 레이어 조회 실패와 일반 레이어 위의 창은 기존 프레임 기반 판정 유지.
     func testScreenSizedWindowWithUnknownOrRaisedLayerIsFullscreen() {
         XCTAssertTrue(
             FullscreenWindowClassifier.isFullscreen(
@@ -271,7 +266,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // The layer guard belongs to the frame fallback only: a native fullscreen flag is never overruled.
+    // 레이어 조건은 프레임 기반 판정에만 적용, 네이티브 전체 화면 플래그는 우선.
     func testNativeFullscreenFlagIgnoresLayer() {
         XCTAssertTrue(
             FullscreenWindowClassifier.isFullscreen(
@@ -309,7 +304,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // MARK: - 常驻所有桌面的成员资格（issue #19）
+    // MARK: - 창이 속한 데스크톱 확인
 
     func testMembershipIsHealthyWhenWindowCoversEveryDesktop() {
         XCTAssertEqual(
@@ -318,7 +313,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 这就是 issue #19 的症状：退全屏之后只剩当前桌面
+    // 전체 화면 종료 후 현재 데스크톱만 남으면 누락된 다른 데스크톱 소속 복구.
     func testMembershipCollapsedToCurrentDesktopIsReported() {
         XCTAssertEqual(
             AllSpacesMembership.missingSpaceIDs(windowSpaceIDs: [1], desktopSpaceIDs: [1, 3, 1020]),
@@ -326,7 +321,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 窗口多挂了一个全屏空间不算问题（进全屏那一瞬间就是这个样子）
+    // 진입 중 전체 화면 Space 소속이 추가되어도 일반 데스크톱 소속이 남아 있으면 정상.
     func testExtraFullscreenSpaceMembershipIsNotAProblem() {
         XCTAssertEqual(
             AllSpacesMembership.missingSpaceIDs(windowSpaceIDs: [1, 3, 1013], desktopSpaceIDs: [1, 3]),
@@ -334,7 +329,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 单桌面谈不上「丢桌面」，永远不要触发修复
+    // 데스크톱이 하나뿐이면 누락 복구를 시작하지 않음.
     func testSingleDesktopNeverReportsMissing() {
         XCTAssertEqual(
             AllSpacesMembership.missingSpaceIDs(windowSpaceIDs: [], desktopSpaceIDs: [1]),
@@ -349,7 +344,7 @@ final class FullscreenClassificationTests: XCTestCase {
         )
     }
 
-    // 修复单次不保证成功，必须允许重试，但不能无限重试
+    // 소속 복구 실패는 재시도하되 최대 횟수 제한.
     func testRepairRetriesAreBounded() {
         XCTAssertTrue(AllSpacesMembership.shouldRetry(attempt: 0))
         XCTAssertTrue(AllSpacesMembership.shouldRetry(attempt: 2))

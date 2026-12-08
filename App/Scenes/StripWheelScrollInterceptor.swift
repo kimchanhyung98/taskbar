@@ -3,7 +3,7 @@ import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Mouse wheel horizontal strip scrolling
+// MARK: - 마우스 휠 가로 스크롤
 
 struct WheelScrollInterceptorRepresentable: NSViewRepresentable {
     func makeNSView(context: Context) -> WheelScrollInterceptorView {
@@ -16,7 +16,6 @@ struct WheelScrollInterceptorRepresentable: NSViewRepresentable {
 }
 
 final class WheelScrollInterceptorView: NSView {
-    /// 默认关的诊断：`DOCK_STRIP_WHEEL_TRACE=1` 才打。
     private static let trace = DebugSwitch.stripWheelTrace.isEnabled(in: ProcessInfo.processInfo.environment)
 
     private weak var scrollView: NSScrollView?
@@ -36,9 +35,7 @@ final class WheelScrollInterceptorView: NSView {
         resolveScrollViewIfNeeded()
     }
 
-    /// **`point` 是父视图坐标系的点**，所以判定必须走 `super.hitTest`，不能拿它和自己的
-    /// `bounds` 比（`MenuHostNSView` 是同一个写法）。条外层有 20pt 阴影边距，用 bounds 比
-    /// 会整体错位，让条上一整条带子收不到滚轮。
+    /// 가로 이동으로 바꿀 휠 입력만 가로 넘침이 있는 영역에서 점유.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard super.hitTest(point) != nil,
             let event = NSApp.currentEvent,
@@ -51,8 +48,7 @@ final class WheelScrollInterceptorView: NSView {
         return self
     }
 
-    /// 「反转鼠标滚轮方向」开着时**不用管**：那个 tap 插在 session 头部，这里收到的
-    /// 已经是反转后的 delta，和别的应用看到的一致——条上的平移方向自然跟着一起反。
+    /// 변환한 휠 이동량을 콘텐츠의 가로 범위로 제한하여 적용.
     override func scrollWheel(with event: NSEvent) {
         let input = Self.input(from: event)
         guard let delta = StripWheelScroll.horizontalStep(for: input),
@@ -88,11 +84,6 @@ final class WheelScrollInterceptorView: NSView {
         )
     }
 
-    /// 还能往右滚多少 pt。`0` = 没溢出（或还没解析到 scrollView），此时一律不认领事件。
-    ///
-    /// **只在真的收到滚动事件时调**（`hitTest` 里已经过滤过事件类型）——「找不到
-    /// `NSScrollView`」的告警挂在这里，就不会被启动早期那次「SwiftUI 还没建好」的
-    /// 正常空查询误报。
     private func overflowExtent() -> CGFloat {
         guard let scrollView = resolveScrollViewIfNeeded(),
             let documentView = scrollView.documentView
@@ -103,8 +94,7 @@ final class WheelScrollInterceptorView: NSView {
         return max(0, documentView.bounds.width - scrollView.contentView.bounds.width)
     }
 
-    /// 本功能**唯一的静默失效点**：SwiftUI 的 `ScrollView` 将来若不再由 `NSScrollView`
-    /// 承载，整条横滚会一声不响地死掉，连一行日志都没有。只报一次。
+    /// 연결 실패 로그를 뷰당 한 번만 기록.
     private func reportMissingScrollViewOnce() {
         guard !reportedMissingScrollView else { return }
         reportedMissingScrollView = true
@@ -114,6 +104,7 @@ final class WheelScrollInterceptorView: NSView {
         )
     }
 
+    /// 캐시된 스크롤 뷰가 현재 영역을 덮지 않으면 상위 계층에서 다시 탐색.
     @discardableResult
     func resolveScrollViewIfNeeded() -> NSScrollView? {
         if let scrollView, coversWheelArea(scrollView) {
@@ -132,12 +123,14 @@ final class WheelScrollInterceptorView: NSView {
         return nil
     }
 
+    /// 인접한 고정 앱과 작업 목록을 각각 해당 위치의 스크롤 뷰에 연결.
     private func coversWheelArea(_ scroll: NSScrollView) -> Bool {
         guard let window, scroll.window === window, !bounds.isEmpty else { return false }
         let center = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: scroll)
         return scroll.bounds.contains(center)
     }
 
+    /// 인터셉터 자신을 제외하고 현재 휠 영역에 대응하는 하위 스크롤 뷰 탐색.
     private func findScrollView(in root: NSView) -> NSScrollView? {
         guard root !== self else { return nil }
         if let scrollView = root as? NSScrollView, coversWheelArea(scrollView) {
@@ -153,8 +146,7 @@ final class WheelScrollInterceptorView: NSView {
 }
 
 extension View {
-    /// macOS 14 的 `defaultScrollAnchor(.leading)` 在更老系统上不可用；横向 ScrollView 本来就从
-    /// 前缘开始，所以旧系统走默认即可（仅 14+ 显式锚定，保持原行为）。
+    /// 지원되는 OS에서는 초기 스크롤 위치를 왼쪽으로 고정.
     @ViewBuilder
     func compatLeadingScrollAnchor() -> some View {
         if #available(macOS 14.0, *) {

@@ -295,12 +295,10 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         XCTAssertEqual(gate.currentState, .completed)
     }
 
-    // MARK: - Control+←/→ 空间切换实验
+    // MARK: - Control과 방향키로 데스크톱 전환
 
-    /// 这一条是整个实验最容易翻车的地方：**物理方向键天生带 Fn + 小键盘 + nonCoalesced**，
-    /// 用户一个附加键都没按也是如此。照 `FullscreenIntentDecision.normalizedModifiers`
-    /// 那套比对会永远匹配不上，得到一个「什么都不触发」的假阴性，而它极容易被读成
-    /// 「548ms 提前量不够，这条路走不通」。
+    /// 물리 방향키에 기본 포함되는 Fn·숫자 키패드·nonCoalesced 플래그는 추가 수정 키에서 제외.
+    /// Control+방향키 입력을 일반 단축키 정규화로 잘못 거부하는 회귀 방지.
     func testPhysicalArrowIntrinsicFlagsDoNotBlockTheMatch() {
         let physicalControlLeft: CGEventFlags = [
             .maskControl, .maskSecondaryFn, .maskNumericPad, .maskNonCoalesced,
@@ -323,7 +321,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
 
     func testSpaceSwitchArrowRejectsEveryOtherShape() {
         let intrinsic: CGEventFlags = [.maskSecondaryFn, .maskNumericPad, .maskNonCoalesced]
-        // 没按 Control
+        // Control 없는 방향키는 Space 전환에서 제외.
         XCTAssertFalse(
             FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
                 keyCode: FullscreenSpaceSwitchDecision.leftArrowKeyCode,
@@ -331,7 +329,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
                 isRepeat: false
             )
         )
-        // 多带了别的修饰键
+        // 다른 수정 키를 함께 누른 조합은 제외.
         for extra: CGEventFlags in [.maskCommand, .maskAlternate, .maskShift, .maskHelp] {
             XCTAssertFalse(
                 FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
@@ -342,7 +340,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
                 "\(extra) 不该放行"
             )
         }
-        // 上下方向键不是切空间
+        // 위·아래 방향키는 좌우 Space 전환에서 제외.
         for keyCode in [CGKeyCode(125), CGKeyCode(126)] {
             XCTAssertFalse(
                 FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
@@ -352,7 +350,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
                 )
             )
         }
-        // 长按重复不再触发
+        // 길게 누르기로 반복 전달된 키 이벤트는 추가 요청에서 제외.
         XCTAssertFalse(
             FullscreenSpaceSwitchDecision.isSpaceSwitchArrow(
                 keyCode: FullscreenSpaceSwitchDecision.rightArrowKeyCode,
@@ -382,7 +380,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         )
     }
 
-    // MARK: - 相邻空间闸
+    // MARK: - 인접 데스크톱의 전체 화면 여부 확인
 
     private func layout(current: Int, fullscreen: Set<Int> = [3]) -> SpaceLayoutSnapshot {
         SpaceLayoutSnapshot(
@@ -393,39 +391,36 @@ final class FullscreenIntentDecisionTests: XCTestCase {
     }
 
     func testNeighborGateOnlyOpensTowardAFullscreenSpace() {
-        // 空间 3 是全屏；站在 2 往右、站在 4 往左才该开
+        // 전체 화면 Space 3으로 이동하는 2→오른쪽과 4→왼쪽만 허용.
         XCTAssertTrue(layout(current: 2).neighborIsFullscreen(.right))
         XCTAssertFalse(layout(current: 2).neighborIsFullscreen(.left))
         XCTAssertTrue(layout(current: 4).neighborIsFullscreen(.left))
         XCTAssertFalse(layout(current: 4).neighborIsFullscreen(.right))
-        // 两个普通桌面之间：两侧都不开——否则那里本来没问题的地方会被藏一下
+        // 일반 데스크톱 사이의 이동은 작업표시줄을 미리 숨기지 않음.
         XCTAssertFalse(layout(current: 1, fullscreen: []).hasAnyFullscreenNeighbor)
     }
 
     func testNeighborGateHandlesEdgesAndUnknownCurrentSpace() {
-        XCTAssertFalse(layout(current: 1).neighborIsFullscreen(.left))  // 最左边没有左邻
-        XCTAssertFalse(layout(current: 4).neighborIsFullscreen(.right))  // 最右边没有右邻
-        XCTAssertFalse(layout(current: 99).hasAnyFullscreenNeighbor)  // 当前空间不在列表里
+        XCTAssertFalse(layout(current: 1).neighborIsFullscreen(.left))  // 첫 Space에는 왼쪽 이웃 없음.
+        XCTAssertFalse(layout(current: 4).neighborIsFullscreen(.right))  // 마지막 Space에는 오른쪽 이웃 없음.
+        XCTAssertFalse(layout(current: 99).hasAnyFullscreenNeighbor)  // 현재 Space가 목록에 없음.
     }
 
-    // 2026-08-31 补：闸只属于「站在桌面上的人」。当前已在全屏空间时不预测——
-    // 条本来就藏着，没有可藏的东西；全屏→全屏交给既有的保持机制。
-    // （反向预测「全屏→桌面提前放条」做过并撤销，理由见 SpaceLayoutSnapshot 注释——
-    // 稳定优先，owner 拍板；别只删这条测试就把它加回来。）
+    // 이미 전체 화면 Space에 있으면 선행 숨김 예측 없이 기존 전체 화면 유지 경로 사용.
     func testGateNeverOpensWhileStandingInAFullscreenSpace() {
-        // 站在全屏空间 3：两侧都是桌面，闸也不开
+        // 전체 화면 Space에서 일반 데스크톱으로 이동할 때는 예측하지 않음.
         XCTAssertFalse(layout(current: 3).neighborIsFullscreen(.left))
         XCTAssertFalse(layout(current: 3).neighborIsFullscreen(.right))
         XCTAssertFalse(layout(current: 3).hasAnyFullscreenNeighbor)
-        // 全屏挨着全屏（3、4 都是全屏）：从 3 往右同样不开
+        // 전체 화면 Space 사이의 이동도 예측하지 않음.
         XCTAssertFalse(layout(current: 3, fullscreen: [3, 4]).neighborIsFullscreen(.right))
-        // 站在桌面 2 往右照常开（原有行为不受影响）
+        // 일반 데스크톱에서 전체 화면으로 진입하는 예측은 유지.
         XCTAssertTrue(layout(current: 2).neighborIsFullscreen(.right))
     }
 
-    // MARK: - 三指水平滑动
+    // MARK: - 세 손가락 가로 쓸어넘기기
 
-    /// 实测映射（14/14 一致）：自然滚动下**手指向左滑去右边的空间**。
+    /// 자연스러운 스크롤에서는 손가락을 왼쪽으로 밀면 오른쪽 Space로 이동.
     func testSwipeDirectionFollowsNaturalScrollingSetting() {
         var tracker = SpaceSwipeTracker()
         XCTAssertNil(tracker.consume(touches: 3, x: 0.5, y: 0.5, at: 0, naturalScrolling: true))
@@ -441,21 +436,20 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         )
     }
 
-    /// 三指**上下**滑动（Mission Control）实测 10 次里有 1 次水平漂移越过阈值；
-    /// 「水平位移必须压过垂直位移」这一条把 10/10 全部排除。删掉它就会误藏任务条。
+    /// Mission Control의 세 손가락 수직 동작에서 작은 수평 흔들림이 있어도 요청 차단.
     func testVerticalThreeFingerSwipeNeverFires() {
         var tracker = SpaceSwipeTracker()
         _ = tracker.consume(touches: 3, x: 0.50, y: 0.50, at: 0, naturalScrolling: true)
-        // 实测最坏样本：水平 0.055、垂直 0.267
+        // 수평 0.055보다 수직 0.267이 큰 입력은 수평 동작에서 제외.
         XCTAssertNil(tracker.consume(touches: 3, x: 0.555, y: 0.767, at: 0, naturalScrolling: true))
     }
 
     func testSwipeNeedsThreeFingersAndResetsWhenFingersLift() {
         var tracker = SpaceSwipeTracker()
-        // 两指滚动：再大的水平位移也不触发
+        // 두 손가락 입력은 수평 이동이 커도 제외.
         _ = tracker.consume(touches: 2, x: 0.5, y: 0.5, at: 0, naturalScrolling: true)
         XCTAssertNil(tracker.consume(touches: 2, x: 0.1, y: 0.5, at: 0, naturalScrolling: true))
-        // 手指抬起（触点不足三根）会重新起锚，跨串的位移不累计
+        // 손가락 수가 세 개 아래로 줄면 기준점을 초기화해 다음 동작과 이동량을 합산하지 않음.
         _ = tracker.consume(touches: 3, x: 0.5, y: 0.5, at: 0, naturalScrolling: true)
         _ = tracker.consume(touches: 0, x: 0.0, y: 0.0, at: 0, naturalScrolling: true)
         XCTAssertNil(tracker.consume(touches: 3, x: 0.1, y: 0.5, at: 0, naturalScrolling: true))
@@ -489,9 +483,9 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         )
     }
 
-    // MARK: - 多屏（2026-09-02）
+    // MARK: - 여러 디스플레이
 
-    /// ③ 下多块屏都有条：焦点窗口所在屏只要在集合里就发请求。
+    /// 모든 화면 모드에서는 포커스 창의 화면이 패널 화면 집합에 있으면 요청 허용.
     func testGreenButtonRequestFiresWhenScreenIsAnyPanelScreen() {
         let other = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
         let request = FullscreenIntentDecision.greenButtonRequest(
@@ -523,7 +517,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         XCTAssertEqual(directory.entry(containing: CGPoint(x: 2000, y: 100))?.displayUUID, "B")
         XCTAssertNil(directory.entry(containing: CGPoint(x: -5, y: 5)))
         XCTAssertEqual(directory.displays(withFullscreenNeighbor: .right).map(\.displayUUID), ["B"])
-        // 唯一候选：鼠标在 A 上也落 B。
+        // 후보가 B 하나면 포인터가 A에 있어도 B 선택.
         XCTAssertEqual(directory.arrowTarget(.right, mouseLocation: CGPoint(x: 100, y: 100))?.displayUUID, "B")
         XCTAssertNil(directory.arrowTarget(.left, mouseLocation: CGPoint(x: 100, y: 100)))
     }
@@ -542,7 +536,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
         let directory = SpaceLayoutDirectory(entries: [a, b])
         XCTAssertEqual(directory.arrowTarget(.right, mouseLocation: CGPoint(x: 2000, y: 50))?.displayUUID, "B")
         XCTAssertEqual(directory.arrowTarget(.right, mouseLocation: CGPoint(x: 10, y: 50))?.displayUUID, "A")
-        // 鼠标不在任何候选上 → 第一块。
+        // 포인터가 후보 화면에 없으면 첫 번째 후보 선택.
         XCTAssertEqual(directory.arrowTarget(.right, mouseLocation: CGPoint(x: -100, y: -100))?.displayUUID, "A")
     }
 }

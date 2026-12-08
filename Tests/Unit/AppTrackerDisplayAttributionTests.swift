@@ -3,9 +3,8 @@ import Combine
 import CoreGraphics
 import XCTest
 
-/// 多屏 ④ 的清单侧：座位的粗粒度归属键（`WindowEntry.displayUUID`）什么时候变、什么时候发布。
-/// 锁住三件事：跨屏移动会发布（同屏移动不发布）；最小化 / 隐藏座位冻结在最后可见的屏；
-/// 被跳读门控跳过的 pid 也能靠 5s tick 的 CG bounds 遍历换屏。
+/// 화면 간 이동에서만 창의 소속 화면 변경을 게시하고, 최소화·숨김 창은 마지막 화면 유지.
+/// AX 조회를 건너뛴 프로세스도 5초 주기의 CG 경계 조회로 화면 변경 반영.
 @MainActor
 final class AppTrackerDisplayAttributionTests: XCTestCase {
     private let pid: pid_t = 5151
@@ -89,7 +88,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(displayUUID: "A", isMinimized: true))
 
-        // AX 路：最小化窗口在别的屏读到帧，键不动。
+        // AX에서 다른 화면의 좌표를 읽어도 최소화된 창의 소속 화면 유지.
         let changed = tracker.reconcileFixtureForTesting(
             pid: pid,
             cgSnapshot: cgSnapshot(),
@@ -100,7 +99,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertFalse(changed)
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
 
-        // CG 路：tick 的 bounds 遍历同样跳过最小化座位。
+        // 주기적인 CG 경계 조회에서도 최소화된 창의 소속 화면 유지.
         let cgChanged = tracker.refreshDisplayAttributionFromCGForTesting(
             cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])
         )
@@ -132,7 +131,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
                 cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnAMoved])
             )
         )
-        // The first tick that sees the new display only proposes it; the second agreeing tick applies it.
+        // 첫 조회는 이동 후보만 기록하고 두 번째 조회에서 같은 화면이 확인되면 반영.
         XCTAssertFalse(
             tracker.refreshDisplayAttributionFromCGForTesting(
                 cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB])
@@ -145,13 +144,12 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
             )
         )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
-        // 只改键，不碰 AX 帧（`frameKey` / `seatsAtFrame` 靠它）。
+        // 소속 화면만 변경. frameKey와 seatsAtFrame이 참조하는 AX 경계 유지.
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.bounds, frameOnA)
     }
 
-    /// The minimize animation drives the CG bounds across to the system Dock's display before the AX
-    /// `min=true` read lands. A tick that samples it mid-flight must not move the seat — the minimize
-    /// would then freeze it on the wrong display.
+    /// AX 최소화 상태보다 먼저 이동하는 애니메이션의 CG 좌표로 소속 화면을 바꾸지 않음.
+    /// 시스템 Dock이 있는 화면으로 최소화 창의 소속이 잘못 고정되는 현상 방지.
     func testATickDuringTheMinimizeAnimationDoesNotMoveTheSeat() {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
@@ -171,7 +169,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
 
-        // Restored and sampled mid-flight again: the earlier proposal is gone, so this is a first sighting.
+        // 복원 후 다시 읽은 전환 좌표는 이전 후보를 계승하지 않고 첫 조회로 처리.
         _ = tracker.reconcileFixtureForTesting(
             pid: pid,
             cgSnapshot: cgSnapshot(),
@@ -207,11 +205,11 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
     func testScreenParametersChangeReattributesFromStoredBounds() {
         let box = TableBox(tableAB)
         let tracker = makeTracker(tableProvider: { box.table })
-        // 座位存的 AX 帧在 B 区域，但装进去时键还写着 A（模拟屏表刚换）。
+        // 화면 목록 변경 직후처럼 저장 경계는 B에 있고 소속 키만 A인 상태 재현.
         tracker.installFixtureForTesting(makeApp(bounds: frameOnB, displayUUID: "A"))
         tracker.rebuildSnapshotForTesting()
 
-        // 屏表换成「B 区域现在叫 C」。
+        // 기존 B 영역을 C 화면으로 교체.
         box.table = WindowDisplayAttribution.Table(
             displays: [
                 .init(uuid: "A", cgFrame: CGRect(x: 0, y: 0, width: 1000, height: 800)),
@@ -250,7 +248,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
     }
 
-    /// 跨屏拖窗的乐观更新：键当场改并发布；冻结期内 AX / CG 读到的旧位置不把它弹回去，回滚不冻结。
+    /// 화면 이동을 즉시 게시하고 보호 기간에는 오래된 AX·CG 좌표 무시. 롤백에는 보호 기간 미적용.
     func testNoteWindowMovedPublishesAndHoldsAgainstStaleReads() {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
@@ -259,7 +257,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B"))
         XCTAssertEqual(tracker.snapshot.windows[WindowID(rawValue: "cgw-\(cgWindow)")]?.displayUUID, "B")
 
-        // 冻结期内：AX 读到的帧还在 A → 不动；CG 遍历同样不动。
+        // 보호 기간에는 AX·CG에서 A를 읽어도 이동한 화면 B 유지.
         let changed = tracker.reconcileFixtureForTesting(
             pid: pid,
             cgSnapshot: cgSnapshot(),
@@ -273,7 +271,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
             tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnA]))
         )
 
-        // 冻结期过后（读的 now 在 hold 之后）：真值校正回 A。
+        // 보호 기간이 지나면 실제로 읽은 화면 A로 보정.
         let later = Date().addingTimeInterval(AppTracker.displayMoveHold + 1)
         let corrected = tracker.reconcileFixtureForTesting(
             pid: pid,
@@ -285,7 +283,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertTrue(corrected)
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
 
-        // 回滚（hold: .none）立刻生效且不冻结。
+        // hold가 없는 롤백은 즉시 반영하고 후속 화면 판정 허용.
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B"))
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "A", hold: .none))
         XCTAssertFalse(
@@ -297,8 +295,8 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertFalse(tracker.noteWindowMoved(pid: pid, cgWindowID: 999, displayUUID: "B"), "不在册的座位不认")
     }
 
-    /// AX 拿不到句柄的离屏 / 幽灵窗口：拖到别的条上 = 改住址，键钉死到它下次在 AX 里可见——
-    /// CG 里的旧坐标、屏参数重算都不作数；AX 真读到可见帧才按帧走并放开。
+    /// AX 핸들을 얻지 못한 창은 드래그한 대상 화면에 고정하고 오래된 CG 좌표·화면 목록 재계산 무시.
+    /// AX에서 보이는 창의 경계를 다시 읽으면 고정을 풀고 실제 화면 반영.
     func testUntilVisibleHoldSurvivesCGAndStaleReadsUntilAXShowsTheWindow() {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
@@ -310,7 +308,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         tracker.screenParametersChangedForTesting()
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
 
-        // 很久以后 AX 仍没读到它可见（最小化态）→ 仍钉着（最小化标志本身变了算变化，与键无关）。
+        // 시간이 지나도 최소화 상태면 화면 고정 유지. 최소화 플래그 변경은 별도 처리.
         let later = Date().addingTimeInterval(3600)
         _ = tracker.reconcileFixtureForTesting(
             pid: pid,
@@ -321,7 +319,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         )
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
 
-        // AX 读到可见帧在 A → 按帧走、放开钉子。
+        // AX에서 보이는 창을 A에 확인하면 고정을 풀고 A로 변경.
         XCTAssertTrue(
             tracker.reconcileFixtureForTesting(
                 pid: pid,
@@ -335,11 +333,11 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUIDHoldUntil)
     }
 
-    /// 跨屏搬窗冻结期内座位跟着被搬的窗口走，不被旧帧上的别的窗口「撕」走：否则旧座位继承刚写成 B 的键，
-    /// 被搬的窗口另建座位 → 两张卡都在 B、冻结一过旧的又跳回 A（owner 2026-09-03，多标签访达）。
+    /// 화면 이동 보호 기간에는 기존 작업 식별자가 이동한 창을 계속 추적.
+    /// 이전 위치에 남은 다른 탭이 식별자와 대상 화면을 가로채 작업이 중복되는 현상 방지.
     func testMoveHoldKeepsTheSeatOnTheMovedWindowInsteadOfTearingItOut() {
         let tracker = makeTracker()
-        // 夹具座位用 s9：新建座位的序号计数器从 s1 起，否则和夹具 token 撞名、断言分不出谁是谁。
+        // 새 작업 번호는 s1부터 생성되므로 기존 작업은 s9를 사용해 식별자 충돌 방지.
         tracker.installFixtureForTesting(makeApp(displayUUID: "A", token: "tabgrp-\(pid)-s9"))
         XCTAssertTrue(tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindow, displayUUID: "B"))
         let other: CGWindowID = 92
@@ -367,7 +365,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertEqual(app?.windowsByID[other]?.displayUUID, "A")
     }
 
-    /// AX 写帧失败后的裁决：窗口在屏上 → 回滚；不在屏上 → 钉死到目标屏；座位不在册 → 不动。
+    /// AX 이동 실패 시 보이는 창은 롤백, 화면 밖 창은 대상 화면에 고정, 사라진 작업은 변경 생략.
     func testFailedMoveRollsBackOnScreenWindowsAndPinsOffScreenOnes() {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
@@ -399,13 +397,13 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         )
     }
 
-    /// 「在运行但没窗口」的兜底卡落在窗口最后所在的屏；拖到别的条上（`noteNoWindowHome`）改它。
+    /// 창 없는 앱 카드는 마지막 창의 화면을 계승하고 다른 작업표시줄로 드래그하면 소속 변경.
     func testFallbackCardRemembersLastWindowDisplayAndAcceptsANewHome() {
         let tracker = makeTracker()
         tracker.installFixtureForTesting(makeApp(bounds: frameOnB, displayUUID: "B"))
         tracker.rebuildSnapshotForTesting()
 
-        // 窗口关掉（AX 没了、CG 也没了）→ 座位释放 → 兜底卡带着「最后在 B」。
+        // AX·CG 양쪽에서 창이 사라져도 앱 카드는 마지막 화면 B 유지.
         let empty = AppTrackerCGWindowSnapshot(
             allWindowIDs: [],
             onScreenWindowIDs: [],
@@ -431,7 +429,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertEqual(tracker.snapshot.windows[fallbackID]?.displayUUID, "A", "别的 bundle 不受影响")
     }
 
-    // MARK: - Fixtures
+    // MARK: - 테스트 데이터
 
     private final class TableBox {
         var table: WindowDisplayAttribution.Table

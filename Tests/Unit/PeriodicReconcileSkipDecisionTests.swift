@@ -1,9 +1,9 @@
 import CoreGraphics
 import XCTest
 
-/// 跳读门控判定矩阵：每个强制全读条件单独翻转一次，外加全静跳过。
+/// 전체 읽기를 강제하는 조건을 각각 변경하고 모든 조건이 안정된 경우의 생략 검증.
 final class PeriodicReconcileSkipDecisionTests: XCTestCase {
-    /// 全部条件满足、允许跳过的基线输入。
+    /// 전체 읽기 생략이 가능한 안정 상태의 기준 입력.
     private func quietInput() -> PeriodicReconcileSkipDecision.Input {
         PeriodicReconcileSkipDecision.Input(
             captureFailed: false,
@@ -24,8 +24,8 @@ final class PeriodicReconcileSkipDecisionTests: XCTestCase {
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(quietInput()), .skip)
     }
 
-    /// A seated window hidden without any AX notification keeps the CG id set and the dirty flag;
-    /// only its on-screen change can reopen the gate.
+    /// AX 알림 없이 창이 숨겨지면 CG ID와 변경 표시가 그대로일 수 있음.
+    /// 화면 표시 여부의 변화만으로도 전체 읽기를 다시 수행.
     func testSeatOnScreenChangeForcesFullRead() {
         var input = quietInput()
         input.seatOnScreenChanged = true
@@ -35,7 +35,7 @@ final class PeriodicReconcileSkipDecisionTests: XCTestCase {
     func testCaptureFailureForcesFullRead() {
         var input = quietInput()
         input.captureFailed = true
-        // CG 失败时即便集合「看起来」一致也必须全读——失败与空集不可区分（Docs/26 硬约束）。
+        // CG 수집 실패를 빈 집합과 혼동하지 않도록 ID가 같아 보여도 전체 읽기 수행.
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(input), .fullRead(.captureFailed))
     }
 
@@ -47,7 +47,7 @@ final class PeriodicReconcileSkipDecisionTests: XCTestCase {
 
     func testRefreshDueAtBoundaryForcesFullRead() {
         var input = quietInput()
-        input.uptimeSinceLastFullRead = input.maxSkipInterval  // 边界取「到点即读」
+        input.uptimeSinceLastFullRead = input.maxSkipInterval  // 최대 간격에 도달한 즉시 읽기.
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(input), .fullRead(.refreshDue))
         input.uptimeSinceLastFullRead = input.maxSkipInterval - 0.001
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(input), .skip)
@@ -81,7 +81,7 @@ final class PeriodicReconcileSkipDecisionTests: XCTestCase {
         var input = quietInput()
         input.currentCGIDs = [77]
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(input), .fullRead(.cgSetChanged))
-        // 变多与变少同样触发。
+        // 창 ID 증가와 감소 모두 전체 읽기 유발.
         input.currentCGIDs = [77, 78, 79]
         XCTAssertEqual(PeriodicReconcileSkipDecision.verdict(input), .fullRead(.cgSetChanged))
     }

@@ -27,7 +27,7 @@ final class AppIconStampTests: XCTestCase {
     func testCreatingAndRemovingCustomIconChangesStamp() throws {
         let original = try XCTUnwrap(AppIconStamp.stamp(atPath: app.path))
         let icon = app.appendingPathComponent("Icon\r")
-        // Keep the mutations on distinct filesystem clock ticks.
+        // 파일시스템 시각이 구분되도록 생성·삭제 사이에 짧은 간격 유지.
         Thread.sleep(forTimeInterval: 0.01)
         try Data([1, 2, 3]).write(to: icon)
         let customized = try XCTUnwrap(AppIconStamp.stamp(atPath: app.path))

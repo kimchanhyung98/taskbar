@@ -14,6 +14,7 @@ enum AXWindowTitleRead: Equatable {
         return nil
     }
 
+    /// 제목을 읽지 못했을 때만 이전 제목 유지. 빈 제목은 그대로 반영.
     func resolvedTitle(previousTitle: String? = nil) -> String {
         switch self {
         case .value(let title): return title
@@ -22,6 +23,7 @@ enum AXWindowTitleRead: Equatable {
         }
     }
 
+    /// 속성 미지원과 값 없음은 빈 제목으로, 통신 오류와 타입 불일치는 읽기 실패로 구분.
     static func classify(result: AXError, value: CFTypeRef?) -> Self {
         switch result {
         case .success:
@@ -184,11 +186,8 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         windowReadResult(forPID: pid).windowsOrEmpty
     }
 
-    /// Same untimed/two-attempt read used by `windows(forPID:)`, with the read outcome preserved
-    /// for diagnostics. Callers must keep mapping `.unread` to the same empty array for behavior.
-    /// **Untimed = system default AX timeout (~6s) × 2 attempts. Never call this on the main actor**;
-    /// `AppTracker` reaches it only on the `DOCK_EVENT_AX_ASYNC=0` / `DOCK_RECONCILE_AX_TIMEOUT_MS=0`
-    /// compatibility paths. Event and poll reads use `inventoryWindows(forPID:messagingTimeout:)`.
+    /// 시스템 기본 AX 시간 제한(약 6초)으로 최대 두 번 조회하는 호환 경로. 메인 스레드에서 호출 금지.
+    /// 진단용으로 실패 원인을 보존. 이벤트·정기 조사는 제한 시간을 지정하는 inventoryWindows 사용.
     func windowReadResult(forPID pid: pid_t) -> AXWindowReadResult {
         readWindows(forPID: pid, messagingTimeout: nil)
     }
@@ -197,10 +196,12 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         readWindows(forPID: app.processIdentifier, messagingTimeout: messagingTimeout)
     }
 
+    /// 호출자가 지정한 AX 메시지 제한 시간을 적용해 백그라운드에서 현재 창 목록 조사.
     func inventoryWindows(forPID pid: pid_t, messagingTimeout: TimeInterval) -> AXWindowReadResult {
         readWindows(forPID: pid, messagingTimeout: messagingTimeout)
     }
 
+    /// 창 목록을 못 읽은 경우와 창이 없는 경우를 구분하고, 개별 속성 오류는 해당 창에만 반영.
     private func readWindows(forPID pid: pid_t, messagingTimeout: TimeInterval?) -> AXWindowReadResult {
         let appElement = AXUIElementCreateApplication(pid)
         applyMessagingTimeout(messagingTimeout, to: appElement)
@@ -242,6 +243,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         )
     }
 
+    /// 제목·프레임이 일치하는 단일 후보 선택. 숨김 해제 직후처럼 AX가 늦게 나타나는 경우만 설정된 횟수만큼 재시도.
     func captureHandle(
         for target: AXWindowTarget,
         attempts: Int = 1,
@@ -278,6 +280,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return nil
     }
 
+    /// 포커스 창, 주 창, 전체 창 순서로 CG 창 ID 대조. 모든 조회가 한 시간 예산을 공유.
     func captureHandle(
         forPID pid: pid_t,
         cgWindowID: CGWindowID,
@@ -395,6 +398,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         AXWindowIDBridge.cgWindowID(for: element)
     }
 
+    /// 시스템 브리지에서 창 번호를 얻지 못하면 앱이 노출한 AXWindowID·AXWindowNumber 확인.
     func cgWindowID(for element: AXUIElement, maxAttempts: Int = 2) -> UInt32? {
         if let bridgedID = AXWindowIDBridge.cgWindowID(for: element) {
             return bridgedID
@@ -409,12 +413,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return nil
     }
 
-    /// 校验一个**缓存下来的** AX 元素是否仍指向期望的窗口。三态，不折叠：
-    /// - `true`：确认是同一个窗口，可以直接用。
-    /// - `false`：读到了、但换了窗口（cgWindowID 复用）——缓存条目必须作废。
-    /// - `nil`：**没读到**（App 打盹 / 超时）。这不是陈旧的证据，调用方只该回落到既有捕获链，
-    ///   **不要因此删缓存**——把一次瞬时超时固化成永久失效，比原来的 bug 更糟
-    ///   （同 `AppNameRegistry` 那条教训）。
+    /// 캐시의 창 ID 검증. 불일치는 폐기 근거이며 조회 실패(nil)는 다음 탐색으로 넘어갈 근거.
     func matchesCGWindowID(
         _ expected: CGWindowID,
         element: AXUIElement,
@@ -425,6 +424,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return actual == expected
     }
 
+    /// 외부 앱이 반환한 CF 타입을 확인한 뒤에만 AX 요소로 변환.
     func elementAttribute(
         _ attribute: CFString,
         from element: AXUIElement,
@@ -474,6 +474,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return frame(of: element, maxAttempts: 1)
     }
 
+    /// 위치와 크기를 각각 쓸 수 있는지 조회해 속성 미지원과 통신 오류를 구분.
     func frameSettableStatus(
         of element: AXUIElement,
         messagingTimeout: TimeInterval = 0.1
@@ -485,6 +486,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         )
     }
 
+    /// 크기 변경 후 위치까지 검증. 쓰기가 창을 변경했을 가능성이 있을 때만 지정한 프레임으로 복구 시도.
     func setSize(
         _ size: CGSize,
         for element: AXUIElement,
@@ -524,6 +526,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         }
     }
 
+    /// 프레임 변경 전 기하 값과 허용 오차 검증. 쓰기 실패와 복구 결과를 함께 반환.
     func setFrame(
         _ frame: CGRect,
         for element: AXUIElement,
@@ -581,6 +584,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return result == .success ? value : nil
     }
 
+    /// 대상 앱이 일시적으로 응답하지 않을 때만 남은 횟수 안에서 재시도.
     @discardableResult
     func copyAttributeValue(
         _ attribute: CFString,
@@ -633,6 +637,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return isSettable.boolValue ? .settable : .notSettable
     }
 
+    /// 현재 프레임과 요청값이 허용 오차 안이면 쓰기 생략. 변경 시 AX 쓰기 전후에 실제 프레임 확인.
     private func writeSize(
         _ size: CGSize,
         to element: AXUIElement,
@@ -695,6 +700,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return .success(actualFrame)
     }
 
+    /// 크기·위치 중 필요한 속성만 쓰되, 필요한 속성 모두를 변경할 수 있는지 먼저 확인.
     private func writeFrame(
         _ targetFrame: CGRect,
         to element: AXUIElement,
@@ -796,6 +802,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         return .success(actualFrame)
     }
 
+    /// 변경 시도 전의 실패에는 롤백 생략. 복구 실패 시 마지막으로 읽은 프레임을 함께 제공.
     private func rollbackResult(
         after failure: AXWindowFrameWriteFailure,
         to restoreFrame: CGRect?,
@@ -853,6 +860,7 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         _ = AXUIElementSetMessagingTimeout(element, Float(timeout))
     }
 
+    /// 제목·프레임으로 후보가 하나로 좁혀질 때만 창 핸들 채택.
     private func bestMatch(
         for target: AXWindowTarget,
         from snapshots: [AXWindowSnapshot]
@@ -912,6 +920,7 @@ private enum AXWindowIDBridge {
         return windowID == 0 ? nil : UInt32(windowID)
     }
 
+    /// 숫자 또는 십진 문자열로 전달된 창 번호 해석. 0은 창 ID로 사용하지 않음.
     static func cgWindowID(from value: CFTypeRef) -> UInt32? {
         if let number = value as? NSNumber {
             let id = number.uint32Value

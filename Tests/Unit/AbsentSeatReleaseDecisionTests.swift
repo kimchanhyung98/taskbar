@@ -1,8 +1,8 @@
 import CoreGraphics
 import XCTest
 
-/// Verdict matrix of the absence fallback: only a dead element on a current / no Space, confirmed
-/// 2–10s later for the same cgID and subscription instance, releases.
+/// 현재 Space 또는 Space 없는 창의 AX 요소가 종료된 경우에만 부재 후보로 판정.
+/// 같은 CG ID·구독 인스턴스를 2~10초 뒤 재확인한 경우에만 작업 제거.
 final class AbsentSeatReleaseDecisionTests: XCTestCase {
     private func input(
         element: AbsentSeatReleaseDecision.ElementState = .dead,
@@ -43,7 +43,7 @@ final class AbsentSeatReleaseDecisionTests: XCTestCase {
         XCTAssertEqual(AbsentSeatReleaseDecision.verdict(input(firstHiddenAt: 97, firstInstance: 9)), .markFirst)
     }
 
-    /// The other-Space case: a live element answering `min == false` must never count as hidden.
+    /// 다른 Space에 있는 정상 AX 요소는 최소화 여부와 무관하게 부재 판정에서 제외.
     func testLiveElementIsNeverHidden() {
         XCTAssertEqual(
             AbsentSeatReleaseDecision.verdict(input(element: .alive(minimized: false), firstHiddenAt: 97)),

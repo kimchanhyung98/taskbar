@@ -4,6 +4,7 @@ import Foundation
 struct WindowFrameMatchPolicy {
     static let tolerance: CGFloat = 24
 
+    /// 위치와 크기 네 항목이 각각 허용 오차 이내인지 판정.
     static func areClose(
         _ lhs: CGRect,
         _ rhs: CGRect,
@@ -15,6 +16,7 @@ struct WindowFrameMatchPolicy {
             && abs(lhs.height - rhs.height) <= tolerance
     }
 
+    /// 후보 간 위치·크기 차이의 합으로 가까운 창부터 정렬.
     static func score(_ lhs: CGRect, _ rhs: CGRect) -> Int {
         Int(
             abs(lhs.origin.x - rhs.origin.x)
@@ -24,6 +26,7 @@ struct WindowFrameMatchPolicy {
         )
     }
 
+    /// 좌표와 크기를 정수 단위로 반올림해 창 매칭용 문자열 생성.
     static func signature(for bounds: CGRect?) -> String {
         guard let bounds else { return "no-frame" }
         return

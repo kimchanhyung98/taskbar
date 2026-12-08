@@ -3,8 +3,8 @@ import XCTest
 @testable import Taskbar
 
 final class MinimizeSettleGateTests: XCTestCase {
-    /// 锚点取参考纪元 0:`addingTimeInterval(x)` 与 `timeIntervalSince(anchor)` 都精确等于 x,
-    /// 边界等值用例才不会被 Double 舍入(1000 + 0.65 ≠ 精确 0.65)打成 flaky。
+    /// 기준 시각을 참조 시각 0으로 고정해 경과값을 그대로 비교.
+    /// 1000 + 0.65 같은 덧셈의 Double 반올림으로 경계값 검증이 흔들리는 현상 방지.
     private let anchor = Date(timeIntervalSinceReferenceDate: 0)
 
     private func verdict(
@@ -21,7 +21,7 @@ final class MinimizeSettleGateTests: XCTestCase {
         )
     }
 
-    /// 非 activate 的动作一律放行,即使锚还活着。
+    /// 활성화 이외의 동작은 최근 최소화 요청이 있어도 즉시 실행.
     func testNonActivateKindsAlwaysDispatch() {
         let kinds: [PlatformActionRequest.ActionKind] = [.minimizeWindow, .hideApp, .closeWindow, .quitApp, .newWindow]
         for kind in kinds {
@@ -29,22 +29,21 @@ final class MinimizeSettleGateTests: XCTestCase {
         }
     }
 
-    /// 没有 minimize 锚 → 不设防。
+    /// 최소화 요청 시각이 없으면 대기 생략.
     func testNoAnchorDispatches() {
         XCTAssertEqual(verdict(hasAnchor: false, confirmed: false, elapsed: 0.1), .dispatchNow)
     }
 
-    /// 【承重,v2 语义反转】快照确认 `.minimized` 即刻放行,不再有时间地板。
-    /// v1 曾在这里锁「确认也要等 0.65s」,被 owner 实测双重否决(手感 + 访达 887ms 漏兄弟):
-    /// 等待不是安全来源——动画期危险分支已由执行层先验封死(强制 knownMinimized 走 07-05 v3
-    /// 实测序、跳过 earlyFocus、封死 app 兜底),确认本身只承担与并发 minimize 的写顺序证明。
+    /// `.minimized` 확인 시 즉시 실행해 최소화와 후속 활성화의 쓰기 순서 보장.
+    /// 기존 0.65초 대기는 반응 지연과 Finder의 887ms 창 누락 사례로 제거.
+    /// 실행 계층에서 knownMinimized 순서를 적용하고 earlyFocus와 앱 대체 경로를 차단.
     func testConfirmedDispatchesImmediately() {
         for elapsed in [0.05, 0.2, 0.5, 0.99] {
             XCTAssertEqual(verdict(confirmed: true, elapsed: elapsed), .dispatchNow, "elapsed=\(elapsed)")
         }
     }
 
-    /// 未确认 → hold 到硬上限(唯一 deadline 档)。
+    /// 최소화가 확인되지 않으면 정해진 최대 대기 시각까지 보류.
     func testUnconfirmedHoldsToMaxHold() {
         for elapsed in [0.1, 0.5, 0.9] {
             XCTAssertEqual(
@@ -55,17 +54,17 @@ final class MinimizeSettleGateTests: XCTestCase {
         }
     }
 
-    /// 【承重】过硬上限即使未确认也放行:点击不可被无限扣留(执行层仍带先验兜底)。
+    /// 최대 대기 시간이 지나면 확인 여부와 관계없이 실행. 실행 계층의 최근 최소화 보호는 유지.
     func testPastMaxHoldDispatchesEvenUnconfirmed() {
         XCTAssertEqual(verdict(confirmed: false, elapsed: 1.1), .dispatchNow)
     }
 
-    /// 确认 + 已过硬上限 → 照样放行(边界完备性)。
+    /// 최소화 확인과 최대 대기 시간 초과가 겹쳐도 즉시 실행.
     func testConfirmedPastMaxHoldStillDispatches() {
         XCTAssertEqual(verdict(confirmed: true, elapsed: 1.2), .dispatchNow)
     }
 
-    /// deadline 单调:时间推进中重跑判定,deadline 不回退;一旦 dispatchNow 不再回到 hold。
+    /// 재평가해도 대기 시각은 앞당기지 않으며 실행 판정 뒤에는 다시 보류하지 않음.
     func testDeadlineMonotonicAcrossReevaluation() {
         var lastDeadline = Date.distantPast
         var dispatched = false
@@ -82,17 +81,17 @@ final class MinimizeSettleGateTests: XCTestCase {
         XCTAssertTrue(dispatched)
     }
 
-    /// 时钟异常(锚在未来)→ 保守放行,回旧行为。
+    /// 요청 시각이 미래인 시계 이상 상황에서는 기본 즉시 실행 경로 사용.
     func testNegativeElapsedDispatches() {
         XCTAssertEqual(verdict(confirmed: false, elapsed: -0.5), .dispatchNow)
     }
 
-    /// 边界等值:elapsed == maxHold 未确认 → 放行。
+    /// 경과 시간이 maxHold와 같으면 확인 전이라도 실행.
     func testBoundaryEquality() {
         XCTAssertEqual(verdict(confirmed: false, elapsed: MinimizeSettleGate.maxHold), .dispatchNow)
     }
 
-    /// 先验窗口:锚在 [0, priorWindow) 内 → true;到边界、无锚、时钟异常 → false。
+    /// 경과 시간이 [0, priorWindow) 범위일 때만 최근 최소화로 판정. 경계·시각 누락·시계 이상은 제외.
     func testDispatchPrior() {
         func prior(_ elapsed: TimeInterval, hasAnchor: Bool = true) -> Bool {
             MinimizeSettleGate.dispatchPrior(

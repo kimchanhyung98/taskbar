@@ -11,6 +11,7 @@ struct AppIconStamp: Equatable, Sendable {
     let infoPlistModificationSeconds: Int
     let infoPlistModificationNanoseconds: Int
 
+    /// 번들 교체와 Info.plist 변경을 구분할 파일 상태 수집.
     static func stamp(atPath path: String) -> AppIconStamp? {
         var bundle = stat()
         guard stat(path, &bundle) == 0 else { return nil }
@@ -40,17 +41,17 @@ final class AppIconRevision: ObservableObject {
     }
 }
 
-/// Runs on app activation only, never on a timer or inside the 5s inventory poll (`Docs/26`).
+/// 앱 활성화 시에만 아이콘 확인. 타이머와 5초 창 목록 조회에서는 실행하지 않음.
 @MainActor
 final class AppIconFreshnessChecker {
     struct Entry: Sendable {
-        /// Who owns the path: a bundle id in `AppIconResolver`.
+        /// 캐시된 아이콘에 대응하는 번들 식별자.
         let key: String
         let path: String
         let stamp: AppIconStamp?
     }
 
-    /// `stat` stays off the main thread: an app on an unresponsive network volume blocks it.
+    /// 응답 없는 네트워크 볼륨의 stat이 UI를 막지 않도록 별도 큐 사용.
     private let queue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).app-icon-freshness", qos: .utility)
     private let snapshot: @MainActor () -> [Entry]
     private let didCheck: @MainActor ([Entry]) -> Void
@@ -65,6 +66,7 @@ final class AppIconFreshnessChecker {
         self.didCheck = didCheck
     }
 
+    /// 진행 중 요청을 한 번의 후속 확인으로 병합.
     func requestCheck() {
         guard !isChecking else {
             needsAnotherCheck = true

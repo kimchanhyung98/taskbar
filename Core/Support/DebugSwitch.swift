@@ -1,114 +1,110 @@
 import Foundation
 
-/// 全部 `DOCK_*` 环境变量开关的唯一登记表（2026-09-05 起）。读开关一律经这里，源码里不再出现
-/// `"DOCK_…"` 字面量——`Scripts/check_debug_switches.py`（CI 与发版预检都跑）会拦。三种极性：
-/// - `.killSwitch`：默认**开**，`=0` 关。给已转正的机制留一条现场回退路。
-/// - `.trace`：默认**关**，`=1` 开。诊断打印 / 追踪文件 / 尚在实验的行为。
-/// - `.value`：取原始字符串，由调用点自己解析（毫秒数、材质名、层级值……）。
-///
-/// 传给 dev 版的方式见 `Docs/28`：`launchctl setenv K V` → `open` → `launchctl unsetenv K`。
+/// 앱과 로컬 진단 도구가 공유하는 환경 변수 목록.
 enum DebugSwitch: String, CaseIterable, Sendable {
     enum Kind: Sendable { case killSwitch, trace, value }
 
-    // MARK: 默认开的机制开关（=0 关）
-    /// Local privacy-safe issue history, independent of InventoryLog.
+    // MARK: - 기능별 동작 스위치
+
+    /// 창 목록 진단 로그와 별도로 개인정보를 제외한 문제 이력을 로컬에 기록.
     case issueLog = "DOCK_ISSUE_LOG"
-    /// AX 事件读走限时后台批读；=0 退回主线程不限时同步读
+    /// AX 이벤트를 백그라운드에서 제한 시간 내 일괄 조회. 0이면 메인 스레드의 동기 조회 사용.
     case eventAxAsync = "DOCK_EVENT_AX_ASYNC"
-    /// 5s 周期对账的 per-pid 跳过门（PeriodicReconcileSkipDecision）
+    /// 주기적 확인에서 변경 없는 PID 건너뛰기.
     case reconcileSkip = "DOCK_RECONCILE_SKIP"
-    /// 未纳管 App 的扫描探针门（ScanProbeGateDecision）
+    /// 추적 대상에 없는 앱을 검사할 조건 적용.
     case scanGate = "DOCK_SCAN_GATE"
-    /// 前台 pid 走事件维护的缓存，不查 NSWorkspace
+    /// 이벤트로 갱신한 전면 PID 캐시 사용.
     case frontmostCache = "DOCK_FRONTMOST_CACHE"
-    /// 事件读的 CG 全表复用门（CGSnapshotReuseDecision）
+    /// 이벤트 처리 시 CG 창 목록 재사용.
     case cgSnapshotReuse = "DOCK_CG_SNAPSHOT_REUSE"
-    /// AX 元素缓存（AXElementCache）
+    /// AX 요소 캐시 사용.
     case axElementCache = "DOCK_AX_ELEMENT_CACHE"
-    /// Releases the seat of a window hidden without a destroy notification (`AbsentSeatReleaseDecision`)
+    /// 창 제거 알림이 누락된 경우 목록에서 사라진 창의 자리를 해제.
     case absentSeatRelease = "DOCK_ABSENT_SEAT_RELEASE"
-    /// 切前台走 SkyLight 私有接口
+    /// SkyLight로 창 활성화.
     case skylightFocus = "DOCK_SKYLIGHT_FOCUS"
-    /// AX 窗口句柄快速路径
+    /// 캐시된 AX 창 핸들 사용.
     case fastWindowHandle = "DOCK_FAST_WINDOW_HANDLE"
-    /// 角标只读消息 App 的 Dock 元素而不整树遍历
+    /// 표시 중인 실행 앱의 Dock 배지만 선별 조회.
     case badgeTargeted = "DOCK_BADGE_TARGETED"
-    /// 任务条隐藏 / 无可读 App 时停掉角标轮询
+    /// 표시 대상이 없거나 바가 숨겨지면 배지 조회 중단.
     case badgePause = "DOCK_BADGE_PAUSE"
-    /// 最小化后的乐观状态落定门
+    /// 최소화 전환 중 후속 동작 대기.
     case minimizeSettleGate = "DOCK_MINIMIZE_SETTLE_GATE"
-    /// 最小化交接期的前台宽限
+    /// 최소화 후 전면 창 인계에 유예 시간 적용.
     case handoffActiveGrace = "DOCK_HANDOFF_ACTIVE_GRACE"
-    /// 最小化交接后的前台预测
+    /// 최소화 후 포커스를 받을 창의 상태 예측.
     case handoffActivePrediction = "DOCK_HANDOFF_ACTIVE_PREDICTION"
-    /// 动作规划里的「前台判断已过期」守卫
+    /// 창 동작 계획 시 오래된 활성 상태 확인.
     case staleActiveGuard = "DOCK_STALE_ACTIVE_GUARD"
-    /// 桌面 / 全屏空间切换意图监听（session 事件 tap）
+    /// 세션 이벤트 탭으로 Space 전환 의도 감지.
     case spaceIntent = "DOCK_SPACE_INTENT"
-    /// 原生全屏进入前的预测让位
+    /// 전체 화면 전환 전에 작업표시줄 숨김.
     case fullscreenIntent = "DOCK_FULLSCREEN_INTENT"
-    /// 全屏判定问 SkyLight 空间类型
+    /// SkyLight의 Space 유형으로 전체 화면 확인.
     case fullscreenSlsVerdict = "DOCK_FULLSCREEN_SLS_VERDICT"
-    /// 整屏覆盖窗口（frame≈整屏兜底）藏条后盯住它离屏即重判
+    /// 화면을 덮는 창이 사라지면 바의 표시 여부 재평가.
     case overlayWindowWatch = "DOCK_OVERLAY_WINDOW_WATCH"
-    /// 常驻所有桌面的成员资格修复（issue #19）
+    /// 모든 Space에서 보여야 하는 패널의 소속 복구.
     case spaceMembershipRepair = "DOCK_SPACE_MEMBERSHIP_REPAIR"
-    /// 常驻面板钉进私有空间（桌面互滑不发灰）
+    /// Space 전환 중 패널 유지를 위해 별도 Space 사용.
     case overlaySpace = "DOCK_OVERLAY_SPACE"
-    /// 最大化窗口避让
+    /// 최대화 창과 작업표시줄의 겹침 방지.
     case windowLift = "DOCK_WINDOW_LIFT"
-    /// 避让用动画写 frame
+    /// 창 크기 조정에 애니메이션 적용.
     case windowLiftAnim = "DOCK_WINDOW_LIFT_ANIM"
-    /// Window lift also covers bottom-docked tiles (halves / quarters); =0 lifts maximized windows only.
+    /// 아래쪽에 배치한 절반·사분할 타일도 창 겹침 회피에 포함. 0이면 최대화 창에만 적용.
     case windowLiftTiles = "DOCK_WINDOW_LIFT_TILES"
-    /// 菜单打开时暂停悬停监视
+    /// 메뉴를 열면 호버 감시 중단.
     case menuHoverSuspend = "DOCK_MENU_HOVER_SUSPEND"
-    /// 悬停监视精简模式
+    /// 호버 감시 비용 절감.
     case hoverMonitorLean = "DOCK_HOVER_MONITOR_LEAN"
-    /// Reset a cursor left by another window to the arrow when the pointer enters the bar
+    /// 포인터가 작업표시줄에 들어오면 이전 창의 커서를 화살표로 복원.
     case barArrowCursor = "DOCK_BAR_ARROW_CURSOR"
-    /// 按下 chip 的即时按压反馈
+    /// 버튼을 누르는 순간 피드백 표시.
     case chipPressDown = "DOCK_CHIP_PRESS_DOWN"
-    /// 卡片标签对反复横跳的窗口标题的跟随抑制（WindowTitleSettle）
+    /// 빠르게 바뀌는 창 제목의 표시 지연.
     case titleSettle = "DOCK_TITLE_SETTLE"
-    /// 访达没窗口时点图标先发程序坞同款「重新打开」事件（FinderNewWindowOpener）；=0 只按偏好开文件夹
+    /// Finder에 창이 없으면 재열기 이벤트 전송. 0이면 기본 폴더 열기.
     case finderReopenEvent = "DOCK_FINDER_REOPEN_EVENT"
 
-    // MARK: 默认关的追踪 / 实验（=1 开）
-    /// 多屏归属写入日志（category display-trace）
+    // MARK: - 진단 추적 스위치
+
+    /// 창의 화면 귀속 기록.
     case displayTrace = "DOCK_DISPLAY_TRACE"
-    /// 启动反馈时间线打印
+    /// 앱 실행 시점과 결과 기록.
     case launchTrace = "DOCK_LAUNCH_TRACE"
-    /// chip 点击探针打印
+    /// 작업 클릭 추적.
     case chipProbe = "DOCK_CHIP_PROBE"
-    /// 点击延迟分段记录（ClickLatencyTrace）
+    /// 클릭 처리 단계별 지연 기록.
     case clickTrace = "DOCK_CLICK_TRACE"
-    /// 悬停 / 帧变化追踪文件（HoverTrace）
+    /// 호버 및 프레임 변화 기록.
     case hoverTrace = "DOCK_HOVER_TRACE"
-    /// 边缘悬停 / 切屏诊断打印
+    /// 화면 가장자리 호버 및 화면 이동 기록.
     case edgehoverTrace = "DOCK_EDGEHOVER_TRACE"
-    /// 滚轮横向滚动打印
+    /// 가로 스크롤 추적.
     case stripWheelTrace = "DOCK_STRIP_WHEEL_TRACE"
-    /// 只开标签宽度 / 面板宽度的逐帧探针与 relayout 行（不开 hover trace 的 8ms 卡顿采样与指针轮询）
+    /// 작업 폭과 패널 레이아웃 변화 기록.
     case labelProbe = "DOCK_LABEL_PROBE"
-    /// 空间切换意图追踪
+    /// Space 전환 의도 추적.
     case spaceIntentTrace = "DOCK_SPACE_INTENT_TRACE"
-    /// 窗口避让追踪
+    /// 창 겹침 회피 추적.
     case windowLiftTrace = "DOCK_WINDOW_LIFT_TRACE"
-    /// 实验：最小化失败时退回 App 级 hide
+    /// 창 최소화 실패 시 앱 숨기기.
     case minimizeAppFallback = "DOCK_MINIMIZE_APP_FALLBACK"
-    /// Acceptance aid: drop every per-window destroy notification, imitating an app that hides
-    /// windows without posting one (B站 1.18), so `DOCK_ABSENT_SEAT_RELEASE` can be exercised locally
+    /// 창 제거 알림이 없는 앱의 추적 동작 재현.
     case simulateNoDestroy = "DOCK_SIMULATE_NO_DESTROY"
 
-    // MARK: 取值型（调用点自己解析）
-    /// 周期对账 AX 读超时毫秒（默认 100；0 = 旧同步路径）
+    // MARK: - 값을 지정하는 환경 변수
+
+    /// 주기적 AX 조회 제한 시간(ms). 0이면 기존 동기 조회.
     case reconcileAxTimeoutMs = "DOCK_RECONCILE_AX_TIMEOUT_MS"
-    /// 启动 seed 探针 AX 超时毫秒（0 = 不限时）
+    /// 초기 AX 조회 제한 시간(ms). 0이면 시간 제한 없음.
     case seedAxTimeoutMs = "DOCK_SEED_AX_TIMEOUT_MS"
-    /// 窗口清单诊断日志：1 / 0 覆盖 UserDefaults InventoryLog
+    /// 1 또는 0으로 창 목록 진단 로그 설정 재정의.
     case inventoryLog = "DOCK_INVENTORY_LOG"
-    /// 实验：三块任务条面板的 NSWindow.Level 原始值
+    /// 작업표시줄 패널의 NSWindow.Level 원시값.
     case panelLevel = "DOCK_PANEL_LEVEL"
 
     var kind: Kind {
@@ -128,12 +124,12 @@ enum DebugSwitch: String, CaseIterable, Sendable {
         }
     }
 
-    /// 原始字符串（未设置 → nil）。取值型开关的唯一读法；布尔型也可用它看原文。
+    /// 설정하지 않은 환경 변수는 nil 반환.
     func value(in environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
         environment[rawValue]
     }
 
-    /// 布尔读法，极性由 `kind` 决定，与迁移前各调用点的 `!= "0"` / `== "1"` 逐字等价。
+    /// 기본 활성 스위치는 0으로 끄고 추적 스위치는 1로 활성화.
     func isEnabled(in environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         switch kind {
         case .killSwitch: return environment[rawValue] != "0"

@@ -2,12 +2,8 @@ import XCTest
 
 @testable import Taskbar
 
-/// 首次运行欢迎引导的弹出判据。
-///
-/// 这里真正要锁住的是**「读不到」和「读到了 false」必须分开处理**这一条：
-/// 前者是瞬时故障、下次再问，后者才是"该弹"。两者混淆的方向不同、代价也不同——
-/// 混成「弹」会在读不到时骚扰用户，混成「标记已看过」会因为一次 CFPreferences 抖动
-/// 永久吞掉引导，而后者用户完全无从察觉。
+/// 첫 실행 안내에서 Dock 설정 읽기 실패와 자동 숨김 해제 상태를 구분.
+/// 읽기 실패는 다음 실행에서 재시도하고 안내 표시·완료 처리 모두 보류.
 final class WelcomeGuideDecisionTests: XCTestCase {
     @MainActor
     func testFinishingThemeOnlyGuideRetriesUnreadableDockOnNextLaunch() {
@@ -130,7 +126,7 @@ final class WelcomeGuideDecisionTests: XCTestCase {
     }
 
     func testAlreadySeenNeverPresentsAgain() {
-        // 看过就是看过，后面几个条件都不该推翻它——包括用户看完之后又把 Dock 改回常驻。
+        // 안내를 본 뒤에는 Dock 상태를 바꿔도 다시 표시하지 않음.
         for dockAutohide in [true, false, nil] as [Bool?] {
             XCTAssertEqual(
                 WelcomeGuideDecision.evaluate(
@@ -145,8 +141,7 @@ final class WelcomeGuideDecisionTests: XCTestCase {
     }
 
     func testDockAlreadyHiddenSkipsAndMarksSeen() {
-        // 引导没有意义了。标记掉，免得用户哪天故意把 Dock 调回常驻时，
-        // 被一个「首次运行引导」突然拦住。
+        // 이미 숨긴 Dock은 안내 완료로 처리해 이후 사용자가 표시 설정을 바꿔도 다시 안내하지 않음.
         XCTAssertEqual(
             WelcomeGuideDecision.evaluate(
                 hasSeenWelcome: false,
@@ -158,8 +153,7 @@ final class WelcomeGuideDecisionTests: XCTestCase {
     }
 
     func testSandboxedSkipsAndMarksSeen() {
-        // 沙箱里写不了 Dock 偏好，给一个必然失败的按钮不如不给。
-        // 沙箱是永久属性，所以直接销掉这台机器上的引导。
+        // Dock 설정을 쓸 수 없는 환경에서는 안내를 건너뛰고 완료로 처리.
         XCTAssertEqual(
             WelcomeGuideDecision.evaluate(
                 hasSeenWelcome: false,
@@ -170,10 +164,7 @@ final class WelcomeGuideDecisionTests: XCTestCase {
         )
     }
 
-    /// **这条是整个类型存在的理由。**
-    ///
-    /// `currentAutohideState()` 返回 nil 表示"这次没读到"，不表示"Dock 没自动隐藏"。
-    /// 此时既不能弹（无凭据），更不能标记已看过——那会让一次瞬时读取失败永久吞掉引导。
+    /// nil은 읽기 실패이므로 안내를 표시하거나 완료로 처리하지 않고 다음 기회에 재시도.
     func testUnreadableDockStateSkipsWithoutMarking() {
         XCTAssertEqual(
             WelcomeGuideDecision.evaluate(
@@ -185,7 +176,7 @@ final class WelcomeGuideDecisionTests: XCTestCase {
         )
     }
 
-    /// 读不到 + 沙箱：沙箱那条优先，因为它是永久的，不该每次启动都白读一次。
+    /// 읽기 실패와 쓰기 불가가 겹치면 쓰기 불가 조건을 우선해 안내 완료로 처리.
     func testSandboxWinsOverUnreadableState() {
         XCTAssertEqual(
             WelcomeGuideDecision.evaluate(
@@ -197,10 +188,9 @@ final class WelcomeGuideDecisionTests: XCTestCase {
         )
     }
 
-    // MARK: - 勾选 → 要写哪几个键
+    // MARK: - 선택한 옵션의 저장 항목
 
-    /// 这一步最容易把两个最小化选项接反，而只构造 `NativeDockRecommendations` 的测试抓不到，
-    /// 所以四种组合逐字段断言。
+    /// 최소화 옵션 두 개가 뒤바뀌지 않도록 네 가지 선택 조합의 필드를 각각 검증.
     func testFullSelectionMapsToAllThreeWrites() {
         let recommendations = WelcomeGuideSelection.recommended.recommendations(hideDelay: 999)
         XCTAssertEqual(recommendations.autoHideDelay, 999)
@@ -220,7 +210,7 @@ final class WelcomeGuideDecisionTests: XCTestCase {
         XCTAssertFalse(recommendations.minimizeIntoAppIcon)
     }
 
-    /// 不勾隐藏 = **完全不碰** autohide（nil），不是「写个默认值」。
+    /// 자동 숨김을 선택하지 않으면 nil로 전달해 기존 설정 보존.
     func testMinimizeOnlySelectionCarriesNoAutoHideDelay() {
         let recommendations = WelcomeGuideSelection(
             hidesDock: false,
@@ -232,7 +222,7 @@ final class WelcomeGuideDecisionTests: XCTestCase {
         XCTAssertTrue(recommendations.minimizeIntoAppIcon)
     }
 
-    /// 两个最小化选项各自独立，别接反。
+    /// 최소화 효과와 앱 아이콘으로 최소화 옵션은 서로 독립적으로 전달.
     func testEachMinimizeOptionMapsToItsOwnField() {
         let scaleOnly = WelcomeGuideSelection(
             hidesDock: false,
