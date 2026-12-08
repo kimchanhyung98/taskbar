@@ -15,14 +15,19 @@ struct WelcomeGuideSelection: Equatable {
     var requiresThemeResetConfirmation: Bool { theme == .windows10 || theme == .windows11 }
 }
 
-/// 一次推荐设置写入要动哪几项。`autoHideDelay == nil` 表示**完全不碰** `autohide` /
-/// `autohide-delay`——不是「写个默认值」，两者对四象限回读的含义完全不同。
+/// autoHideDelay가 nil이면 시스템 autohide와 autohide-delay 키를 모두 보존.
 struct NativeDockRecommendations: Equatable {
     var autoHideDelay: Double?
     var minimizeEffectScale: Bool
     var minimizeIntoAppIcon: Bool
 
-    var isEmpty: Bool { autoHideDelay == nil && !minimizeEffectScale && !minimizeIntoAppIcon }
+    var minimizeEffect: DockMinimizeEffect? = nil
+    var minimizeIntoApplication: Bool? = nil
+
+    var isEmpty: Bool {
+        autoHideDelay == nil && !minimizeEffectScale && !minimizeIntoAppIcon
+            && minimizeEffect == nil && minimizeIntoApplication == nil
+    }
 }
 
 extension WelcomeGuideSelection {
@@ -47,4 +52,16 @@ extension WelcomeGuideSelection {
             minimizeIntoAppIcon: minimizesIntoAppIcon
         )
     }
+}
+
+enum DockMinimizeEffect: String, CaseIterable {
+    case genie, scale
+    var displayName: String {
+        self == .genie ? String(localized: "Genie Effect") : String(localized: "Scale Effect")
+    }
+}
+
+struct DockMinimizePreferences: Equatable {
+    var effect: DockMinimizeEffect
+    var intoApplication: Bool
 }

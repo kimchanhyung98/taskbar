@@ -70,6 +70,25 @@ final class SettingsCoordinator: ObservableObject {
     private var isNativeDockSessionEnding = false
     private var canUseNativeDockPreferences = true
 
+    @Published private(set) var dockMinimizePreferences: DockMinimizePreferences?
+
+    func refreshDockMinimizePreferences() async {
+        dockMinimizePreferences = await nativeDockPreferencesService.currentMinimizePreferences()
+    }
+
+    func applyDockMinimize(effect: DockMinimizeEffect? = nil, intoApplication: Bool? = nil) async -> Error? {
+        var choices = NativeDockRecommendations(
+            autoHideDelay: nil,
+            minimizeEffectScale: false,
+            minimizeIntoAppIcon: false
+        )
+        choices.minimizeEffect = effect
+        choices.minimizeIntoApplication = intoApplication
+        let outcome = await applyNativeDock(recommendations: choices)
+        await refreshDockMinimizePreferences()
+        return outcome.error
+    }
+
     @Published private(set) var isChangingActivation = false
     var activationHandler: ((Bool) async throws -> Void)?
     private var activationTask: Task<Void, Never>?
