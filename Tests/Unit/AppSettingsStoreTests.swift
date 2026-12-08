@@ -2224,11 +2224,132 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(reloaded.startMenuPreferences.locked)
     }
 
+    func testDevelopmentForkMigratesItsOwnSettingsWithoutReplacingNewValues() {
+        for domainName in [TaskbarIdentity.releaseID, TaskbarIdentity.debugID] {
+            let suite = "test.settings.\(UUID().uuidString)"
+            let defaults = IsolatedForkDefaults(suite: suite, domainName: domainName)
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let oldPrefix = "com.tungsten.edge."
+            let newPrefix = TaskbarIdentity.releaseID + "."
+            defaults.register(defaults: [newPrefix + "showMenuBarIcon": true])
+            defaults.set(44, forKey: oldPrefix + "dockPanelHeight")
+            defaults.set(true, forKey: oldPrefix + "showRecentApps")
+            defaults.set(false, forKey: newPrefix + "showRecentApps")
+            defaults.set(false, forKey: oldPrefix + "showMenuBarIcon")
+            defaults.set(false, forKey: oldPrefix + "autoHide.edge.enabled")
+            defaults.set(1.5, forKey: newPrefix + "autoHide.edge.delay")
+            defaults.set(false, forKey: oldPrefix + "autoHide.nativeDock.enabled")
+            defaults.set(15, forKey: oldPrefix + "titleFontSize")
+
+            let store = AppSettingsStore(defaults: defaults, persistentDomainName: domainName)
+            XCTAssertEqual(store.dockPanelHeight.points, 44)
+            XCTAssertEqual(store.titleFontSize, 15)
+            XCTAssertFalse(store.showRecentApps)
+            XCTAssertFalse(store.showMenuBarIcon)
+            XCTAssertEqual(store.edgeAutoHideDelay, 1.5)
+            XCTAssertEqual(store.nativeDockAutoHideDelay, AppSettingsStore.neverHideDelay)
+            for key in [
+                "dockPanelHeight", "titleFontSize", "showRecentApps", "showMenuBarIcon",
+                "autoHide.edge.enabled", "autoHide.nativeDock.enabled",
+            ] {
+                XCTAssertNil(defaults.object(forKey: oldPrefix + key), key)
+            }
+            XCTAssertNil(defaults.object(forKey: newPrefix + "autoHide.nativeDock.enabled"))
+            store.setTitleFontSize(13)
+            let reloaded = AppSettingsStore(defaults: defaults, persistentDomainName: domainName)
+            XCTAssertEqual(reloaded.titleFontSize, 13)
+            XCTAssertFalse(reloaded.showRecentApps)
+            XCTAssertEqual(reloaded.edgeAutoHideDelay, 1.5)
+        }
+    }
+
+    func testForeignDomainCannotSeedForkSettings() {
+        let suite = "test.settings.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let oldKey = "com.tungsten.edge.dockPanelHeight"
+        defaults.set(42, forKey: oldKey)
+        for domainName: String? in [nil, suite, "com.tungsten.edge", TaskbarIdentity.releaseID + ".other"] {
+            let store = AppSettingsStore(defaults: defaults, persistentDomainName: domainName)
+            XCTAssertEqual(store.dockPanelHeight, .default)
+            XCTAssertEqual(defaults.integer(forKey: oldKey), 42)
+        }
+    }
+
+    func testForkMigrationLeavesExcludedAndUnknownLegacyKeysUntouched() {
+        let suite = "test.settings.\(UUID().uuidString)"
+        let defaults = IsolatedForkDefaults(suite: suite, domainName: TaskbarIdentity.debugID)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let oldPrefix = "com.tungsten.edge."
+        let newPrefix = TaskbarIdentity.releaseID + "."
+        defaults.set("windows10", forKey: oldPrefix + "startMenuStyle")
+        defaults.set(true, forKey: oldPrefix + "windowPreviewsEnabled")
+        defaults.set("unused", forKey: oldPrefix + "removedOption")
+
+        let store = AppSettingsStore(defaults: defaults, persistentDomainName: TaskbarIdentity.debugID)
+        XCTAssertEqual(store.theme, .windows11)
+        XCTAssertFalse(store.windowPreviewsEnabled)
+        for key in ["startMenuStyle", "windowPreviewsEnabled", "removedOption"] {
+            XCTAssertNil(defaults.object(forKey: newPrefix + key), key)
+            XCTAssertNotNil(defaults.object(forKey: oldPrefix + key), key)
+        }
+    }
+
+    func testExportSnapshotMigratesOnlyForkSourcesWithoutChangingTheirDomain() throws {
+        for sourceDomain in [TaskbarIdentity.releaseID, TaskbarIdentity.debugID, "com.example.other"] {
+            let sourceSuite = "test.settings.source.\(UUID().uuidString)"
+            let snapshotSuite = "test.settings.export.\(UUID().uuidString)"
+            let source = IsolatedForkDefaults(suite: sourceSuite, domainName: sourceDomain)
+            let snapshot = try XCTUnwrap(UserDefaults(suiteName: snapshotSuite))
+            defer {
+                source.removePersistentDomain(forName: sourceSuite)
+                snapshot.removePersistentDomain(forName: snapshotSuite)
+            }
+            source.set(15, forKey: "com.tungsten.edge.titleFontSize")
+            source.set(false, forKey: "io.github.kimchanhyung98.taskbar.showRecentApps")
+            source.set(["ja"], forKey: "AppleLanguages")
+            let original = try XCTUnwrap(source.persistentDomain(forName: sourceDomain))
+            snapshot.setPersistentDomain(original, forName: snapshotSuite)
+            let exportedStore = AppSettingsStore(
+                defaults: snapshot,
+                persistentDomainName: snapshotSuite,
+                migrationSourceDomainName: sourceDomain
+            )
+            let exported = try TaskbarConfiguration.decode(
+                TaskbarConfiguration(store: exportedStore, startPins: [], taskbarPins: []).encoded()
+            )
+            XCTAssertEqual(exported.preferences.titleFontSize, TaskbarIdentity.isAppBundleID(sourceDomain) ? 15 : 12)
+            XCTAssertEqual(exported.language, .japanese)
+            XCTAssertEqual(
+                NSDictionary(dictionary: source.persistentDomain(forName: sourceDomain) ?? [:]),
+                NSDictionary(dictionary: original)
+            )
+            let launched = AppSettingsStore(defaults: source, persistentDomainName: sourceDomain)
+            XCTAssertEqual(exported.preferences, TaskbarThemePreferences(store: launched))
+        }
+    }
+
     private func makeDefaults() -> UserDefaults {
         let suiteName = "io.github.kimchanhyung98.taskbar.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         return defaults
+    }
+}
+
+private final class IsolatedForkDefaults: UserDefaults {
+    private let suite: String
+    private let domainName: String
+
+    init(suite: String, domainName: String) {
+        self.suite = suite
+        self.domainName = domainName
+        super.init(suiteName: suite)!
+    }
+
+    override func persistentDomain(forName domainName: String) -> [String: Any]? {
+        guard domainName == self.domainName else { return nil }
+        return super.persistentDomain(forName: suite)
     }
 }
 
