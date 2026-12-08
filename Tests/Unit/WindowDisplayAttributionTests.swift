@@ -20,7 +20,7 @@ final class WindowDisplayAttributionTests: XCTestCase {
     }
 
     func testStraddlingFrameGoesToTheDisplayHoldingMostOfItsArea() {
-        // 70% 在 A、30% 在 B。
+        // 창 면적의 70%는 A, 30%는 B에 위치.
         let frame = CGRect(x: 300, y: 100, width: 1000, height: 300)
         XCTAssertEqual(WindowDisplayAttribution.displayUUID(for: frame, table: table), "A")
     }

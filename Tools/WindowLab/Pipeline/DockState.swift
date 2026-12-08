@@ -1,12 +1,11 @@
 import Foundation
 
-/// 旧观测管线（`ObservationPipeline`）的状态容器。**正式 App 不用它**——只有 window-lab
-/// 诊断工具实例化这条管线；App 的窗口真值由 `AppTracker.reconcile()` 内联构建并发布
-/// `DockSnapshot`（`Core/Model/DockSnapshot.swift`）。
+/// WindowLab의 관측 결과 보관. 제품 앱의 스냅샷은 AppTracker가 구성.
 @MainActor
 final class DockState {
     private(set) var snapshot: DockSnapshot = .empty
 
+    /// 창 기록과 표시 순서를 하나의 스냅샷으로 반영.
     func commit(_ update: StateUpdate) {
         var next = snapshot
         if let windowRecord = update.windowRecord {

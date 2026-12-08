@@ -40,11 +40,7 @@ extension WelcomeGuideSelection {
         )
     }
 
-    /// 勾选 → 要写哪几个键。**这一步是整条链上最容易把两个最小化选项接反的地方**，所以独立成
-    /// 纯函数并单测（`WelcomeGuideDecisionTests`）；只测 `NativeDockRecommendations` 抓不到接反。
-    ///
-    /// - Parameter hideDelay: 勾了「隐藏系统 Dock」时落哪一档，由调用方传
-    ///   `AppSettingsStore.neverWakeDelay`——Core 不该认识 App 层的常量。
+    /// 선택을 Dock 설정 쓰기로 변환. 숨김을 선택한 경우에만 호출자가 지정한 지연값 사용.
     func recommendations(hideDelay: Double) -> NativeDockRecommendations {
         NativeDockRecommendations(
             autoHideDelay: hidesDock ? hideDelay : nil,

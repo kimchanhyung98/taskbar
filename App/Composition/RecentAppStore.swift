@@ -49,8 +49,7 @@ final class RecentAppStore: ObservableObject {
         Array(history.lazy.compactMap(resolve).prefix(limit))
     }
 
-    /// Windows 10의 빈도 표시가 켜진 동안만 집계. 현재 전면 앱을 시작 기준으로 사용.
-    /// 중지는 기존 기록을 보존하고 이후 실행·전환만 제외.
+    /// 최근·빈도 기록을 함께 켜거나 끔. 중지는 기존 기록을 보존하고 이후 실행·전환만 제외.
     func setRecordingEnabled(_ enabled: Bool) {
         guard recordingEnabled != enabled else { return }
         recordingEnabled = enabled

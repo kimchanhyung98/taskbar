@@ -11,13 +11,10 @@ struct WindowRecord: Hashable, Sendable {
     var status: WindowStatus
     var cgWindowID: CGWindowID?
     var isOnDesktop: Bool
-    /// 稳定分组身份（标签组根治）。同一物理窗口的所有原生标签座位共享同一个 token，一旦分配就
-    /// **不随当前激活标签的 CGWindowID 变化**；普通单窗口是自成一组的 token。任务条据此合并、
-    /// 并以它作为卡片的稳定 id（切标签 / 后台标签来去都不换身份证 → 卡片不跳不裂）。
-    /// 默认空串 = 退化为按 `id` 各自独立（兼容未赋值路径）。
+    /// 같은 물리 창의 네이티브 탭은 활성 탭의 CGWindowID가 바뀌어도 그룹 ID를 공유.
+    /// 별도 그룹이 없으면 창 ID를 사용해 독립 항목으로 표시.
     var groupID: String
-    /// 窗口在哪块屏（display UUID，粗粒度归属键；多屏 ④ 按它过滤窗口卡）。nil = 清单读不到位置
-    /// （兜底卡、还没读到帧）——落主屏由投影层决定，这里不猜。最小化 / 隐藏期间冻结在最后可见的屏。
+    /// 최소화·숨김 상태에서는 마지막으로 보인 화면 UUID 유지. 위치를 모르면 nil.
     var displayUUID: String?
 
     init(
@@ -56,25 +53,14 @@ enum WindowStatus: String, Hashable, Codable, Sendable {
     case disappeared
 }
 
-/// 乐观状态 overlay（交互打磨 2026-06-13）：点击发出显隐类动作（activate / minimize /
-/// hide）的瞬间，先本地假定窗口已变成目标状态，UI 与下一次 toggle 规划都优先读它，
-/// 不等快照 round-trip —— 这就是「可打断 / 连点衔接」的根。真实快照兑现预测或超时
-/// 后清除（静默回弹）。close / quit 不写乐观态（窗口要消失，失败回弹会闪）。
-///
-/// 只预测 status，不预测前台轴（2026-07-05）：前台轴有即时准确的系统读数（新建
-/// NSRunningApplication 实例的 isActive，SkyLight 切换后立即翻面），预测它只会出错——
-/// 曾有残留满 4s 的 isAppFrontmost=true 把「别的 App 在前时点卡片」误规划成 minimize。
+/// 활성화·최소화·숨김 직후 UI와 다음 클릭에 쓸 예측 상태. 관측 일치 또는 시간 초과 시 해제.
+/// 전면 앱은 매번 시스템에서 확인하며 닫기·종료는 상태 예측 대상에서 제외.
 struct OptimisticWindowState: Hashable, Sendable {
     let status: WindowStatus
     let createdAt: Date
-    /// 该 .active 预测描述的是「焦点正经由系统过渡抵达本窗」：还原动画（点最小化窗口
-    /// 还原），或收起交接（收起焦点窗后系统提拔的接手者）。过渡期间快照可能短暂把
-    /// 兄弟证实 .active（残影），顶替清除对这类预测有 1.5s 宽限
-    ///（见 `supersededByActiveSibling`）。省略即 false（用户点击可见窗口的普通激活）。
+    /// 복원 애니메이션 또는 최소화 뒤 포커스 인계 동안 다른 창의 일시적 활성 관측을 유예.
     let focusHandoffGrace: Bool
-    /// 该预测由系统推断产生（收起交接的接手者预测），而非用户点击。系统预测的证据强度
-    /// 低于用户动作：被快照证伪（窗口实为 minimized/hidden）时立即清除，见
-    /// `systemPredictionFalsified`。省略即 false（用户动作出身，语义正确）。
+    /// 사용자가 클릭한 창과 구분하기 위한 시스템 포커스 인계 예측 표시.
     let systemPredicted: Bool
 
     init(status: WindowStatus, createdAt: Date, focusHandoffGrace: Bool = false, systemPredicted: Bool = false) {
@@ -86,37 +72,16 @@ struct OptimisticWindowState: Hashable, Sendable {
 }
 
 extension OptimisticWindowState {
-    /// 兄弟顶替即清（2026-08-22）：预测 .active 尚未兑现、而同 App 另一窗口已被快照证实
-    /// .active —— 焦点已被兄弟拿走，这份预测再挂满 4 秒只会把下一次点击误规划成 minimize。
-    /// macOS 26 曾把 SkyLight make-key 静默废掉，误最小化正是靠这类残留发作；留这层防御，
-    /// 未来焦点通道再静默失效时症状降级为「多余的 activate」而不是「误 minimize」。
-    /// 只清 .active 预测：minimize / hidden 的兑现语义（含 disappeared）与兄弟状态无关。
-    /// 过渡宽限（2026-08-26，原「还原宽限」推广到收起交接）：焦点过渡出身的 .active
-    /// 预测在此窗口内不被兄弟顶替清除。访达实测：过渡期 App 已前台、焦点仍挂在可见
-    /// 兄弟上，快照短暂把兄弟证实 .active，10–530ms 就把预测顶掉，之后 ~1s 内的收起
-    /// 点击全被降级成空 activate（owner「点了不收」）。1.5s 上限覆盖访达 887ms 动画。
+    /// Finder 복원 애니메이션 중 이전 창이 활성으로 관측될 수 있어 인계 예측을 1.5초 보호.
     static let handoffSupersessionGrace: TimeInterval = 1.5
 
-    /// 系统预测证伪（2026-08-26 Release 风暴实测）：交接预测可能落在一扇实际已收起的窗上
-    ///（快照滞后 + 收起动画期窗口仍在 CG 在屏表），这份错误的 .active 带着宽限存活，会把
-    /// 之后的唤醒点击误规划成收起，反复无效直到 4s 超时。快照说这窗 minimized/hidden 即
-    /// 与「即将成为焦点」矛盾 → 立即清除，点击回到 activate（= 还原，正合用户意图）。
-    /// **只清系统预测**：用户自己「还原→再收起」的交替态（乐观 .active + 快照 .minimized）
-    /// 是正常在飞状态，绝不能清。
+    /// 시스템이 예측한 활성 창이 실제로 최소화·숨김이면 즉시 예측 해제. 사용자 복원 클릭은 유지.
     static func systemPredictionFalsified(state: OptimisticWindowState, actual: WindowStatus) -> Bool {
         guard state.systemPredicted, state.status == .active else { return false }
         return actual == .minimized || actual == .hidden
     }
 
-    /// 顶替清除的完整判定（reconcile 用）。
-    ///
-    /// 兄弟「已证实 .active」有一条**在飞折扣**：兄弟自己持有在飞的乐观 .minimized /
-    /// .hidden（用户刚收起/隐藏它）时，它快照里的 .active 是被用户动作抵触的残影，不算
-    /// 焦点接手者——否则收起窗 1 在飞期间，其 active 残影会立刻顶掉刚写给接手窗 2 的预测。
-    ///
-    /// 宽限豁免需同时满足：预测带 `focusHandoffGrace`、未过宽限、没有任何同 pid 兄弟
-    /// 自己也持有乐观 .active（有 = 用户真点了兄弟卡，焦点是真被拿走，预测照清——
-    /// 保住「宁可多余 activate，绝不错误 minimize」的底线）。
+    /// 같은 프로세스의 다른 창이 활성으로 확인되면 기존 활성 예측 해제.
     static func supersededByActiveSibling(
         windowID: String,
         state: OptimisticWindowState,
@@ -131,10 +96,12 @@ extension OptimisticWindowState {
             guard sibling.pid == record.pid, sibling.id != record.id, sibling.status == .active else {
                 return false
             }
+            // 방금 숨기거나 최소화한 창의 활성 관측은 포커스 인계의 근거에서 제외.
             let inFlight = optimisticStates[sibling.id.rawValue]?.status
             return inFlight != .minimized && inFlight != .hidden
         }
         guard crediblyActiveSibling else { return false }
+        // 인계 유예 중에도 다른 창에 활성화 요청이 있으면 기존 예측을 해제.
         guard handoffGraceEnabled,
             state.focusHandoffGrace,
             now.timeIntervalSince(state.createdAt) <= Self.handoffSupersessionGrace
@@ -147,11 +114,7 @@ extension OptimisticWindowState {
         return siblingActivationClicked
     }
 
-    /// 兄弟激活在飞（2026-08-25）：同 App 另一窗口持有尚未被快照兑现的乐观 .active——
-    /// 焦点正在交接途中，此刻本窗口的「active」读数（快照或乐观残留）都不可信：来回快点
-    /// 两个可见窗口时，点后台窗曾被误收起（Release 实测，click-latency 里 6 条
-    /// 「快照 inactive 却规划成 minimize」）。用于 toggle 规划的收起判定降级
-    /// （见 LifecycleActionPlanner），哲学同上一条：宁可多余 activate，绝不错误 minimize。
+    /// 같은 앱의 다른 창에 아직 관측으로 확인되지 않은 활성화 요청이 있는지 판정.
     static func siblingActivationInFlight(
         windowID: String,
         optimisticStates: [String: OptimisticWindowState],
@@ -166,10 +129,7 @@ extension OptimisticWindowState {
             guard key != windowID, state.status == .active else { return false }
             guard let sibling = snapshot.windows[WindowID(rawValue: key)] else { return false }
             guard sibling.pid == record.pid, sibling.status != .active else { return false }
-            // 时序裁决（2026-08-26，Release 批量还原实测）：本窗自己的乐观 .active 比该
-            // 兄弟的更新 → 用户最近一次激活意图落在本窗，第二击是同窗严格交替（该收起），
-            // 不降级——否则批量还原后逐窗收起全被压成空激活。兄弟的更新（或本窗无乐观态、
-            // 只有快照残影）→ 焦点正流向兄弟，维持 08-25 降级，误收起底线不破。
+            // 현재 창의 활성화 요청이 더 최근이면 두 번째 클릭에서 정상적으로 최소화.
             if let own = ownActivationCreatedAt, own > state.createdAt { return false }
             return true
         }

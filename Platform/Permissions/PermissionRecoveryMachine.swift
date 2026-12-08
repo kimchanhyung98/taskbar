@@ -1,11 +1,11 @@
 import Foundation
 
-// MARK: - 输入输出
+// MARK: - 권한 상태·이벤트·효과
 
 enum PermissionActivationPolicy: Equatable {
-    /// 无程序坞图标的常规运行态。
+    /// Dock 아이콘을 표시하지 않는 정상 실행 정책.
     case accessory
-    /// 普通应用：引导窗口需要被带到前台时才用。
+    /// 안내 창을 전면에 표시할 때 사용하는 일반 앱 정책.
     case regular
 }
 
@@ -14,18 +14,15 @@ enum PermissionEpisodePurpose: Equatable {
     case runtimeRecovery
 }
 
-/// 权限相关的整体阶段。
-///
-/// 每次进入「等待授权」都会分配一个新的 `episode`，异步完成回来时要带着它——
-/// 只设置阶段挡不住已经在 `await` 里的任务（`applicationShouldTerminate` 返回
-/// `.terminateLater` 期间事件循环还在跑），代次不匹配的回调必须被丢弃。
+/// 권한 대기마다 새 세대 번호를 발급해 이전 비동기 작업의 완료를 구분.
+/// 종료 대기 중에도 이벤트 루프가 실행되므로 복구 완료 시 단계와 세대가 모두 일치해야 전이.
 enum PermissionPhase: Equatable {
     case idle
-    /// 临时副本（只读卷 / App Translocation）的一次性引导壳，终态。
+    /// 읽기 전용 볼륨·App Translocation 사본에서 이동 안내만 표시하는 단계.
     case transientShell(AppInstallLocation)
     case onboarding(episode: UInt64)
     case running
-    /// 看门狗读到第一次 false。用户界面无变化，但窗口快照已冻结。
+    /// 한 번 미승인으로 판정되어 화면은 유지하고 창 스냅샷을 동결한 상태.
     case uncertain
     case suspended(episode: UInt64)
     case restoringWindows(episode: UInt64)
@@ -73,10 +70,7 @@ enum PermissionEffect: Equatable {
     case terminateSelf
 }
 
-/// 引导窗口要显示的内容。`nil` 表示不该有窗口。
-///
-/// 首次授权和运行期恢复的排障文案**必须分开**：首次授权成功是当前进程直接继续
-/// `startApp()`，既没有「自动重启」，也不存在本轮被抬起的窗口残留。
+/// 권한 안내 창의 표시 상태. 최초 승인 후에는 즉시 시작하며 실행 중 복구에서만 창 복원과 재실행 안내.
 enum PermissionPresentation: Equatable {
     case moveToApplications(AppInstallLocation)
     case waiting
@@ -88,9 +82,9 @@ enum PermissionPresentation: Equatable {
     case relaunchFailed(message: String)
 }
 
-// MARK: - 状态机
+// MARK: - 권한 복구 상태 전이
 
-/// 纯状态机：不碰 AppKit，副作用只以 `PermissionEffect` 的形式返回，由协调器执行。
+/// 이벤트에 따른 다음 단계와 순서 있는 효과를 결정. 실제 AppKit 호출은 조정기가 담당.
 struct PermissionRecoveryMachine: Equatable {
     private(set) var phase: PermissionPhase = .idle
     private var episodeCounter: UInt64 = 0
@@ -98,7 +92,7 @@ struct PermissionRecoveryMachine: Equatable {
     init() {}
 
     mutating func handle(_ event: PermissionEvent) -> [PermissionEffect] {
-        // 终态吞掉一切：一旦决定退出，任何迟到的恢复事件都不许再拉起新实例。
+        // 종료 결정 이후 도착한 이벤트로 새 인스턴스가 실행되지 않도록 전이 중단.
         if case .terminating = phase { return [] }
 
         switch event {
@@ -131,14 +125,13 @@ struct PermissionRecoveryMachine: Equatable {
         case let .relaunchFailed(episode, message):
             guard case let .relaunching(current) = phase, current == episode else { return [] }
             phase = .relaunchFailed(episode: current, message: message)
-            // 拉新实例失败时旧实例要继续活着，热键得还回来。
+            // 재실행 실패 시 기존 프로세스에서 안내 창과 단축키 유지.
             return [.registerHotKey, .updateGuide]
 
         case .retryRequested:
             guard case let .relaunchFailed(current, _) = phase else { return [] }
             phase = .relaunching(episode: current)
-            // 重试同样要先释放热键，不能因为「上次已经释放过」就跳过——
-            // 失败分支已经把它重新注册回来了。
+            // 실패 처리에서 다시 등록한 단축키를 재실행 시도 직전에 해제.
             return [.updateGuide, .releaseHotKey, .launchNewInstance(episode: current)]
 
         case .openSettingsRequested:
@@ -159,6 +152,7 @@ struct PermissionRecoveryMachine: Equatable {
         }
     }
 
+    /// 최초 실행에서만 위치와 권한을 확인해 이동 안내·권한 대기·정상 시작으로 분기.
     private mutating func handleLaunched(
         location: AppInstallLocation,
         trusted: Bool
@@ -166,8 +160,7 @@ struct PermissionRecoveryMachine: Equatable {
         guard case .idle = phase else { return [] }
 
         if location.isTransient {
-            // 临时副本：不请求权限（免得往 TCC 里写一条指向临时副本的死记录），
-            // 也不轮询——它待在这个位置就永远不可能真正拿到权限。
+            // 임시 사본은 TCC 요청과 폴링을 생략하고 안정된 위치로 이동하도록 안내.
             phase = .transientShell(location)
             return [.setActivationPolicy(.regular), .showGuide]
         }
@@ -187,6 +180,7 @@ struct PermissionRecoveryMachine: Equatable {
         ]
     }
 
+    /// 미승인 표본이 불확실하면 창만 동결하고 상실이 확정되면 런타임 중지.
     private mutating func handleTrustVerdict(
         _ verdict: PermissionLossDetector.Verdict
     ) -> [PermissionEffect] {
@@ -208,7 +202,7 @@ struct PermissionRecoveryMachine: Equatable {
                 phase = .suspended(episode: episode)
                 return [
                     .stopWatchdog,
-                    // `.running` 直接跳到 `.lost` 时还没冻结过；冻结是幂等的。
+                    // 정상 상태에서 바로 상실로 넘어와도 스냅샷을 동결. 이미 동결된 경우에도 적용 가능.
                     .freezeLift,
                     .suspendPanelsAndStores,
                     .restoreSystemDock,
@@ -222,6 +216,7 @@ struct PermissionRecoveryMachine: Equatable {
         }
     }
 
+    /// 해당 세대에서만 최초 승인 후 시작 또는 런타임 복구 수행.
     private mutating func handleGrantObserved(episode: UInt64) -> [PermissionEffect] {
         switch phase {
         case let .onboarding(current) where current == episode:
@@ -235,7 +230,7 @@ struct PermissionRecoveryMachine: Equatable {
             ]
 
         case let .suspended(current) where current == episode:
-            // 还原推迟到这一刻：权限刚回来，AX 才写得动被抬起的窗口。
+            // AX 권한이 돌아온 뒤 조정했던 창을 복원하도록 요청.
             phase = .restoringWindows(episode: current)
             return [.stopPermissionEpisode, .updateGuide, .restoreLiftedWindows(episode: current)]
 
@@ -249,8 +244,9 @@ struct PermissionRecoveryMachine: Equatable {
         return episodeCounter
     }
 
-    // MARK: 展示态
+    // MARK: - 권한 상태별 안내 표시
 
+    /// 최초 승인과 런타임 복구의 대기·지연 안내를 구분해 화면 구성.
     static func presentation(
         phase: PermissionPhase,
         onboarding: PermissionOnboardingState

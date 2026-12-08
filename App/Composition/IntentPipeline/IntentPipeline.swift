@@ -123,18 +123,10 @@ final class IntentPipeline {
     }
 }
 
-/// 反馈计时器该不该转的纯判定。
-///
-/// 为什么抽出来：`AppRuntime` 自己构造 `AppTracker` / `PermissionService`（都要碰 AX / CG），
-/// 单测里起不来，所以这张真值表只能锁在纯类型上。规则很短，但有一条是承重的——
-/// **runtime 已停时永远 false**：`AppRuntime.trigger()` 的 detached 执行回调会在 `stop()`
-/// 之后才回到主线程写反馈态，没有这一条就会把已经停掉的计时器复活，于是 runtime 停了、
-/// 计时器还在每 0.5s 空转。
+/// AX·CG 접근 없이 피드백 타이머의 필요 여부를 판정하는 순수 규칙.
+/// 런타임 정지 뒤 실행 콜백이 도착해도 0.5초 타이머를 다시 시작하지 않음.
 enum FeedbackTickPolicy {
-    /// - Parameters:
-    ///   - isRunning: runtime 是否在跑（`AppRuntime` 用 `snapshotSubscription != nil` 喂）。
-    ///   - hasFeedbackEntries: `IntentFeedbackState` 还有没有待对账的条目。
-    ///   - hasOptimisticStates: 乐观态 overlay 还有没有待兑现 / 待超时回弹的条目。
+    /// 런타임 구독이 살아 있고 확인·만료할 피드백 또는 예측 상태가 있을 때만 실행.
     static func shouldTick(
         isRunning: Bool,
         hasFeedbackEntries: Bool,
@@ -145,6 +137,7 @@ enum FeedbackTickPolicy {
     }
 }
 
+/// 창별 처리 중·성공·실패 피드백과 단계별 보존 시간 관리.
 struct IntentFeedbackState {
     private(set) var entriesByWindowID: [String: Entry] = [:]
     private var inFlightByWindowID: [String: RequestID] = [:]

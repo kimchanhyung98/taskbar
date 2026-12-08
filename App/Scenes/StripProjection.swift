@@ -141,6 +141,7 @@ struct StripProjection {
                 otherDisplay.insert(item.id)
                 return false
             }
+            // 창 없는 앱 대표 항목은 다른 데스크톱의 창 필터 대상에서 제외.
             if !item.isAppLevelFallback && hiddenDesktopWindowIDs.contains(item.id) {
                 otherDesktop.insert(item.id)
                 return false

@@ -2,35 +2,28 @@ import CoreGraphics
 import Foundation
 
 enum WindowDisplayTitle {
+    /// 비어 있거나 공백뿐인 창 제목은 앱 표시 이름으로 대체.
     static func resolve(rawTitle: String?, fallbackName: String) -> String {
         rawTitle.flatMap { title in
             title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : title
         } ?? fallbackName
     }
 
-    /// 卡片标签用：去掉窗口标题尾部那截「分隔符 + 应用名」（`local-dc02 - Google Chrome`
-    /// → `local-dc02`）。图标已经表明是哪个应用，后缀是纯重复，而且它把真正区分窗口的前半截
-    /// 挤过 `WindowTitleTextMetrics.maximumWidth`（140pt）被截断——issue #41 的截图里两张
-    /// Chrome 卡就是这样，一张只剩「local-dc02 - Google C…」。
-    ///
-    /// **只作用于渲染出来的标签**：`.help()` 的系统 tooltip 仍显示未截短的完整标题，
-    /// 否则纯图标卡（不显示任何文字）的应用名就哪儿都看不到了。
-    /// 菜单里的窗口清单（`WindowListMenuPlan`）刻意不走这里——菜单行宽裕、不截断。
+    /// 카드에 표시할 때만 마지막 구분 기호와 앱 이름을 제거.
     static func trimmingAppNameSuffix(_ title: String, appName: String) -> String {
         let app = appName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !app.isEmpty, title.hasSuffix(app), title != app else { return title }
 
         var head = Substring(title).dropLast(app.count)
-        // 只吃一个分隔符：`A - B - Chrome` 去掉尾巴后应当是 `A - B`，不是 `A`。
+        // 제목에 여러 구분 기호가 있으면 마지막 하나만 제거.
         guard let separator = separators.first(where: { head.hasSuffix($0) }) else { return title }
         head = head.dropLast(separator.count)
 
         let remainder = head.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 去完只剩空白 = 这个标题本来就只有应用名，原样留着。
         return remainder.isEmpty ? title : remainder
     }
 
-    /// 尾部分隔符。长的排前面，免得 ` - ` 先命中把 `–` / `—` 的场景吃掉半个。
+    /// 공백을 포함한 구분 기호부터 확인.
     private static let separators = [" - ", " — ", " – ", " | ", " · ", "-", "—", "–", "|"]
 }
 
@@ -66,43 +59,29 @@ struct StripItem: Hashable {
     let canHide: Bool
     let canClose: Bool
     let isOnDesktop: Bool
-    /// Current representative WindowServer id for this chip, if any. Live snapshot
-    /// fact only: never persisted, never used as chip identity.
+    /// 현재 대표 창의 WindowServer ID. 저장하거나 칩 식별자로 사용하지 않는 관측값.
     let cgWindowID: CGWindowID?
-    /// Current representative frame in screen coordinates, if available.
+    /// 조회 가능한 경우 대표 창의 화면 좌표 영역.
     let bounds: CGRect?
-    /// Current representative process id.
+    /// 현재 대표 창의 프로세스 ID.
     let pid: Int32
-    /// Which display the representative window sits on (coarse key; nil = unknown). Live fact only.
+    /// 대표 창이 속한 화면의 관측 식별자. 알 수 없으면 nil.
     let displayUUID: String?
-    /// Window the显隐类动作 (toggle/activate/minimize/hide/newWindow) routes to, and the key
-    /// the乐观态 overlay is read/written under. For a 原生标签组 this is the focused (active)
-    /// tab; for a plain window it equals `id`.
+    /// 활성화·최소화와 낙관적 상태 갱신의 대상이 되는 대표 탭.
     let actionWindowID: String
-    /// All real windows behind this chip. A single window → `[id]`; a 标签组 → every tab,
-    /// so「关闭窗口」can close the whole group (2026-06-14 拍板「整组关闭」).
+    /// 그룹 닫기 대상인 실제 창 ID.
     let memberWindowIDs: [String]
 
     var isMinimizedOrHidden: Bool {
         status == WindowStatus.minimized.rawValue || status == WindowStatus.hidden.rawValue
     }
 
-    /// Builds a chip from one or more window records. ≥2 records means a 原生标签组
-    /// (same app + identical frame) collapsed into a single chip.
+    /// 비어 있지 않은 네이티브 탭 그룹에서 안정적인 슬롯 ID와 현재 대표 창을 함께 투영.
     init(members: [WindowRecord], sameAppCardCount: Int = 1) {
-        // Stable SwiftUI identity = 该组的稳定 token（`groupID`）。它【不随激活标签的 CGWindowID
-        // 变化】，也不随成员增删（后台标签来去、最小化离开 AX）而变 → 合并卡永不换身份证、不跳不裂。
-        // 同组所有成员的 groupID 相同，取首个即可；app-* 兜底卡的 groupID = 自身 id（自成一组）。
+        // 탭 전환이나 멤버 교체로 작업 슬롯의 ID가 바뀌지 않도록 그룹 토큰을 사용.
         let anchor = members.min { ($0.cgWindowID ?? .max) < ($1.cgWindowID ?? .max) } ?? members[0]
         let token = members[0].groupID
-        // Display + action representative = the **visible** tab of the group. In a 原生标签组 the
-        // non-current tabs report to AX as `.minimized`; exactly one tab is on-screen. Prefer the
-        // truly-focused tab (`.active`, only set while the app is frontmost), else the lone visible
-        // (non-minimized) tab, else — whole group minimized/hidden — the stable anchor.
-        //
-        // Keying on visibility (min flag) rather than focus is what makes tab-switching feel instant:
-        // switching tabs fires Deminiaturized for the new tab (min→false) promptly, whereas the
-        // .active/focus flag lags. So the title follows the Deminiaturized notification, not focus.
+        // AX는 비활성 탭을 최소화로 보고하므로 현재 포커스, 보이는 탭, 안정적인 기준 창 순으로 선택.
         let representative =
             members.first { $0.status == .active }
             ?? members.first { $0.status != .minimized && $0.status != .hidden }
@@ -131,11 +110,11 @@ struct StripItem: Hashable {
         self.init(members: [record], sameAppCardCount: sameAppCardCount)
     }
 
+    /// 스냅샷 순서를 유지하면서 실제 창의 탭 그룹을 하나의 표시 슬롯으로 병합.
     static func items(from snapshot: DockSnapshot) -> [StripItem] {
         let records = snapshot.orderedWindowIDs.compactMap { snapshot.windows[$0] }
 
-        // Collapse 原生标签组 (same app + identical frame) into one slot, preserving
-        // first-appearance order. Non-groupable records (app-* fallback, frameless) stay solo.
+        // 스냅샷의 처음 등장 순서를 유지하며 같은 탭 그룹을 한 슬롯에 표시.
         var slots: [[WindowRecord]] = []
         var slotIndexByKey: [String: Int] = [:]
         for record in records {
@@ -156,6 +135,7 @@ struct StripItem: Hashable {
         }
     }
 
+    /// 대표 창 검증에 필요한 첫 일치 슬롯만 구성. 다른 그룹과 앱별 카드 수는 계산하지 않음.
     static func members(ofSlotID slotID: String, in snapshot: DockSnapshot) -> [WindowRecord] {
         var members: [WindowRecord] = []
         for id in snapshot.orderedWindowIDs {
@@ -174,25 +154,14 @@ struct StripItem: Hashable {
         record.bundleIdentifier ?? record.appID.rawValue
     }
 
-    /// Identity of the 原生标签组 a record belongs to = 跟踪层算好的稳定 `groupID` token。
-    /// 同一物理窗口的各标签共享同一 token（一旦分配不随激活标签 cgID / 后台标签 frame 漂移而变），
-    /// 据此合并；app-* 兜底卡的 groupID = 自身唯一 id，永不与别人撞键 → 自然独立、不误并。
-    /// 返回 nil 表示该记录不参与合并（无 cgWindowID 的兜底卡）。
+    /// 창 ID가 없는 앱 항목은 탭 그룹에서 제외.
     private static func tabGroupKey(for record: WindowRecord) -> String? {
         guard record.cgWindowID != nil else { return nil }
         return record.groupID
     }
 }
 
-/// 任务条拖动重排 · A 路线（会话内防打乱）的纯排序原语。
-///
-/// 设计见 `03 设计决策#任务条拖动重排`。本层只对一串 chip id 做无状态变换：
-/// 不接 UI、不落盘、不碰窗口身份模型。有状态的排序层（`StripOrderStore`）与拖动手势
-/// 在后续切片接入，复用这里的原语。
-///
-/// 关键前提：**座位生命周期在上游 `DockSnapshot` 已保证**——最小化 / 隐藏 / CG 临时消失
-/// 的窗口都保留在 snapshot 里（座位不释放），只有「真关闭」才从 snapshot 消失。所以本层
-/// 「当前列表里不在」即等于「座位真结束」，无需也不应在此重新判断窗口在不在。
+/// 최소화와 숨김 상태의 슬롯 수명은 스냅샷이 관리하고, 이 계층은 표시 순서만 계산.
 enum StripOrdering {
     enum PlacementReason: String, Codable, Equatable {
         case sameAppSibling
@@ -211,13 +180,7 @@ enum StripOrdering {
         let placements: [Placement]
     }
 
-    /// 把「记住的显示顺序」和「当前还活着的 chip」对账，产出新的显示顺序。
-    ///
-    /// - 已记住且仍在 → 保持记住的相对顺序（**防打乱核心**：邻居增删不动既有排好的卡）。
-    /// - 新出现（当前有、没记过）→ 插到「同 app 已有 chip」的最后一个之后（贴同伴：拖标签出来
-    ///   成独立窗口 / Cmd+N 都紧跟本 app 现有 chip，不再甩到任务条最右）；该 app 一个都没有
-    ///   （= 全新 app）才追加末尾。`appKeyOf` 给空（默认）→ 退化为「一律追加末尾」的旧行为。
-    /// - 记住的但当前已不在 → 丢弃（座位真结束，见类型注释）。
+    /// 기존 슬롯의 상대 순서를 보존하고 새 창은 같은 앱의 마지막 슬롯 뒤에 삽입.
     /// 같은 앱의 카드가 없으면 고정 앱 순위를 적용하고, 순위도 없으면 끝에 추가.
     static func reconcile(
         remembered: [String],
@@ -233,6 +196,7 @@ enum StripOrdering {
         ).order
     }
 
+    /// 기존 상대 순서를 보존하고 새 슬롯의 삽입 위치와 근거를 함께 반환.
     static func reconcileWithTrace(
         remembered: [String],
         current: [String],
@@ -241,7 +205,6 @@ enum StripOrdering {
     ) -> ReconcileResult {
         let currentSet = Set(current)
         let rememberedSet = Set(remembered)
-        // 已记住且仍在：保持记住的相对顺序
         var result = remembered.filter { currentSet.contains($0) }
         var placements: [Placement] = []
         func rank(_ id: String) -> Int? { appKeyOf[id].flatMap { stableKeptRanks[$0] } }
@@ -267,7 +230,7 @@ enum StripOrdering {
         return ReconcileResult(order: result, placements: placements)
     }
 
-    /// 排名落点：排在最后一张「名次不比我靠后」的卡之后；没有这种卡就排在第一张更靠后的卡之前；
+    /// 저장된 순위를 기준으로 기존 슬롯 사이에 삽입할 위치를 결정.
     /// 순위가 있는 카드가 하나도 없으면 맨 앞에 배치.
     private static func stableKeptInsertIndex(
         in result: [String],
@@ -283,8 +246,7 @@ enum StripOrdering {
         return 0
     }
 
-    /// 应用一次拖动落位：把 `draggedID` 移到 `targetID` 的左边（`after == false`）或右边
-    /// （`after == true`）。任一 id 不在序列、或两者相同 → 原样返回。
+    /// 대상 슬롯의 바로 앞이나 뒤로 이동.
     static func reordering(
         _ order: [String],
         move draggedID: String,
@@ -299,10 +261,7 @@ enum StripOrdering {
         return result
     }
 
-    /// 整块落位（抽屉拖回任务条·精确落点）：把 `ids`（保持给定的内部相对序）整体移到 `targetID` 的
-    /// 左边（`after==false`）或右边（`after==true`）；`targetID==nil` → 整块移到**末尾**（append 不依赖
-    /// reconcile 的"新窗口贴同伴/末尾"规则，那正是本功能要覆盖的）。只移动**已在 `order` 里**的 id（防重复
-    /// 插入）；`targetID` 落在 `ids` 内或不在 `order` → 原样返回。
+    /// 앱의 첫 등장 순서와 앱 내부 순서를 보존한 채 같은 앱 슬롯을 연속 배치.
     static func groupingByApp(_ order: [String], appKeyOf: [String: String]) -> [String] {
         var groups: [[String]] = []
         var groupIndexByApp: [String: Int] = [:]
@@ -321,6 +280,7 @@ enum StripOrdering {
         return groups.flatMap { $0 }
     }
 
+    /// 같은 앱 내부에서는 슬롯만, 다른 앱으로 이동할 때는 앱 묶음 전체 재배치.
     static func reorderingGrouped(
         _ order: [String],
         move draggedID: String,
@@ -348,17 +308,13 @@ enum StripOrdering {
         return result
     }
 
-    /// 用 `newID` 顶替 `oldID`，**继承其位置（rank）**。用于：app-\* 占位升级成真窗口、
-    /// 标签组 anchor 因成员关闭而迁移。`oldID` 不在序列、或 `newID` 已在序列中（防重复）→ 原样返回。
+    /// 앱 대체 항목이 실제 창으로 바뀔 때 기존 위치를 계승.
     static func substituting(_ order: [String], oldID: String, newID: String) -> [String] {
         guard order.contains(oldID), !order.contains(newID) else { return order }
         return order.map { $0 == oldID ? newID : $0 }
     }
 
-    /// 落盘子集：保留 `tabgrp-*`（真实窗口座位键）+ `app-*` 中属于 kept 应用的（保留图标位置抗本 app 重启）。
-    /// 普通 app-* 兼容 fallback 仍不落盘。访达 2026-08-20 起也是普通 kept 应用，勾着保留时
-    /// `app-com.apple.finder` 跟着落盘（从此也有位置记忆），取消勾选后自然掉出这个子集。
-    /// 跨重启由 `StripOrderStore` 的 `kern.boottime` 守卫整份丢弃。
+    /// 재시작 후에도 같은 슬롯을 가리키는 토큰만 저장.
     static func persistableLiveOrder(_ order: [String]) -> [String] {
         order.filter { id in
             (id.hasPrefix("tabgrp-") && id.count > "tabgrp-".count)

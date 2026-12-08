@@ -1,22 +1,19 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// 全局快捷键定义。keyCode + Carbon 修饰位用于注册；`displayGlyphs` 只管展示，
-/// 在录制那一刻定格、不做 keyCode 反查（理由见 `HotKeyGlyphs`）。
+/// Carbon 등록용 키 코드·수정키와 입력 시점에 확정한 표시 문자열을 함께 보관.
 struct GlobalHotKeyShortcut: Equatable {
     let keyCode: UInt32
     let carbonModifiers: UInt32
-    /// 展示字形（如 "⌥⇧⌘D"），菜单组标题与设置窗口共用。
+    /// 메뉴 그룹 제목과 설정 화면에서 공유하는 단축키 표시 문자열.
     let displayGlyphs: String
     let signature: OSType
     let id: UInt32
 
     var hotKeyID: EventHotKeyID { EventHotKeyID(signature: signature, id: id) }
 
-    /// 默认 ⌥⇧⌘D：系统 Dock 的 ⌥⌘D 加 Shift，释放原 ⌥⌘E 给 Safari / Finder。
-    /// 四键略重，但这是低频模式切换；组合仍避开 VoiceOver 的 Control+Option，
-    /// 也避开 macOS 15 已知失效的纯 Option / Option+Shift（FB15168205）。
-    /// 2026-08-24 起用户可改键，同样的坑由 `HotKeyShortcutValidation` 挡在录制入口。
+    /// 기본 Option+Shift+Command+D. 시스템 Dock의 Option+Command+D와 VoiceOver의 Control+Option 회피.
+    /// macOS 15의 Option 단독·Option+Shift 문제(FB15168205)는 사용자 단축키 검증에도 동일 적용.
     static let edgeAutoHideMode = GlobalHotKeyShortcut(
         keyCode: UInt32(kVK_ANSI_D),
         carbonModifiers: UInt32(optionKey | shiftKey | cmdKey),
@@ -25,15 +22,11 @@ struct GlobalHotKeyShortcut: Equatable {
         id: 1
     )
 
-    // ⌥⌘D（系统 Dock 自带的自动隐藏快捷键）**故意没有定义在这里**：macOS 自己持有它，
-    // 注册就是抢。原先留过一份精确定义供菜单展示与按键去重，2026-08-01 删掉系统 Dock 的
-    // 显隐命令后两个消费方都没了；菜单里现在只在分组标题上以纯文字提一句 ⌥⌘D。
-    // 自定义改键路径也由 `HotKeyShortcutValidation` 拒绝这个组合。
+    // 시스템 Dock의 Option+Command+D는 macOS 소유이므로 등록하지 않고 사용자 지정에서도 제외.
 }
 
 extension GlobalHotKeyShortcut {
-    /// 用户自定义组合 → 注册用定义。signature/id **不变**：热键的身份是「Taskbar的常驻切换键」，
-    /// 键位只是它的参数——回调匹配、按下去重都按 signature/id 走，换键不换身份。
+    /// 키 조합을 바꿔도 Carbon 이벤트 식별자는 동일하게 유지.
     init(stored: StoredHotKeyShortcut) {
         self.init(
             keyCode: stored.keyCode,
@@ -56,25 +49,23 @@ extension GlobalHotKeyShortcut {
     }
 }
 
-/// 热键事件，backend 已解包成纯值，便于单测构造。
+/// Carbon 콜백에서 해석한 눌림·해제 이벤트. 테스트에서는 시스템 이벤트 없이 생성.
 enum HotKeyEvent: Equatable {
     case pressed(signature: OSType, id: UInt32)
     case released(signature: OSType, id: UInt32)
 }
 
-/// Carbon 调用的可注入抽象：单测用 fake 模拟安装/注册失败与事件序列。
-/// 约定：所有方法只在主线程调用；onEvent 返回 true 表示事件已被处理。
+/// 메인 스레드에서 호출하는 Carbon 등록 경계. onEvent의 true는 이벤트 처리 완료를 의미.
 protocol HotKeyBackend: AnyObject {
     func installHandler(onEvent: @escaping (HotKeyEvent) -> Bool) -> OSStatus
-    /// exclusive 明确走接口：独占注册（组合键被他人持有时确定性失败）是被测试锁住的行为，不是实现细节。
+    /// 다른 앱이 점유한 조합의 등록 실패를 보장하도록 독점 여부를 명시.
     func register(keyCode: UInt32, modifiers: UInt32, hotKeyID: EventHotKeyID, exclusive: Bool) -> OSStatus
     func unregister()
     func removeHandler()
 }
 
-/// 一条全局快捷键的生命周期管理。选 Carbon RegisterEventHotKey 而不是 NSEvent 全局键盘监听：
-/// 只在命中注册的组合键时收到通知，不经手其它按键；系统级派发，不依赖本应用前台状态。
-/// 硬约束：onPressed 只允许轻量状态切换，不得同步读取跨应用 AX/CG 清单或导出快照。
+/// 등록한 조합만 받는 Carbon 전역 단축키의 수명 관리. 다른 키 입력은 수집하지 않음.
+/// onPressed는 가벼운 상태 변경만 수행하며 동기 AX·CG 수집이나 스냅샷 내보내기는 금지.
 @MainActor
 final class GlobalHotKeyMonitor {
     enum RegistrationStatus: Equatable {
@@ -82,7 +73,7 @@ final class GlobalHotKeyMonitor {
         case handlerInstallFailed(OSStatus)
         case registrationFailed(OSStatus)
 
-        /// 「此实例根本没有热键监视器」（临时 DMG 副本）时给 `SettingsCoordinator` 的兜底失败值。
+        /// 임시 DMG 실행처럼 단축키 모니터가 없는 경우의 등록 실패값.
         static let monitorUnavailable = RegistrationStatus.registrationFailed(OSStatus(paramErr))
     }
 
@@ -90,11 +81,11 @@ final class GlobalHotKeyMonitor {
     private let backend: HotKeyBackend
     private let onPressed: () -> Void
     private(set) var isRegistered = false
-    /// 按下-抬起门控：吞掉按住不放时系统按键重复产生的连续 pressed。
+    /// 키를 놓기 전 반복 pressed 이벤트의 중복 실행 방지.
     private var isPressedDown = false
-    /// 每次成功注册都会推进代次，避免上一轮排进主队列的回调在 stop/start 后误触发。
+    /// 등록 성공마다 세대를 변경해 이전 등록에서 예약한 콜백 무효화.
     private var registrationGeneration: UInt64 = 0
-    /// 每实例只尝试一次；重复 start() 返回上次结果，本次启动不自动重试。
+    /// 성공 결과와 실패 결과 캐시. 중지하거나 명시적으로 키를 바꾸기 전 자동 재시도 없음.
     private var attemptedStatus: RegistrationStatus?
 
     init(
@@ -111,6 +102,7 @@ final class GlobalHotKeyMonitor {
         MainActor.assumeIsolated { stop() }
     }
 
+    /// 핸들러 설치 후 단축키를 독점 등록하고 각 실패 단계를 결과로 보존.
     @discardableResult
     func start() -> RegistrationStatus {
         if let attemptedStatus { return attemptedStatus }
@@ -132,7 +124,7 @@ final class GlobalHotKeyMonitor {
             exclusive: true
         )
         guard registerStatus == noErr else {
-            // 注册失败回滚已装好的处理器，不留半成品。
+            // 등록 실패 시 먼저 설치한 핸들러를 제거해 부분 등록 상태를 남기지 않음.
             backend.removeHandler()
             let status = RegistrationStatus.registrationFailed(registerStatus)
             attemptedStatus = status
@@ -147,23 +139,19 @@ final class GlobalHotKeyMonitor {
     }
 
     func stop() {
-        // 先标记 inactive、清按下门控，再注销热键、移除处理器；重复调用安全。
+        // 콜백을 먼저 비활성화하고 눌림 상태를 비운 뒤 등록 자원 해제. 중복 중지 허용.
         let wasRegistered = isRegistered
         isRegistered = false
         isPressedDown = false
         guard wasRegistered else { return }
         backend.unregister()
         backend.removeHandler()
-        // 主动 stop 过的实例允许再次 start（真实重新注册），否则缓存的 .registered 会谎报。
-        // 失败结果仍然缓存：「本次启动不自动重试」只针对失败。
+        // 정상 등록을 중지한 경우만 재시작 허용. 실패 결과는 명시적 키 변경 전까지 유지.
         attemptedStatus = nil
     }
 
-    /// 换键：停旧、注册新；新键注册失败就原样换回旧键并注册回去。返回**新键**的注册结果。
-    ///
-    /// `stop()` 只在「曾注册成功」时清尝试缓存，所以两处都要显式再清一次——
-    /// 上一轮失败的缓存留着的话，这里的 `start()` 会拿旧结果谎报。
-    /// `start()` 成功时推进 `registrationGeneration`，旧注册排队的回调自然作废。
+    /// 새 단축키 등록에 실패하면 이전 조합으로 복원하고 새 조합의 실패 결과 반환.
+    /// 두 등록 시도 모두 실패 캐시를 비우며, 성공 시 세대 변경으로 이전 예약 콜백 제외.
     @discardableResult
     func update(shortcut next: GlobalHotKeyShortcut) -> RegistrationStatus {
         let previous = shortcut
@@ -179,17 +167,18 @@ final class GlobalHotKeyMonitor {
         return status
     }
 
+    /// 등록 식별자가 맞는 이벤트만 처리하고 눌림·해제 사이의 반복 입력 제거.
     fileprivate func handle(_ event: HotKeyEvent) -> Bool {
         guard isRegistered else { return false }
         switch event {
         case .pressed(let signature, let id):
             guard signature == shortcut.signature, id == shortcut.id else { return false }
-            // 已在按下态的重复 pressed：属于我们的键，吞掉但不再回调。
+            // 키 반복 이벤트는 처리한 것으로 반환하되 동작 콜백은 한 번만 실행.
             guard !isPressedDown else { return true }
             isPressedDown = true
             let queuedGeneration = registrationGeneration
             DispatchQueue.main.async { [weak self] in
-                // 已排队回调只属于捕获它的注册生命周期；stop/start 会换代。
+                // 예약 당시의 등록 세대가 현재도 유효할 때만 실행.
                 guard let self,
                     self.isRegistered,
                     self.registrationGeneration == queuedGeneration
@@ -205,7 +194,7 @@ final class GlobalHotKeyMonitor {
     }
 }
 
-/// 生产实现：真实 Carbon 调用。热键事件由系统投递到应用事件目标（主线程 run loop）。
+/// 앱의 메인 실행 루프로 전달되는 Carbon 이벤트의 실제 등록·해제 구현.
 final class CarbonHotKeyBackend: HotKeyBackend {
     private var handlerRef: EventHandlerRef?
     private var hotKeyRef: EventHotKeyRef?
@@ -262,8 +251,8 @@ final class CarbonHotKeyBackend: HotKeyBackend {
     }
 }
 
-/// Carbon C 回调：解包事件种类与 EventHotKeyID 转交 backend.onEvent；
-/// 解包失败、未知事件、或 onEvent 判定不属于我们时交还系统（eventNotHandledErr）。
+/// Carbon 이벤트 종류와 식별자를 해석해 backend에 전달.
+/// 해석 실패·알 수 없는 종류·미처리 이벤트는 eventNotHandledErr로 시스템에 반환.
 private let carbonHotKeyEventCallback: EventHandlerUPP = { _, eventRef, userData in
     guard let eventRef, let userData else { return OSStatus(eventNotHandledErr) }
 

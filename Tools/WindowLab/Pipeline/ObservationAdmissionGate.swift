@@ -31,6 +31,7 @@ final class ObservationRoundAnomalyFuse {
 
     private let identityRules = IdentityRuleEngine()
 
+    /// 기존 창이 있을 때 중복 제거한 후보가 48개 이상이고 기존 창 수의 3배 이상이면 해당 라운드 거부.
     func decide(observations: [SystemObservation], snapshot: DockSnapshot) -> ObservationRoundAdmissionDecision {
         let baselineCount = snapshot.windows.values.filter { record in
             record.status != .disappeared && record.status != .closedPending
@@ -108,12 +109,14 @@ final class ObservationAdmissionGate {
         self.mode = mode
     }
 
+    /// 라운드 경계를 갱신하고 다음 관측 전에 만료된 대기 항목 정리.
     func beginRound(at timestamp: Date, inventoryMainlineAvailable: Bool = true) {
         roundIndex += 1
         self.inventoryMainlineAvailable = inventoryMainlineAvailable
         cleanup(at: timestamp)
     }
 
+    /// 앱별 창 목록·예외 앱·기존 창을 먼저 수락한 뒤 개별 관측의 출처 검사.
     func decide(observation: SystemObservation, snapshot: DockSnapshot) -> ObservationAdmissionDecision {
         if mode == .legacy {
             return ObservationAdmissionDecision(kind: .accepted, reason: "legacy-mode")
@@ -135,6 +138,7 @@ final class ObservationAdmissionGate {
             return ObservationAdmissionDecision(kind: .accepted, reason: "matches-existing-window")
         }
 
+        // 앱별 목록을 쓸 수 없거나 해당 관측의 목록이 불완전할 때만 독립 CG 후보 허용.
         if observation.source == .coreGraphics || observation.cgWindowID != nil {
             if inventoryMainlineAvailable == false {
                 return ObservationAdmissionDecision(kind: .accepted, reason: "cg-permission-fallback")
@@ -171,6 +175,7 @@ final class ObservationAdmissionGate {
             return ObservationAdmissionDecision(kind: .deferred, reason: "pending-stability")
         }
 
+        // 같은 라운드의 반복 관측은 연속 라운드 증거에서 제외.
         if cluster.lastSeenRound == roundIndex {
             pendingClusters[clusterKey] = cluster
             return ObservationAdmissionDecision(kind: .deferred, reason: "pending-same-round")
@@ -202,6 +207,7 @@ final class ObservationAdmissionGate {
         return pendingClusters.count
     }
 
+    /// 기존 창과 유일하게 일치할 때 수락하며 CG 관측은 프레임 불일치 시 제목만으로 재검사.
     private func matchesExistingWindow(_ observation: SystemObservation, snapshot: DockSnapshot) -> Bool {
         if matchingExistingWindowCount(observation, snapshot: snapshot) == 1 {
             return true
@@ -214,6 +220,7 @@ final class ObservationAdmissionGate {
         return false
     }
 
+    /// 양쪽 프레임이 있을 때만 위치·크기 오차를 검사.
     private func matchingExistingWindowCount(_ observation: SystemObservation, snapshot: DockSnapshot) -> Int {
         matchingExistingRecords(observation, snapshot: snapshot).filter { record in
             if let observationBounds = observation.bounds, let recordBounds = record.bounds {
@@ -228,6 +235,7 @@ final class ObservationAdmissionGate {
         matchingExistingRecords(observation, snapshot: snapshot).count
     }
 
+    /// 같은 PID와 정규화 제목을 갖는 기록 중 닫기 대기 및 상충하는 번들 ID 제외.
     private func matchingExistingRecords(_ observation: SystemObservation, snapshot: DockSnapshot) -> [WindowRecord] {
         snapshot.windows.values.filter { record in
             guard record.status != .closedPending else { return false }
@@ -253,6 +261,7 @@ final class ObservationAdmissionGate {
             ?? observation.title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// 기존 창 기록에도 새 관측과 같은 제목 정규화 규칙 적용.
     private func normalizedTitle(for record: WindowRecord) -> String? {
         let observation = SystemObservation(
             timestamp: Date(),
@@ -270,6 +279,7 @@ final class ObservationAdmissionGate {
         return normalizedTitle(for: observation)
     }
 
+    /// 마지막 관측 후 8초가 지난 항목을 지우고, 128개를 넘으면 오래된 항목부터 제거.
     private func cleanup(at timestamp: Date) {
         pendingClusters = pendingClusters.filter { _, cluster in
             timestamp.timeIntervalSince(cluster.lastSeenAt) <= Self.pendingTTL
@@ -291,8 +301,7 @@ final class ObservationAdmissionGate {
         case strict
         case legacy
 
-        /// 曾经可由两个环境变量切到 `.legacy`；那两个开关 2026-08 已作废（window-inventory 规则），
-        /// 2026-09-05 随开关登记表清理掉，只剩 `.strict`。
+        /// 이전 환경 스위치는 폐기. 실행 시에는 항상 엄격 모드 사용.
         static func current(environment: [String: String] = ProcessInfo.processInfo.environment) -> Mode {
             .strict
         }

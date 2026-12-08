@@ -503,7 +503,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(publications, 1)
     }
 
-    /// 全新安装：Taskbar自己那条**默认常驻**（owner 2026-09-01），系统 Dock 的镜像种子仍是 1.0。
     func testFreshInstallDefaultsToAlwaysVisibleForTheTaskbar() {
         let defaults = makeDefaults()
 
@@ -517,8 +516,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.autoHide.edge.enabled"))
     }
 
-    /// ⚠️ 默认改成常驻之后**最容易踩的一处**：remembered 必须仍是有限档。
-    /// 它要是跟着变成 `-1`，⌥⇧⌘D 就是从常驻切到常驻——快捷键当场变成空操作。
     func testFreshInstallRemembersAFiniteDelayToToggleBackTo() {
         let defaults = makeDefaults()
 
@@ -657,9 +654,6 @@ final class AppSettingsStoreTests: XCTestCase {
     @MainActor
     func testWindowLiftEnabledStaysOffForUpgradersAndPersists() {
         let defaults = makeDefaults()
-        // 缺键即关是**拍板过的**，不是漏注册：最大化避让会真的改写别人应用的窗口尺寸，
-        // 不能靠一次升级替老用户打开。全新安装那一次由 seed 方法显式写开（见下一条测试），
-        // 别顺手把它「修」成 register: true——那会把所有老用户一并打开。
         XCTAssertFalse(AppSettingsStore(defaults: defaults).windowLiftEnabled, "升级上来的老用户维持关")
 
         let store = AppSettingsStore(defaults: defaults)
@@ -712,8 +706,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(neverWake[1].arguments, ["write", "com.apple.dock", "autohide-delay", "-float", "999.0"])
     }
 
-    /// 引导那一屏的批量写入：**末尾只有一条 `killall Dock`**。每项各重启一次的话，
-    /// 用户会看到屏幕连闪三下。
     @MainActor
     func testWelcomeRecommendationCommandsRestartDockExactlyOnce() {
         let all = NativeDockPreferencesService.commands(
@@ -735,7 +727,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(all.filter { $0.executable == "/usr/bin/killall" }.count, 1)
     }
 
-    /// 没勾「隐藏系统 Dock」时一个 autohide 键都不许写——不碰和写默认值不是一回事。
     @MainActor
     func testMinimizeOnlyRecommendationCommandsSkipAutohideKeys() {
         let minimizeOnly = NativeDockPreferencesService.commands(
@@ -751,7 +742,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(minimizeOnly.last?.executable, "/usr/bin/killall")
     }
 
-    /// 一条都没勾：不写、不重启、不闪。
     @MainActor
     func testEmptyRecommendationCommandsAreNoOp() {
         XCTAssertTrue(
@@ -1019,8 +1009,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(state.isVisible)
     }
 
-    /// Taskbar菜单（状态栏图标或任务条右键弹出的同一个）开着时，边缘自动隐藏必须停摆——
-    /// 否则空闲计时照跑，任务条会从弹出的菜单底下缩掉。
     func testTaskbarMenuOpenInhibitsIdleHideAndReleasesOnClose() {
         var state = PanelVisibilityState()
         XCTAssertTrue(EdgeAutoHideRuntimeRules.canArmIdleHide(state: state, delay: 0.9))
@@ -1032,8 +1020,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(EdgeAutoHideRuntimeRules.canArmIdleHide(state: state, delay: 0.9))
     }
 
-    /// 菜单是在任务条已经缩起来的状态下弹的（用户从状态栏图标点开）：
-    /// 抑制器要把它拉回来，不能让菜单孤零零地挂在没有任务条的地方。
     func testTaskbarMenuOpenClearsAnAlreadyHiddenEdgeAutoHide() {
         var state = PanelVisibilityState()
         state.setEdgeAutoHidden(true)
@@ -1083,14 +1069,10 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(EdgeAutoHideRuntimeRules.bottomHotZoneSuppressesIdleHide(delay: 0.9))
         XCTAssertTrue(EdgeAutoHideRuntimeRules.bottomHotZoneSuppressesIdleHide(delay: 3.0))
 
-        // 999：自动隐藏但不唤醒——没有唤醒动作就没有"打架"风险，底边热区不该额外压住隐藏。
         XCTAssertFalse(EdgeAutoHideRuntimeRules.bottomHotZoneSuppressesIdleHide(delay: AppSettingsStore.neverWakeDelay))
 
-        // -1：常驻显示——本来就不会隐藏，压不压都一样，规则仍应返回 false（不代表要生效）。
         XCTAssertFalse(EdgeAutoHideRuntimeRules.bottomHotZoneSuppressesIdleHide(delay: AppSettingsStore.neverHideDelay))
     }
-
-    // MARK: - 常驻切换（toggleEdgeAutoHideMode）与 remembered 播种
 
     func testToggleFromFiniteDelayEntersResidentAndRestoresSameDelay() {
         let defaults = makeDefaults()
@@ -1261,8 +1243,6 @@ final class AppSettingsStoreTests: XCTestCase {
         )
     }
 
-    // MARK: - 反转鼠标滚轮
-
     func testAppearanceDefaultsToSystemAndRoundTrips() {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
@@ -1283,14 +1263,12 @@ final class AppSettingsStoreTests: XCTestCase {
         defaults.set("midnight", forKey: "io.github.kimchanhyung98.taskbar.appearance")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).appearanceMode, .system)
 
-        // The pre-glass key is an orphan: a choice stored there must not come back.
+        // 폐기된 pre-glass 키의 값은 현재 설정으로 복구하지 않음.
         let orphaned = makeDefaults()
         orphaned.set("dark", forKey: "io.github.kimchanhyung98.taskbar.appearanceMode")
         XCTAssertEqual(AppSettingsStore(defaults: orphaned).appearanceMode, .system)
         XCTAssertEqual(orphaned.string(forKey: "io.github.kimchanhyung98.taskbar.appearanceMode"), "dark")
     }
-
-    // MARK: - 自定义显隐快捷键存储
 
     func testEdgeToggleShortcutDefaultsToNilAndRoundTrips() {
         let defaults = makeDefaults()
@@ -1351,7 +1329,6 @@ final class AppSettingsStoreTests: XCTestCase {
             "恢复默认要删键，不是写空值"
         )
 
-        // 坏数据（类型不对 / 字段缺失 / 超范围）一律回落 nil，不能让启动读入炸掉或存半个键。
         defaults.set(
             ["keyCode": "not-a-number", "glyphs": "X"],
             forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
@@ -1369,10 +1346,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "空字形不认")
     }
 
-    // MARK: - 菜单分组标题纯逻辑
-
-    /// 快捷键只在 Carbon 注册成功时才写进标题——注册失败时按不出来，提了就是骗人。
-    /// 2026-08-24 起字形由调用方传入（用户可改键），标题跟着当前生效的组合走。
     func testEdgeSectionTitleMentionsShortcutOnlyWhenRegistered() {
         XCTAssertEqual(
             AutoHideToggleMenuModel.edgeSectionTitle(isHotKeyRegistered: true, glyphs: "⌥⇧⌘D"),
@@ -1390,7 +1363,6 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     func testNativeApplyRowAppearsOnlyWhenDraftDiffersFromAppliedTier() {
-        // 同一档位（含浮点表示误差）不该浮出确认行：没有要应用的东西。
         XCTAssertFalse(AutoHideToggleMenuModel.shouldShowNativeApply(draft: 1.0, applied: 1.0))
         XCTAssertFalse(
             AutoHideToggleMenuModel.shouldShowNativeApply(
@@ -1398,7 +1370,6 @@ final class AppSettingsStoreTests: XCTestCase {
                 applied: AppSettingsStore.neverHideDelay
             )
         )
-        // 比的是整数档位而非浮点：滑块只能停在档位上，档间的值归到同一档就是「没变」。
         XCTAssertFalse(AutoHideToggleMenuModel.shouldShowNativeApply(draft: 1.0 + 1e-12, applied: 1.0))
 
         XCTAssertTrue(
@@ -1426,7 +1397,6 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     func testDelayDisplayNameIsSharedBySliderAndApplyRow() {
-        // 滑块本体与确认行必须同一口径，否则确认行说的档位和滑块显示的不是一回事。
         XCTAssertEqual(AutoHideToggleMenuModel.delayDisplayName(sliderIndex: 0), String(localized: "Always Visible"))
         XCTAssertEqual(
             AutoHideToggleMenuModel.delayDisplayName(sliderIndex: AppSettingsStore.sliderIndexMax),
@@ -1444,7 +1414,6 @@ final class AppSettingsStoreTests: XCTestCase {
         let target = 0.5
         let previous = AppSettingsStore.neverHideDelay
 
-        // 系统可读 → 一律以系统真值为准，与写入是否成功无关。
         XCTAssertEqual(
             AutoHideToggleMenuModel.resolvedStoreDelay(
                 writeSucceeded: true,
@@ -1464,7 +1433,6 @@ final class AppSettingsStoreTests: XCTestCase {
             0.5,
             "多步写入可能已部分生效，读得到就按读到的来"
         )
-        // 写成功但读不回来 → 保留 target。回滚会让 UI 和已经生效的系统设置相反。
         XCTAssertEqual(
             AutoHideToggleMenuModel.resolvedStoreDelay(
                 writeSucceeded: true,
@@ -1474,7 +1442,6 @@ final class AppSettingsStoreTests: XCTestCase {
             ),
             target
         )
-        // 写失败又读不回来 → 只能整体退回改动前。
         XCTAssertEqual(
             AutoHideToggleMenuModel.resolvedStoreDelay(
                 writeSucceeded: false,
@@ -1487,15 +1454,11 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     func testNativeDockSectionTitleMentionsSystemShortcutAsPlainText() {
-        // ⌥⌘D 归 macOS，我们不定义也不注册它。删掉显隐命令后它是「把 Dock 临时叫回来」的
-        // 唯一一键入口，所以标题必须提到它——但只能是纯文字，设成 keyEquivalent 会被菜单捕获。
         XCTAssertTrue(AutoHideToggleMenuModel.nativeDockSectionTitle.contains("⌥⌘D"))
-        // 「Dock」两种语言里都在（中文「系统 Dock」/ 英文「The Dock」），断言语言无关的那部分。
         XCTAssertTrue(AutoHideToggleMenuModel.nativeDockSectionTitle.contains("Dock"))
     }
 
     func testReconciledStoreDelayAlignsStoreWithSystemTruth() {
-        // 系统关着：存值不是常驻就改成常驻；已是常驻则无需改动。
         XCTAssertEqual(
             AutoHideToggleMenuModel.reconciledStoreDelay(
                 systemEnabled: false,
@@ -1512,7 +1475,6 @@ final class AppSettingsStoreTests: XCTestCase {
             )
         )
 
-        // 系统开着：对齐到系统延迟（吸附到合法档位）；键不存在用系统默认 0.5。
         XCTAssertEqual(
             AutoHideToggleMenuModel.reconciledStoreDelay(
                 systemEnabled: true,
@@ -1529,7 +1491,6 @@ final class AppSettingsStoreTests: XCTestCase {
             ),
             AutoHideToggleMenuModel.systemDefaultAutohideDelay
         )
-        // 999（不唤醒档）原样往返；0 吸附到最小档 0.1；已一致返回 nil。
         XCTAssertEqual(
             AutoHideToggleMenuModel.reconciledStoreDelay(
                 systemEnabled: true,
@@ -1665,8 +1626,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(openedURLs.count, 1)
     }
 
-    // MARK: - 系统 Dock 组 remembered 镜像
-
     func testNativeRememberedSeedsFromCurrentFiniteValueOverStaleStoredValue() {
         let defaults = makeDefaults()
         defaults.set(2.0, forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.delay")
@@ -1699,7 +1658,6 @@ final class AppSettingsStoreTests: XCTestCase {
             AppSettingsStore.neverHideDelay,
             forKey: "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.lastEnabledDelay"
         )
-        // 回退值是 native 组自己的默认档位 1.0，不是 edge 的 0.1。
         XCTAssertEqual(
             AppSettingsStore(defaults: corrupted).lastEnabledNativeDockAutoHideDelay,
             AppSettingsStore.defaultNativeDockAutoHideDelay
@@ -1766,10 +1724,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertFalse(FullscreenSpaceHoldDecision.shouldBegin(isFullscreen: true, hasInputIntent: true))
     }
 
-    // 保持存续期间，**两个方向的瞬时裁决都不放行**。2026-08-30 前 true 是直接 .apply 的，
-    // 结果退全屏瞬间 CG 滞后报出的假 true 销毁了 120ms 保持、正确的 AX false 被 .stale 丢弃，
-    // 条要等 5 秒对账才回归（实测指纹见 Docs/05）。true 在保持期间本就无事可做——状态已是
-    // .fullscreen；一切等终审。
     func testFullscreenSpaceHoldSuppressesTransientVerdictsInBothDirections() {
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
@@ -1791,11 +1745,8 @@ final class AppSettingsStoreTests: XCTestCase {
         )
     }
 
-    // 退全屏的完整剧本回归：空间切换臂起保持 → 过渡期 CG 假 true 不得灭保持 →
-    // 终审 false 放行揭示；终审 true（真·全→全切换）同样放行、维持隐藏。
     func testFullscreenSpaceHoldExitScenarioRevealsOnFinalVerdictOnly() {
         let g: UInt64 = 9
-        // 过渡期 space-cg true：保持
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
                 isFullscreenVerdict: true,
@@ -1805,7 +1756,6 @@ final class AppSettingsStoreTests: XCTestCase {
             ),
             .hold
         )
-        // 随后的 space-ax false（同代号，非终审）：仍保持
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
                 isFullscreenVerdict: false,
@@ -1815,7 +1765,6 @@ final class AppSettingsStoreTests: XCTestCase {
             ),
             .hold
         )
-        // 120ms 终审 false：放行 → 揭示
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
                 isFullscreenVerdict: false,
@@ -1825,7 +1774,6 @@ final class AppSettingsStoreTests: XCTestCase {
             ),
             .apply
         )
-        // 120ms 终审 true（全→全）：也放行 → 维持隐藏
         XCTAssertEqual(
             FullscreenSpaceHoldDecision.disposition(
                 isFullscreenVerdict: true,
@@ -1888,7 +1836,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.taskbarScreenPlacement, .followMouse)
         XCTAssertEqual(store.displayButtonScope, .allDisplays)
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.buttonScope"))
-        // 缺键即默认，init 不许把键写出来（老用户升级无感）。
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"))
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"))
     }
@@ -2374,6 +2321,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertFalse(reloaded.showRecentApps)
     }
 
+    /// 사용자 설정과 분리한 도메인 생성, 각 테스트 종료 후 영구값 삭제.
     private func makeDefaults() -> UserDefaults {
         let suiteName = "io.github.kimchanhyung98.taskbar.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -2399,7 +2347,6 @@ private final class IsolatedForkDefaults: UserDefaults {
     }
 }
 
-/// 只回答「读状态那一刻在不在主线程」：不在 → `.on`。
 private struct ThreadProbeLaunchBackend: LaunchAtLoginBackend {
     func readState() -> LaunchAtLoginState { Thread.isMainThread ? .off : .on }
     func setEnabled(_ enabled: Bool) throws {}

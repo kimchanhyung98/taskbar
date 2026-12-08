@@ -24,14 +24,11 @@ final class DockSnapshotEqualityTests: XCTestCase {
     }
 }
 
-/// 反馈计时器按需运行的真值表。
-///
-/// 背景：这个计时器原先是 `start()` 里无条件起的 0.5s 循环，空闲期每秒两次把反馈态
-/// 写回 `@Published`，整条任务条跟着重算——而绝大多数时候那个字典是空的。改成按需
-/// 运行之后，「什么时候该转」就成了承重规则，锁在这里。
+/// 피드백·낙관적 상태가 있을 때만 갱신 타이머를 실행하는 조건 검증.
+/// 유휴 상태에서는 0.5초 주기의 Published 갱신과 작업표시줄 재계산 방지.
 final class FeedbackTickPolicyTests: XCTestCase {
 
-    // MARK: - 四格真值表（runtime 在跑）
+    // MARK: - 런타임 실행 중 상태별 타이머 동작
 
     func testIdleDoesNotTick() {
         XCTAssertFalse(
@@ -53,8 +50,8 @@ final class FeedbackTickPolicyTests: XCTestCase {
         )
     }
 
-    /// 乐观态尾段：反馈条目已经清空（1.5s 结果展示到期），但乐观 overlay 还等着
-    /// 兑现或 4s 超时回弹——此时仍必须继续转，否则那张 chip 的预测态永远不回弹。
+    /// 피드백 표시 1.5초가 끝나도 낙관적 상태의 확정 또는 4초 만료까지 타이머 유지.
+    /// 피드백이 비었다는 이유로 예측 상태가 남은 채 갱신을 멈추는 회귀 방지.
     func testOptimisticOnlyTicks() {
         XCTAssertTrue(
             FeedbackTickPolicy.shouldTick(
@@ -75,11 +72,9 @@ final class FeedbackTickPolicyTests: XCTestCase {
         )
     }
 
-    // MARK: - 承重规则：runtime 停了就永远不转
+    // MARK: - 런타임 중지 후 타이머 동작
 
-    /// `AppRuntime.trigger()` 的 detached 执行回调会在 `stop()` 之后才回到主线程写
-    /// 反馈态。没有这条门，那次回调就会把已经停掉的计时器复活——runtime 停了、
-    /// 计时器还在每 0.5s 空转，而且再没有人来关它。
+    /// 정지 뒤 늦게 도착한 detached 작업 결과가 0.5초 갱신 타이머를 다시 시작하지 않도록 차단.
     func testStoppedRuntimeNeverTicksEvenWithPendingWork() {
         XCTAssertFalse(
             FeedbackTickPolicy.shouldTick(
@@ -115,8 +110,7 @@ final class FeedbackTickPolicyTests: XCTestCase {
     }
 }
 
-/// 反馈态自身的生命周期——计时器按需运行之后，「条目会不会自己走到空」直接决定
-/// 计时器会不会停。这几条锁住 retention 语义没被改动。
+/// 피드백의 만료·결과 확정 규칙 검증. 모든 항목이 만료되면 갱신 타이머도 종료 가능.
 final class IntentFeedbackStateRetentionTests: XCTestCase {
 
     private let windowID = "cgw-1"
@@ -137,7 +131,7 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         return DockSnapshot(windows: [id: record], orderedWindowIDs: [id])
     }
 
-    /// pending 超过 4s 未兑现 → 转 failure（而不是留在 pending 里永远转下去）。
+    /// 4초 안에 확인되지 않은 pending을 failure로 전환해 무한 대기 방지.
     func testPendingBecomesFailureAfterRetention() {
         var state = IntentFeedbackState()
         let start = Date()
@@ -148,12 +142,8 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .failure)
     }
 
-    /// **即时失败、随后快照兑现**：`AccessibilitySource.minimize` 按下最小化按钮后立刻回读
-    /// `kAXMinimizedAttribute`，而最小化是动画操作——这一读经常还没跟上，于是执行器报
-    /// failure。真实快照随后显示窗口确实最小化了，必须能把它纠正成 success。
-    ///
-    /// 这条是回归护栏：为了让按需计时器能停下来，曾经把「所有终态一律跳过对账」当成修法，
-    /// 那样写就把这条升级路径一起删掉了。
+    /// 최소화 직후 AX 조회가 실패해도 이후 스냅샷에서 최소화가 확인되면 성공으로 정정.
+    /// 종료 상태를 모두 건너뛰어 failure에서 success로 바뀌는 경로를 잃는 회귀 방지.
     func testFailureIsUpgradedToSuccessWhenSnapshotLaterConfirms() {
         var state = IntentFeedbackState()
         let start = Date()
@@ -172,8 +162,6 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         )
     }
 
-    /// 同相位不刷新时间戳：窗口保持在目标状态时，每轮对账都会再次判定成功，但不能把
-    /// `updatedAt` 一轮轮盖成 now，否则条目永不过期、按需计时器永远停不下来。
     func testLateActivationCannotCompleteNewerMinimize() {
         var state = IntentFeedbackState()
         let now = Date()
@@ -235,6 +223,8 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         XCTAssertTrue(state.entriesByWindowID.isEmpty)
     }
 
+    /// 같은 성공 상태를 반복 확인해도 updatedAt 유지.
+    /// 매번 시각을 덮어써 항목과 갱신 타이머가 영구히 남는 회귀 방지.
     func testSuccessIsNotRestampedWhileWindowStaysInTargetState() {
         var state = IntentFeedbackState()
         let start = Date()
@@ -243,7 +233,7 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         let firstSuccessAt = state.entriesByWindowID[windowID]?.updatedAt
         XCTAssertNotNil(firstSuccessAt)
 
-        // 又过了一轮，窗口仍然最小化
+        // 다음 조회에서도 최소화 상태 유지.
         state.reconcile(snapshot: snapshot(status: .minimized), now: start.addingTimeInterval(0.7))
 
         XCTAssertEqual(
@@ -253,17 +243,17 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         )
     }
 
-    /// terminal 态（success / failure）展示 1.5s 后条目被清空 —— 这是计时器能停下来的前提。
+    /// 성공·실패 결과는 1.5초 뒤 제거해 갱신 타이머 종료 허용.
     func testTerminalEntryIsDroppedAfterRetentionSoTheTimerCanStop() {
         var state = IntentFeedbackState()
         let start = Date()
         state.begin(windowID: windowID, action: .minimize, at: start)
 
-        // 兑现：窗口真的最小化了 → success
+        // 실제 최소화 상태를 확인해 성공으로 전환.
         state.reconcile(snapshot: snapshot(status: .minimized), now: start.addingTimeInterval(0.5))
         XCTAssertEqual(state.entriesByWindowID[windowID]?.phase, .success)
 
-        // 1.5s 结果展示到期 → 条目消失，字典变空
+        // 결과 표시 1.5초가 지나면 항목을 제거해 빈 상태로 복귀.
         state.reconcile(snapshot: snapshot(status: .minimized), now: start.addingTimeInterval(2.2))
         XCTAssertTrue(
             state.entriesByWindowID.isEmpty,

@@ -2,13 +2,13 @@ import XCTest
 
 @testable import Taskbar
 
-/// macOS 12 的老登录项路径。真正碰 CoreServices 的 `SharedFileListLoginItems` 在这里用内存列表替掉，
-/// 测的是后端的判断：什么时候算开、重复勾选不重复插、取消要清干净、列表打不开时怎么表现。
+/// macOS 12 로그인 항목의 조회·중복 추가·삭제·실패 조건 검증.
+/// 실제 CoreServices 목록은 수정하지 않고 메모리 목록으로 대체.
 final class LaunchAtLoginServiceTests: XCTestCase {
     private let app = URL(fileURLWithPath: "/Applications/Taskbar.app")
     private let otherApp = URL(fileURLWithPath: "/Applications/Safari.app")
 
-    // MARK: 读状态
+    // MARK: - 로그인 항목 상태 조회
 
     func testUnavailableListReadsUnsupportedAndRefusesToWrite() {
         let list = LoginItemListStub(urls: nil)
@@ -35,7 +35,7 @@ final class LaunchAtLoginServiceTests: XCTestCase {
     }
 
     func testReadTreatsTrailingSlashVariantAsTheSameBundle() {
-        // 列表里存的 URL 带不带结尾斜杠不稳定，不能因此把「已勾选」读成「未勾选」。
+        // 경로 끝의 슬래시 차이로 이미 등록된 로그인 항목을 놓치지 않도록 확인.
         let listed = URL(fileURLWithPath: "/Applications/Taskbar.app/")
         XCTAssertEqual(
             LegacyLoginItemBackend(list: LoginItemListStub(urls: [listed]), bundleURL: app).readState(),
@@ -43,7 +43,7 @@ final class LaunchAtLoginServiceTests: XCTestCase {
         )
     }
 
-    // MARK: 写开关
+    // MARK: - 로그인 항목 등록·해제
 
     func testEnableInsertsOnceAndIsIdempotent() throws {
         let list = LoginItemListStub(urls: [otherApp])
@@ -90,7 +90,7 @@ final class LaunchAtLoginServiceTests: XCTestCase {
         }
     }
 
-    // MARK: URL 匹配
+    // MARK: - 앱 경로 일치 판정
 
     func testMatcherIgnoresTrailingSlashAndNormalizesPath() {
         XCTAssertTrue(
@@ -109,7 +109,7 @@ final class LaunchAtLoginServiceTests: XCTestCase {
 
     func testMatcherRejectsOtherBundlesAndLookalikePrefixes() {
         XCTAssertFalse(LoginItemURLMatcher.matches(app, otherApp))
-        // 前缀相同不算同一个包。
+        // 경로의 접두사만 같은 다른 앱 번들은 제외.
         XCTAssertFalse(
             LoginItemURLMatcher.matches(
                 URL(fileURLWithPath: "/Applications/Taskbar.app"),
@@ -118,7 +118,7 @@ final class LaunchAtLoginServiceTests: XCTestCase {
         )
     }
 
-    // MARK: 服务层只是个后台队列包装
+    // MARK: - 백엔드에 상태 조회·변경 전달
 
     @MainActor
     func testServiceReadsAndWritesThroughTheInjectedBackend() async throws {

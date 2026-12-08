@@ -45,19 +45,22 @@ final class DiagnosticsSession: ObservableObject {
     private var copiedToken: UInt64 = 0
     private var isOpen = true
     private(set) var issueRows: [IssueLogEntry] = []
-    /// Collapsed on every open, like the titles switch: the session dies with the window.
+    /// 창마다 새 세션을 사용하므로 제목 포함 설정과 함께 매번 접힌 상태로 시작.
     @Published var issuesExpanded = false
 
+    /// 진단 세션에 표시할 현재 문제 로그를 최신순 행 목록으로 구성.
     func loadIssues(from log: IssueLog = .shared) {
         issueRows = IssueList.rows(log.entries())
     }
 
+    /// 제목 포함 범위가 바뀌면 이전 보고서와 진행 중 수집 결과 무효화.
     func setIncludesTitles(_ value: Bool) {
         guard value != includesTitles else { return }
         includesTitles = value
         invalidate()
     }
 
+    /// 열린 세션에서 중복 수집을 막고 새 요청의 세대와 제목 포함 범위 확정.
     func begin() -> Request? {
         guard isOpen, !isCollecting else { return nil }
         generation &+= 1
@@ -70,6 +73,7 @@ final class DiagnosticsSession: ObservableObject {
         return Request(generation: generation, includesTitles: includesTitles)
     }
 
+    /// 현재 세대·범위에 대응하는 결과만 받아 닫힌 창이나 이전 요청의 결과 폐기.
     @discardableResult
     func complete(_ request: Request, text: String) -> Bool {
         guard isOpen, isCollecting, request.generation == generation, request.includesTitles == includesTitles else {
@@ -85,6 +89,7 @@ final class DiagnosticsSession: ObservableObject {
         return true
     }
 
+    /// 수집기 완료 시 요청 토큰으로 유효성을 검사한 뒤 결과 반영.
     func collect(using collector: (Bool, @escaping (String) -> Void) -> Void) {
         guard let request = begin() else { return }
         collector(request.includesTitles) { [weak self] text in
@@ -92,7 +97,7 @@ final class DiagnosticsSession: ObservableObject {
         }
     }
 
-    /// Flips the copy button to its confirmation for two seconds; a later copy restarts the clock.
+    /// 복사 완료 표시를 2초 유지하고 다시 복사하면 대기 시간을 새로 시작.
     func markCopied() {
         copiedToken &+= 1
         let token = copiedToken
@@ -104,12 +109,14 @@ final class DiagnosticsSession: ObservableObject {
         }
     }
 
+    /// 창을 닫을 때 제목 포함을 해제하고 수집·복사 표시의 지연 갱신 무효화.
     func close() {
         isOpen = false
         includesTitles = false
         invalidate()
     }
 
+    /// 세대를 바꿔 이전 콜백을 차단하고 보고서와 일시 상태 초기화.
     private func invalidate() {
         generation &+= 1
         copiedToken &+= 1

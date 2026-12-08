@@ -1,15 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// A two-layer "frosted glass" glyph for the status menu's toggle tiles: a solid back shape,
-/// a translucent front shape that frosts whatever of the back it covers, and white details on
-/// the glass. Shapes are authored on a 24×24 grid and drawn as vectors, so 1x and 2x both stay sharp.
+/// 상태 메뉴용 유리 아이콘의 뒤쪽 도형·반투명 앞면·흰색 세부 선 구성.
+/// 24×24 격자의 벡터 경로로 1x·2x 화면의 선명도 유지.
 struct MenuGlassGlyph {
     let back: @Sendable (inout Path) -> Void
     let front: @Sendable (inout Path) -> Void
     let detail: @Sendable (inout Path) -> Void
 
-    /// Not a toggle: the icon in front of the "Single/Multi-Display Mode" title.
+    /// 단일·다중 화면 모드 제목 앞에 표시하는 아이콘.
     static let displays = MenuGlassGlyph(
         back: {
             roundedRect(&$0, 10, 2.5, 12, 9, 2.2)
@@ -20,8 +19,7 @@ struct MenuGlassGlyph {
         detail: { _ in }
     )
 
-    /// The "Single/Multi-Display Mode" submenu: one screen for the single-display modes, two for
-    /// the multi-display ones; the bar is the solid back layer.
+    /// 단일 화면과 마우스를 나타내는 화면 추적 모드 아이콘. 작업 표시줄은 뒤쪽 도형.
     static let followMouse = MenuGlassGlyph(
         back: { roundedRect(&$0, 4, 14, 16, 6, 3) },
         front: { roundedRect(&$0, 2, 2.5, 20, 15, 2.8) },
@@ -46,7 +44,7 @@ struct MenuGlassGlyph {
         }
     )
 
-    /// One bar running under both screens: the same bar everywhere.
+    /// 두 화면 아래 이어진 막대로 동일한 작업 표시줄 표시.
     static let mirroredBars = MenuGlassGlyph(
         back: { roundedRect(&$0, 2.5, 11.5, 19, 7, 3) },
         front: {
@@ -56,7 +54,7 @@ struct MenuGlassGlyph {
         detail: { _ in }
     )
 
-    /// A bar of its own under each screen, of different lengths.
+    /// 화면별로 길이가 다른 막대로 독립된 작업 표시줄 표시.
     static let perDisplayBars = MenuGlassGlyph(
         back: {
             roundedRect(&$0, 2, 11.5, 8, 7, 3)
@@ -93,6 +91,7 @@ struct MenuGlassGlyph {
 private struct GridShape: Shape {
     let build: @Sendable (inout Path) -> Void
 
+    /// 24포인트 기준 경로를 요청한 사각형의 너비와 원점에 맞춰 변환.
     func path(in rect: CGRect) -> Path {
         var path = Path()
         build(&path)
@@ -104,28 +103,25 @@ private struct GridShape: Shape {
     }
 }
 
-/// The tint and dark flag arrive already resolved (see `MenuToggleTile.applyState`): a dynamic
-/// `NSColor` handed to SwiftUI compares equal across appearance changes, so the hosting view
-/// would keep the old colours.
+/// 외형별로 확정한 색상과 다크 모드 상태를 받아 유리 아이콘 표시.
+/// 동적 NSColor는 외형 변경 전후 같다고 비교될 수 있어 호출자가 색상 확정.
 struct MenuGlassIconView: View {
-    /// The owner's pick, fixed on purpose: the glyphs do not follow the system accent colour.
+    /// 시스템 강조색을 따르지 않는 고정 파란색.
     static let blue = NSColor(srgbRed: 32 / 255, green: 73 / 255, blue: 236 / 255, alpha: 1)
-    /// Dark appearance only: the dark menu's backdrop swings from mid grey to near black with
-    /// whatever is behind it, and glass mixed from white and the blue goes a muddy violet on both.
-    /// A light glass of its own keeps the front and back apart instead.
+    /// 회색·검은색 배경에서도 앞면과 뒤쪽 도형을 구분하는 다크 모드 전용 밝은 파란색.
     static let darkGlassBlue = NSColor(srgbRed: 165 / 255, green: 192 / 255, blue: 1, alpha: 1)
 
     let glyph: MenuGlassGlyph
     let size: CGFloat
     let tint: Color
-    /// The front layer's colour in the dark appearance (unused in light).
+    /// 다크 모드에서만 사용하는 앞면 색상.
     let darkGlass: Color
     let isDark: Bool
-    /// On a highlighted menu row: all white, details cut out, so the highlight shows through.
+    /// 강조된 메뉴 행에서 흰색 앞면과 뚫린 세부 선으로 선택 배경 노출.
     var onHighlight = false
 
     var body: some View {
-        // At menu-row size the blur only smears the two layers into one blob.
+        // 작은 다크 모드 아이콘은 흐림을 생략하여 두 레이어의 구분 유지.
         let isSimplified = isDark && size < 20
         let back = GridShape(build: glyph.back)
         let front = GridShape(build: glyph.front)
@@ -136,8 +132,7 @@ struct MenuGlassIconView: View {
             .offset(y: size * 0.015)
             .blur(radius: size * 0.065)
         ZStack {
-            // The back shape stops at the glass: the glass is translucent, so a sharp back drawn
-            // underneath would show its edge through the frost.
+            // 반투명 앞면 아래에 선명한 뒤쪽 테두리가 비치지 않도록 겹친 영역 제거.
             back.fill(tint)
                 .mask(
                     ZStack {
@@ -147,10 +142,7 @@ struct MenuGlassIconView: View {
                     .compositingGroup()
                 )
             ZStack {
-                // Milky glass, then the back shape blurred into it. The blur stays small enough
-                // that the back's outline is still readable: a large one turns it into a shapeless
-                // glow. The magnify-and-shift is the refraction. Dark glass is lighter, or the
-                // blurred shape sinks into it.
+                // 작은 흐림과 확대·이동으로 뒤쪽 윤곽을 유지한 굴절 표현. 다크 모드 앞면은 더 밝게 표시.
                 if onHighlight {
                     front.fill(Color.white.opacity(0.40))
                 } else if isDark {
@@ -175,8 +167,7 @@ struct MenuGlassIconView: View {
 }
 
 extension MenuGlassIconView {
-    /// A bitmap with 1x and 2x representations, so neither screen scales it. `ImageRenderer` is
-    /// macOS 13+; macOS 12 gets `nil` and the caller goes without the icon.
+    /// 화면별 재확대 없이 쓸 1x·2x 비트맵 생성. ImageRenderer가 없는 macOS 12는 nil 반환.
     @MainActor
     func bitmapImage() -> NSImage? {
         guard #available(macOS 13, *) else { return nil }

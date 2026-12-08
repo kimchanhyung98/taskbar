@@ -7,6 +7,7 @@ final class FinderSource {
     private var previousObservationsBySignature: [String: SystemObservation] = [:]
     private var previousHiddenSignatures: Set<String> = []
 
+    /// Finder 창 상태를 직전 표본과 대조. 조회 권한이 없으면 이전 상태를 갱신하지 않음.
     func observe() -> [SystemObservation] {
         guard AXIsProcessTrusted() else { return [] }
         let now = Date()
@@ -38,6 +39,7 @@ final class FinderSource {
             nextObservationsBySignature[signature] = observation
         }
 
+        // 이번에 조사한 Finder PID에서 사라진 창만 소멸 관찰로 기록.
         for (signature, previous) in previousObservationsBySignature
         where nextObservationsBySignature[signature] == nil && scannedPIDs.contains(previous.pid) {
             observations.append(
@@ -63,6 +65,7 @@ final class FinderSource {
         return observations
     }
 
+    /// Finder 창의 역할·제목·크기를 검사하고 직전 숨김 여부로 숨김 해제 전환 판정.
     private func observeWindows(for app: NSRunningApplication, now: Date) -> [SystemObservation] {
         let isAppHidden = app.isHidden
 
@@ -123,6 +126,7 @@ final class FinderSource {
         }
     }
 
+    /// PID·정규화한 제목·반올림 프레임으로 이전 표본의 창 식별.
     private func observationSignature(_ observation: SystemObservation) -> String {
         let title = observation.title?.lowercased() ?? "<untitled>"
         let frame =

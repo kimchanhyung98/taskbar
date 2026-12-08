@@ -16,6 +16,7 @@ struct IdentityFallback {
     let reason: String
 }
 
+/// WindowLab의 앱별 제목 정규화와 앱 단위 대체 ID 규칙. 실제 AppTracker 추적 경로와 구분.
 struct IdentityRuleEngine {
     private let rules: [IdentityRule] = [
         FinderIdentityRule(),
@@ -24,6 +25,7 @@ struct IdentityRuleEngine {
         FeishuIdentityRule(),
     ]
 
+    /// 앱별 규칙의 첫 거부·제목 정규화 결과를 사용하고 해당 없으면 공통 정규화 적용.
     func evaluate(_ observation: SystemObservation) -> IdentityRuleResult {
         for rule in rules {
             let result = rule.apply(to: observation)
@@ -46,6 +48,7 @@ struct IdentityRuleEngine {
     }
 }
 
+/// 제목 없는 Finder 창도 동일한 기본 제목으로 비교하되 창 단위 식별 유지.
 private struct FinderIdentityRule: IdentityRule {
     func apply(to observation: SystemObservation) -> IdentityRuleResult {
         guard observation.bundleIdentifier == "com.apple.finder" else {
@@ -65,6 +68,7 @@ private struct FinderIdentityRule: IdentityRule {
     }
 }
 
+/// Chrome 채널명과 중국어 탭 그룹 접미사를 제외한 제목으로 창 비교.
 private struct ChromiumIdentityRule: IdentityRule {
     private let bundleIDs: Set<String> = [
         "com.google.Chrome",
@@ -119,6 +123,7 @@ private struct ChromiumIdentityRule: IdentityRule {
     }
 }
 
+/// WeChat의 사진·즐겨찾기·모멘트 보조 창을 제외하고 나머지 제목 정규화.
 private struct WeChatIdentityRule: IdentityRule {
     private let bundleID = "com.tencent.xinWeChat"
     private let contentTitles: Set<String> = [
@@ -154,6 +159,7 @@ private struct WeChatIdentityRule: IdentityRule {
     }
 }
 
+/// Feishu의 창 근거가 부족하면 번들 ID 기준 앱 항목으로 묶음.
 private struct FeishuIdentityRule: IdentityRule {
     private let bundleIDs: Set<String> = [
         "com.electron.lark",
@@ -187,6 +193,7 @@ private struct FeishuIdentityRule: IdentityRule {
         )
     }
 
+    /// 제목 부재·기본 앱 제목 또는 AX 프레임 부재 시에만 앱 단위 대체 ID 사용.
     private func shouldFallbackToAppLevel(_ observation: SystemObservation) -> Bool {
         let normalized = normalizedTitle(observation.title)
 

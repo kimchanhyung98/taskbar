@@ -1,19 +1,11 @@
 import Foundation
 
-/// 点击 → 窗口真的动起来，这中间的时间花在哪。默认关闭，`DOCK_CLICK_TRACE=1` 打开。
-///
-/// **为什么要有它**：仓库已经吃过好几次「照代码里的常量推算延迟、然后照着推算拍板」的亏
-/// （`Docs/27`《这个判断有多硬：不太硬》、`Docs/28`）。2026-08-11 这一轮要动最小化恢复的
-/// 句柄捕获，改前改后必须有同一把尺子量。`Docs/22` §12 记着：当年正是给 slps 落地时刻打上
-/// 时间戳，才一眼看清「闪的 case 落在 +400~900ms、干净的 case 在 +220ms 以内」——
-/// 只验证末端状态是看不出来的。
-///
-/// 按 `windowID` 配对，不改任何既有函数签名（执行在另一个线程上，串不了 task-local）。
-/// 同一张卡连点两下会重叠，诊断场景可接受：`end` 按发生顺序成对刷出。
+/// DOCK_CLICK_TRACE=1일 때 작업표시줄 클릭부터 창 동작 완료까지 걸린 시간을 로컬 JSONL로 기록.
+/// 스레드 간 단계는 창 ID로 연결하므로 같은 창의 겹치는 클릭은 가장 최근 시작 시각을 기준으로 집계.
 enum ClickLatencyTrace {
     static let isEnabled = DebugSwitch.clickTrace.isEnabled(in: ProcessInfo.processInfo.environment)
 
-    /// 一次点击的开始。`kind` = 规划出来的动作，`status` = 快照里的窗口状态（分类用）。
+    /// 클릭 당시 계획한 동작과 스냅샷의 창 상태를 기준점으로 기록.
     static func begin(windowID: String, kind: String, status: String, bundleID: String?) {
         guard isEnabled else { return }
         runtime.begin(
@@ -25,7 +17,7 @@ enum ClickLatencyTrace {
         )
     }
 
-    /// 中间里程碑。`detail` 用来记「句柄命中的是哪一档」这类分支信息。
+    /// 핸들 탐색 경로 등 중간 단계와 세부 결과를 현재 창의 측정에 추가.
     static func mark(windowID: String?, _ stage: String, detail: String? = nil) {
         guard isEnabled, let windowID else { return }
         runtime.mark(
@@ -36,6 +28,7 @@ enum ClickLatencyTrace {
         )
     }
 
+    /// 실제 창 동작의 성공 여부와 총 경과 시간으로 측정 종료.
     static func end(windowID: String?, success: Bool) {
         guard isEnabled, let windowID else { return }
         runtime.end(
@@ -47,6 +40,7 @@ enum ClickLatencyTrace {
 
     private static let runtime = Runtime()
 
+    /// 세션 변경과 파일 쓰기를 같은 직렬 큐에서 수행.
     private final class Runtime: @unchecked Sendable {
         private let queue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).click-latency-trace")
         private var sessions: [String: Session] = [:]
@@ -85,7 +79,7 @@ enum ClickLatencyTrace {
             }
         }
 
-        /// 毫秒，相对 `t_tap`。写成扁平 JSON 一行一次点击，直接 `jq` 得出分位数。
+        /// 시작 시각을 기준으로 경과 시간을 밀리초로 환산해 클릭당 한 줄로 직렬화.
         private func line(for session: Session, success: Bool, endedAt: TimeInterval) -> String {
             func ms(_ t: TimeInterval) -> Double { ((t - session.startedAt) * 1000 * 100).rounded() / 100 }
             var fields: [String] = [
@@ -118,6 +112,7 @@ enum ClickLatencyTrace {
             return dir.appendingPathComponent("click-latency.jsonl")
         }()
 
+        /// 첫 기록은 파일을 만들고 이후 기록은 파일 끝에 추가.
         private func append(line: String) {
             guard let fileURL, let data = (line + "\n").data(using: .utf8) else { return }
             if let handle = try? FileHandle(forWritingTo: fileURL) {

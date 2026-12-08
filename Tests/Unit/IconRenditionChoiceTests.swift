@@ -1,10 +1,10 @@
 import XCTest
 
-/// Which stored rendition feeds a chip's exact-pixel bitmap, and the stand-in used mid-drag.
+/// 아이콘의 목표 픽셀 크기에 맞는 원본과 드래그 중 대체 비트맵 선택 검증.
 final class IconRenditionChoiceTests: XCTestCase {
     private typealias Rendition = IconRenditionChoice.Rendition
 
-    /// The system app-icon set after `AppIconResolver` drops the plated small @1x renditions.
+    /// AppIconResolver가 장식 배경이 포함된 작은 @1x 원본을 제외한 시스템 아이콘 목록.
     private let appIcon: [Rendition] = [
         .init(points: 16, pixels: 32), .init(points: 18, pixels: 36), .init(points: 24, pixels: 48),
         .init(points: 32, pixels: 64),
@@ -30,22 +30,21 @@ final class IconRenditionChoiceTests: XCTestCase {
     }
 
     func testRetinaTallestBarStillCoversInPixels() {
-        // 88.89pt → 178px: 128pt@2x (256px) covers; 128pt@1x would be an upscale.
+        // 88.89pt는 178px 필요. 확대가 필요한 128px 대신 128pt@2x의 256px 원본 선택.
         XCTAssertEqual(chosen(points: 40 * 120 / 54, scale: 2), Rendition(points: 128, pixels: 256))
     }
 
     func testOneXDisplayUsesThe128ptArtworkAt1xNotTheSmallArtworkAt2x() {
-        // The 发糊 case: 53px used to come from the 64px 32pt@2x rendition.
+        // 53px 아이콘에 작은 32pt@2x 원본을 사용해 흐려지는 회귀 방지.
         XCTAssertEqual(chosen(points: 40 * 71 / 54, scale: 1), Rendition(points: 128, pixels: 128))
         XCTAssertEqual(chosen(points: 40 * 110 / 54, scale: 1), Rendition(points: 128, pixels: 128))
     }
 
     func testSmallTargetTakesTheSmallestCoveringArtworkEvenAtAnotherScale() {
-        // Drawer capsule preview: the small @1x renditions are gone (plated), so the 18pt artwork
-        // comes from its @2x rendition on a 1x display too.
+        // 작은 @1x 원본이 제외됐으므로 1x 화면의 18pt 아이콘에도 @2x 원본 사용.
         XCTAssertEqual(chosen(points: 18, scale: 1), Rendition(points: 18, pixels: 36))
         XCTAssertEqual(chosen(points: 18, scale: 2), Rendition(points: 18, pixels: 36))
-        // 24pt on 1x: the 24pt@2x rendition, not the 32pt one.
+        // 1x 화면의 24pt 아이콘은 32pt보다 작은 24pt@2x 원본 선택.
         XCTAssertEqual(chosen(points: 24, scale: 1), Rendition(points: 24, pixels: 48))
     }
 

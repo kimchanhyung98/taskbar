@@ -2,11 +2,13 @@ import AppKit
 import CoreGraphics
 import Foundation
 
+/// WindowLab에서 화면에 보이는 CG 창을 관측 이벤트로 변환. 실제 앱의 전체 창 추적과 구분.
 struct CoreGraphicsSource {
     private var previousWindowsByID: [UInt32: CGWindowSnapshot] = [:]
     private var executablePathByPID: [pid_t: String?] = [:]
     private let eligibilityPolicy = DockWindowEligibilityPolicy()
 
+    /// 이전 목록과 비교해 등장·제목 변경·사라짐 이벤트 생성. 같은 창 번호의 상태는 다음 조회까지 보관.
     mutating func observe(inventoryDegradedPIDs: Set<pid_t> = []) -> [SystemObservation] {
         let now = Date()
         let currentWindows = currentSnapshots()
@@ -75,6 +77,7 @@ struct CoreGraphicsSource {
         }
     }
 
+    /// 화면에 표시된 일반 계층 창 중 공통 적격 정책을 통과한 창만 수집.
     private mutating func currentSnapshots() -> [CGWindowSnapshot] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let rawList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
@@ -123,6 +126,7 @@ struct CoreGraphicsSource {
         }
     }
 
+    /// 프로세스별 실행 경로 조회 결과를 캐시하여 반복 AppKit 조회 축소.
     private mutating func executablePath(for pid: pid_t, app: NSRunningApplication?) -> String? {
         if let cached = executablePathByPID[pid] {
             return cached

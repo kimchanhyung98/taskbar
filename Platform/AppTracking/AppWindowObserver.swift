@@ -11,13 +11,12 @@ struct AXElementKey: Hashable {
 final class AppWindowObserver {
     let pid: pid_t
     private var observer: AXObserver?
-    /// Per-window subscriptions, keyed by cgWindowID **and element** (`WindowSubscriptionLedger`).
+    /// cgWindowID와 AX 요소를 함께 식별하는 창별 알림 구독 기록.
     private var subscriptions = WindowSubscriptionLedger<AXElementKey>(instanceIDs: AppWindowObserver.instanceIDs)
     private static let instanceIDs = WindowSubscriptionInstanceIDs()
     private let clock: () -> TimeInterval
 
-    /// AXObserverCreate 可能失败（观察器根本没建起来）。周期对账的跳读门控用它判断
-    /// 该 pid 有没有事件覆盖——没有覆盖的 pid 永不跳读。
+    /// AXObserver 생성 성공 여부. 관측기가 없는 PID는 주기 조회를 생략하지 않음.
     var isActive: Bool { observer != nil }
 
     var onWindowCreated: ((pid_t) -> Void)?
@@ -26,8 +25,8 @@ final class AppWindowObserver {
     var onWindowDeminiaturized: ((pid_t, CGWindowID) -> Void)?
     var onFocusedWindowChanged: ((pid_t) -> Void)?
     var onTitleChanged: ((pid_t, CGWindowID) -> Void)?
-    /// Diagnostics only: a destroy notification matched a subscription (`removedInstanceID` nil when
-    /// it was a replaced element whose newer registration was kept).
+    /// 파괴 알림에 대응한 구독의 진단 콜백.
+    /// 교체 전 요소의 알림으로 최신 구독을 유지했으면 removedInstanceID는 nil.
     var onSubscriptionDestroyNotified: ((pid_t, CGWindowID, UInt64?) -> Void)?
 
     enum Registration {
@@ -36,7 +35,7 @@ final class AppWindowObserver {
         case retryDue(WindowSubscriptionRetryCandidate<AXElementKey>)
     }
 
-    /// Wall-clock budget for one retry attempt, checked before every call after the first.
+    /// 재시도 한 번의 실제 시간 예산. 첫 호출 이후 각 AX 호출 전에 확인.
     static let retryTimeLimit: TimeInterval = 0.05
 
     private static let dropsDestroyNotifications = DebugSwitch.simulateNoDestroy.isEnabled()
@@ -50,6 +49,7 @@ final class AppWindowObserver {
         MainActor.assumeIsolated { stop() }
     }
 
+    /// 접근성 권한이 있을 때 앱별 AX 관측기를 만들고 메인 run loop에 등록.
     func start() {
         guard observer == nil, AXIsProcessTrusted() else { return }
 
@@ -67,6 +67,7 @@ final class AppWindowObserver {
         observer = obs
     }
 
+    /// run loop 관측을 해제하고 창별 구독 기록 정리.
     func stop() {
         if let obs = observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
@@ -75,13 +76,8 @@ final class AppWindowObserver {
         subscriptions.removeAll()
     }
 
-    /// Subscribes `element` for `cgWindowID`, or renews the subscription when the window now answers
-    /// with a different element. Called from **every** path that places a seat with an AX element in
-    /// hand, including a seat that simply continues — that continuation call is what keeps the
-    /// destroy subscription alive after an order-out/order-in blink.
-    ///
-    /// Initial and renewal attempts run now (same timing as the old new-seat registration); a due
-    /// retry is only returned as a candidate, never run here (`performRetry`).
+    /// 창의 AX 요소가 바뀌면 구독 갱신. 유지되는 좌석도 매번 호출하여 숨김·재표시 후 알림 복구.
+    /// 초기·갱신은 즉시 실행하고 재시도는 performRetry에서 실행할 후보만 반환.
     func registerWindow(_ element: AXUIElement, cgWindowID: CGWindowID) -> Registration {
         guard let obs = observer else { return .none }
         let key = AXElementKey(e: element)
@@ -103,6 +99,7 @@ final class AppWindowObserver {
         return .attempted(perform(obs, key: key, cgWindowID: cgWindowID, kind: kind, timeLimit: nil))
     }
 
+    /// 후보의 PID·요소·재시도 기한이 현재 구독과 일치하는지 확인.
     func isRetryValid(_ candidate: WindowSubscriptionRetryCandidate<AXElementKey>) -> Bool {
         guard observer != nil, candidate.pid == pid else { return false }
         return subscriptions.attemptKind(
@@ -112,6 +109,7 @@ final class AppWindowObserver {
         ) == .retry
     }
 
+    /// 유효한 구독 재시도를 한 번 실행하고 시간 예산 적용.
     func performRetry(_ candidate: WindowSubscriptionRetryCandidate<AXElementKey>) -> WindowSubscriptionAttemptReport? {
         guard let obs = observer, isRetryValid(candidate) else { return nil }
         return perform(
@@ -127,17 +125,17 @@ final class AppWindowObserver {
         subscriptions.isCovered(cgWindowID: cgWindowID)
     }
 
-    /// The element this window is subscribed with and its instance, for the absence probe
-    /// (`AbsentSeatReleaseDecision`). Nil when the window was never registered.
+    /// 누락 확인에 사용하는 현재 구독 요소와 구독 인스턴스. 구독 이력이 없으면 nil.
     func subscribedElement(cgWindowID: CGWindowID) -> (element: AXUIElement, instanceID: UInt64)? {
         subscriptions.record(for: cgWindowID).map { ($0.element.e, $0.instanceID) }
     }
 
-    /// Drops subscriptions whose window is in none of `keep`; returns them for diagnostics.
+    /// 유지 대상 밖의 창 구독을 제거하고 진단용 식별자 반환.
     func retainSubscriptions(keep: Set<CGWindowID>) -> [(cgWindowID: CGWindowID, instanceID: UInt64)] {
         subscriptions.retain(keep: keep)
     }
 
+    /// 알림별 구독을 시도하고 요소 소멸·시간 초과 시 남은 요청 중단.
     private func perform(
         _ obs: AXObserver,
         key: AXElementKey,
@@ -195,6 +193,7 @@ final class AppWindowObserver {
         )
     }
 
+    /// AX 알림을 창 ID에 연결하여 좌석 추적 콜백으로 전달.
     fileprivate func handleNotification(element: AXUIElement, notification: CFString) {
         let notifStr = notification as String
         if notifStr == (kAXWindowCreatedNotification as String) {
@@ -203,15 +202,13 @@ final class AppWindowObserver {
             onFocusedWindowChanged?(pid)
         } else if notifStr == (kAXUIElementDestroyedNotification as String) {
             if Self.dropsDestroyNotifications { return }
-            // A destroyed element can no longer resolve its window id (`_AXUIElementGetWindow`
-            // fails), so the subscription ledger is the lookup.
+            // 파괴된 요소는 창 ID 조회가 실패하므로 구독 기록에서 ID 확인.
             if let hit = subscriptions.noteDestroyed(element: AXElementKey(e: element)) {
                 onSubscriptionDestroyNotified?(pid, hit.cgWindowID, hit.removedInstanceID)
                 onWindowDestroyed?(pid, hit.cgWindowID)
             }
         } else if notifStr == (kAXWindowMiniaturizedNotification as String) {
-            // Ledger fallback: a dropped minimize would leave `seat.isMinimized` false, and the
-            // absence fallback relies on that flag for subscribed windows.
+            // 최소화 알림을 놓치면 누락 확인이 창을 오판할 수 있어 구독 기록에서도 ID 확인.
             if let cgID = AXWindowReader.cgWindowID(for: element)
                 ?? subscriptions.cgWindowID(forElement: AXElementKey(e: element))
             {
@@ -233,7 +230,7 @@ final class AppWindowObserver {
     }
 }
 
-/// Outcome of one subscription attempt, for diagnostics.
+/// 창 알림 구독 시도 한 번의 진단 결과.
 struct WindowSubscriptionAttemptReport {
     let pid: pid_t
     let cgWindowID: CGWindowID

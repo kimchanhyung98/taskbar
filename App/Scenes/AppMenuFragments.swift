@@ -1,15 +1,11 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Native right-click menu infrastructure
-//
-// The chips use a hand-built AppKit `NSMenu` instead of SwiftUI's `.contextMenu`,
-// so the「退出 App」/「强制退出」pair can use AppKit's native *alternate item*
-// (`isAlternate` + Option modifier): with the menu already open, holding Option
-// swaps the visible item live — exactly like the system Dock. SwiftUI's
-// `.contextMenu` is a static snapshot once open and cannot do this.
+// MARK: - AppKit 우클릭 메뉴
+// 열린 메뉴에서 Option 키로 종료·강제 종료를 전환하도록 NSMenu의 대체 항목 사용.
+// SwiftUI contextMenu는 열린 뒤 항목이 고정되므로 이 전환을 지원하지 않음.
 
-/// An `NSMenuItem` that runs a closure when picked (AppKit needs target/action).
+/// AppKit의 target/action을 선택 시 실행할 클로저에 연결.
 final class ClosureMenuItem: NSMenuItem {
     private let handler: () -> Void
     init(_ title: String, handler: @escaping () -> Void) {
@@ -21,25 +17,19 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func invoke() { handler() }
 }
 
-/// A transparent overlay NSView that provides a native menu on right-click /
-/// control-click, while passing every other click through to the SwiftUI chip
-/// beneath it (so tap-to-activate and drag-reorder are unaffected).
+/// 보조 클릭·Control 클릭만 메뉴로 처리하고 나머지 입력은 아래 SwiftUI 칩으로 전달.
 final class MenuHostNSView: NSView {
     var builder: (() -> NSMenu)?
-    /// 由外部自己负责弹出的通道（任务条 / 胶囊右键走这条）。设了它就不再走 `builder`：
-    /// Taskbar菜单是 `StatusMenuController` 持有的**同一个** `NSMenu` 实例（里面的滑块是有状态的
-    /// 自绘 NSView，不能克隆），弹出时机也归它管，所以不把菜单对象漏出来。
+    /// 기존 NSMenu 인스턴스를 소유 컨트롤러에서 열기 위한 처리기.
     var popUpHandler: ((NSEvent, NSView) -> Void)?
-    /// 命中过滤（屏幕坐标）。任务条底板用它把响应范围收窄到"两端空白 + 分割线"，
-    /// 别的调用点不设，行为与从前完全一致。
+    /// 화면 좌표로 메뉴 대상 영역을 판별.
     var shouldClaim: ((CGPoint) -> Bool)?
 
     func containsWindowPoint(_ point: CGPoint, in window: NSWindow) -> Bool {
         self.window === window && isMousePoint(convert(point, from: nil), in: bounds)
     }
 
-    // Only claim right-click / control-click; return nil otherwise so the click
-    // falls through to the SwiftUI content below this overlay.
+    /// 메뉴 입력만 점유하여 기본 클릭과 드래그 재정렬 보존.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard super.hitTest(point) != nil, let e = NSApp.currentEvent else { return nil }
         if let shouldClaim {
@@ -62,6 +52,7 @@ final class MenuHostNSView: NSView {
         if event.modifierFlags.contains(.control) { popUp(event) } else { super.mouseDown(with: event) }
     }
 
+    /// 기존 메뉴 처리기를 우선 사용하고, 없으면 최신 상태로 메뉴 구성.
     private func popUp(_ event: NSEvent) {
         if let popUpHandler {
             popUpHandler(event, self)
@@ -101,7 +92,7 @@ struct NativeMenuHost: NSViewRepresentable {
         return v
     }
     func updateNSView(_ v: MenuHostNSView, context: Context) {
-        // keep the closures capturing current SwiftUI state
+        // 갱신된 SwiftUI 상태를 캡처하도록 클로저 교체.
         v.builder = builder
         v.popUpHandler = popUpHandler
         v.shouldClaim = shouldClaim
@@ -109,18 +100,17 @@ struct NativeMenuHost: NSViewRepresentable {
 }
 
 extension View {
-    /// Attach a native AppKit right-click menu, rebuilt fresh on each open.
+    /// 열 때마다 새로 구성하는 AppKit 보조 클릭 메뉴 연결.
     func nativeContextMenu(_ builder: @escaping () -> NSMenu) -> some View {
         overlay(NativeMenuHost(builder: builder))
     }
 }
 
-// MARK: - Shared menu fragments
+// MARK: - 공통 메뉴 항목
 
 enum AppMenuBuilder {
 
-    /// Render one membership descriptor as a native AppKit menu item. AppKit owns
-    /// the checkmark; SwiftUI/store state is captured when the menu is rebuilt.
+    /// 메뉴를 구성할 때 고정 상태를 읽고 AppKit 체크 표시로 변환.
     static func membershipItem(_ descriptor: LauncherMembershipItem) -> NSMenuItem {
         let item = ClosureMenuItem(descriptor.label, handler: descriptor.action)
         if let isChecked = descriptor.isChecked {
@@ -166,9 +156,7 @@ enum AppMenuBuilder {
         menu.addItem(force)
     }
 
-    /// Dock 式窗口列表（仅应用级图标；具体窗口卡不列）：✓ = 前台窗，◇ = 已最小化，
-    /// 点击 = activate（最小化则还原）。条目来自纯 `WindowListMenuPlan`（只读快照，
-    /// 菜单路径上不做任何 AX）。空列表什么都不加。
+    /// 스냅샷에서 앱의 창 목록을 구성해 메뉴를 여는 동안 AX 조회를 피함.
     static func appendWindowList(
         to menu: NSMenu,
         entries: [WindowMenuEntry],
@@ -183,8 +171,7 @@ enum AppMenuBuilder {
             case .front:
                 item.state = .on
             case .minimized:
-                // ◇：原生 Dock 的最小化标记。SF Symbol「diamond」macOS 12 就有；
-                // 万一取不到（理论防御）退回文字前缀，别让标记静默消失。
+                // 상태 이미지가 없을 때에도 최소화 표시는 유지.
                 if let diamond = NSImage(
                     systemSymbolName: "diamond",
                     accessibilityDescription: String(localized: "Minimized")
@@ -200,7 +187,7 @@ enum AppMenuBuilder {
         menu.addItem(.separator())
     }
 
-    /// Finder-only shortcuts at the top of the Finder chip menu, plus a separator.
+    /// Finder 메뉴에 폴더 이동·서버 연결 단축 동작과 구분선 추가.
     static func appendFinderItems(to menu: NSMenu) {
         menu.addItem(ClosureMenuItem(String(localized: "Go to Folder…")) { triggerFinderShortcut(goToFolder: true) })
         menu.addItem(
@@ -225,10 +212,11 @@ enum AppMenuBuilder {
         )
     }
 
-    // Key codes from HIToolbox/Events.h — defined locally to avoid a Carbon dependency
+    // Carbon 의존성 없이 사용할 HIToolbox/Events.h의 키 코드.
     private static let keyG: CGKeyCode = 0x05  // kVK_ANSI_G
     private static let keyK: CGKeyCode = 0x28  // kVK_ANSI_K
 
+    /// Finder 활성화 후 해당 프로세스에 단축키 전달.
     private static func triggerFinderShortcut(goToFolder: Bool) {
         guard
             let finder =

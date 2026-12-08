@@ -3,7 +3,7 @@ import XCTest
 @testable import Taskbar
 
 final class ProcessEnvironmentScrubTests: XCTestCase {
-    /// 实测 owner 机器上微信进程带着的那套变量（终端 + Claude Code），都得清。
+    /// 터미널과 에이전트에서 상속된 환경 변수 제거 검증.
     func testTerminalAndAgentVariablesAreUnset() {
         let env = [
             "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "SHELL": "/bin/zsh",
@@ -16,7 +16,7 @@ final class ProcessEnvironmentScrubTests: XCTestCase {
         )
     }
 
-    /// 自家开关、系统给的、路径类一律不碰。
+    /// 앱 자체 스위치와 시스템·경로 변수 보존 검증.
     func testOwnSwitchesAndSystemVariablesSurvive() {
         let env = [
             "DOCK_LAUNCH_TRACE": "1", "DOCK_INVENTORY_LOG": "1",
@@ -26,12 +26,12 @@ final class ProcessEnvironmentScrubTests: XCTestCase {
         XCTAssertTrue(ProcessEnvironmentScrub.keysToUnset(in: env).isEmpty)
     }
 
-    /// 从 Launchpad / 登录项启动的正常环境：什么都不清，零影响。
+    /// Launchpad·로그인 항목의 정상 환경은 변경하지 않음.
     func testCleanEnvironmentIsNoOp() {
         XCTAssertTrue(ProcessEnvironmentScrub.keysToUnset(in: [:]).isEmpty)
     }
 
-    /// 真的调 `unsetenv`：设一个假的 CLAUDE_ 变量进来再 apply，进程环境里它得没了。
+    /// 시험용 CLAUDE_ 키에 실제 unsetenv가 적용되는지 검증.
     func testApplyUnsetsFromProcessEnvironment() {
         let previous = ProcessInfo.processInfo.environment["CLAUDE_SCRUB_PROBE"]
         defer {

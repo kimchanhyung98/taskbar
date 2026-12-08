@@ -1,18 +1,11 @@
 import AppKit
 
-/// Renders an icon at exactly the pixel size a chip draws it, so the layer shows it 1:1.
-///
-/// Handing SwiftUI the multi-representation `NSImage` lets it pick a rendition by pixel count and
-/// have CoreAnimation scale it bilinearly: on a 1x display a 53px slot gets the 64px 32pt@2x
-/// artwork downsampled 1.2× (soft — the 发糊 reports), and an image built from one `CGImage`
-/// is minified from its full size in one bilinear step (aliased — the Trash 锯齿). Rendering
-/// here picks the rendition the way IconServices does (`IconRenditionChoice`) and downsamples
-/// with CoreGraphics' high-quality filter into an sRGB 8-bit bitmap (the icon sources are
-/// extended-sRGB float; an 8-bit context in that space cannot be created, and vImage with no
-/// colour space shifts the colours).
+/// 칩의 실제 픽셀 크기로 아이콘을 렌더링하여 레이어와 1:1 대응.
+/// 1x 화면의 53px 슬롯에 64px 표현을 자동 축소할 때 생기는 흐림과 계단 현상 방지.
+/// IconServices 기준으로 표현을 선택하고 고품질 필터로 sRGB 8비트 비트맵 생성.
+/// 원본 extended-sRGB는 8비트 컨텍스트를 지원하지 않으며 색 공간 생략 시 색상 변화 가능.
 enum IconBitmapRenderer {
-    /// `appearance` selects the rendition family (the Trash is always the light one); `nil`
-    /// draws in the current appearance.
+    /// 지정한 외형의 표현을 선택하며 nil이면 현재 외형으로 렌더링.
     static func render(_ source: NSImage, points: CGFloat, displayScale: CGFloat, appearance: NSAppearance?) -> NSImage?
     {
         let reps = source.representations
@@ -24,7 +17,7 @@ enum IconBitmapRenderer {
         let rep = reps[index]
         let pixels = IconRenditionChoice.pixels(points: points, displayScale: displayScale)
         var proposed = CGRect(origin: .zero, size: rep.size)
-        // The ctm hint makes an IconServices rep hand back its own bitmap instead of a 1x rasterization.
+        // ctm 힌트로 1x 재래스터화 없이 IconServices 표현의 원본 비트맵 요청.
         let hints: [NSImageRep.HintKey: Any] = [.ctm: AffineTransform(scale: renditions[index].scale)]
         var sourceImage: CGImage?
         let draw = { sourceImage = rep.cgImage(forProposedRect: &proposed, context: nil, hints: hints) }
@@ -50,8 +43,7 @@ enum IconBitmapRenderer {
         context.interpolationQuality = .high
         context.draw(sourceImage, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
         guard let bitmap = context.makeImage() else { return nil }
-        // Point size = pixels / scale, not `points`: the layer rounds its bounds to the pixel grid
-        // the same way, which is what keeps the mapping 1:1.
+        // 레이어와 같은 픽셀 격자에 맞추도록 반올림된 픽셀 수를 배율로 나눈 포인트 크기 사용.
         let pointSize = NSSize(width: CGFloat(pixels) / displayScale, height: CGFloat(pixels) / displayScale)
         let image = NSImage(size: pointSize)
         let bitmapRep = NSBitmapImageRep(cgImage: bitmap)
@@ -61,9 +53,8 @@ enum IconBitmapRenderer {
     }
 }
 
-/// Rendered bitmaps per icon and pixel size. A plain dictionary, never `NSCache` (same reason as
-/// `AppIconResolver`: `NSCache` evicts constantly and a render costs 1–5ms on every body pass).
-/// Main-thread only (SwiftUI body / bitmap snapshot).
+/// 아이콘·픽셀 크기별 렌더링 결과를 메인 액터에서 보관.
+/// NSCache의 잦은 퇴출로 body 평가마다 1~5ms 렌더링이 반복되지 않도록 사전 사용.
 @MainActor
 final class IconBitmapCache {
     private struct Key: Hashable {
@@ -73,9 +64,10 @@ final class IconBitmapCache {
     }
 
     private var bitmaps: [Key: NSImage] = [:]
-    /// Rendered pixel sizes per icon, for the stand-in lookup while rendering is paused.
+    /// 렌더링 중지 시 대체 크기를 찾기 위한 아이콘별 완료 픽셀 크기.
     private var renderedSizes: [String: [Int]] = [:]
 
+    /// 아이콘 갱신 시 모든 크기·외형의 비트맵과 대체 크기 목록 제거.
     func removeAll(name: String) {
         let keys = bitmaps.keys.filter { $0.name == name }
         for key in keys {
@@ -84,9 +76,8 @@ final class IconBitmapCache {
         }
     }
 
-    /// `allowsRendering == false` (a height drag in progress, where every tick is a new size)
-    /// returns the nearest size already rendered and lets the layer scale it; the first request
-    /// for an icon still renders, so nothing is ever drawn from the unrendered source.
+    /// 렌더링 중지 시 가장 가까운 캐시 크기를 반환하여 연속 크기 변경 비용 제한.
+    /// 캐시가 없는 첫 요청은 렌더링하고, 렌더링 실패 시에만 원본 이미지 반환.
     func image(
         name: String,
         points: CGFloat,
@@ -117,7 +108,7 @@ final class IconBitmapCache {
         else {
             return original
         }
-        if bitmaps.count >= 256 {  // growth guard only; a session sees a few sizes per icon
+        if bitmaps.count >= 256 {  // 세션 중 크기 변형 누적으로 캐시가 계속 커지는 상황 제한.
             bitmaps.removeAll()
             renderedSizes.removeAll()
         }

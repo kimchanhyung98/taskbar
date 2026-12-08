@@ -27,13 +27,8 @@ private final class MainQueueScreenRectDeliveryScheduler: ScreenRectDeliverySche
 
 extension DispatchWorkItem: ScreenRectDeliveryTask {}
 
-/// Reads a SwiftUI host's frame in AppKit screen coordinates. Delivery is asynchronous because
-/// writing SwiftUI state synchronously from `layout()` is undefined.
-///
-/// **只有一种投递方式：每个不同的矩形都按顺序送达，重复的丢掉。** 曾经还有一档 50ms 尾去抖，
-/// 专给悬停气泡用——那时每张卡各自量自己的锚点，悬停时卡片矩形逐帧变，不去抖会把 chip
-/// 反复重算。2026-08-18 悬停改成整条一块跟踪区之后，锚点由条上的命中帧直接算出来，
-/// 卡片不再自己量，那一档就没有任何调用点了，连同它的 `pendingRect` / 去抖分支一起删掉。
+/// SwiftUI 호스트의 프레임을 AppKit 화면 좌표로 읽어 변경된 값만 순서대로 전달.
+/// layout 중 SwiftUI 상태를 동기로 변경하지 않도록 메인 큐에서 비동기 전달.
 struct ScreenRectReader: NSViewRepresentable {
     var scheduler: ScreenRectDeliveryScheduling = MainQueueScreenRectDeliveryScheduler.shared
     let onChange: (CGRect) -> Void
@@ -48,6 +43,7 @@ struct ScreenRectReader: NSViewRepresentable {
         view.report()
     }
 
+    /// 해체된 뷰의 지연 좌표가 새 UI 상태를 덮어쓰지 않도록 예약 취소.
     static func dismantleNSView(_ nsView: NSView, coordinator: ()) {
         (nsView as? TrackingView)?.cancelPendingDelivery()
     }
@@ -59,7 +55,7 @@ struct ScreenRectReader: NSViewRepresentable {
         private var lastReported: CGRect?
         private var pendingTasks: [UUID: ScreenRectDeliveryTask] = [:]
         private var deliveryGeneration: UInt64 = 0
-        /// 宿主窗口移动 / 换屏的观察者，见 `observeWindowMovement`。
+        /// 현재 호스트 창의 이동·화면 변경 관찰자.
         private var windowObservers: [NSObjectProtocol] = []
 
         init(
@@ -82,6 +78,7 @@ struct ScreenRectReader: NSViewRepresentable {
             self.onChange = onChange
         }
 
+        /// 창 변경 시 관찰 대상을 교체하고 창에서 빠진 뷰의 지연 전달 취소.
         override func viewDidMoveToWindow() {
             observeWindowMovement()
             guard window != nil else {
@@ -91,15 +88,8 @@ struct ScreenRectReader: NSViewRepresentable {
             report()
         }
 
-        /// **窗口移动了也要重新上报。**
-        ///
-        /// `layout()` 只在**视图树**的布局发生变化时触发；把整个面板搬到另一块屏（悬停切屏）
-        /// 或上下移动（边缘自动隐藏的收起 / 唤出）都不改变视图树，于是这里一次都不响，
-        /// 每张卡缓存的屏幕矩形就停在旧位置上。实际后果：owner 2026-08-17 报「在一块屏上划过
-        /// 图标，气泡有时弹到另一块没有任务条的屏上」——锚点还是换屏前那块屏的坐标。
-        ///
-        /// 观察者绑在**自己的宿主窗口**上（`object: window`），跟着 `viewDidMoveToWindow`
-        /// 装拆，和既有的「detach 时取消所有排队投递」是同一套生命周期。
+        /// 레이아웃이 유지되는 패널 이동·화면 전환에서도 화면 좌표 갱신.
+        /// 관찰자는 현재 호스트 창에만 연결하고 창 이탈 시 해제.
         private func observeWindowMovement() {
             windowObservers.forEach(NotificationCenter.default.removeObserver)
             windowObservers = []
@@ -119,22 +109,26 @@ struct ScreenRectReader: NSViewRepresentable {
             report()
         }
 
+        /// 창에 연결된 동안 현재 뷰 영역을 화면 좌표로 변환.
         func report() {
             guard let window else { return }
             enqueue(window.convertToScreen(convert(bounds, to: nil)))
         }
 
+        /// 연속 중복을 제외하고 서로 다른 좌표를 전달 순서대로 예약.
         func enqueue(_ rect: CGRect) {
             guard rect != lastQueuedImmediateRect else { return }
             lastQueuedImmediateRect = rect
             schedule(after: 0) { [weak self] in self?.deliverIfChanged(rect) }
         }
 
+        /// 이전 세대의 작업을 무효화하고 재연결 시 같은 좌표의 예약 허용.
         func cancelPendingDelivery() {
             cancelScheduledTasks(incrementGeneration: true)
             lastQueuedImmediateRect = nil
         }
 
+        /// 취소를 무시하고 실행된 작업도 세대 비교로 차단.
         private func schedule(after delay: TimeInterval, action: @escaping () -> Void) {
             let id = UUID()
             let generation = deliveryGeneration
@@ -153,6 +147,7 @@ struct ScreenRectReader: NSViewRepresentable {
             if incrementGeneration { deliveryGeneration &+= 1 }
         }
 
+        /// 마지막으로 전달한 값과 다를 때만 SwiftUI 상태 갱신 요청.
         private func deliverIfChanged(_ rect: CGRect) {
             guard rect != lastReported else { return }
             lastReported = rect

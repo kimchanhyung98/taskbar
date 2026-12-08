@@ -8,6 +8,7 @@ enum TaskbarPerDisplaySeed {
         case inert
     }
 
+    /// 사용자가 배치를 선택하기 전에 두 화면의 UUID를 확인한 새 설치에만 화면별 표시 적용.
     static func evaluate(
         isSeedPending: Bool,
         hasStoredPlacementChoice: Bool,

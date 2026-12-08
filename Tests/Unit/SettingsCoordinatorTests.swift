@@ -296,7 +296,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertFalse(AppSettingsStore(defaults: defaults).recordsAppUsage)
         XCTAssertTrue(RecentAppStore(defaults: defaults).bundleIDs.isEmpty)
     }
-
+    /// 실제 제목 뷰와 슬롯 계산을 연결해 설정 변경 직후의 배치 폭 측정.
     private struct WidthProbe: View {
         @ObservedObject var store: AppSettingsStore
         var body: some View {
@@ -555,8 +555,6 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(diagnostics.events, [.nativeDockApplyFailed])
     }
 
-    /// 只勾了最小化那两条时：一次系统状态都不该读，镜像一个字不该动。
-    /// 读了就意味着「写完 autohide 之后它变成什么」，可这一轮根本没碰 autohide。
     func testMinimizeOnlyRecommendationsSkipReadbackAndLeaveMirrorAlone() async {
         let store = makeStore(nativeDelay: 0.3)
         let native = NativeDockServiceStub(states: [
@@ -580,7 +578,6 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.3)
     }
 
-    /// 三条全勾：最小化两项一起写，autohide 那一半仍走四象限回读。
     func testFullRecommendationsWriteEverythingAndStillResolveMirror() async {
         let store = makeStore(nativeDelay: AppSettingsStore.neverHideDelay)
         let native = NativeDockServiceStub(states: [
@@ -940,11 +937,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.9)
     }
 
-    /// 两套界面共用同一个更新器：菜单和设置窗口各点一次「检查更新」，
-    /// 到的是同一个对象，不会各发各的。
-    ///
-    /// 「正在检查时不能再点」这条守卫现在归 Sparkle（`canCheckForUpdates`），
-    /// 不再由本对象维护，所以这里只验注入与透传。
+    /// 메뉴와 설정 창의 업데이트 확인이 주입한 같은 업데이트 객체로 전달되는지 검증.
     func testUpdateCheckGoesThroughTheSingleSharedUpdater() {
         let updates = UpdateControlStub()
         let coordinator = makeCoordinator(updates: updates)
@@ -961,8 +954,6 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isUpdaterAvailable)
     }
 
-    /// 「自动检查更新」的真值必须落在更新器上，**不许在本地存镜像**——
-    /// 两份状态一定会漂，而且 Sparkle 自己也会写这个偏好。
     func testAutomaticUpdateTogglePassesStraightThroughToTheUpdater() {
         let updates = UpdateControlStub()
         let coordinator = makeCoordinator(updates: updates)
@@ -975,8 +966,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.automaticallyChecksForUpdates)
     }
 
-    /// The toggle is a pass-through to the updater, so the coordinator has to announce the
-    /// change itself — otherwise the checkbox stays checked while automatic checks are off.
+    /// 업데이터에 전달한 토글 변경도 설정 창에 알림. 실제 값과 체크박스 표시의 불일치 방지.
     func testAutomaticUpdateToggleAnnouncesTheChangeToTheSettingsWindow() {
         let coordinator = makeCoordinator(updates: UpdateControlStub())
         var announcements = 0
@@ -987,8 +977,6 @@ final class SettingsCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(announcements, 1)
     }
-
-    // MARK: 显隐快捷键
 
     func testApplyShortcutRejectionNeverReachesRegistrar() {
         let store = makeStore()
@@ -1673,6 +1661,7 @@ private final class NativeDockServiceStub: NativeDockPreferencesServicing {
     }
 }
 
+/// 시작 작업을 명시적으로 멈춰 후속 쓰기·종료 요청의 순서 검증.
 private actor NativeDockStartupGate {
     private var continuation: CheckedContinuation<Void, Never>?
     private var started = false
@@ -1694,6 +1683,7 @@ private actor NativeDockStartupGate {
     }
 }
 
+/// 읽기 요청별 완료 순서를 제어해 늦게 끝난 이전 결과의 덮어쓰기 재현.
 private actor ControlledLaunchStateReader {
     private var nextID = 0
     private var continuations: [Int: CheckedContinuation<LaunchAtLoginState, Never>] = [:]
@@ -1726,6 +1716,7 @@ private final class ControlledLaunchService: LaunchAtLoginServicing {
     func openSystemSettings() {}
 }
 
+/// Dock 읽기를 요청 번호별로 완료해 읽기·쓰기 경쟁 순서를 제어.
 private actor ControlledNativeDockStateReader {
     private var nextID = 0
     private var continuations: [Int: CheckedContinuation<NativeDockAutohideState?, Never>] = [:]

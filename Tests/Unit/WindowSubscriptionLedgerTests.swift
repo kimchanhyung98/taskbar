@@ -6,7 +6,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
     private typealias Ledger = WindowSubscriptionLedger<String>
     private let all: [WindowSubscriptionItem] = WindowSubscriptionItem.allCases
 
-    /// Runs one attempt with the given per-item results (missing item = not sent).
+    /// 항목별 결과로 구독 시도를 실행하며 미지정 항목에는 기본 결과 적용.
     @discardableResult
     private func attempt(
         _ ledger: inout Ledger,
@@ -53,8 +53,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         XCTAssertNil(ledger.cgWindowID(forElement: "E1"))
     }
 
-    /// Blink order 1: the old element's destroy lands first and removes the record; the window then
-    /// comes back with a new element, which must subscribe as `.initial` with an unused instance id.
+    /// 이전 요소 소멸 후 새 요소가 오면 사용하지 않은 인스턴스 ID로 최초 구독.
     func testDestroyOfCurrentElementRemovesRecordAndNeverReusesInstance() {
         var ledger = Ledger()
         let first = attempt(&ledger, element: "E1", kind: .initial, now: 0)
@@ -67,9 +66,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         XCTAssertGreaterThan(second.instanceID, first.instanceID)
     }
 
-    /// Code review 1-1: the old element's subscription failed and the window comes back with a new
-    /// element right away. The new element must be subscribed now — delaying it leaves the window
-    /// with no live destroy subscription if it is hidden again in the meantime.
+    /// 이전 요소의 구독 실패 직후 새 요소가 오면 지연 없이 갱신해 소멸 알림 공백 방지.
     func testNewElementAfterAFailedSubscriptionRenewsImmediately() {
         var ledger = Ledger()
         attempt(&ledger, element: "E1", kind: .initial, now: 0, results: [.destroyed: .cannotComplete])
@@ -78,8 +75,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         XCTAssertTrue(ledger.isCovered(cgWindowID: 7))
     }
 
-    /// Code review 1-3: a process's observer can be dropped and recreated; instance ids come from one
-    /// session-wide source so diagnostics never see the same id twice.
+    /// 프로세스 관찰자가 재생성되어도 세션 공통 ID 공급원으로 인스턴스 ID 중복 방지.
     func testInstanceIDsAreUniqueAcrossLedgersSharingASource() {
         let ids = WindowSubscriptionInstanceIDs()
         var first = Ledger(instanceIDs: ids)
@@ -89,8 +85,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         XCTAssertNotEqual(a.instanceID, b.instanceID)
     }
 
-    /// Blink order 2: the new element was renewed first; the old element's late destroy must not
-    /// remove the new registration.
+    /// 새 요소 구독 뒤 도착한 이전 요소의 소멸 알림은 새 구독을 제거하지 않음.
     func testLateDestroyOfReplacedElementKeepsNewRegistration() {
         var ledger = Ledger()
         attempt(&ledger, element: "E1", kind: .initial, now: 0)
@@ -117,7 +112,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         XCTAssertTrue(ledger.isCovered(cgWindowID: 7))
     }
 
-    /// Review 5-2: "first item failed, the other three still pending" is a retry, gated by retryAt.
+    /// 첫 항목 실패 후 나머지가 대기 중이면 retryAt 이후에만 재시도.
     func testFailedPlusPendingIsRetryOnlyWhenDue() {
         var ledger = Ledger()
         let begun = ledger.beginAttempt(cgWindowID: 7, element: "E1", kind: .initial, now: 0)
@@ -146,7 +141,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         attempt(&ledger, element: "E1", kind: .initial, now: 0, results: [.deminiaturized: .cannotComplete])
         let stepBefore = ledger.record(for: 7)!.step
         _ = ledger.beginAttempt(cgWindowID: 7, element: "E1", kind: .retry, now: 1)
-        // Budget ran out before the call: nothing new failed.
+        // 호출 전 시간 제한 도달은 새로운 실패로 계산하지 않음.
         ledger.finishAttempt(cgWindowID: 7, now: 1.06, sawFailure: false)
         XCTAssertEqual(ledger.record(for: 7)!.retryAt, 1.06, accuracy: 0.0001)
         XCTAssertEqual(ledger.record(for: 7)!.step, stepBefore)
@@ -181,7 +176,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         XCTAssertNil(ledger.record(for: 7))
     }
 
-    // MARK: - Attempt policy
+    // MARK: - 창 알림 구독 시도 조건
 
     func testInitialAttemptStillSendsCriticalItemsAfterATimeout() {
         typealias Policy = WindowSubscriptionAttemptPolicy
@@ -212,7 +207,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         )
     }
 
-    // MARK: - Retry scheduling
+    // MARK: - 창 알림 구독 재시도 순서
 
     private typealias Candidate = WindowSubscriptionRetryCandidate<String>
 
@@ -223,13 +218,13 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
             Candidate(pid: 1, cgWindowID: 11, element: "c", retryAt: 3),
         ]
         XCTAssertEqual(WindowSubscriptionRetryScheduler.pick(candidates) { _ in true }.picked?.cgWindowID, 20)
-        // Review 6-1: the earliest one can no longer run (filtered, replaced) → the slot moves on.
+        // 가장 이른 후보가 필터링되거나 교체되어 무효이면 다음 후보 선택.
         let choice = WindowSubscriptionRetryScheduler.pick(candidates) { $0.cgWindowID != 20 }
         XCTAssertEqual(choice.picked?.cgWindowID, 11)
         XCTAssertEqual(choice.skippedInvalid, 1)
     }
 
-    /// Simulates one flush every 5s over 600s. `keepsFailing` windows back off 60s after each run.
+    /// 600초 동안 5초마다 재시도 슬롯 하나 처리. 계속 실패하는 창은 매번 60초 대기.
     private func simulate(
         _ start: [Candidate],
         keepsFailing: Set<CGWindowID>
@@ -258,7 +253,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         return served
     }
 
-    /// Review 4-3: twelve front seats keep failing; the thirteenth, due all along, still gets served.
+    /// 앞선 창 12개가 계속 실패해도 대기 중인 13번째 창 처리.
     func testFrontSeatsThatKeepFailingCannotStarveALaterSeat() {
         var start = (0..<12).map {
             Candidate(
@@ -273,7 +268,7 @@ final class WindowSubscriptionLedgerTests: XCTestCase {
         XCTAssertEqual(served[999], 1)
     }
 
-    /// Review 5-3: pid A's twelve failing windows cannot starve pid B's due one.
+    /// 한 앱의 창 12개가 계속 실패해도 다른 앱의 대기 중인 창 처리.
     func testFailingAppCannotStarveAnotherApp() {
         var start = (0..<12).map {
             Candidate(

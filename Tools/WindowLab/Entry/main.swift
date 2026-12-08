@@ -31,9 +31,11 @@ let identityEngine = WindowIdentityEngine()
 let formatter = ISO8601DateFormatter()
 
 let rawArguments = Array(CommandLine.arguments.dropFirst())
+// 모드 생략 또는 알 수 없는 이름은 기본 관찰 모드로 해석.
 let mode = rawArguments.first.flatMap(LabMode.init(rawValue:)) ?? .observe
 let modeArguments = Array(rawArguments.dropFirst())
 
+/// 작업 디렉터리의 시나리오를 우선 읽고, 없으면 실행 파일 기준 경로에서 조회.
 func loadScenario<Scenario: Decodable>(named scenarioName: String) -> Scenario {
     let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     let preferred = currentDirectory.appendingPathComponent("Tools/WindowLab/Scenarios/\(scenarioName).json")
@@ -55,6 +57,7 @@ func loadScenario<Scenario: Decodable>(named scenarioName: String) -> Scenario {
     }
 }
 
+/// 라운드 사이에 공유하는 식별 엔진으로 관측 하나에 창 ID 부여.
 func analyze(_ observation: SystemObservation) -> AnalyzedObservation {
     AnalyzedObservation(
         observation: observation,
@@ -66,6 +69,7 @@ func analyze(_ observations: [SystemObservation]) -> [AnalyzedObservation] {
     observations.map(analyze)
 }
 
+/// 프레임이 있는 관측은 네 성분을 정수 포인트로 출력.
 func frameString(for observation: SystemObservation) -> String {
     observation.bounds.map {
         "\(Int($0.origin.x.rounded())):\(Int($0.origin.y.rounded())):\(Int($0.width.rounded())):\(Int($0.height.rounded()))"
@@ -76,6 +80,7 @@ func displayName(for analyzed: AnalyzedObservation) -> String {
     analyzed.observation.title ?? analyzed.observation.appName ?? analyzed.identity.windowID.rawValue
 }
 
+/// 식별 결과와 판단에 사용한 원래 신호를 함께 출력.
 func printObservation(_ analyzed: AnalyzedObservation, label: String) {
     let observation = analyzed.observation
     let identity = analyzed.identity
@@ -89,6 +94,7 @@ func printObservation(_ analyzed: AnalyzedObservation, label: String) {
         "  source: \(observation.source.rawValue) minimized=\(observation.isMinimized) focused=\(observation.isFocusedWindow)"
     )
     print("  decision: \(identity.kind.rawValue.uppercased()) (\(identity.reason))")
+    // 상태 행은 식별 진단의 고정 라벨. 실제 수명 전이는 transitionReplay에서 검사.
     print("  prev_state: <unknown> -> new_state: ACTIVE")
 }
 
@@ -99,6 +105,7 @@ func printObservation(_ observation: SystemObservation, label: String) -> Identi
     return analyzed.identity
 }
 
+/// CG·AX·Finder 관측을 수집 순서대로 합쳐 비교에 사용.
 func collectRealObservations() -> [SystemObservation] {
     let cg = cgSource.observe()
     let ax = axSource.observe()
@@ -110,6 +117,7 @@ func collectAnalyzedRealObservations() -> [AnalyzedObservation] {
     analyze(collectRealObservations())
 }
 
+/// 현재 CG 목록에서 사라졌거나 식별이 모호한 창을 빼고 표시 이름으로 정렬.
 func baselineCandidates(from analyzed: [AnalyzedObservation]) -> [AnalyzedObservation] {
     analyzed
         .filter { analyzed in
@@ -122,6 +130,7 @@ func baselineCandidates(from analyzed: [AnalyzedObservation]) -> [AnalyzedObserv
         }
 }
 
+/// 각 단계의 진단 출력을 먼저 수집된 관측 12개까지 제한.
 func printPhaseObservations(_ analyzed: [AnalyzedObservation], phase: String) {
     for item in analyzed.prefix(12) {
         let label = item.observation.source == .coreGraphics ? "CG-\(phase)" : "AX-\(phase)"
@@ -129,6 +138,7 @@ func printPhaseObservations(_ analyzed: [AnalyzedObservation], phase: String) {
     }
 }
 
+/// 선택자에 사용할 1부터 시작하는 번호와 CG 창 ID를 함께 출력.
 func printCandidateList(_ candidates: [AnalyzedObservation]) {
     print("# candidate windows:")
     for (index, candidate) in candidates.enumerated() {
@@ -139,6 +149,7 @@ func printCandidateList(_ candidates: [AnalyzedObservation]) {
     }
 }
 
+/// 명시한 선택자나 유일한 이름 일치로 대상을 결정하고, 인자가 없으면 번호 입력 대기.
 func selectCandidate(from candidates: [AnalyzedObservation], preferredKeyword: String?) -> AnalyzedObservation? {
     if let preferredKeyword {
         let trimmed = preferredKeyword.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -208,6 +219,7 @@ func candidateByCGSelector(_ selector: String, from candidates: [AnalyzedObserva
     return candidate
 }
 
+/// 기준 ID의 살아 있는 관측을 우선하고, 없으면 소멸 관측이나 같은 PID·이름으로 추적.
 func trackedObservation(in analyzed: [AnalyzedObservation], target: LabTarget) -> AnalyzedObservation? {
     if let sameIdentityCurrent = analyzed.first(where: {
         $0.identity.windowID == target.baselineIdentity && $0.observation.kind != .disappeared
@@ -224,6 +236,7 @@ func trackedObservation(in analyzed: [AnalyzedObservation], target: LabTarget) -
     }
 }
 
+/// 기준 ID 또는 같은 프로세스의 CG 번호·제목·프레임을 이용해 진단 대상 수집.
 func targetRelatedObservations(in analyzed: [AnalyzedObservation], target: LabTarget) -> [AnalyzedObservation] {
     analyzed.filter { candidate in
         let observation = candidate.observation
@@ -257,6 +270,7 @@ func targetRelatedObservations(in analyzed: [AnalyzedObservation], target: LabTa
     }
 }
 
+/// 소멸 관측을 제외한 CG 번호로 최소화 전후의 화면 표시 여부 비교.
 func currentVisibleCGWindowIDs(in analyzed: [AnalyzedObservation]) -> Set<UInt32> {
     Set(
         analyzed.compactMap { candidate in
@@ -270,6 +284,7 @@ func currentVisibleCGWindowIDs(in analyzed: [AnalyzedObservation]) -> Set<UInt32
     )
 }
 
+/// 같은 창과 연관된 신호를 CG와 AX 출처별로 분리해 출력.
 func printTargetDiagnostics(phase: String, analyzed: [AnalyzedObservation], target: LabTarget) {
     let related = targetRelatedObservations(in: analyzed, target: target)
     let cgMatches = related.filter { $0.observation.source == .coreGraphics }
@@ -299,6 +314,7 @@ func printTargetDiagnostics(phase: String, analyzed: [AnalyzedObservation], targ
     }
 }
 
+/// 대상 추적용 진단에서는 위치와 크기의 네 성분에 각각 4pt 오차 허용.
 func areClose(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
     abs(lhs.origin.x - rhs.origin.x) <= 4
         && abs(lhs.origin.y - rhs.origin.y) <= 4
@@ -306,6 +322,7 @@ func areClose(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
         && abs(lhs.height - rhs.height) <= 4
 }
 
+/// 첫 회차에 AX를 함께 출력하고 0.5초 간격으로 CG 변화를 관찰.
 func runObserveMode(rounds: Int = 3) {
     for round in 0..<rounds {
         let cgObservations = cgSource.observe().filter { observation in
@@ -328,6 +345,7 @@ func runObserveMode(rounds: Int = 3) {
     }
 }
 
+/// 같은 AX 핸들로 최소화·복원하고 CG 목록의 소실 및 복원 후 식별자 일치 검사.
 func runMinimizeRestoreMode() {
     let preferredKeyword = modeArguments.first
 
@@ -449,6 +467,7 @@ func runMinimizeRestoreMode() {
     }
 }
 
+/// 현재 도구 프로세스를 후보에서 제외하고, 닫은 창이 후속 관측에서 사라졌는지 검사.
 func runCloseTargetMode() {
     let preferredKeyword = modeArguments.first
 
@@ -582,6 +601,7 @@ struct TransitionReplayScenario: Decodable {
     let steps: [Step]
 }
 
+/// 생략된 프레임은 nil로 유지하고, 지정한 프레임은 정수 포인트로 출력 가능한 네 좌표로 검증.
 func parseBounds(_ raw: String?) -> CGRect? {
     guard let raw else { return nil }
     let fields = raw.split(separator: ":", omittingEmptySubsequences: false)
@@ -597,6 +617,7 @@ func parseBounds(_ raw: String?) -> CGRect? {
     return CGRect(x: x, y: y, width: width, height: height)
 }
 
+/// 재생 시각은 Unix epoch 기준 초이며, 생략한 포커스는 꺼진 상태로 해석.
 func systemObservation(from replay: ReplayScenario.ReplayObservation) -> SystemObservation {
     let timestamp = Date(timeIntervalSince1970: replay.atSeconds ?? 0)
     return SystemObservation(
@@ -614,6 +635,7 @@ func systemObservation(from replay: ReplayScenario.ReplayObservation) -> SystemO
     )
 }
 
+/// 시나리오 순서대로 판정·사유·신뢰도를 검사하고 처음과 마지막 추적 ID 비교.
 func runReplayMode() {
     let replayScenarioName = modeArguments.first ?? "minimize-restore-replay"
     let scenario: ReplayScenario = loadScenario(named: replayScenarioName)
@@ -647,6 +669,7 @@ func runReplayMode() {
                 exit(1)
             }
             let key = observation.title ?? observation.appName ?? "untitled"
+            // 명시한 추적 표시가 없으면 단일 관측 단계만 처음·마지막 ID 비교에 사용.
             let isTracked = replayObservation.track ?? (step.observations.count == 1)
             if isTracked {
                 trackedKey = key
@@ -671,6 +694,7 @@ func runReplayMode() {
     }
 }
 
+/// 매 단계가 만든 창 순서를 기대 배열과 비교한 뒤 다음 단계로 전달.
 func runPlacementReplayMode() {
     let placementScenarioName = modeArguments.first ?? "placement-permanent-hold-replay"
     let scenario: PlacementReplayScenario = loadScenario(named: placementScenarioName)
@@ -727,6 +751,7 @@ func runPlacementReplayMode() {
     }
 }
 
+/// 닫기 요청 시각과 관측 사건을 파이프라인에 순서대로 공급해 창 상태 검사.
 @MainActor
 func runTransitionReplayMode() {
     let scenarioName = modeArguments.first ?? "focused-active-replay"
@@ -769,6 +794,7 @@ func runTransitionReplayMode() {
     }
 }
 
+/// 배치 재생에서 사라졌거나 닫힌 창 기록을 제거하고 엔진이 정한 순서 유지.
 func nextSnapshot(
     from snapshot: DockSnapshot,
     lifecycle: LifecycleDecision,

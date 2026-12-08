@@ -1,10 +1,6 @@
 import Foundation
 
-/// Pure release policy for a launcher bounce session.
-///
-/// The caller owns all process and window I/O. This type only orders the facts so an
-/// early activation-policy sample cannot end the bounce before the launched app has
-/// either produced a new real window or proved that it intentionally has no window.
+/// 실행 실패, 실제 창 생성, 프로세스 상태를 바탕으로 앱 실행 대기 표시의 종료 시점 결정.
 enum LaunchGateDecision {
     static let policySettleDelay: TimeInterval = 1.5
     static let timeout: TimeInterval = 20
@@ -73,8 +69,7 @@ enum LaunchGateDecision {
         case release(ReleaseReason)
     }
 
-    /// Precedence is part of the contract: explicit open failure wins, then a new real
-    /// window, then terminal process facts, and only then the bounded timeout.
+    /// 열기 실패, 새 창, 프로세스 종료·정책, 20초 시간 초과 순으로 대기 해제 사유 선택.
     static func evaluate(_ observation: Observation) -> Verdict {
         if observation.openFailed {
             return .release(.openFailed)
@@ -89,6 +84,7 @@ enum LaunchGateDecision {
                 return .release(.processGone)
             }
 
+            // 다른 일반 프로세스가 없고 앱 실행이 완료됐으며 요청 후 1.5초가 지났을 때만 창 없는 앱으로 판단.
             let policyHasSettled =
                 observation.elapsed >= policySettleDelay
                 && process.isFinishedLaunching
@@ -110,11 +106,7 @@ enum LaunchGateDecision {
         return .hold
     }
 
-    /// A launcher tap whose bundle already has a live, finished-launching process that
-    /// `evaluate` could only ever release on policy grounds (a menu-bar `.accessory` app,
-    /// or a `.prohibited` process of a bundle that declares no window) needs no session:
-    /// there is no launch to wait for, and a bounce would just lock the chip for the
-    /// settling floor on every click. The caller sends the plain reopen instead.
+    /// 이미 실행을 마친 보조 앱 또는 창이 없다고 선언한 실행 금지 정책 앱에는 대기 세션 생략.
     static func runningProcessNeedsNoSession(
         activationPolicy: ActivationPolicy,
         isFinishedLaunching: Bool,
@@ -132,11 +124,7 @@ enum LaunchGateDecision {
     }
 }
 
-/// Detects a real window identity that appeared after a launch session began.
-///
-/// The caller filters both sets to the target bundle. Identities deliberately do not
-/// include the process returned by the open completion because some apps expose windows
-/// from a different host process.
+/// 실행한 번들의 창을 호스트 프로세스에 관계없이 비교해 새로 나타난 실제 창을 확인.
 enum LaunchWindowBaselineDecision {
     static func hasNewWindow<Identity: Hashable>(
         baseline: Set<Identity>,
@@ -146,11 +134,7 @@ enum LaunchWindowBaselineDecision {
     }
 }
 
-/// Stores one token-guarded value per bundle ID.
-///
-/// Tokens make delayed completion and timeout callbacks harmless after a newer launch
-/// session has replaced the one they captured. Values are intentionally not observable;
-/// callers can publish a cheap projection from `bundleIDs` instead.
+/// 번들마다 유효한 세션 토큰을 하나만 유지해 이전 완료·시간 초과 콜백이 새 실행에 영향을 주지 않도록 관리.
 struct LaunchSessionTokenRegistry<Value> {
     private struct StoredEntry {
         let token: UInt64
@@ -171,8 +155,7 @@ struct LaunchSessionTokenRegistry<Value> {
         }
     }
 
-    /// Begins only when the bundle has no active session. The factory is not called for
-    /// a duplicate begin, which keeps application-opening side effects outside that path.
+    /// 같은 번들의 세션이 열려 있으면 팩토리를 호출하지 않아 앱 중복 실행 방지.
     mutating func begin(
         bundleID: String,
         makeValue: (UInt64) -> Value
@@ -190,7 +173,7 @@ struct LaunchSessionTokenRegistry<Value> {
         return (token: entry.token, value: entry.value)
     }
 
-    /// Applies a mutation only to the currently active token.
+    /// 현재 토큰과 일치하는 세션에만 변경 적용.
     @discardableResult
     mutating func update(
         bundleID: String,
@@ -203,14 +186,14 @@ struct LaunchSessionTokenRegistry<Value> {
         return true
     }
 
-    /// Removes and returns a value only when the supplied token is still current.
+    /// 현재 토큰과 일치할 때만 세션을 제거하고 저장값 반환.
     mutating func remove(bundleID: String, token: UInt64) -> Value? {
         guard let entry = entries[bundleID], entry.token == token else { return nil }
         entries.removeValue(forKey: bundleID)
         return entry.value
     }
 
-    /// Clears all sessions. The result is ordered by bundle ID for deterministic cleanup.
+    /// 전체 세션을 닫고 후속 정리 대상은 번들 ID 순서로 반환.
     mutating func removeAll() -> [Value] {
         let values = currentEntries.map { $0.value }
         entries.removeAll()

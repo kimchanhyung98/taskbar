@@ -16,7 +16,7 @@ final class HotKeyGlyphsTests: XCTestCase {
         XCTAssertEqual(HotKeyGlyphs.keyString(keyCode: UInt32(kVK_LeftArrow), charactersIgnoringModifiers: nil), "←")
         XCTAssertEqual(HotKeyGlyphs.keyString(keyCode: UInt32(kVK_Space), charactersIgnoringModifiers: " "), "Space")
         XCTAssertEqual(HotKeyGlyphs.keyString(keyCode: UInt32(kVK_F5), charactersIgnoringModifiers: "\u{F708}"), "F5")
-        // 表命中优先于「控制字符不认」——回车的字符是 \r，但表里有它。
+        // 제어 문자 필터보다 특수 키 표 우선. Return의 \r도 표에 등록된 기호로 변환.
         XCTAssertEqual(HotKeyGlyphs.keyString(keyCode: UInt32(kVK_Return), charactersIgnoringModifiers: "\r"), "↩")
     }
 

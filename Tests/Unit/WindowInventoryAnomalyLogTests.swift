@@ -299,7 +299,7 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         XCTAssertNil(InventoryPhantomOwnerResolution.uniqueOwner(from: [first, second]))
     }
 
-    // MARK: - processGone 批量座位释放日志
+    // MARK: - 프로세스 종료 기록
 
     func testProcessGonePayloadsPreserveOrderAndCount() {
         let snapshot = InventorySeatReleaseSnapshot(
@@ -388,7 +388,6 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         XCTAssertEqual(records.count, 1)
         XCTAssertEqual(records[0]["event"] as? String, "seatReleased")
 
-        // 验证 payload 字段
         let payload = try XCTUnwrap(records[0]["payload"] as? [String: Any])
         XCTAssertEqual(payload["reason"] as? String, "processGone")
         XCTAssertEqual(payload["pid"] as? Int, 5555)
@@ -708,6 +707,7 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         )
     }
 
+    /// 실제 로그 경로와 분리된 임시 디렉터리를 만들고 tearDown에서 회수.
     private func makeRoot() -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("WindowInventoryAnomalyLogTests-\(UUID().uuidString)", isDirectory: true)

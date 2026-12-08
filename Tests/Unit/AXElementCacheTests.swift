@@ -2,16 +2,13 @@ import ApplicationServices
 import CoreGraphics
 import XCTest
 
-/// AX 元素旁路缓存的存取与失效规则。
-///
-/// 这条规则一旦写错有两个方向的坏结果，方向相反、都很难看出来：
-/// - 留下指向已销毁窗口的陈旧元素 → cgWindowID 复用后可能操作到**别的窗口**；
-/// - 把最小化后离开 `AXWindows` 的窗口误删 → 缓存在最该发挥作用的时刻恰好是空的，白建。
+/// AX 캐시의 저장·만료 규칙 검증.
+/// 종료된 창의 CG ID 재사용 차단, AX 목록에서 빠진 최소화 창은 CG 생존 여부로 보존.
 final class AXElementCacheTests: XCTestCase {
 
-    // MARK: - 保留判定
+    // MARK: - 창 목록에 남은 캐시 항목 유지
 
-    /// 出列只认 **CG 全列表**：CG 里没有了才是真关掉了。
+    /// CG 전체 목록에서 사라진 창만 캐시에서 제거.
     func testExpiredIsExactlyWhatLeftTheCGList() {
         let expired = AXElementCacheRetention.expired(
             cachedCGWindowIDs: [1, 2, 3],
@@ -20,9 +17,8 @@ final class AXElementCacheTests: XCTestCase {
         XCTAssertEqual(expired, [1])
     }
 
-    /// **仍在 CG 里就必须留着**，哪怕这一轮 AX 完全没报到它。
-    /// Safari 系窗口最小化后会整个从 `AXWindows` 里消失（幽灵座位自愈那条规则的前提），
-    /// 而那正是「点最小化的窗口点回来」要用缓存的时刻。按 AX 缺席删 = 缓存对最该救的场景失效。
+    /// 최소화 후 AXWindows에서 빠진 창도 CG 목록에 남아 있으면 보존.
+    /// 최소화 창을 다시 활성화할 때 필요한 AX 요소 유지.
     func testWindowStillInCGListSurvivesEvenWhenAXNoLongerReportsIt() {
         let expired = AXElementCacheRetention.expired(
             cachedCGWindowIDs: [7],
@@ -37,7 +33,7 @@ final class AXElementCacheTests: XCTestCase {
         )
     }
 
-    /// CG 全列表读空（极端情况）时，缓存整体作废——这与「CG 在场才保住座位」的既有规则同向。
+    /// CG 전체 목록이 비면 생존 근거가 없는 캐시 항목 모두 제거.
     func testEmptyLiveListExpiresEverything() {
         XCTAssertEqual(
             AXElementCacheRetention.expired(cachedCGWindowIDs: [1, 2], liveCGWindowIDs: []),
@@ -45,7 +41,7 @@ final class AXElementCacheTests: XCTestCase {
         )
     }
 
-    // MARK: - 存取
+    // MARK: - 프로세스와 창 ID별 캐시 저장·조회
 
     func testStoreAndLookupIsKeyedByPidAndWindow() {
         let cache = AXElementCache()
@@ -58,7 +54,7 @@ final class AXElementCacheTests: XCTestCase {
         XCTAssertNil(cache.element(pid: 43, cgWindowID: 7), "同窗口号不同 pid 不能串")
     }
 
-    /// `pid <= 0` 与 `cgWindowID == 0` 都不是有效身份，写进去就是给自己埋雷。
+    /// pid가 0 이하이거나 cgWindowID가 0인 식별자는 저장·조회 거부.
     func testInvalidIdentitiesAreRejectedOnStoreAndLookup() {
         let cache = AXElementCache()
         let element = AXUIElementCreateApplication(getpid())
@@ -86,8 +82,7 @@ final class AXElementCacheTests: XCTestCase {
         XCTAssertTrue(cache.containsForTesting(pid: 99, cgWindowID: 3))
     }
 
-    /// `retain` 是按 pid 生效的：另一个进程的条目不能被这一轮对账顺手清掉
-    /// （每轮对账只拿到当前 pid 的上下文）。
+    /// 조회한 PID의 캐시만 정리하고 다른 프로세스의 항목은 보존.
     func testRetainOnlyPrunesTheGivenProcess() {
         let cache = AXElementCache()
         let element = AXUIElementCreateApplication(getpid())

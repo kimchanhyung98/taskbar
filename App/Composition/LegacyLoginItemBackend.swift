@@ -1,20 +1,14 @@
 import AppKit
 import CoreServices
 
-/// macOS 12 的「登录时启动」：`SMAppService` 要 13+，12 上走老的登录项列表
-/// （`LSSharedFileList*`，和「系统偏好设置 → 用户与群组 → 登录项」是同一张表，用户看得见、能自己删）。
-///
-/// **这里的过时警告是预期的，不要为了消警告去改。** Apple 在 10.11 就把这组 API 标成过时，
-/// 但 macOS 12 已停止更新、接口不会再变，而这条路径只在 12 上被选中（`LaunchAtLoginService.systemBackend()`）。
-/// 最低部署目标升到 13 时整个文件直接删除。为什么不用 helper app 或 LaunchAgent：`Docs/27`。
-///
-/// 后端与真正碰 CoreServices 的 `SharedFileListLoginItems` 之间隔着 `LoginItemListing`，
-/// 单测用内存列表替掉它（`LaunchAtLoginServiceTests`）。
+/// macOS 12의 기존 로그인 항목 목록 접근 계약. SMAppService는 macOS 13 이상에서 사용.
+/// LSSharedFileList의 사용 중단 경고는 macOS 12 호환 경로에 한정. 최소 버전이 13이면 제거 가능.
+/// 시스템 목록 접근을 분리해 테스트에서 메모리 목록으로 대체.
 protocol LoginItemListing: Sendable {
-    /// 列表打不开时返回 nil，和「列表是空的」区分开。
+    /// 목록 접근 실패는 nil, 정상적으로 빈 목록은 빈 배열 반환.
     func itemURLs() -> [URL]?
     func insert(_ url: URL) throws
-    /// 删除列表里**所有**解析到这个 URL 的条目。
+    /// 같은 URL로 해석되는 모든 항목 삭제.
     func remove(_ url: URL) throws
 }
 
@@ -22,16 +16,18 @@ struct LegacyLoginItemBackend: LaunchAtLoginBackend {
     let list: any LoginItemListing
     let bundleURL: URL
 
+    /// 현재 번들 경로의 존재 여부를 조회하고 목록 접근 실패를 별도 상태로 반환.
     func readState() -> LaunchAtLoginState {
         guard let urls = list.itemURLs() else { return .unsupported }
         return urls.contains { LoginItemURLMatcher.matches($0, bundleURL) } ? .on : .off
     }
 
+    /// 중복 등록을 방지하고 해제 시 현재 번들의 모든 일치 항목 제거.
     func setEnabled(_ enabled: Bool) throws {
         guard let urls = list.itemURLs() else { throw LaunchAtLoginError.unsupported }
         let matches = urls.filter { LoginItemURLMatcher.matches($0, bundleURL) }
         if enabled {
-            // 已经在列表里就不再插一条：老接口不去重，重复条目会在系统偏好设置里显示成两行。
+            // 기존 API는 중복을 제거하지 않으므로 이미 등록한 번들은 추가하지 않음.
             guard matches.isEmpty else { return }
             try list.insert(bundleURL)
         } else {
@@ -41,15 +37,14 @@ struct LegacyLoginItemBackend: LaunchAtLoginBackend {
         }
     }
 
-    /// 老列表没有「待批准」这一步，菜单里的「打开登录项设置…」在 12 上不会出现；
-    /// 留着是为了协议完整——12 的登录项住在「用户与群组」。
+    /// macOS 12에는 승인 대기가 없으며 로그인 항목은 사용자 및 그룹 설정에 위치.
     func openSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preferences.users") else { return }
         NSWorkspace.shared.open(url)
     }
 }
 
-/// 列表里存的 URL 带不带结尾斜杠、有没有经过 `/private` 符号链接都不稳定，比较前先归一。
+/// 후행 슬래시와 /private 심볼릭 링크 차이를 정규화한 뒤 번들 경로 비교.
 enum LoginItemURLMatcher {
     static func matches(_ lhs: URL, _ rhs: URL) -> Bool {
         normalizedPath(lhs) == normalizedPath(rhs)
@@ -64,7 +59,7 @@ enum LoginItemURLMatcher {
     }
 }
 
-/// 唯一碰 `LSSharedFileList*` 的地方。
+/// LSSharedFileList 호출과 Core Foundation 소유권 처리를 담당.
 struct SharedFileListLoginItems: LoginItemListing {
     func itemURLs() -> [URL]? {
         guard let list = openList() else { return nil }
@@ -73,7 +68,7 @@ struct SharedFileListLoginItems: LoginItemListing {
 
     func insert(_ url: URL) throws {
         guard let list = openList() else { throw LaunchAtLoginError.unsupported }
-        // 返回值带 CF_RETURNS_RETAINED，Swift 里直接拿到对象，不要再 takeRetainedValue()。
+        // CF_RETURNS_RETAINED는 Swift 객체로 반환되므로 takeRetainedValue를 다시 호출하지 않음.
         let inserted = LSSharedFileListInsertItemURL(
             list,
             kLSSharedFileListItemLast.takeUnretainedValue(),
@@ -100,10 +95,11 @@ struct SharedFileListLoginItems: LoginItemListing {
             .takeRetainedValue()
     }
 
+    /// 해석할 수 없는 개별 항목은 제외하고 사용자 상호작용 없이 URL 수집.
     private func entries(in list: LSSharedFileList) -> [(item: LSSharedFileListItem, url: URL)] {
         var seed: UInt32 = 0
         let items = LSSharedFileListCopySnapshot(list, &seed)?.takeRetainedValue() as? [LSSharedFileListItem] ?? []
-        // 解析条目时不要弹交互、不要挂载卷：这一步跑在后台队列上，列表里可能有指向外接盘的别的登录项。
+        // 다른 로그인 항목의 외장 볼륨을 마운트하거나 사용자 대화상자를 열지 않음.
         let flags = UInt32(kLSSharedFileListNoUserInteraction | kLSSharedFileListDoNotMountVolumes)
         return items.compactMap { item in
             guard let url = LSSharedFileListItemCopyResolvedURL(item, flags, nil)?.takeRetainedValue() as URL? else {

@@ -14,13 +14,12 @@ struct DiagnosticAdmissionRecord: Equatable {
 protocol AppTrackerProcessProviding: Sendable {
     func isAlive(pid: pid_t) -> Bool
     func identity(pid: pid_t, bundleID: String?) -> ScanAdmissionDecision.ProcessIdentity
-    /// Whether the process currently runs with the `.regular` activation policy; `nil` when
-    /// LaunchServices cannot resolve the pid. Policy only — never liveness (see `isAlive`).
+    /// .regular 활성화 정책 여부. LaunchServices가 PID를 확인하지 못하면 nil. 생존 여부와 별개.
     func isRegularApplication(pid: pid_t) -> Bool?
 }
 
 extension AppTrackerProcessProviding {
-    /// Unknown is the safe answer: `NonRegularEvictionDecision` treats it as "keep".
+    /// 정책을 확인할 수 없는 프로세스는 NonRegularEvictionDecision에서 유지.
     func isRegularApplication(pid: pid_t) -> Bool? { nil }
 }
 
@@ -30,8 +29,7 @@ struct LiveAppTrackerProcessProvider: AppTrackerProcessProviding {
     }
 
     func isRegularApplication(pid: pid_t) -> Bool? {
-        // One LaunchServices round trip; reached only for a seatless tracked process after a
-        // seat release or on the 60s slow scan, never per tick for every app.
+        // 마지막 좌석 해제 후 또는 60초 전체 검사에서만 LaunchServices로 정책 조회.
         NSRunningApplication(processIdentifier: pid).map { $0.activationPolicy == .regular }
     }
 
@@ -54,10 +52,12 @@ final class AppTracker: ObservableObject {
     private var apps: [pid_t: AppEntry] = [:]
     private(set) var lastAdmissionVerdictByPID: [pid_t: DiagnosticAdmissionRecord] = [:]
 
+    /// 현재 표시 순서를 보존한 진단용 앱 목록 반환.
     func diagnosticApps() -> [AppEntry] {
         appOrder.compactMap { apps[$0] }
     }
 
+    /// 로그 활성화와 무관하게 마지막 등록 판정과 출처 보관.
     func noteAdmissionVerdict(pid: pid_t, verdict: String, source: String) {
         lastAdmissionVerdictByPID[pid] = DiagnosticAdmissionRecord(verdict: verdict, source: source, at: Date())
     }
@@ -67,30 +67,29 @@ final class AppTracker: ObservableObject {
     private var reconcileTimer: Timer?
     private var frontmostPollTimer: Timer?
     private var isScanningCandidates = false
+    /// 정지 이전에 예약한 조회와 콜백의 상태 반영 차단.
     private var lifecycleGeneration: UInt64 = 0
-    /// Per-pid retry task asking whether a freshly seatless process is still `.regular`
-    /// (`scheduleNonRegularEviction`). Ice flips back to `.accessory` right after its settings
-    /// window closes, sometimes after our destroy handler has already landed, hence the retries.
+    /// 마지막 좌석 해제 후 .regular 정책 유지 여부를 재확인하는 PID별 작업.
+    /// 창 닫힘 알림보다 늦게 .accessory로 전환되는 앱에도 대응.
     private var nonRegularEvictionTasks: [pid_t: Task<Void, Never>] = [:]
     private static let nonRegularEvictionDelays: [TimeInterval] = [0.2, 0.5, 1.0, 2.0, 5.0]
-    /// 动作路径用的 AX 元素旁路缓存。写在这里（盘点读本来就拿着元素），读在
-    /// `PlatformActionExecutor`。刻意不进 `DockSnapshot`，理由见 `AXElementCache`。
+    /// 동작 실행용 AX 요소 캐시. 창 조회에서 채우고 PlatformActionExecutor에서 사용.
+    /// DockSnapshot에는 AX 핸들을 포함하지 않음.
     private let elementCache = AXElementCache.shared
     private var destroyedCGIDs: [CGWindowID: Date] = [:]
     private static let tombstoneTTL: TimeInterval = 3.0
-    /// 幽灵座位自愈门槛：min 保留的座位 AX 连续缺席多久后才允许进入 PhantomSeatDecision 判定
-    /// （还要过 everSeenVisible / CG 在场 / AX 读健康 / 有 AX 在场兄弟座位 四道门）。
+    /// 최소화 좌석의 유령 여부를 확인하기 전 필요한 연속 AX 누락 시간.
+    /// 이후 가시 이력·CG 존재·AX 조회 성공·AX 형제 좌석 존재 조건도 확인.
     private static let phantomReapGrace: TimeInterval = 10.0
-    /// Due subscription retries collected during the current main-thread turn; at most one runs.
+    /// 현재 메인 스레드 처리 중 모은 구독 재시도 후보. 회차당 최대 하나 실행.
     private var retryCandidates: [WindowSubscriptionRetryCandidate<AXElementKey>] = []
     private var retryFlushScheduled = false
     private var nextRetryFlushID: UInt64 = 0
 
-    /// 上次重建快照时的 CG on-screen 集合。前台轮询据此发现「切标签」——AX 可能完全不报，
-    /// 但 on-screen 集合会即时变化，变了就重建（标签组可见标签随之即时更新）。
+    /// 직전 스냅샷의 CG 화면 표시 ID. AX 알림이 없는 탭 전환도 집합 변화로 감지.
     private var lastOnScreenCGIDs: Set<CGWindowID> = []
 
-    /// 物理座位 token 的全局自增序号。保证每个新座位拿到唯一 token（绝不从会复用的 cgID 派生）。
+    /// 좌석 token에 사용하는 전역 증가 번호. 재사용 가능한 cgID에서 파생하지 않음.
     private var nextSeatSerial: Int = 0
 
     private struct ShadowPoolDiagnosticState {
@@ -124,66 +123,56 @@ final class AppTracker: ObservableObject {
     private let cgSnapshotProvider: @Sendable () -> AppTrackerCGWindowSnapshot
     private let onScreenWindowIDsProvider: @Sendable () -> Set<CGWindowID>?
     private let eventAXAsyncEnabled: Bool
-    /// 周期对账（5s tick）的 AX 读超时。默认 100ms、限时后台批量读；nil（DOCK_RECONCILE_AX_TIMEOUT_MS=0）
-    /// 回退旧路径：主线程逐 pid 不限时同步读。DOCK_EVENT_AX_ASYNC=0 的同步兼容路径同样走旧路径。
+    /// 5초 주기 대조의 AX 제한 시간. 기본 100ms의 백그라운드 일괄 조회.
+    /// DOCK_RECONCILE_AX_TIMEOUT_MS=0 또는 DOCK_EVENT_AX_ASYNC=0이면 기존 메인 스레드 무제한 조회 사용.
     private let periodicReconcileTimeout: TimeInterval?
-    /// 周期对账跳读门控（DOCK_RECONCILE_SKIP=0 关闭）。只作用于批读路径；旧同步路径不受影响。
+    /// 일괄 조회에만 적용하는 주기 대조 생략 설정. DOCK_RECONCILE_SKIP=0이면 비활성화.
     private let reconcileSkipEnabled: Bool
     private let uptimeProvider: () -> TimeInterval
-    /// 在场屏幕表（`DisplayTopologyStore` 那张），屏参数变化时刷新缓存；测试注入固定表。
+    /// 화면 구성 변경 시 갱신하는 DisplayTopologyStore의 화면 표. 테스트는 고정값 주입.
     private let displayTableProvider: @MainActor () -> WindowDisplayAttribution.Table
     private var displayTable: WindowDisplayAttribution.Table
     private var screenParametersObserver: NSObjectProtocol?
 
-    /// 跳读门控的 per-pid 状态。由**任何来源**的成功全读在 reconcileSeats 尾部刷新
-    ///（前台 pid 因 2Hz 前台轮询天然常新、可被周期 tick 跳过）；AX/workspace 事件置脏。
+    /// PID별 주기 조회 생략 상태. 출처와 무관하게 성공한 전체 조회에서 갱신.
+    /// AX·workspace 이벤트로 변경 표시하며, 2Hz 전면 조회가 최신이면 주기 조회 생략 가능.
     private struct ReconcileGateState {
         var lastCGIDs: Set<CGWindowID>
         var lastFullReadUptime: TimeInterval
         var dirty: Bool
         var lastReadWasUnread: Bool
         var lastRoundChanged: Bool
-        /// Seated cgIDs that were on-screen at the last full read: a seat going off-screen with no
-        /// AX event (a window hidden without notifications) must still get a prompt read.
+        /// 직전 전체 조회에서 화면에 보인 좌석 ID. 알림 없이 숨겨져도 변화 시 즉시 재조회.
         var lastSeatOnScreenIDs: Set<CGWindowID>
     }
 
     private var gateStates: [pid_t: ReconcileGateState] = [:]
 
-    /// 前台 app 的事件缓存。`NSWorkspace.frontmostApplication` 每次读都是一趟同步 LS XPC
-    /// （改造前：前台轮询 2Hz + 每次 rebuildSnapshot 再各一趟——2026-08-22 真空闲归因里剩余
-    /// LS 开销的主源）。didActivate 通知维护（对**所有**激活生效，不限 regular，缓存必须反映
-    /// 真实前台）；5s reconcile 用一次真实查询自愈，错过通知的最坏错位 ≤5s，且激活高亮的
-    /// 正确性只依赖 rebuildSnapshot 时的取值，事后一定被下一次激活/自愈纠正。
-    /// DOCK_FRONTMOST_CACHE=0 回退为每次真实查询。
+    /// 모든 앱 활성화 알림으로 유지하는 전면 PID 캐시. .regular 여부와 무관하게 실제 전면 반영.
+    /// 5초마다 실제 조회로 보정하여 알림 누락 시 최대 5초 지연. DOCK_FRONTMOST_CACHE=0이면 매번 조회.
     private let frontmostCacheEnabled: Bool
     private var cachedFrontmostPID: pid_t?
 
-    /// 事件读路径的 CG 全表复用门控（DOCK_CG_SNAPSHOT_REUSE=0 关闭）。决策与顺序硬规则见
-    /// `CGSnapshotReuseDecision`；缓存只被事件读路径的**现拍**刷新（复用轮不刷新年龄，否则
-    /// 年龄上限失效），5s reconcile 的批量路径不读不写它。
+    /// 5초 주기 조회와 별도로, AX 이벤트 조회에서만 재사용하는 CG 전체 창 목록.
     private var cgSnapshotCache: CGWindowSnapshotCache
 
-    /// 补扫探测门控（DOCK_SCAN_GATE=0 关闭）状态。memo 只记「无合格窗口」的结论；
-    /// dirty 由 workspace 启动通知置位；慢速全扫每 60s 兜一次门控漏洞。
+    /// 후보 보충 검색의 생략 상태. 합격 창이 없다는 확인 결과만 기억.
+    /// 앱 시작 알림으로 변경 표시하고 60초 전체 검색으로 보정. DOCK_SCAN_GATE=0이면 비활성화.
     private let scanGateEnabled: Bool
     private var scanMemos: [pid_t: ScanProbeGateDecision.Memo] = [:]
     private var scanDirtyPIDs: Set<pid_t> = []
     private var lastFullScanUptime: TimeInterval?
-    /// 补扫候选名单缓存（pid + bundleID）。`NSWorkspace.runningApplications` 的属性访问
-    /// （processIdentifier / bundleIdentifier / isTerminated…）**每个 app 都是一次同步
-    /// LaunchServices XPC**——2026-08-22 真空闲归因里它是补扫成本的大头（118/142 样本），
-    /// 应用越多越贵。名单只在成员可能变化时重建（启动/退出/收编置脏 + 60s 慢扫兜底），
-    /// 安静 tick 完全不碰 NSWorkspace；候选活性用 ProcessLiveness、身份用探测时代际重查兜底。
+    /// 보충 검색 후보의 PID·bundleID 캐시. 앱별 LaunchServices 동기 호출의 반복 방지.
+    /// 앱 시작·종료·등록 또는 60초 전체 검색 때 재구성. 생존·프로세스 세대는 검색 시 재확인.
     private var scanCandidateCache: [(pid: pid_t, bundleID: String?)]?
     #if DEBUG
-    /// 测试专用：fixture pid 建不出真 AXObserver，跳读门控的 observerActive 判据用它覆盖。
+    /// 실제 AXObserver를 만들 수 없는 테스트 PID의 알림 관측 여부 대체값.
     private var observerActiveOverridesForTesting: [pid_t: Bool] = [:]
     #endif
-    /// `DOCK_ABSENT_SEAT_RELEASE`; only effective on the timed background read path.
+    /// 제한 시간이 있는 백그라운드 조회에서만 적용하는 DOCK_ABSENT_SEAT_RELEASE 설정.
     private let absentSeatReleaseEnabled: Bool
     private let absentSeatProber: any AbsentSeatProbing
-    /// One coalesced timer per pid for an absence probe due within the next 5s tick.
+    /// 다음 5초 주기 전에 실행할 누락 확인 타이머. PID마다 하나로 병합.
     private var absenceProbeTimers: [pid_t: DispatchWorkItem] = [:]
     #if DEBUG
     private var subscribedElementOverridesForTesting:
@@ -258,6 +247,7 @@ final class AppTracker: ObservableObject {
         self.uptimeProvider = uptimeProvider
     }
 
+    /// workspace·화면 알림을 구독하고 초기 등록과 주기 조회 시작.
     func start() {
         guard workspaceObservers.isEmpty else { return }
         let generation = lifecycleGeneration
@@ -272,10 +262,9 @@ final class AppTracker: ObservableObject {
                 )
             )
         )
-        // 通知先订阅再 seed：seed 期间的启动/退出事件不再漏（addApp 有 apps[pid] == nil guard，重复准入安全）。
+        // 초기 조회 중 시작·종료 알림을 놓치지 않도록 구독을 먼저 등록. 중복 앱은 addApp에서 차단.
         subscribeWorkspaceNotifications()
-        // Screen parameters changed: skip one turn before refreshing so `TaskbarScreenOrchestrator`
-        // has pushed the shared topology snapshot into the common table first.
+        // TaskbarScreenOrchestrator가 공용 화면 표를 갱신하도록 다음 메인 처리 순서까지 대기.
         screenParametersObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -290,7 +279,7 @@ final class AppTracker: ObservableObject {
         seedRunningApps()
         startReconcileTimer()
         startFrontmostPollTimer()
-        // seed 后补扫四轮：挂死 app 在 seed 限时读里会被跳过，补扫用 inventoryWindows 限时读逐步收入。
+        // 초기 제한 시간 내 읽지 못한 앱을 네 차례의 제한 시간 보충 검색으로 등록.
         for delay in [0.5, 1.0, 2.0, 4.0] {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -300,6 +289,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// 관측과 예약 작업을 정리하고 이전 세대의 비동기 결과 반영 차단.
     func stop() {
         lifecycleGeneration &+= 1
         isScanningCandidates = false
@@ -347,13 +337,15 @@ final class AppTracker: ObservableObject {
         inventoryLog.flush()
     }
 
-    // MARK: - Tombstone
+    // MARK: - 창 소멸 기록과 추적 이력
 
+    /// 최근 파괴 알림의 유효 기간 안에 있는 창 ID인지 확인.
     private func isTombstoned(_ cgID: CGWindowID) -> Bool {
         guard let removedAt = destroyedCGIDs[cgID] else { return false }
         return Date().timeIntervalSince(removedAt) <= Self.tombstoneTTL
     }
 
+    /// 재사용 가능한 CG ID가 오래 차단되지 않도록 만료된 파괴 기록 제거.
     private func purgeStaleTombstones() {
         let now = Date()
         destroyedCGIDs = destroyedCGIDs.filter { _, date in
@@ -361,8 +353,8 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    /// cgID 会被系统复用：窗口真销毁时立刻从所有座位历史(formerCgIDs)和影子标签池里清除该
-    /// cgID，防止它复用到新窗口后被成员/影子池折叠误吸。跨 pid 清（cgID 全局唯一、复用不认进程）。
+    /// 재사용될 수 있는 cgID를 모든 좌석 이력과 배경 탭 집합에서 제거.
+    /// 파괴된 창의 ID를 새 창의 탭 이력으로 잘못 병합하지 않도록 PID와 무관하게 정리.
     private func purgeFromSeatHistories(_ cgID: CGWindowID) {
         for pid in appOrder {
             guard var app = apps[pid] else { continue }
@@ -376,22 +368,17 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    /// 「同 pid + 逐像素相同 frame」键。物理座位据此认领"切标签顶替"的新当前标签：同一物理窗口的
-    /// 各标签 frame 完全一致，新当前标签会出现在座位当前的 frame 上。
+    /// 같은 PID와 픽셀 단위 프레임의 키. 같은 물리 창에서 활성 탭이 바뀌었는지 확인.
     private func frameKey(_ pid: pid_t, _ bounds: CGRect?) -> String? {
         guard let b = bounds else { return nil }
         return
             "\(pid)|\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
     }
 
-    /// 物理座位对账（单座位模型 · 拽标签根治 step 1）。把一个 app 当前的 AX 合格窗口收敛成
-    /// 「一个物理窗口 = 一个座位」。座位锚在 frame、token 一旦分配不随当前标签 cgID 变：
-    /// - **切标签**：旧 activeCgID 离开 AX、新 cgID 在同 frame 顶上 → 座位原地换 activeCgID，token 不变（卡不跳）。
-    /// - **拖当前标签出去**：旧 activeCgID 移到新 frame、另一标签在旧 frame 顶上 → 座位留旧 frame 换新标签，
-    ///   旧 activeCgID 被「赶出」成新座位（拽出分卡）。
-    /// - **最小化/后台无人顶替**：CG 还在就保座位标最小化，CG 没了才删（Safari 最小化不丢卡）。
-    /// - 后台标签【不】单独留座位。同 frame 有多个老座位（窗口重叠）时不顶替、宁可新建，避免误并。
-    /// 返回 true 表示座位集合或关键属性变了（调用方据此决定是否重建快照）。
+    /// 앱의 합격 AX 창을 물리 창 하나당 좌석 하나로 대조.
+    /// 탭 전환은 token을 유지하고 활성 cgID만 교체. 현재 탭 분리는 기존 프레임의 좌석과 분리된 새 좌석으로 처리.
+    /// 최소화·숨김 창은 CG 존재 시 유지. 같은 프레임의 좌석이 여럿이면 오인 병합 방지를 위해 교체하지 않음.
+    /// 좌석 구성이나 주요 속성이 바뀌면 true 반환.
     @discardableResult
     private func reconcileSeats(
         pid: pid_t,
@@ -409,7 +396,7 @@ final class AppTracker: ObservableObject {
         let cgIDs = cgSnapshot.allWindowIDs
         let onScreenCGIDs = cgSnapshot.onScreenWindowIDs
         let cgPidIDs = cgSnapshot.windowIDsByPID[pid] ?? []
-        // 影子标签池按【上一轮】的快照判定：最小化爆发瞬间所有标签涌进 AX，本轮现算池子会是空的。
+        // 최소화 순간 모든 탭이 AX에 노출되어 현재 집합이 비므로 이전 회차의 배경 탭 집합 사용.
         let shadowPool = app.shadowTabCgIDs
         let unreadIssue = issueUnreadStreaks[pid, default: IssueUnreadStreak()].read(
             source: source,
@@ -418,8 +405,7 @@ final class AppTracker: ObservableObject {
         )
         issueLog.record(unreadIssue, bundleID: app.bundleIdentifier, at: now)
         if axReadOutcome.kind == .unread {
-            // An unread AX round is unknown, never evidence of absence. In particular it must not
-            // start grace periods, update the shadow-tab pool, or advance phantom healing.
+            // AX 조회 실패는 누락 근거가 아니므로 유예 시계·배경 탭 집합·유령 좌석 판단을 진행하지 않음.
             inventoryLog.record(
                 .reconcileUnread(
                     InventoryReconcileUnreadPayload(
@@ -450,10 +436,8 @@ final class AppTracker: ObservableObject {
         var eligibleByCgID: [CGWindowID: AXWindowSnapshot] = [:]
         for s in eligible { if let c = s.cgWindowID { eligibleByCgID[c] = s } }
 
-        // 顺手把 AX 元素喂给动作路径的旁路缓存（见 `AXElementCache` 的注释）。这里是唯一的写入点：
-        // 这一轮已经过了 `.unread` 早退闸，元素是真读到的。**不因为某个 cgID 这轮没出现在 AX 里就删**
-        // ——Safari 系窗口最小化后会整个离开 AXWindows，那正是缓存最该发挥作用的时刻。出列只认
-        // CG 全列表（下面那行 retain）、destroy 通知和进程消失。
+        // 성공한 AX 조회의 요소만 동작 캐시에 반영. 최소화된 Safari 창처럼 AX에서만 빠진 요소는 유지.
+        // 캐시 제거는 CG 목록 이탈·파괴 알림·프로세스 종료로 제한.
         if AXElementCache.isEnabled {
             for (c, s) in eligibleByCgID { elementCache.store(pid: pid, cgWindowID: c, element: s.element) }
             if !cgSnapshot.captureFailed { elementCache.retain(pid: pid, liveCGWindowIDs: cgIDs) }
@@ -471,9 +455,8 @@ final class AppTracker: ObservableObject {
             newOrder.append(e.cgWindowID)
             newByID[e.cgWindowID] = e
         }
-        // history = 座位延续时继承的「曾任活跃标签」集合。与 CG 全列表求交集：真关掉的标签
-        // 随之出列，防 cgID 复用后被误折叠进旧座位。wasEverVisible = 座位此前是否可见过（延续时
-        // 继承）；本次以 min=false 现身也算——幽灵座位永远凑不齐这个标记（自愈判定的头号门槛）。
+        // 좌석 이력은 CG 목록에 남은 ID만 계승하여 재사용 ID의 오인 병합 방지.
+        // 이전 가시 이력 또는 이번 min=false 관측을 계승하여 실제 창을 유령 좌석과 구분.
         func make(
             token: String,
             _ s: AXWindowSnapshot,
@@ -483,8 +466,8 @@ final class AppTracker: ObservableObject {
             previousDisplayUUID: String? = nil,
             previousHoldUntil: Date? = nil
         ) -> WindowEntry {
-            // 归属键只在可见时跟着帧走；最小化 / 隐藏沿用上一座位的值（冻结在最后可见的屏）；
-            // 跨屏拖窗的乐观键在冻结期内也不动；钉死的（`.distantFuture`）要等这次 AX 真读到可见帧才放开。
+            // 보이는 좌석만 화면 귀속을 갱신. 최소화·숨김·이동 유지 기한 중에는 이전 화면 유지.
+            // .distantFuture는 AX에서 실제 보이는 프레임을 확인해야 해제.
             let visible = !s.isMinimized && !app.isHidden
             let fresh = visible ? WindowDisplayAttribution.displayUUID(for: s.bounds, table: displayTable) : nil
             let sticky = previousHoldUntil == .distantFuture
@@ -516,19 +499,19 @@ final class AppTracker: ObservableObject {
                 createdAt: createdAtByToken[token] ?? now
             )
         }
-        // 某 frame 当前有几个老座位认领（>1 = 窗口重叠歧义，切标签顶替时跳过，保守不误并）
+        // 동일 프레임의 기존 좌석이 둘 이상이면 창 겹침으로 간주하여 탭 교체 생략.
         func seatsAtFrame(_ key: String) -> Int {
             app.windowOrder.filter { fk(app.windowsByID[$0]?.bounds) == key }.count
         }
 
-        // 当前 activeCgID 仍在 AX 里的座位数——幽灵自愈的「兄弟座位在场」门槛（幽灵自己缺席，天然不计入）。
+        // 활성 cgID가 AX에 남은 형제 좌석 수. AX에서 빠진 유령 후보 자신은 제외.
         let axPresentSeatCount = app.windowOrder.filter { eligibleByCgID[$0] != nil }.count
         var healedSeats: [(cgID: CGWindowID, token: String, episodeID: UUID)] = []
         var releasedSeats: [(seat: WindowEntry, reason: InventorySeatReleasedReason)] = []
         var tearOutCgIDs: Set<CGWindowID> = []
-        // 并入标签释放的座位 → 归属座位（成员学习，Pass A 结束后统一回写，owner 可能还没落座）。
+        // 탭 병합으로 해제한 좌석의 이력은 소유 좌석이 배치된 뒤 Pass A 끝에서 반영.
         var mergedIntoOwner: [(cgID: CGWindowID, ownerActiveCgID: CGWindowID)] = []
-        // TabMergeDecision 的兄弟视角：本轮 AX 在场的老座位，帧取本轮 AX 快照（座位里的可能过时）。
+        // TabMergeDecision에 넘길 형제 좌석의 프레임은 이번 AX 관측값 사용.
         func axPresentSeatsForMerge(excluding candidate: CGWindowID) -> [TabMergeDecision.AXPresentSeat] {
             app.windowOrder.compactMap { id in
                 guard id != candidate, let snap = eligibleByCgID[id] else { return nil }
@@ -540,7 +523,7 @@ final class AppTracker: ObservableObject {
             }
         }
 
-        // Pass A：每个老座位尝试延续
+        // Pass A: 기존 좌석의 정체성을 유지할 수 있는지 확인.
         for cgID in app.windowOrder {
             guard var seat = app.windowsByID[cgID] else { continue }
             let X = seat.cgWindowID
@@ -553,10 +536,8 @@ final class AppTracker: ObservableObject {
                     absentSince: &seat.minAbsentSince,
                     episodeID: &seat.absenceEpisodeID
                 )
-                // X 仍可见。检查「拖当前标签出去」：X 移到了新 frame，旧 frame 上来了别的合格窗口 Y。
-                // **跨屏搬窗冻结期内不撕**（`displayUUIDHoldUntil` 有效 / 钉死）：那次移帧是我们自己写的，
-                // 座位必须跟着 X 走——否则座位留在旧帧改认 Y、还继承刚写成目标屏的键和冻结，X 落到 Pass B
-                // 新建座位：两张卡都在目标条，冻结一过旧座位又跳回来源屏（owner 2026-09-03，多标签访达）。
+                // 활성 창 X가 이동하고 기존 프레임에 Y가 나타나면 탭 분리 후보.
+                // 사용자가 화면 간 이동 중이면 좌석이 X를 따라가야 하므로 유지 기한 동안 분리하지 않음.
                 let moveHeld = seat.displayUUIDHoldUntil.map { $0 == .distantFuture || $0 > now } ?? false
                 if let seatKey, fk(snapX.bounds) != seatKey, !moveHeld,
                     let Y = eligible.first(where: { s in
@@ -564,7 +545,7 @@ final class AppTracker: ObservableObject {
                         return fk(s.bounds) == seatKey
                     }), let yc = Y.cgWindowID
                 {
-                    // 座位留旧 frame、顶替成 Y，token 不变。X 被赶出成独立窗口 → 【不】记入历史
+                    // 기존 프레임의 좌석은 token을 유지하며 Y로 교체. 독립 창으로 분리된 X는 탭 이력에서 제외.
                     place(
                         make(
                             token: seat.token,
@@ -576,12 +557,12 @@ final class AppTracker: ObservableObject {
                         )
                     )
                     usedEligible.insert(yc)
-                    // 接手新 activeCgID 必须订阅，理由见下面顶替分支
+                    // 새 활성 탭의 파괴·최소화 알림도 구독.
                     subscribeWindow(pid: pid, element: Y.element, cgWindowID: yc, context: reconcileContext)
                     tearOutCgIDs.insert(X)
-                    // X 不标 used → 落到 Pass B 成新座位（被赶出去的当前标签）
+                    // 분리된 X는 미사용으로 남겨 Pass B에서 새 좌석 생성.
                 } else {
-                    // 普通：跟着 X（frame 可移动）
+                    // 일반 이동은 같은 활성 창 X의 좌석으로 유지.
                     if case .unread(let error) = snapX.titleRead, let reconcileContext {
                         inventoryLog.record(
                             .titleHeld(
@@ -608,13 +589,12 @@ final class AppTracker: ObservableObject {
                         )
                     )
                     usedEligible.insert(X)
-                    // A continuing seat re-subscribes too: after an order-out/order-in blink the window
-                    // answers with a new AX element and the old one's notifications never fire again —
-                    // without this the next real order-out goes unnoticed and the seat is held forever.
+                    // 숨김·재표시 후 AX 요소가 바뀔 수 있어 유지되는 좌석도 구독 갱신.
+                    // 이전 요소의 파괴 알림이 더 이상 오지 않아 좌석이 남는 상황 방지.
                     subscribeWindow(pid: pid, element: snapX.element, cgWindowID: X, context: reconcileContext)
                 }
             } else {
-                // X 离开 AX：旧 frame 有没有新当前标签顶上 → 切标签
+                // AX에서 빠진 X의 기존 프레임에 새 활성 탭이 나타났는지 확인.
                 if let seatKey, seatsAtFrame(seatKey) == 1,
                     let Y = eligible.first(where: { s in
                         guard let c = s.cgWindowID, !usedEligible.contains(c), app.windowsByID[c] == nil else {
@@ -630,8 +610,7 @@ final class AppTracker: ObservableObject {
                         absentSince: &seat.minAbsentSince,
                         episodeID: &seat.absenceEpisodeID
                     )
-                    // 顶替，token 不变 → 卡不跳。X 是切走的后台标签 → 记入历史（关标签有
-                    // tombstone / 已离开 CG，make 的交集会把真关掉的挡在门外）
+                    // token을 유지하며 활성 탭 교체. 배경으로 전환한 X는 이력에 추가하고 파괴·CG 이탈은 make에서 제외.
                     var history = seat.formerCgIDs
                     if !isTombstoned(X) { history.insert(X) }
                     place(
@@ -645,17 +624,14 @@ final class AppTracker: ObservableObject {
                         )
                     )
                     usedEligible.insert(yc)
-                    // 接手的 Y 必须在这里订阅每窗口通知（destroy/min/demin/title 只在接手 activeCgID 的三处订阅：新建座位、顶替、拖出替换）。
-                    // 否则 Y 关掉时没有 destroy 通知 → 没有 tombstone；Ghostty 关掉的窗口还赖在 CG 全列表里，
-                    // 座位会走「仍在 CG」保留分支永久留下幽灵卡（2026-08-23 最小化标签组关最后一个标签实测）。
+                    // 교체된 활성 탭 Y에도 창 알림 구독. 마지막 탭을 닫은 뒤 CG에 남아도 파괴 알림으로 좌석 해제.
                     subscribeWindow(pid: pid, element: Y.element, cgWindowID: yc, context: reconcileContext)
                 } else if cgSnapshot.captureFailed && !isTombstoned(X) {
                     // CG 조회 실패는 창이 사라졌다는 근거가 아니므로 기존 좌석과 이력 유지.
                     place(seat)
                 } else if cgIDs.contains(X) && !isTombstoned(X) {
-                    // X 离开 AX 但仍在 CG。区分「最小化/隐藏(保座位)」vs「关窗后窗口赖在 CG(该删)」:
-                    // 信号 = 离开 AX 前最后一次是不是 min(最小化会先经 Miniaturized 通知标 min；关窗不会)。
-                    seat.formerCgIDs.formIntersection(cgIDs)  // 历史防复用：出 CG 即出列
+                    // AX에서 빠졌지만 CG에 남은 창은 마지막 최소화 상태와 앱 숨김 상태로 유지 경로 결정.
+                    seat.formerCgIDs.formIntersection(cgIDs)  // CG에서 빠진 ID는 재사용 오인 방지를 위해 이력에서 제거.
                     if seat.isMinimized || app.isHidden {
                         InventoryAbsenceEpisode.beginIfNeeded(
                             absentSince: &seat.minAbsentSince,
@@ -671,9 +647,8 @@ final class AppTracker: ObservableObject {
                             axReadSawWindows: !eligible.isEmpty,
                             axPresentSiblingCount: axPresentSeatCount
                         )
-                        // 幽灵座位自愈：从未可见过 + AX 连续缺席够久 + app 没挂死 + 有 AX 在场
-                        // 兄弟座位 → 判定为折叠失手裂出来的幽灵，释放（不 place）。真最小化/隐藏
-                        // 的窗口过不了 everSeenVisible 或兄弟门槛，照旧无限期保座位。
+                        // 가시 이력이 없고 AX 누락 유예·정상 조회·형제 좌석 조건을 만족한 유령 좌석만 해제.
+                        // 실제 최소화·숨김 창은 가시 이력 또는 형제 조건으로 보호.
                         if evaluation.shouldRelease, let episodeID = seat.absenceEpisodeID {
                             healedSeats.append((X, seat.token, episodeID))
                             releasedSeats.append((seat, .phantomHealed))
@@ -718,12 +693,11 @@ final class AppTracker: ObservableObject {
                             }
                             seat.isFocused = false
                             seat.absentProbe = nil
-                            place(seat)  // 真最小化(Safari 离开 AX)/ 应用隐藏 → 保座位
+                            place(seat)  // 실제 최소화·앱 숨김 좌석 유지.
                         }
                     } else {
-                        // 未最小化、app 未隐藏却离开 AX：先问是不是被合并进了别的窗成后台标签
-                        // （TabMergeDecision：CG 说不在屏上 + CG bounds 与某 AX 在场兄弟座位同 frame）。
-                        // 是 → 释放，否则一扇窗两张卡、之后每切一次标签再裂一张。
+                        // 최소화·숨김 없이 AX에서 빠진 창은 먼저 다른 창의 배경 탭으로 병합되었는지 확인.
+                        // 화면 비표시와 AX 형제 좌석의 동일 CG 프레임이 모두 필요.
                         let mergeVerdict = TabMergeDecision.verdict(
                             candidateIsOnScreen: onScreenCGIDs.contains(X),
                             candidateCGBounds: cgSnapshot.boundsByWindowID[X],
@@ -736,9 +710,8 @@ final class AppTracker: ObservableObject {
                             if let owner { mergedIntoOwner.append((cgID: X, ownerActiveCgID: owner)) }
                         } else {
                             seat.isFocused = false
-                            // AX 成功不代表窗口清单完整。只要 CG 仍确认当前 activeCgID 存在且没有
-                            // destroy tombstone，就保留原座位；AX 缺席永远不能自行证明窗口已关闭。
-                            // The one exception is a confirmed dead element (`AbsentSeatReleaseDecision`).
+                            // AX 조회 성공만으로 창 목록의 완전성은 보장되지 않으므로 CG에 존재하는 좌석 유지.
+                            // 파괴 알림 또는 AbsentSeatReleaseDecision의 죽은 요소 확인만 예외.
                             if applyAbsentSeatProbe(
                                 seat: &seat,
                                 pid: pid,
@@ -755,24 +728,16 @@ final class AppTracker: ObservableObject {
                         }
                     }
                 } else {
-                    // 连 CG 都没了 → 真关闭，丢弃。
+                    // CG 목록에서도 사라진 좌석은 닫힌 창으로 해제.
                     releasedSeats.append((seat, .leftCGList))
                 }
             }
         }
 
-        // Pass B：没被认领的合格窗口 → 新座位（新窗口 / 被赶出去的当前标签）。
-        // token 用全局自增序号,【绝不从 cgID 派生】——cgID 会被复用,从它派生会撞车（实测:旧座位
-        // 种子=68、activeCgID 已换成 60,后来 68 独立成窗又生成同名 token → 两座位撞一张卡）。
-        // **最小化折叠**：最小化一个多标签窗口时,Ghostty 会把该窗口的【所有标签】一下子都暴露成
-        // AX 窗口(平时只暴露当前标签)。它们都 min=true——是同一个(已最小化)窗口的后台标签,折叠进
-        // 已落座的座位,不另建座位（否则有几个标签就裂几张卡）。
-        // 判定三级(TabFoldDecision)：成员关系(曾任该座位活跃标签,与几何无关) → frame 精确匹配
-        // → 尺寸兜底(同宽高+屏幕外,救"窗口移动后后台标签 AX 坐标过时")。折叠且归属唯一时把
-        // 候选记入座位历史(成员学习),下次折叠不再依赖几何。
-        // 非 min 的同 frame 窗口是"两个独立窗口重叠"的合法场景,照常各自建座位。
-        // 并入标签的成员学习：归属座位这轮一定在 Pass A 落座（它 AX 在场），在 Pass B 之前回写，
-        // 同一轮若紧接着最小化爆发也能按成员折叠。
+        // Pass B: 미등록 합격 창과 분리된 탭에 새 좌석 배정. token은 cgID와 무관한 증가 번호 사용.
+        // 최소화 시 노출되는 배경 탭은 이력·이전 배경 집합·정확한 프레임·화면 밖 동일 크기로 병합 판단.
+        // 소유 좌석이 하나일 때만 탭 이력 학습. 최소화되지 않은 동일 프레임 창은 별도 좌석 유지.
+        // Pass A의 병합 이력을 먼저 반영하여 같은 회차의 최소화 탭에도 적용.
         for merged in mergedIntoOwner {
             newByID[merged.ownerActiveCgID]?.formerCgIDs.insert(merged.cgID)
         }
@@ -798,14 +763,13 @@ final class AppTracker: ObservableObject {
             )
             switch verdict {
             case .fold(let owner, _):
-                usedEligible.insert(c)  // 后台标签 → 折叠进已有座位,不另建
-                if let owner { newByID[owner]?.formerCgIDs.insert(c) }  // 成员学习
+                usedEligible.insert(c)  // 배경 탭은 기존 좌석에 병합.
+                if let owner { newByID[owner]?.formerCgIDs.insert(c) }  // 소유자가 하나인 탭만 이력 학습.
             case .newSeat:
                 let hadPlacedSeat = !placedForFold.isEmpty
                 if s.isMinimized, !placedForFold.isEmpty {
-                    // 诊断（常驻）：min=true 候选在已有落座座位时四级判定全失败走到新建座位 =
-                    // 潜在分裂点，dump 全部判定输入抓现场。placed 为空（seed 时本就最小化的
-                    // 独立窗口）是正确新建，不打。正常路径零输出——别再当遗留清掉。
+                    // 기존 좌석이 있는데 최소화 후보의 병합 조건이 모두 실패하면 잠재적 카드 분리 지점 기록.
+                    // 초기 최소화 창처럼 기존 좌석이 없는 정상 생성은 기록하지 않음.
                     let cand =
                         s.bounds.map { "\(Int($0.origin.x)),\(Int($0.origin.y)) \(Int($0.width))x\(Int($0.height))" }
                         ?? "nil"
@@ -922,8 +886,7 @@ final class AppTracker: ObservableObject {
             }
         }
 
-        // 幽灵自愈归档：恰有唯一 AX 在场座位时把释放的 cgID 记入其历史（下次爆发按成员秒折），
-        // 多座位歧义则不学习——释放的 id 反正会回到影子池，照样被池挡住。
+        // 유령 좌석 해제 후 AX 형제 좌석이 하나일 때만 ID 이력 학습. 여러 후보이면 배경 탭 집합으로 처리.
         if !healedSeats.isEmpty {
             let axPresentPlaced = newOrder.filter { eligibleByCgID[$0] != nil }
             let ownerCandidates = axPresentPlaced.compactMap { cgID -> InventoryPhantomOwner? in
@@ -979,11 +942,9 @@ final class AppTracker: ObservableObject {
             }
         }
 
-        // 影子标签池滚动到下一轮（本轮判定用的是旧池）。健康门槛：AX 一个窗口都没读到而 CG
-        // 还有（app 挂死/AX 读失败）→ 本轮不动池子。规则：出 CG（真关闭）→ 出池；以 min=false
-        // 现身 AX（活跃标签/真可见窗口/拽出标签）→ 出池；在 CG 却不在 AX 且不是在座 activeCgID
-        // （min 保留的 Safari 式真窗口、grace 暂留座位不入池，防座位丢失后被误折叠）→ 入池。
-        // min=true 现身 AX 的不出池——那正是最小化爆发时刻，池子要撑住整个最小化期。
+        // 다음 회차의 배경 탭 집합 갱신. AX가 비고 CG에 창이 남은 불확실한 회차는 이전 집합 유지.
+        // CG 이탈·min=false 노출은 제외하고, CG에만 남으면서 좌석 활성 ID가 아닌 창은 추가.
+        // 최소화 순간 min=true로 AX에 나타난 탭은 집합에 유지.
         let shouldUpdateShadowPool = !cgSnapshot.captureFailed && (!eligible.isEmpty || cgPidIDs.isEmpty)
         if shouldUpdateShadowPool {
             var pool = app.shadowTabCgIDs
@@ -1051,9 +1012,7 @@ final class AppTracker: ObservableObject {
             shadowPoolDiagnosticsByPID[pid] = diagnostic
         }
 
-        // Subscription hygiene against cgWindowID reuse. Keep this round's seats and AX-present
-        // windows even if this round's CG capture predates them (a periodic batch captures CG before
-        // its AX reads land), and skip entirely when the capture failed.
+        // cgID 재사용 방지를 위한 구독 정리. 현재 좌석과 AX 창은 CG 촬영보다 늦게 생길 수 있어 유지.
         if !cgSnapshot.captureFailed, let observer = observers[pid] {
             let dropped = observer.retainSubscriptions(
                 keep: cgIDs.union(newOrder).union(eligibleByCgID.keys)
@@ -1080,8 +1039,7 @@ final class AppTracker: ObservableObject {
         app.windowsByID = newByID
         apps[pid] = app
         let changed = seatSignature(app) != before
-        // Last seat gone → ask (with retries) whether the process is still `.regular`; a menu-bar
-        // app that flipped back to `.accessory` must not keep projecting an `app-*` fallback chip.
+        // 마지막 좌석이 사라지면 .regular 정책을 재확인하여 .accessory 앱의 빈 실행 카드 제거.
         if hadSeats, newOrder.isEmpty { scheduleNonRegularEviction(pid: pid) }
         guard !cgSnapshot.captureFailed else {
             gateStates.removeValue(forKey: pid)
@@ -1098,10 +1056,8 @@ final class AppTracker: ObservableObject {
         return changed
     }
 
-    /// The absence fallback for a seat held in the "left AX, not minimized, not hidden, still in CG"
-    /// branch. Returns true when the seat is to be released (`AbsentSeatReleaseDecision.release`).
-    /// Candidates are only created from reads that carry the raw (pre-filter) AX id set; a window
-    /// still in raw `AXWindows`, on-screen, or never subscribed is not a candidate.
+    /// AX에서 빠졌으나 CG에 남은 비최소화·비숨김 좌석의 누락 확인. 해제 판정이면 true 반환.
+    /// 원본 AX ID를 가진 조회만 후보 생성. 원본 AX 존재·화면 표시·미구독 창은 후보에서 제외.
     private func applyAbsentSeatProbe(
         seat: inout WindowEntry,
         pid: pid_t,
@@ -1166,6 +1122,7 @@ final class AppTracker: ObservableObject {
         return verdict == .release
     }
 
+    /// 창 누락 확인의 근거·판정·폐기 사유를 진단 로그로 기록.
     private func recordAbsenceProbe(
         evidence: AbsentSeatProbeEvidence,
         verdict: AbsentSeatReleaseDecision.Verdict?,
@@ -1221,6 +1178,7 @@ final class AppTracker: ObservableObject {
         )
     }
 
+    /// 실제 구독 요소 또는 테스트 대체값으로 누락 확인 대상 조회.
     private func subscribedElement(pid: pid_t, cgWindowID: CGWindowID) -> (element: AXUIElement, instanceID: UInt64)? {
         #if DEBUG
         if let overrides = subscribedElementOverridesForTesting[pid] { return overrides[cgWindowID] }
@@ -1228,9 +1186,8 @@ final class AppTracker: ObservableObject {
         return observers[pid]?.subscribedElement(cgWindowID: cgWindowID)
     }
 
-    /// Picks this pid's due absence probes (earliest first, at most `maxProbesPerRead`) for a read
-    /// being dispatched now, and charges their budget at dispatch: a landing that is later
-    /// discarded must not make the same candidate eligible again on the next read.
+    /// 기한이 이른 PID별 누락 확인 요청을 maxProbesPerRead까지 선택.
+    /// 폐기된 결과가 즉시 재요청되지 않도록 완료 시점이 아닌 발송 시점에 예산 사용.
     private func takeDueAbsenceProbes(pid: pid_t) -> [AbsentSeatProbeRequest] {
         guard absentSeatReleaseEnabled, var app = apps[pid] else { return [] }
         let now = uptimeProvider()
@@ -1268,14 +1225,14 @@ final class AppTracker: ObservableObject {
         return requests
     }
 
+    /// 현재 PID에 실행 시점이 지난 창 누락 확인이 있는지 확인.
     private func hasDueAbsenceProbe(pid: pid_t) -> Bool {
         guard absentSeatReleaseEnabled, let app = apps[pid] else { return false }
         let now = uptimeProvider()
         return app.windowOrder.contains { (app.windowsByID[$0]?.absentProbe?.nextProbeUptime ?? .infinity) <= now }
     }
 
-    /// After a landing: dispatch a read now if a probe is due, or arm one timer for the earliest
-    /// probe due before the next 5s tick (later ones are dispatched by `reconcile()`).
+    /// 기한이 지난 누락 확인은 즉시 실행. 다음 5초 주기 전 기한이면 PID별 타이머 하나 예약.
     private func armAbsenceProbes(pid: pid_t) {
         cancelAbsenceProbeTimer(pid: pid)
         guard absentSeatReleaseEnabled, let app = apps[pid] else { return }
@@ -1299,12 +1256,12 @@ final class AppTracker: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
+    /// 해당 PID의 다음 누락 확인 예약 취소.
     private func cancelAbsenceProbeTimer(pid: pid_t) {
         absenceProbeTimers.removeValue(forKey: pid)?.cancel()
     }
 
-    /// Minimize / restore / create / destroy / hide / unhide change what a pending "hidden" mark
-    /// meant, and none of their handlers runs `reconcileSeats`, so the marks are dropped here.
+    /// 최소화·복원·생성·파괴·숨김·표시 이벤트가 오면 이전 숨김 확인 근거 초기화.
     private func clearFirstHiddenMarks(pid: pid_t) {
         guard var app = apps[pid] else { return }
         var touched = false
@@ -1315,6 +1272,7 @@ final class AppTracker: ObservableObject {
         if touched { apps[pid] = app }
     }
 
+    /// 성공한 대조 회차의 전역·앱별 순번과 이전 회차 간격 기록.
     private func inventoryReconcileContext(
         pid: pid_t,
         source: InventoryReconcileSource,
@@ -1339,6 +1297,7 @@ final class AppTracker: ObservableObject {
         )
     }
 
+    /// PID 종료·제거 시 누락 구간과 대조 회차 진단 상태 정리.
     private func clearInventoryDiagnostics(pid: pid_t) {
         issueUnreadStreaks.removeValue(forKey: pid)
         lastAdmissionVerdictByPID.removeValue(forKey: pid)
@@ -1348,6 +1307,7 @@ final class AppTracker: ObservableObject {
         heldLogDeduplicator.removeAll(pid: pid)
     }
 
+    /// 현재 메모리의 좌석 순서와 상태를 해제 기록용으로 고정.
     private func inventorySeatReleaseSnapshot(
         app: AppEntry,
         seats: [WindowEntry]? = nil
@@ -1370,6 +1330,7 @@ final class AppTracker: ObservableObject {
         )
     }
 
+    /// 프로세스 소멸로 해제되는 모든 좌석을 기존 순서대로 기록.
     private func recordProcessGoneSeats(app: AppEntry) {
         let snapshot = inventorySeatReleaseSnapshot(app: app)
         for payload in InventorySeatReleasePlan.processGonePayloads(for: snapshot) {
@@ -1377,8 +1338,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    /// 座位集合的轻量指纹（顺序 + token + 标题 + 最小化/焦点 + 所在屏），用来判断这次对账有没有实际变化。
-    /// 所在屏是粗粒度的 display UUID；**坐标本身永不进指纹**。
+    /// 순서·token·제목·최소화·초점·화면 UUID의 변경 서명. 픽셀 좌표는 제외.
     private func seatSignature(_ app: AppEntry) -> String {
         app.windowOrder.map { id -> String in
             let e = app.windowsByID[id]
@@ -1387,20 +1347,14 @@ final class AppTracker: ObservableObject {
         }.joined(separator: "|")
     }
 
-    // MARK: - Display attribution（多屏 ④）
+    // MARK: - 창의 소유 화면 판정
 
-    /// Display changes the CG pass proposed on the previous tick, waiting for a second tick to agree.
+    /// 이전 CG 주기가 제안한 화면 변경. 다음 주기에서도 같은 결과일 때 적용.
     private var pendingCGDisplayKeys: [CGWindowID: String] = [:]
 
-    /// 5s tick: re-attribute **every** visible seat from its CG bounds, covering pids the skip gate left
-    /// without an AX read (a background app's window moved to another display). Changes only the key —
-    /// never `bounds` (the AX frame `frameKey` / `seatsAtFrame` rely on) and never the skip-gate state.
-    /// No CG bounds / bounds touching no display → the old key stays.
-    ///
-    /// A new key applies only when two consecutive ticks agree. While a window minimizes or restores its
-    /// CG bounds are not a position: they travel to the system Dock and back (~0.5s), crossing onto the
-    /// Dock's display, and the AX `min=true` read lands only after the animation — a single mid-animation
-    /// tick would move the seat and the minimize would then freeze it on the wrong display.
+    /// 5초마다 모든 가시 좌석의 CG 좌표로 화면 귀속 갱신. AX 조회 생략 PID도 포함.
+    /// AX 프레임과 조회 생략 상태는 유지. 좌표나 겹치는 화면이 없으면 이전 귀속 유지.
+    /// 최소화·복원 애니메이션 약 0.5초 동안 Dock으로 이동하는 CG 좌표는 실제 위치가 아니므로 두 연속 주기 일치 시 적용.
     private func refreshDisplayAttributionFromCG(_ cgSnapshot: AppTrackerCGWindowSnapshot) -> Bool {
         guard !cgSnapshot.boundsByWindowID.isEmpty, !displayTable.displays.isEmpty else { return false }
         let now = Date()
@@ -1427,8 +1381,8 @@ final class AppTracker: ObservableObject {
         return changed
     }
 
-    /// 屏参数变化（拔插 / 换主屏 / 排列变）：换屏表，可见座位按已存 AX 帧重算；算不出的保留旧键
-    /// （投影层会把指向已拔屏的键落到主屏）。不读 AX、不拍 CG。
+    /// 화면 구성 변경 시 표를 교체하고 보이는 좌석의 저장된 AX 프레임으로 귀속 재계산.
+    /// 계산할 수 없으면 기존 키 유지. AX 조회·CG 촬영은 수행하지 않음.
     private func handleScreenParametersChanged() {
         displayTable = displayTableProvider()
         let now = Date()
@@ -1448,16 +1402,12 @@ final class AppTracker: ObservableObject {
         if changed { rebuildSnapshot(onScreenCGIDs: lastOnScreenCGIDs) }
     }
 
-    /// 跨屏拖窗（`AppRuntime.moveWindow`）的乐观更新：用户动作直接写归属键并发布，卡当场跳到目标条，
-    /// 不等下一次读。`.brief` 冻结 `displayMoveHold` 这么久（AX 写帧在动作队列上飞，期间落地的读还看着旧位置）；
-    /// `.untilVisible` 钉死到它下次在 AX 里可见（AX 拿不到句柄的离屏 / 幽灵窗口：拖动 = 改住址）；
-    /// 写失败由调用方用旧键 `.none` 回滚（真值随后由 AX / CG 读校正）。只认在册座位。
+    /// AX 프레임 쓰기 중 이전 좌표가 도착하는 동안 화면 귀속을 유지할 기본 시간.
     static let displayMoveHold: TimeInterval = 1.5
 
     enum DisplayKeyHold { case none, brief, untilVisible }
 
-    /// 「在运行但没窗口」的兜底卡 / 运行中的保留占位被拖到另一块屏的条上：这个 bundle 下所有进程的
-    /// 「窗口最后在哪块屏」都改成那块屏并发布（同一 bundle 的兜底卡只有一张，按 bundle 记才不会换 pid 就丢）。
+    /// 창 없는 실행 카드 또는 실행 중 보존 카드를 옮기면 같은 bundle의 모든 PID에 대상 화면 기록.
     func noteNoWindowHome(bundleID: String, displayUUID: String) {
         guard !bundleID.isEmpty else { return }
         var changed = false
@@ -1476,10 +1426,10 @@ final class AppTracker: ObservableObject {
         if changed { rebuildSnapshot(onScreenCGIDs: lastOnScreenCGIDs) }
     }
 
-    /// 跨屏拖窗的 AX 写帧失败后的裁决：窗口此刻在屏上（用户看得见的真窗口）→ 回滚到来源屏；
-    /// 不在屏上（离屏 / 幽灵座位）→ 没东西可搬，当「改住址」钉死到目标屏。
     enum FailedMoveVerdict: Equatable { case rolledBack, pinnedToTarget, seatGone }
 
+    /// 화면 이동의 AX 쓰기 실패 처리. 현재 화면에 보이는 창은 원래 화면으로 복원.
+    /// 화면 밖 좌석은 이동할 창이 없으므로 대상 화면 배치를 유지.
     @discardableResult
     func resolveFailedWindowMove(
         pid: pid_t,
@@ -1499,6 +1449,9 @@ final class AppTracker: ObservableObject {
     private static let displayTraceEnabled = DebugSwitch.displayTrace.isEnabled(in: ProcessInfo.processInfo.environment)
     private let displayTraceLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "display-trace")
 
+    /// 사용자의 화면 간 창 이동을 즉시 화면 귀속에 반영. 등록된 좌석만 처리.
+    /// .brief는 AX 쓰기 중 낡은 조회를 차단하고 .untilVisible은 AX 가시 관측까지 유지.
+    /// 쓰기 실패 시 호출자가 .none과 이전 키로 복원하며 후속 AX·CG 조회로 보정.
     @discardableResult
     func noteWindowMoved(
         pid: pid_t,
@@ -1525,8 +1478,9 @@ final class AppTracker: ObservableObject {
         return true
     }
 
-    // MARK: - Seed
+    // MARK: - 실행 중인 앱의 초기 등록
 
+    /// 실행 중 앱을 제한 시간 내 초기 조회하고 합격 창 또는 Finder 등록.
     private func seedRunningApps() {
         let milliseconds =
             DebugSwitch.seedAxTimeoutMs.value(in: ProcessInfo.processInfo.environment).flatMap(Int.init) ?? 100
@@ -1540,8 +1494,9 @@ final class AppTracker: ObservableObject {
         probeAdmissions(candidates, source: .seed, messagingTimeout: timeout)
     }
 
-    // MARK: - Workspace Notifications
+    // MARK: - NSWorkspace 알림 구독
 
+    /// 앱 수명·가시성·활성화 알림을 현재 추적 세대에 연결.
     private func subscribeWorkspaceNotifications() {
         let generation = lifecycleGeneration
         let nc = NSWorkspace.shared.notificationCenter
@@ -1628,15 +1583,15 @@ final class AppTracker: ObservableObject {
         )
     }
 
-    // MARK: - Workspace Handlers
+    // MARK: - 앱 상태 변경 알림 처리
 
+    /// 시작된 일반 앱을 보충 등록하고 Finder는 재시작 이전 상태 교체.
     private func handleAppLaunched(_ app: NSRunningApplication) {
         guard isRegularNonSelf(app) else { return }
         scanDirtyPIDs.insert(app.processIdentifier)
         scanCandidateCache = nil
         if FinderWindowRules.isFinder(bundleIdentifier: app.bundleIdentifier) {
-            // Remove any stale Finder entry left over from a quit/relaunch cycle,
-            // then add the fresh entry with the new pid.
+            // Finder 재시작 전 PID의 상태를 정리하고 새 PID로 등록.
             if let stalePID = appOrder.first(where: {
                 FinderWindowRules.isFinder(bundleIdentifier: apps[$0]?.bundleIdentifier)
             }), stalePID != app.processIdentifier {
@@ -1658,11 +1613,12 @@ final class AppTracker: ObservableObject {
         scheduleRetryAdmission(app: app, delays: [0.2, 0.5, 1.0, 2.0])
     }
 
+    /// 활성화된 일반 앱을 등록하거나 기존 앱의 전면 강조 갱신.
     private func handleAppActivated(_ app: NSRunningApplication) {
         guard isRegularNonSelf(app) else { return }
         guard apps[app.processIdentifier] == nil else {
             markReconcileGateDirty(pid: app.processIdentifier)
-            rebuildSnapshot()  // frontmost changed → active highlight update
+            rebuildSnapshot()  // 전면 앱 변화에 맞춰 활성 강조 갱신.
             return
         }
         addApp(app)
@@ -1670,6 +1626,7 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
+    /// 종료된 PID의 조회·구독·좌석을 정리하되 Finder의 빈 항목은 유지.
     private func handleAppTerminated(pid: pid_t) {
         cgSnapshotCache.invalidate()
         discardEventReads(pid: pid)
@@ -1684,9 +1641,8 @@ final class AppTracker: ObservableObject {
         scanCandidateCache = nil
         nonRegularEvictionTasks.removeValue(forKey: pid)?.cancel()
 
-        // Finder relaunches immediately via launchd. Keep the entry (no windows) so the chip
-        // stays visible during the gap. handleAppLaunched will replace this stale entry with
-        // the new pid when Finder comes back up.
+        // Finder는 launchd가 재시작하므로 빈 앱 항목을 유지하여 중간에 카드가 사라지지 않도록 처리.
+        // 시작 알림에서 새 PID의 항목으로 교체.
         if FinderWindowRules.isFinder(bundleIdentifier: apps[pid]?.bundleIdentifier) {
             apps[pid]?.windowsByID = [:]
             apps[pid]?.windowOrder = []
@@ -1700,6 +1656,7 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
+    /// 앱 숨김을 반영하고 이전 창 누락 확인 근거 초기화.
     private func handleAppHidden(pid: pid_t) {
         markReconcileGateDirty(pid: pid)
         clearFirstHiddenMarks(pid: pid)
@@ -1707,6 +1664,7 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
+    /// 앱 표시를 반영하고 이전 창 누락 확인 근거 초기화.
     private func handleAppUnhidden(pid: pid_t) {
         markReconcileGateDirty(pid: pid)
         clearFirstHiddenMarks(pid: pid)
@@ -1714,8 +1672,9 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
-    // MARK: - App Management
+    // MARK: - 추적할 앱의 등록과 재시도
 
+    /// 추적 앱을 한 번만 등록하고 AX 알림 관측 연결.
     private func addApp(_ app: NSRunningApplication) {
         let pid = app.processIdentifier
         guard apps[pid] == nil else { return }
@@ -1755,6 +1714,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// 시작 직후 창이 늦게 생기는 앱을 재조회하고 세대·프로세스 신원 일치 시 등록.
     private func scheduleRetryAdmission(app: NSRunningApplication, delays: [TimeInterval]) {
         let generation = lifecycleGeneration
         let pid = app.processIdentifier
@@ -1778,11 +1738,10 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    // MARK: - Non-Regular Eviction
+    // MARK: - 일반 앱이 아닌 항목의 추적 해제
 
-    /// The system Dock drops a process the moment it leaves `.regular`; a seatless `AppEntry` would
-    /// otherwise keep its `app-*` fallback chip for the process's whole life (`reconcile()` only
-    /// removes dead pids). Retries cover the policy flipping slightly after the window close.
+    /// 좌석이 없는 프로세스가 .regular를 벗어나면 빈 실행 카드 제거.
+    /// 창 닫힘보다 활성화 정책 전환이 늦을 수 있어 재시도로 확인.
     private func scheduleNonRegularEviction(pid: pid_t) {
         nonRegularEvictionTasks[pid]?.cancel()
         let probedIdentity = processIdentity(pid: pid, bundleID: apps[pid]?.bundleIdentifier)
@@ -1802,6 +1761,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// 좌석 없는 일반 앱이 활성화 정책을 벗어났는지 확인하여 조건부 제거.
     @discardableResult
     private func evictIfNonRegular(
         pid: pid_t,
@@ -1822,6 +1782,7 @@ final class AppTracker: ObservableObject {
         return verdict
     }
 
+    /// 일반 앱 정책을 벗어난 빈 항목의 구독·캐시를 정리하고 화면 갱신.
     private func evictNonRegularEntry(pid: pid_t) {
         nonRegularEvictionTasks.removeValue(forKey: pid)?.cancel()
         guard let app = apps[pid], app.windowOrder.isEmpty else { return }
@@ -1844,14 +1805,16 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
+    /// 좌석 해제 알림 없이 정책이 바뀐 빈 앱 항목 재확인.
     private func sweepNonRegularZeroSeatEntries() {
         for pid in appOrder where apps[pid]?.windowOrder.isEmpty == true {
             evictIfNonRegular(pid: pid)
         }
     }
 
-    // MARK: - Window Enumeration
+    // MARK: - 앱 창 목록 조회
 
+    /// 등록 앱의 창을 대조하고 좌석 변경 시에만 스냅샷 갱신.
     private func enumerateWindows(for pid: pid_t, source: InventoryReconcileSource) {
         guard apps[pid] != nil else { return }
         let cgSnapshot = cgSnapshotProvider()
@@ -1860,6 +1823,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// 비동기 조회를 끈 진단 모드에서만 사용.
     private func readAndReconcileSynchronously(
         pid: pid_t,
         cgSnapshot: AppTrackerCGWindowSnapshot,
@@ -1884,6 +1848,7 @@ final class AppTracker: ObservableObject {
         )
     }
 
+    /// 성공한 빈 AX 목록과 조회 실패를 구분하고 같은 CG 촬영으로 합격 창을 선별.
     private func prepareWindowRead(
         _ result: AXWindowReadResult,
         application: AppTrackerWindowEligibility.Application,
@@ -1905,6 +1870,7 @@ final class AppTracker: ObservableObject {
         return (prepared, outcome)
     }
 
+    /// AX 창 속성과 같은 CG 촬영의 투명도·layer를 결합하여 등록 여부 판단.
     private func isEligible(
         _ snap: AXWindowSnapshot,
         application: AppTrackerWindowEligibility.Application,
@@ -1943,11 +1909,10 @@ final class AppTracker: ObservableObject {
         )
     }
 
-    // MARK: - Window Subscriptions
+    // MARK: - 창별 AX 알림 구독
 
-    /// Every seat placement with an AX element in hand goes through here (new seat, tab takeover,
-    /// tear-out replacement, plain continuation). Initial / renewal attempts run inside the reconcile;
-    /// a due retry is queued and at most one runs after this main-thread turn (`flushRetryCandidates`).
+    /// AX 요소가 있는 모든 좌석 배치에서 창 알림 구독. 생성·탭 교체·분리·유지 경로에 공통 적용.
+    /// 초기·갱신 시도는 즉시 처리하고 재시도는 메인 처리 회차 끝에 최대 하나 실행.
     private func subscribeWindow(
         pid: pid_t,
         element: AXUIElement,
@@ -1966,8 +1931,6 @@ final class AppTracker: ObservableObject {
             retryFlushScheduled = true
             // 이벤트·일괄 조회·검색·초기 등록의 전체 결과 반영 후 함께 도착한 PID의 재시도 후보 선택.
             let generation = lifecycleGeneration
-            // Runs after the whole landing (single event read, periodic batch, scan or seed), so the
-            // pick sees every pid that landed together.
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, self.lifecycleGeneration == generation else { return }
@@ -1977,6 +1940,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// 현재 처리 회차의 유효한 구독 재시도 후보 중 하나만 실행.
     private func flushRetryCandidates() {
         retryFlushScheduled = false
         let candidates = retryCandidates
@@ -2007,6 +1971,7 @@ final class AppTracker: ObservableObject {
         if let report { recordSubscriptionAttempt(report, context: nil, flushID: flushID) }
     }
 
+    /// 알림별 원시 응답과 시간 예산 결과를 구독 진단에 기록.
     private func recordSubscriptionAttempt(
         _ report: WindowSubscriptionAttemptReport,
         context: InventoryReconcileContext?,
@@ -2032,6 +1997,7 @@ final class AppTracker: ObservableObject {
         )
     }
 
+    /// 파괴 알림이 현재 구독을 제거했는지 진단 기록.
     private func noteSubscriptionDestroyNotified(pid: pid_t, cgWindowID: CGWindowID, removedInstanceID: UInt64?) {
         guard inventoryLog.isEnabled else { return }
         recordSubscriptionEvent(
@@ -2052,14 +2018,16 @@ final class AppTracker: ObservableObject {
         inventoryLog.record(.windowSubscription(payload))
     }
 
-    // MARK: - AX Event Handlers
+    // MARK: - AX 창 이벤트 처리
 
+    /// 새 창 알림으로 조회 상태를 무효화하고 제한 시간 창 조회 예약.
     private func handleWindowCreated(pid: pid_t) {
         markReconcileGateDirty(pid: pid)
         clearFirstHiddenMarks(pid: pid)
         scheduleEventRead(pid: pid, source: .windowCreated)
     }
 
+    /// 파괴된 ID의 이력·요소 캐시를 제거하고 후속 창 대조 예약.
     private func handleWindowDestroyed(pid: pid_t, cgWindowID: CGWindowID) {
         guard apps[pid] != nil else { return }
         markReconcileGateDirty(pid: pid)
@@ -2067,16 +2035,14 @@ final class AppTracker: ObservableObject {
         invalidateEventReads(pid: pid)
         destroyedCGIDs[cgWindowID] = Date()
         purgeFromSeatHistories(cgWindowID)
-        // 真关掉了才删元素缓存。destroy 通知可能早于 CG 全列表更新，所以这里显式删一次，
-        // 不等下面 reconcileSeats 里的 CG 求交。
+        // 파괴 알림이 CG 목록 갱신보다 먼저 올 수 있어 AX 요소 캐시는 즉시 제거.
         elementCache.remove(pid: pid, cgWindowID: cgWindowID)
-        // 不直接删座位：若这是某标签窗口的当前标签被关、而同一物理窗口还有别的标签顶上，
-        // reconcileSeats 会让座位原地换 activeCgID、保住 token（卡不闪不换身份）。整窗关掉则真删。
-        // 对账走限时后台事件读（同 created / focus / title）：以前这里在主 actor 上直接
-        // `reconcileSeats` 走不限时读，被关窗口的 App 若正卡住，任务条主线程最长冻 ~12s。
+        // 현재 탭만 닫힌 경우 같은 좌석의 token을 유지해야 하므로 좌석 삭제는 후속 대조에서 결정.
+        // 닫힌 앱의 무제한 AX 조회가 메인 스레드를 막지 않도록 제한 시간 백그라운드 조회 사용.
         scheduleEventRead(pid: pid, source: .windowDestroyed)
     }
 
+    /// 최소화를 즉시 반영하고 진행 중 조회의 낡은 상태 적용 차단.
     private func handleWindowMinimized(pid: pid_t, cgWindowID: CGWindowID) {
         markReconcileGateDirty(pid: pid)
         clearFirstHiddenMarks(pid: pid)
@@ -2086,6 +2052,7 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
+    /// 복원을 즉시 반영하고 진행 중 조회의 낡은 상태 적용 차단.
     private func handleWindowDeminiaturized(pid: pid_t, cgWindowID: CGWindowID) {
         markReconcileGateDirty(pid: pid)
         clearFirstHiddenMarks(pid: pid)
@@ -2094,39 +2061,43 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
+    /// 초점 변경을 후속 창 조회에 반영.
     private func handleFocusedWindowChanged(pid: pid_t) {
         markReconcileGateDirty(pid: pid)
         scheduleEventRead(pid: pid, source: .focusChanged)
     }
 
+    /// 제목 변경을 후속 창 조회에 반영.
     private func handleTitleChanged(pid: pid_t, cgWindowID: CGWindowID) {
         markReconcileGateDirty(pid: pid)
         scheduleEventRead(pid: pid, source: .titleChanged)
     }
 
+    /// 이벤트 발생 PID의 조회 생략 상태와 전역 CG 재사용 세대 무효화.
     private func markReconcileGateDirty(pid: pid_t) {
         gateStates[pid]?.dirty = true
         cgSnapshotCache.invalidate()
     }
 
+    /// 변경 세대를 올리고 진행 중 조회를 대체할 후속 요청 유지.
     private func invalidateEventReads(pid: pid_t) {
         guard apps[pid] != nil else { return }
         mutationGenerations[pid, default: 0] &+= 1
-        // The in-flight read now lands as `.skipped`, so whatever it was fetching must be fetched
-        // again. Dropping it lost a destroy's follow-up read whenever a minimize of another window
-        // landed first (orderOut + miniaturize in one burst): the next periodic read came after the
-        // 3s tombstone and the hidden window's seat was held for the app's lifetime.
+        // 진행 중 조회는 변경 세대가 달라져 폐기되므로 최신 출처로 후속 조회 보장.
+        // 파괴·최소화가 연속 도착해도 3초 tombstone이 끝나기 전에 닫힌 좌석을 재확인.
         if let inFlight = pendingEventReads[pid], trailingEventSources[pid] == nil {
             trailingEventSources[pid] = inFlight.source
         }
     }
 
+    /// 종료·추적 해제 시 PID 상태 제거. 늦은 응답은 단조 증가 요청 token 불일치로 폐기.
     private func discardEventReads(pid: pid_t) {
         pendingEventReads.removeValue(forKey: pid)
         trailingEventSources.removeValue(forKey: pid)
         mutationGenerations.removeValue(forKey: pid)
     }
 
+    /// PID별 조회를 하나로 병합하고 AX·누락 확인·CG 촬영을 백그라운드에서 실행.
     private func scheduleEventRead(pid: pid_t, source: InventoryReconcileSource) {
         guard apps[pid] != nil else { return }
         guard eventAXAsyncEnabled || source == .initialEnumeration else {
@@ -2134,8 +2105,7 @@ final class AppTracker: ObservableObject {
             return
         }
         if pendingEventReads[pid] != nil {
-            // Coalesce any burst while a read is in flight into exactly one read using the latest
-            // event source. Completion consumes and clears this slot before starting it.
+            // 진행 중 조회가 있으면 최신 이벤트 출처 하나만 보관. 완료 후 소비하고 다음 조회 시작.
             trailingEventSources[pid] = source
             return
         }
@@ -2164,8 +2134,7 @@ final class AppTracker: ObservableObject {
 
         Task.detached { [weak self] in
             let result = reader.inventoryWindows(forPID: pid, messagingTimeout: 0.1)
-            // Absence probes run only on a readable round, after the AX list and before the CG
-            // capture: a window shown again meanwhile is then on-screen in the table that decides.
+            // AX 목록 조회 성공 시에만 누락 확인 수행. 이후 CG를 촬영하여 그 사이 다시 표시된 창을 보호.
             var evidence: [AbsentSeatProbeEvidence] = []
             if !request.absenceProbes.isEmpty, case .success = result {
                 evidence = request.absenceProbes.map { prober.probe($0, messagingTimeout: 0.1) }
@@ -2191,14 +2160,13 @@ final class AppTracker: ObservableObject {
     }
 
     private enum EventReadLanding {
-        case staleToken  // token 已被 invalidate/顶替：整次落地作废（trailing 由新在途读负责）
-        case skipped  // token 吻合已消费，但代际/进程身份不符 → 不动任何状态
+        case staleToken  // 대체된 요청은 폐기. 후속 요청은 새 조회가 처리.
+        case skipped  // token은 소비했으나 변경 세대·프로세스 신원이 달라 상태 반영 생략.
         case reconciled(seatsChanged: Bool)
     }
 
-    /// 落地一次后台限时读的公共核心：校验并消费 pending token，过 mutation 代际与进程身份检查后
-    /// 跑 reconcileSeats。**不**重建快照、**不**消费 trailing——单发路径（事件/前台轮询）要叠加
-    /// on-screen 强刷，批量路径（周期对账）整批只重建一次，各自在外面收尾。
+    /// 대기 token을 검증·소비하고 변경 세대와 프로세스 신원을 확인한 뒤 좌석 대조.
+    /// 스냅샷 재생성과 후속 조회는 호출자가 처리하여 일괄 조회는 최대 한 번만 게시.
     private func landEventRead(
         pid: pid_t,
         request: PendingEventRead,
@@ -2241,6 +2209,7 @@ final class AppTracker: ObservableObject {
         return .reconciled(seatsChanged: seatsChanged)
     }
 
+    /// 유효한 이벤트 조회를 반영하고 화면 표시 변화와 후속 조회 처리.
     private func completeEventRead(
         pid: pid_t,
         request: PendingEventRead,
@@ -2289,14 +2258,16 @@ final class AppTracker: ObservableObject {
         armAbsenceProbes(pid: pid)
     }
 
+    /// 진행 중 도착한 최신 이벤트를 한 번 소비하여 다음 조회 예약.
     private func consumeTrailingEventRead(pid: pid_t) {
         if let trailingSource = trailingEventSources.removeValue(forKey: pid), apps[pid] != nil {
             scheduleEventRead(pid: pid, source: trailingSource)
         }
     }
 
-    // MARK: - Reconcile
+    // MARK: - 창 목록의 주기적 재확인
 
+    /// 5초 주기 대조를 현재 추적 세대에 연결.
     private func startReconcileTimer() {
         let generation = lifecycleGeneration
         reconcileTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
@@ -2308,11 +2279,9 @@ final class AppTracker: ObservableObject {
         reconcileTimer?.tolerance = 0.5
     }
 
-    // 前台快轮询：原生标签组（如 Ghostty）切标签时 AX 可能完全不报，且 min 误报滞后数秒。
-    // 真相在 CG on-screen 集合——切标签时它即时变化。对前台 app 以 0.5s 检测：on-screen 变了
-    //（切了标签）就重建，标签组可见标签随之即时更新。同时顺带补 AX 标题/焦点。前台是非跟踪
-    // app 时整个 tick 直接退出（无人值守测量因此可能整段失活——每臂必须记录并固定前台 app）。
-    // 安静 tick 的 CG 全表由 CGSnapshotReuseDecision 门控复用，AX 读照常。
+    // AX 알림이 없는 탭 전환을 감지하도록 전면 앱을 0.5초마다 조회.
+    // CG 화면 표시 집합 변화와 AX 제목·초점 반영. 추적하지 않는 전면 앱이면 생략.
+    // 조용한 회차에는 CG 전체 표만 재사용하고 AX는 계속 조회.
     private func startFrontmostPollTimer() {
         let generation = lifecycleGeneration
         frontmostPollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -2324,6 +2293,7 @@ final class AppTracker: ObservableObject {
         frontmostPollTimer?.tolerance = 0.05
     }
 
+    /// 설정에 따라 전면 PID 캐시를 사용하거나 실제 값 조회.
     private func currentFrontmostPID() -> pid_t? {
         guard frontmostCacheEnabled else {
             return NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -2334,7 +2304,7 @@ final class AppTracker: ObservableObject {
         return live
     }
 
-    /// 5s 一次的真实查询自愈（reconcile tick 里调）。live 为 nil（瞬态无前台）时保留旧值。
+    /// 5초마다 실제 전면 PID를 조회하여 캐시 보정. 일시적으로 nil이면 이전 값 유지.
     private func refreshFrontmostCache() {
         guard frontmostCacheEnabled else { return }
         if let live = NSWorkspace.shared.frontmostApplication?.processIdentifier {
@@ -2342,6 +2312,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// 권한이 있고 추적 중인 전면 앱만 빠른 조회 대상으로 선택.
     private func pollFrontmostApp() {
         guard AXIsProcessTrusted() else { return }
         guard let pid = currentFrontmostPID(), apps[pid] != nil else { return }
@@ -2349,18 +2320,17 @@ final class AppTracker: ObservableObject {
         scheduleFrontmostPoll(pid: pid)
     }
 
+    /// 전면 앱 상태를 제한 시간 백그라운드 경로 또는 기존 동기 경로로 조회.
     private func scheduleFrontmostPoll(pid: pid_t) {
         guard apps[pid] != nil else { return }
 
-        // Keep the 0.5s cadence, but never perform the full AXWindows read on the main actor.
-        // Slow frontmost apps previously blocked SwiftUI animation for 200-400ms every tick.
+        // 0.5초 주기는 유지하되 전체 AXWindows 조회는 백그라운드에서 수행하여 UI 지연 방지.
         if eventAXAsyncEnabled {
             scheduleEventRead(pid: pid, source: .frontmostPoll)
             return
         }
 
-        // 单座位模型下：标签窗口切标签 = 座位 activeCgID 被顶替，reconcileSeats 即时收敛。
-        // 前台 app 每 0.5s 跑一次,切标签/最小化/拽出都能秒级反映(不再依赖 AX 事件可靠性)。
+        // 전면 앱을 0.5초마다 대조하여 AX 알림 누락 시에도 활성 탭·최소화·분리 상태 반영.
         let cgSnapshot = cgSnapshotProvider()
         var changed = readAndReconcileSynchronously(
             pid: pid,
@@ -2368,11 +2338,12 @@ final class AppTracker: ObservableObject {
             now: Date(),
             source: .frontmostPoll
         )
-        // on-screen 变了(切了标签)也强制刷新一次,兜住座位指纹没变但可见标签换了的边角。
+        // 좌석 서명이 같아도 화면 표시 집합이 바뀌면 활성 탭을 반영하도록 스냅샷 갱신.
         if !cgSnapshot.captureFailed, cgSnapshot.onScreenWindowIDs != lastOnScreenCGIDs { changed = true }
         if changed { rebuildSnapshot(after: cgSnapshot) }
     }
 
+    /// 종료된 앱과 화면 귀속을 정리하고 주기 창 조회·후보 검색 실행.
     private func reconcile() {
         guard AXIsProcessTrusted() else { return }
         purgeStaleTombstones()
@@ -2380,24 +2351,19 @@ final class AppTracker: ObservableObject {
         let now = Date()
         var changed = false
 
-        // Remove entries for processes that no longer exist. This handles multi-process apps where
-        // didTerminateApplicationNotification fires for the host pid while the window was tracked
-        // under a different pid — the workspace notification removes the wrong entry and the
-        // tracked pid's app entry stays indefinitely.
+        // 호스트와 창 소유 PID가 다른 앱의 종료 알림 누락에 대비해 사라진 프로세스 정리.
         var deadPIDs: [pid_t] = []
         for pid in appOrder {
             if !processProvider.isAlive(pid: pid) {
-                // Finder's entry is intentionally kept alive across quit/relaunch cycles
-                // (handleAppTerminated clears windows but preserves the slot).
+                // Finder는 종료·재시작 사이에도 빈 앱 항목 유지.
                 if FinderWindowRules.isFinder(bundleIdentifier: apps[pid]?.bundleIdentifier) { continue }
                 deadPIDs.append(pid)
                 logger.info("reconcile: pid=\(pid) no longer exists (POSIX kill(0) == ESRCH), removing stale entry")
             }
         }
         for pid in deadPIDs {
-            // 批量删除 AppEntry 前，按 windowOrder 为每个 seat 写一条 seatReleased(.processGone)。
-            // 该路径没有本轮 AX/CG 采样，也没有 InventoryReconcileContext——只有内存中已有的座位状态，
-            // 绝不伪造未采样字段为 0/false。日志身份用稳定的 pid + seatToken。
+            // 앱 삭제 전 좌석별 processGone 기록. 새 AX·CG 관측이 없으므로 기존 메모리 상태만 기록.
+            // 관측하지 않은 필드를 0·false로 대체하지 않고 pid와 seatToken으로 식별.
             if let app = apps[pid] { recordProcessGoneSeats(app: app) }
             observers[pid]?.stop()
             observers.removeValue(forKey: pid)
@@ -2411,7 +2377,7 @@ final class AppTracker: ObservableObject {
             changed = true
         }
 
-        // Snapshot CG window state once for the entire reconcile pass.
+        // 전체 대조 회차가 같은 CG 창 스냅샷을 공유.
         let cgSnapshot = cgSnapshotProvider()
         // AX 조회를 생략한 PID까지 포함하여 모든 가시 좌석의 화면 귀속 갱신.
         if !cgSnapshot.captureFailed {
@@ -2420,15 +2386,15 @@ final class AppTracker: ObservableObject {
         }
 
         if let timeout = periodicReconcileTimeout, eventAXAsyncEnabled {
-            // 死进程清扫的删除立即上屏，不等批读落地。
+            // 종료된 프로세스는 백그라운드 일괄 조회를 기다리지 않고 즉시 화면에서 제거.
             if changed { rebuildSnapshot(after: cgSnapshot) }
-            // Due absence probes ride single-pid reads; the batch then skips those pids (in flight).
+            // 누락 확인은 단일 PID 조회로 보내고 진행 중인 해당 PID는 일괄 조회에서 제외.
             for pid in appOrder where pendingEventReads[pid] == nil && hasDueAbsenceProbe(pid: pid) {
                 scheduleEventRead(pid: pid, source: .absenceProbe)
             }
             schedulePeriodicBatchRead(cgSnapshot: cgSnapshot, timeout: timeout)
         } else {
-            // 旧路径（DOCK_RECONCILE_AX_TIMEOUT_MS=0 或 DOCK_EVENT_AX_ASYNC=0）：主线程逐 pid 不限时同步读。
+            // DOCK_RECONCILE_AX_TIMEOUT_MS=0 또는 DOCK_EVENT_AX_ASYNC=0이면 기존 메인 스레드 무제한 조회.
             for pid in appOrder {
                 if readAndReconcileSynchronously(pid: pid, cgSnapshot: cgSnapshot, now: now, source: .periodicReconcile)
                 {
@@ -2440,10 +2406,8 @@ final class AppTracker: ObservableObject {
         scanNonAdmittedApps(cgSnapshot: cgSnapshot)
     }
 
-    /// 周期对账的批量后台读：已有在途读的 pid 跳过（其落地自带更新数据），其余批量注册
-    /// pending token 后在**一个** detached task 里串行限时读，整批一次落地、至多一次重建。
-    /// 批读在途期间到达的 AX 事件照常并入 trailing（单 pid 单在途不变）；下一 tick 里
-    /// 尚未落地的 pid 因 pending 存在被跳过，天然不堆积。
+    /// 진행 중 PID를 제외한 창을 단일 백그라운드 작업에서 순차 제한 시간 조회. 결과는 한 번에 반영.
+    /// PID마다 pending token 하나를 유지하여 중복 일괄 조회를 차단하고 도중 이벤트는 후속 조회로 병합.
     private func schedulePeriodicBatchRead(cgSnapshot: AppTrackerCGWindowSnapshot, timeout: TimeInterval) {
         var batch: [(pid: pid_t, request: PendingEventRead)] = []
         for pid in appOrder {
@@ -2482,8 +2446,8 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    /// 静默跳读判定（纯决策：PeriodicReconcileSkipDecision，八个条件全过才跳）。
-    /// 跳过 = 本轮不为该 pid 排 AX 读；所有状态保持不推进（与 `.unread` 同语义）。
+    /// PeriodicReconcileSkipDecision의 모든 조건을 충족할 때만 해당 PID의 AX 조회 생략.
+    /// 생략한 회차에는 unread와 동일하게 관측 상태를 진행하지 않음.
     private func shouldSkipPeriodicRead(
         pid: pid_t,
         app: AppEntry,
@@ -2510,8 +2474,7 @@ final class AppTracker: ObservableObject {
         return PeriodicReconcileSkipDecision.verdict(input) == .skip
     }
 
-    /// Periodic skipping assumes AX events cover the pid; a seat whose subscription is incomplete
-    /// breaks that assumption. No observer (tests, or no Accessibility trust) keeps today's answer.
+    /// 주기 조회 생략 전 모든 좌석의 AX 알림 구독 확인. 관측기가 없는 경우는 별도 관측기 조건에서 차단.
     private func allSeatsSubscribed(pid: pid_t, app: AppEntry) -> Bool {
         guard let observer = observers[pid], observer.isActive else { return true }
         return app.windowOrder.allSatisfy { observer.isCovered(cgWindowID: $0) }
@@ -2524,6 +2487,7 @@ final class AppTracker: ObservableObject {
         return observers[pid]?.isActive ?? false
     }
 
+    /// 유효한 PID별 조회를 모아 최대 한 번 게시하고 후속 이벤트 처리.
     private func completePeriodicBatch(
         _ results: [(pid: pid_t, request: PendingEventRead, result: AXWindowReadResult)],
         cgSnapshot: AppTrackerCGWindowSnapshot
@@ -2548,9 +2512,8 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    /// `cgSnapshot`：reconcile tick 把当轮 CG 捕获传进来 → 走探测门控（CG 在场判据 + 记忆）并
-    /// 复用该捕获做收编；传 nil（启动后的四轮补扫）→ 完全绕过门控与记忆，收编时自拍快照——
-    /// 与改造前逐位一致。
+    /// 주기 CG 스냅샷이 있으면 탐색 생략 조건과 등록에 재사용.
+    /// 초기 보충 검색처럼 nil이면 조건·메모리를 우회하여 검색하고 등록 시 새로 촬영.
     private func scanNonAdmittedApps(cgSnapshot: AppTrackerCGWindowSnapshot? = nil) {
         guard !isScanningCandidates else { return }
         var slowFullScanDue = false
@@ -2562,16 +2525,14 @@ final class AppTracker: ObservableObject {
                 } ?? true
             if slowFullScanDue {
                 lastFullScanUptime = uptime
-                // Catches a process that was seatless when it left `.regular` (no seat release
-                // to trigger the event-driven check) — one policy read per seatless entry per 60s.
+                // 좌석 해제 없이 .regular를 벗어난 프로세스도 잡도록 좌석 없는 항목을 60초마다 확인.
                 sweepNonRegularZeroSeatEntries()
             }
         }
         // 백그라운드 조회 중 PID가 재사용될 수 있어 탐색 당시 프로세스 세대도 함께 보관.
         let candidates: [ScanAdmissionDecision.ProcessIdentity]
         if let cgSnapshot, scanGateEnabled {
-            // 门控路径：候选名单走缓存（见 scanCandidateCache 注释），失效或慢扫到期才重新
-            // 枚举 NSWorkspace。缓存里的过期项（已收编 / 已死）逐 tick 廉价过滤掉。
+            // 후보 캐시는 무효화되거나 전체 검색 기한이 될 때 재구성. 이미 등록되거나 종료된 PID는 매번 제외.
             if scanCandidateCache == nil || slowFullScanDue {
                 scanCandidateCache = enumerateScanCandidates()
             }
@@ -2593,7 +2554,7 @@ final class AppTracker: ObservableObject {
                 return identity
             }
         } else {
-            // 旁路（启动补扫轮 / DOCK_SCAN_GATE=0）：与改造前逐位一致，现场全量枚举。
+            // 초기 보충 검색 또는 DOCK_SCAN_GATE=0이면 현재 실행 앱 전체 열거.
             candidates = runningApplications.compactMap { app in
                 let pid = app.processIdentifier
                 guard isRegularNonSelf(app), !app.isTerminated, apps[pid] == nil else { return nil }
@@ -2607,7 +2568,7 @@ final class AppTracker: ObservableObject {
         probeAdmissions(candidates, source: .scan, tickSnapshot: cgSnapshot)
     }
 
-    /// 一次真实的 NSWorkspace 枚举（每 app 属性访问都是同步 LS XPC，别在安静 tick 调它）。
+    /// NSWorkspace 앱 속성을 동기 조회하므로 후보 캐시가 무효이거나 주기적 전체 조회가 필요할 때만 호출.
     private func enumerateScanCandidates() -> [(pid: pid_t, bundleID: String?)] {
         runningApplications.compactMap { app in
             let pid = app.processIdentifier
@@ -2616,6 +2577,7 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// AX 조회를 메인 스레드 밖에서 한 번 수행하고, 프로세스 세대를 확인한 뒤 같은 결과로 등록.
     private func probeAdmissions(
         _ candidates: [ScanAdmissionDecision.ProcessIdentity],
         source: InventoryAdmissionProbeSource,
@@ -2748,6 +2710,7 @@ final class AppTracker: ObservableObject {
         processProvider.identity(pid: pid, bundleID: bundleID)
     }
 
+    /// 등록 탐색의 조회 결과와 합격 판정을 세션 로그에 기록.
     private func recordAdmissionProbe(
         source: InventoryAdmissionProbeSource,
         identity: ScanAdmissionDecision.ProcessIdentity,
@@ -2793,6 +2756,7 @@ final class AppTracker: ObservableObject {
         )
     }
 
+    /// 등록 정책 판정을 기존 진단 스키마 값으로 변환.
     private func inventoryAdmissionVerdict(
         _ verdict: ScanAdmissionDecision.Verdict
     ) -> InventoryAdmissionProbeVerdict {
@@ -2807,8 +2771,9 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    // MARK: - Snapshot Building
+    // MARK: - 작업표시줄 스냅샷 생성
 
+    /// CG 화면 표시 집합이 달라진 경우에만 가시성 변경 알림 전송.
     private func updateOnScreenWindowIDs(_ current: Set<CGWindowID>) {
         let previous = lastOnScreenCGIDs
         guard previous != current else { return }
@@ -2848,12 +2813,14 @@ final class AppTracker: ObservableObject {
         }
     }
 
+    /// 현재 앱을 제외한 일반 앱만 등록 후보로 선택.
     private func isRegularNonSelf(_ app: NSRunningApplication) -> Bool {
         return app.activationPolicy == .regular
             && app.bundleIdentifier != DockWindowEligibilityPolicy.selfBundleIdentifier
     }
 
     #if DEBUG
+    /// 실제 등록 진입점을 지정 앱 하나로 실행하는 테스트 경로.
     func runAdmissionForTesting(source: String, app: NSRunningApplication) {
         admissionAppsForTesting = [app]
         switch source {
@@ -2865,8 +2832,9 @@ final class AppTracker: ObservableObject {
         }
     }
 
-    // MARK: - Deterministic inventory fixtures
+    // MARK: - 테스트용 창 목록 구성
 
+    /// 외부 프로세스 조회 없이 좌석과 변경 세대를 주입하는 테스트 경로.
     func installFixtureForTesting(_ app: AppEntry) {
         apps[app.pid] = app
         if !appOrder.contains(app.pid) { appOrder.append(app.pid) }
@@ -2877,6 +2845,7 @@ final class AppTracker: ObservableObject {
         apps[pid]
     }
 
+    /// 지정한 AX·CG 관측을 실제 좌석 대조 경로에 전달하는 테스트 진입점.
     @discardableResult
     func reconcileFixtureForTesting(
         pid: pid_t,
@@ -2964,7 +2933,7 @@ final class AppTracker: ObservableObject {
         cachedFrontmostPID = pid
     }
 
-    /// CG 复用门控的缓存状态（fresh 落地后非 nil）。
+    /// CG 새 촬영을 반영한 뒤의 재사용 캐시 상태.
     func cgSnapshotCacheForTesting() -> (probeIDs: Set<CGWindowID>, atUptime: TimeInterval)? {
         cgSnapshotCache.lastProbeForTesting
     }
@@ -2986,6 +2955,7 @@ final class AppTracker: ObservableObject {
         sweepNonRegularZeroSeatEntries()
     }
 
+    /// 외부 타이머 없이 지정 CG 스냅샷으로 주기 일괄 조회 실행.
     func runPeriodicBatchForTesting(
         cgSnapshot: AppTrackerCGWindowSnapshot,
         timeoutOverride: TimeInterval? = nil

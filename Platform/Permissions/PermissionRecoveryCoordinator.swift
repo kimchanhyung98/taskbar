@@ -1,16 +1,9 @@
 import Combine
 import Foundation
 
-/// 后台权限探针的代次与单次在飞门控。`stop()` 会让已经发出的结果永久失效；
-/// 下一次 `start()` 即使先发出新探针，也不会被旧回调清掉在飞状态。
-///
-/// **已知代价**：`beginProbe()` 在上一次探针还没回来时返回 nil，这一拍的采样**被整个丢弃**。
-/// `AXIsProcessTrusted()` 改到后台队列执行之后，5 秒一次的采样不再保证每拍都有结果。
-/// `PermissionLossDetector` 按单调时间判「连续两次 false ≥ 5s」，丢样本**不会导致误判**
-/// （不会把还有权限判成丢失），但会**推迟**权限丢失的发现。这是刻意接受的：
-/// 采样本身若拖住主线程，代价是每次菜单/交互都被顶一下，比晚几秒发现权限丢失更糟。
-/// 真正保护已托举窗口的不是这条看门狗，是 `WindowLiftAvoidanceController` 在存在
-/// 会话/待还原状态时保持的 0.2 秒自检；1 秒慢档只用于没有快照的空闲期。
+/// 세대당 동시 권한 조회를 한 건으로 제한하고 시작·중지 이전에 발행한 결과는 폐기.
+/// 5초 주기 조회가 진행 중이면 새 표본을 생략해 메인 스레드 대기 방지. 상실 판정이 늦어질 수 있음.
+/// 창 조정 중인 세션은 별도로 0.2초마다 권한을 점검하며, 스냅샷이 없는 유휴 상태에서만 1초 사용.
 struct PermissionWatchdogGate {
     private var generation: UInt64 = 0
     private var isRunning = false
@@ -39,6 +32,7 @@ struct PermissionWatchdogGate {
         isProbeInFlight = false
     }
 
+    /// 현재 세대의 진행 중인 조회만 완료. 이전 결과는 새 조회의 상태를 바꾸지 않음.
     mutating func completeProbe(generation completedGeneration: UInt64) -> Bool {
         guard completedGeneration == generation, isProbeInFlight else { return false }
         isProbeInFlight = false
@@ -46,10 +40,7 @@ struct PermissionWatchdogGate {
     }
 }
 
-/// 状态机声明出来的副作用由谁去做。全部走协议，好让状态机的副作用序列可以单测。
-///
-/// 「起/停一次授权过程」「重新检测」「取消恢复任务」不在这里——那几件事是协调器
-/// 自己的账（它持有 model 与 `recoveryTask`），不该外包出去。
+/// 권한 상태기가 요청한 앱·창·단축키 동작 실행. 권한 모델과 복구 작업의 수명은 조정기에서 관리.
 @MainActor
 protocol PermissionEffectHandler: AnyObject {
     func startApp()
@@ -72,10 +63,10 @@ protocol PermissionEffectHandler: AnyObject {
     func terminateSelf()
 }
 
-/// 权限引导与恢复的唯一真相源。视图只观察 `presentation`。
+/// 권한 안내와 복구 이벤트를 순서대로 처리하고 화면에 필요한 상태만 게시.
 @MainActor
 final class PermissionRecoveryCoordinator: ObservableObject {
-    /// 视图唯一的数据源。`nil` = 不该有引导窗口。
+    /// 안내 창이 필요한 단계만 게시. nil이면 창을 닫을 수 있음.
     @Published private(set) var presentation: PermissionPresentation?
 
     private weak var handler: PermissionEffectHandler?
@@ -117,13 +108,13 @@ final class PermissionRecoveryCoordinator: ObservableObject {
             }
     }
 
-    // MARK: - 入口
+    // MARK: - 앱 생명주기와 사용자 요청
 
     func launched(trusted: Bool) {
         dispatch(.launched(location: installLocation, trusted: trusted))
     }
 
-    /// 看门狗每次采样都喂进来。防抖判定在纯 `PermissionLossDetector` 里。
+    /// 실행 중 권한 표본을 단조 시각과 함께 누적해 상실 지속 여부 판정.
     func sampleTrust(_ trusted: Bool) {
         dispatch(.trustVerdict(detector.record(trusted: trusted, at: now())))
     }
@@ -144,8 +135,9 @@ final class PermissionRecoveryCoordinator: ObservableObject {
     func openSettings() { dispatch(.openSettingsRequested) }
     func openApplications() { handler?.openApplicationsFolder() }
 
-    // MARK: - 派发
+    // MARK: - 이벤트 전달과 효과 실행
 
+    /// 재진입한 이벤트는 큐에 두고 앞선 상태 전이와 효과를 마친 다음 처리.
     private func dispatch(_ event: PermissionEvent) {
         pendingEvents.append(event)
         guard !isDispatching else { return }
@@ -169,6 +161,7 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         }
     }
 
+    /// 상태기가 반환한 효과를 순서대로 적용하고 마지막에 표시 상태 동기화.
     private func run(_ effects: [PermissionEffect]) {
         for effect in effects {
             switch effect {
@@ -234,8 +227,9 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         if presentation != next { presentation = next }
     }
 
-    // MARK: - 授权过程（每 episode 一个 model）
+    // MARK: - 권한 확인 회차 관리
 
+    /// 이전 구독·폴링을 중지하고 새 모델에 현재 세대의 승인 콜백 연결.
     private func startEpisode(purpose: PermissionEpisodePurpose, episode: UInt64) {
         stopEpisode()
         let model = makeModel(purpose, episode)
@@ -262,8 +256,9 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         model = nil
     }
 
-    // MARK: - 恢复链（任务归协调器所有，终止时取消）
+    // MARK: - 창 복원과 앱 재실행
 
+    /// 비동기 창 복원을 현재 복구 작업으로 등록. 취소된 작업의 실행과 완료 이벤트 차단.
     private func startRestore(episode: UInt64) {
         recoveryTask?.cancel()
         recoveryTask = Task { @MainActor [weak self] in
@@ -274,6 +269,7 @@ final class PermissionRecoveryCoordinator: ObservableObject {
         }
     }
 
+    /// 새 인스턴스를 실행한 결과는 취소되지 않은 복구 과정에만 전달.
     private func startLaunch(episode: UInt64) {
         recoveryTask?.cancel()
         recoveryTask = Task { @MainActor [weak self] in

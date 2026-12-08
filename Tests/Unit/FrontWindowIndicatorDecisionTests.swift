@@ -35,8 +35,7 @@ final class FrontWindowIndicatorDecisionTests: XCTestCase {
     }
 
     func testAppLevelFallbackChipNeverWidens() {
-        // The tracker never marks an app-* seat .active; the exclusion is explicit so a future
-        // status change upstream cannot turn an application chip into a window indicator.
+        // app-* 항목에 active가 들어와도 실제 창의 활성 표시 대상으로 사용하지 않음.
         let fallback = item("app-com.example", status: .active, groupID: "app-com.example")
         XCTAssertTrue(fallback.isAppLevelFallback)
         XCTAssertEqual(decide([fallback]), [])
@@ -59,7 +58,7 @@ final class FrontWindowIndicatorDecisionTests: XCTestCase {
         let items = [item("a", status: .active), item("b", status: .inactive)]
         let folding = ["a": OptimisticWindowState(status: .minimized, createdAt: Date())]
         XCTAssertEqual(decide(items, optimistic: folding), [])
-        // A system-predicted handoff successor takes the bar over.
+        // 시스템이 예측한 다음 전경 창으로 활성 표시 이동.
         let handoff = [
             "a": OptimisticWindowState(status: .minimized, createdAt: Date()),
             "b": OptimisticWindowState(

@@ -1,13 +1,10 @@
 import Carbon.HIToolbox
 import Foundation
 
-/// 组合键 → 展示字形（如 "⌃⌘K"）。纯函数，App 与测试两个 target 都编译。
-///
-/// 主键的字形**在录制时就定格存进 `StoredHotKeyShortcut.glyphs`**，展示端只读存好的
-/// 字符串——keyCode 反查字符要经 UCKeyTranslate + 当前键盘布局，展示时现算既重又会
-/// 随布局漂移；录制那一刻 NSEvent 手里就有 `charactersIgnoringModifiers`，白拿。
+/// 입력 시점의 키 문자로 표시 문자열 구성. 표시할 때 키보드 레이아웃을 다시 조회하지 않음.
+/// 완성한 문자열은 StoredHotKeyShortcut.glyphs에 저장해 레이아웃 변경에도 표시 유지.
 enum HotKeyGlyphs {
-    /// 修饰键固定序 ⌃⌥⇧⌘（macOS 菜单栏的标准展示序）。
+    /// macOS 메뉴의 표준 순서인 ⌃⌥⇧⌘로 조합키 표시.
     static func modifierString(carbonModifiers: UInt32) -> String {
         var out = ""
         if carbonModifiers & UInt32(controlKey) != 0 { out += "⌃" }
@@ -17,14 +14,13 @@ enum HotKeyGlyphs {
         return out
     }
 
-    /// 主键字形。表里没有、事件字符又不可打印时返回 nil（调用方按「这个键不能用」处理）。
+    /// 알려진 특수 키 또는 출력 가능한 문자를 사용하고, 표시할 수 없으면 nil 반환.
     static func keyString(keyCode: UInt32, charactersIgnoringModifiers: String?) -> String? {
         if let known = specialKeyNames[keyCode] { return known }
         guard let raw = charactersIgnoringModifiers, let scalar = raw.unicodeScalars.first else {
             return nil
         }
-        // F 键等功能键的字符落在 Unicode 私有区（U+F700 起），没进表就不认；
-        // 控制字符（回车、Tab 已进表）一律不认。
+        // U+F700 이상의 기능 키 문자와 제어 문자는 명시된 특수 키 표에 있는 경우만 허용.
         guard scalar.value < 0xF700, !CharacterSet.controlCharacters.contains(scalar) else {
             return nil
         }
@@ -32,7 +28,7 @@ enum HotKeyGlyphs {
         return key.isEmpty ? nil : key
     }
 
-    /// 完整展示串；主键不可展示时返回 nil。
+    /// 조합키와 주 키를 결합하며 주 키를 표시할 수 없으면 nil 반환.
     static func display(keyCode: UInt32, carbonModifiers: UInt32, charactersIgnoringModifiers: String?) -> String? {
         guard let key = keyString(keyCode: keyCode, charactersIgnoringModifiers: charactersIgnoringModifiers) else {
             return nil

@@ -5,27 +5,19 @@ import os
 
 extension WindowPreviewCapture.Source: WindowPreviewSource {}
 
-/// 多屏任务条编排层（多屏路线 ③④，2026-09-02）。
-///
-/// **一个 `PanelCoordinator` = 一块屏上的一整套任务条**（条 / 底板 / 胶囊 / 抽屉 / 弹窗 / 气泡、
-/// 可见性状态机、边缘自动隐藏、全屏保持）。①② 下恰好一个单元、跟随设置；③④ 下每块已连接屏
-/// 一个 `.fixed` 单元——它的行为就是已验收的「固定到某屏」档。这里只持有**重复一份会出事**的东西：
-/// 唯一的全屏意图 tap、唯一的一套鼠标移动监视器、唯一的拖动控制器、角标门控的合并、
-/// 以及按屏集合建 / 拆单元的生命周期。
-///
-/// 不缓存任何屏幕坐标（Docs/28：面板搬家而缓存不跟着搬是多屏 bug 的通用形状）——
-/// 每次都从单元的面板坐标现推。
+/// 화면 배치 설정에 맞춰 작업표시줄 단위를 생성하고 제거. 포인터·전체 화면 입력 관찰과 배지 폴링은 프로세스에서 공유.
+/// 화면 좌표는 각 패널에서 다시 조회해 디스플레이 변경을 반영.
 @MainActor
 final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     struct Unit {
-        /// nil = 跟随设置的唯一单元（①②）；否则该单元固定的 display UUID（③④）。
+        /// 설정을 따르는 단일 작업표시줄이면 nil, 화면별 작업표시줄이면 고정된 화면의 UUID.
         let key: String?
         let coordinator: PanelCoordinator
     }
 
     private(set) var units: [Unit] = []
     let dragController: DragController
-    /// 常驻面板的私有空间宿主：整个进程一个（两块屏共用一个空间即可，实测各面板只在自己的屏上显示）。
+    /// 모든 작업표시줄이 공유하는 전용 Space.
     let overlaySpaceHost = OverlaySpaceHost.make()
 
     private let runtime: AppRuntime
@@ -88,20 +80,18 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     let layoutSession = TaskbarLayoutSession()
     private weak var layoutWakeUnit: PanelCoordinator?
 
-    // MARK: 鼠标移动监视器（从 PanelCoordinator 抬上来，逐字保留语义）
+    // MARK: - 포인터 감시
     private var hoverLocalMouseMonitor: Any?
     private var hoverGlobalMouseMonitor: Any?
     private var hoverPollThrottle = HoverPollThrottle(minInterval: 1.0 / 30.0)
-    /// 菜单跟踪深度（子菜单会嵌套），0 = 当前没有菜单在跟踪。
+    /// 하위 메뉴 추적도 포함하는 깊이. 마지막 메뉴를 닫아야 관찰을 재개.
     private var menuTrackingDepth = 0
-    /// 菜单开着期间的底边探测（owner 2026-09-02：状态栏菜单里调完滑块不关菜单、鼠标到底边叫不醒条）。
-    /// 监视器摘掉是为了菜单不粘滞——任何全局事件监视器在事件跟踪模式下都会拖慢送达；而
-    /// `.common` 模式的 Timer 不拦事件、菜单跟踪期间照常触发，用它代替监视器跑 `pollMousePosition`。
+    /// 메뉴 추적 중에는 전역 이벤트 관찰을 멈추고 공통 실행 모드의 타이머로 가장자리 위치를 확인.
     private var menuTrackingPollTimer: Timer?
     private static let menuHoverSuspensionEnabled = DebugSwitch.menuHoverSuspend.isEnabled(
         in: ProcessInfo.processInfo.environment
     )
-    /// 监视器按需化 + 节流（DOCK_HOVER_MONITOR_LEAN=0 回退为常驻 + 每事件全量处理）。
+    /// 포인터 관찰과 처리 빈도 제한을 필요할 때만 적용.
     private static let hoverMonitorLeanEnabled = DebugSwitch.hoverMonitorLean.isEnabled(
         in: ProcessInfo.processInfo.environment
     )
@@ -163,7 +153,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
                 mutation()
                 return
             }
-            // Only interactive drag sessions hold a wake inhibitor; single-shot commits skip waking a hidden bar.
+            // 드래그로 연 세션에만 숨김 억제 적용. 단일 변경으로 숨은 바를 깨우지 않음.
             self.layoutSession.change(kind, mutation: mutation)
         }
         settingsStore.themeLayoutHandler = { [weak self] apply in
@@ -198,6 +188,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         NotificationCenter.default.removeObserver(self)
     }
 
+    /// 같은 초기 스냅샷으로 패널을 구성하고 배치 설정·화면 변경·입력 감시를 연결.
     func start() {
         guard !started else { return }
         started = true
@@ -233,12 +224,12 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         )
     }
 
-    /// 权限丢失：拆掉全部单元与共享件。不做对称的 resume（权限恢复后是整个进程重启）。
+    /// 권한을 잃으면 모든 화면 단위와 공유 관찰자를 해제. 권한 복구 후 새 인스턴스가 다시 구성.
     func suspendAndRelease() {
         guard !isSuspended else { return }
         isSuspended = true
         endLayoutSession()
-        // 先回滚未提交的跨面板拖拽事务，再拆监视器；常驻的载体面板也要显式收掉。
+        // 패널을 해제하기 전에 진행 중인 드래그를 취소.
         dragController.cancelDrag()
         removeHoverMouseMonitors()
         stopMenuTrackingPoll()
@@ -256,6 +247,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         NotificationCenter.default.removeObserver(self)
     }
 
+    /// 열린 메뉴를 먼저 닫고, 없으면 포인터 화면의 패널 또는 첫 패널에서 열기.
     func toggleStartMenu() {
         if let openUnit = units.first(where: { $0.coordinator.startMenu.isOpen }) {
             openUnit.coordinator.closeStartMenu()
@@ -268,9 +260,9 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         for unit in units { unit.coordinator.setTaskbarMenuOpen(open) }
     }
 
-    // MARK: - 单元集合
+    // MARK: - 화면별 작업표시줄
 
-    /// 按当前设置与屏集合建 / 拆单元。目标 key 列表没变就什么都不做（幂等，可在任何通知里调）。
+    /// 화면 구성이나 배치 설정이 달라진 경우에만 작업표시줄을 다시 구성.
     private func rebuildUnits(reason: String, snapshot: ScreenTopologySnapshot) {
         guard started, !isSuspended else { return }
         endLayoutSession()
@@ -297,6 +289,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         reconcileBadgeGate()
     }
 
+    /// 패널별 UI 상태는 분리하고 앱·창 목록과 드래그 세션은 모든 패널이 공유.
     private func makeUnit(key: String?) -> Unit {
         let placement: TaskbarUnitPlacement = key.map { .fixed(displayUUID: $0) } ?? .followSettings
         let coordinator = PanelCoordinator(
@@ -327,8 +320,9 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         return Unit(key: key, coordinator: coordinator)
     }
 
-    // MARK: - Shared layout sessions
+    // MARK: - 화면 간 레이아웃 편집
 
+    /// 레이아웃 편집을 시작한 화면의 바만 깨워 다른 화면의 자동 숨김을 유지.
     @discardableResult
     func beginLayoutSession(_ kind: TaskbarLayoutKind) -> UInt64 {
         let token = layoutSession.begin(kind)
@@ -353,6 +347,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         return units.first { $0.coordinator.currentScreen?.frame.contains(mouse) == true }
     }
 
+    /// 화면 변경 알림마다 한 스냅샷으로 초기 설정과 패널 재배치 처리.
     @objc private func screenParametersChanged() {
         // 같은 스냅샷에서 화면 표·초기 배치·패널 집합을 차례로 갱신.
         // 초기 모드 선택이 끝나도 화면 재배치와 입력 감시는 계속 처리.
@@ -366,15 +361,17 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         applyScreenChange(snapshot, reason: "screens")
     }
 
+    /// 같은 화면 목록으로 패널 집합과 위치를 반영한 뒤 입력 감시 대상 갱신.
     private func applyScreenChange(_ snapshot: ScreenTopologySnapshot, reason: String) {
         dragController.cancelDrag()
         endLayoutSession()
         rebuildUnits(reason: reason, snapshot: snapshot)
         for unit in units { unit.coordinator.screenParametersChanged() }
         pushPanelScreensToIntentMonitor()
-        reconcileHoverMouseMonitors()
+        reconcileHoverMouseMonitors()  // 화면 수 변경 후 포인터 관찰 필요성을 다시 판정.
     }
 
+    /// 물리 화면은 연결됐지만 UUID가 아직 없으면 제한적으로 다시 조회해 패널 집합을 복구.
     private func makePerDisplaySeedController() -> TaskbarPerDisplaySeedController {
         TaskbarPerDisplaySeedController(
             snapshotProvider: topologySnapshotProvider,
@@ -401,8 +398,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         )
     }
 
-    /// 同时只开一个抽屉 / 弹窗 / 气泡：某单元要开时关掉其他单元的。
-    /// 抽屉与弹窗互斥（同一层级的附属面板）；气泡只跟气泡互斥（悬停不该收掉别的屏上开着的抽屉）。
+    /// 시작 메뉴를 열면 다른 화면의 시작 메뉴도 닫고, 툴팁은 한 화면에만 표시.
     private func closeAccessories(exceptFor unit: PanelCoordinator, opening kind: PanelCoordinator.AccessoryKind) {
         for other in units where other.coordinator !== unit {
             switch kind {
@@ -422,17 +418,16 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         )
     }
 
-    // MARK: - 最大化避让宿主
+    // MARK: - 작업표시줄과 창 겹침 방지
 
-    /// 每个常驻且可见的单元一份（③④ 下每块屏各自避让；某块屏的条藏着就不抬那块屏的窗）。
+    /// 화면별로 표시 중인 작업표시줄만 최대화 창 회피에 반영.
     func windowLiftAvoidanceContexts() -> [WindowLiftAvoidanceContext] {
         units.compactMap { $0.coordinator.windowLiftAvoidanceContext() }
     }
 
-    // MARK: - 拖动控制器接线（store 级副作用）
+    // MARK: - 화면별 전체 화면 전환 예측
 
-    // MARK: - 全屏意图 tap（全进程唯一）
-
+    /// 설정이 허용할 때만 공용 전체 화면 입력 감시를 만들고 요청을 대상 화면에 전달.
     private func reconcileFullscreenIntentMonitor() {
         let enabled = FullscreenIntentDecision.isEnabled(
             settingEnabled: settingsStore.fullscreenIntentEnabled,
@@ -446,7 +441,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         }
         guard fullscreenIntentMonitor == nil else { return }
         let monitor = FullscreenIntentMonitor(
-            // 广播：每个单元用自己的 screenCGFrame 守卫决定动不动手——一块屏进全屏只藏那块屏的条。
+            // 모든 화면에 요청을 전달하되 대상 화면의 작업표시줄만 숨김.
             onIntent: { [weak self] request in
                 for unit in self?.units ?? [] { unit.coordinator.beginFullscreenIntent(request) }
             },
@@ -474,9 +469,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         for unit in units { unit.coordinator.setFullscreenIntentRouting(enabled: true) }
     }
 
-    /// **不要改回 `Set<CGRect>`**：`CGRect` 的 `Hashable` 一致性是 macOS 15+，编译器只给警告，
-    /// 到 macOS 14 及更早的系统上运行时没有见证表，第一次 insert 就段错误——0.11.0–0.11.2
-    /// 在那些系统上启动即崩就是这一句（`AGENTS.md` 铁律）。屏幕是个位数，数组去重足够。
+    /// CGRect의 Hashable 지원은 macOS 15 이상. 이전 지원 버전에서도 중복을 제거하도록 배열을 사용.
     private var currentPanelScreenCGFrames: [CGRect] {
         units.compactMap { $0.coordinator.currentPanelScreenCGFrame() }
             .reduce(into: [CGRect]()) { unique, frame in
@@ -488,11 +481,9 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         fullscreenIntentMonitor?.updatePanelScreens(currentPanelScreenCGFrames)
     }
 
-    // MARK: - 鼠标移动监视器（全进程一套，转发给每个单元）
+    // MARK: - 포인터 이동 처리
 
-    /// 鼠标移动监视器只服务两件事：**多屏悬停切换**（单屏无对象；固定到某屏 / 所有屏都显示时也无对象）与
-    /// **边缘自动隐藏**（没开就没有计时对象）。都不成立时干脆不装——「指针每动一下进一次回调」
-    /// 的常驻成本归零；屏幕数或设置变化时重新评估（诊断开关 DOCK_EDGEHOVER_TRACE=1 强制常驻）。
+    /// 다중 화면 간 포인터 이동을 따라가거나 가장자리 자동 숨김이 활성화된 경우에만 이동을 관찰. 진단 추적은 항상 관찰.
     private var hoverMonitorsNeeded: Bool {
         guard Self.hoverMonitorLeanEnabled else { return true }
         return (NSScreen.screens.count > 1 && settingsStore.taskbarScreenPlacement.allowsHoverScreenSwitching)
@@ -500,9 +491,10 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             || PanelCoordinator.edgeHoverTraceEnabled
     }
 
+    /// 메뉴 추적 중에는 타이머에 처리를 맡기고 그 밖에는 현재 배치와 숨김 설정에 맞춰 관찰자 유지.
     private func reconcileHoverMouseMonitors() {
         guard started, !isSuspended else { return }
-        guard menuTrackingDepth == 0 else { return }  // 菜单跟踪期间由挂起逻辑接管
+        guard menuTrackingDepth == 0 else { return }  // 메뉴 추적 중에는 타이머가 포인터 위치를 확인.
         if hoverMonitorsNeeded {
             installHoverMouseMonitors()
             pollAllUnits()
@@ -511,20 +503,8 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         }
     }
 
-    /// 任何一个Taskbar菜单开着时统一办两件事。用 `NSMenu` 的应用级跟踪通知，一处覆盖全部菜单
-    /// （图标 / 抽屉 / 文件夹 / 胶囊 / 状态栏）；子菜单会让通知嵌套，所以按深度计数。
-    ///
-    /// 1. **挂上「别自动隐藏」的保险**。菜单弹在任务条上方，鼠标一往上够菜单项，对边缘自动隐藏
-    ///    就算离开了任务条，0.2s 空闲计时照跑把条缩掉；而菜单是挂在条上那个图标的视图上的，
-    ///    条一没菜单跟着一起没（issue #42：右键图标后鼠标移到「新建窗口」上菜单就消失、点不着）。
-    ///    保险本身 2026-08-04 就有，但当时只接在状态栏那一个菜单上（`StatusMenuController`），
-    ///    图标菜单一直漏着。
-    /// 2. **摘掉鼠标移动监视器**（owner 2026-08-04 报「菜单里两个选项之间来回晃有粘滞感」）。
-    ///    `addGlobalMonitorForEvents` 在系统底层是一个事件拦截器；Taskbar自己弹菜单时主循环切进事件跟踪模式，
-    ///    拦截器的处理入口在该模式下不被服务，每个鼠标移动事件都要等到超时才继续送达——菜单高亮慢半拍。
-    ///
-    /// **`DOCK_MENU_HOVER_SUSPEND=0` 只关第 2 件**——它是那个手感优化的杀开关。通知注册本身
-    /// 必须无条件进行，否则关掉手感优化会连带把 #42 那个保险也关掉。
+    /// 메뉴가 열리면 기준 패널을 유지하도록 숨김을 보류. 하위 메뉴도 같은 깊이 카운터에 포함.
+    /// 메뉴 이벤트 전달이 지연되지 않도록 전역 마우스 관찰을 잠시 중단. 관찰 중단을 꺼도 숨김 보류는 적용.
     private func observeMenuTracking() {
         NotificationCenter.default.addObserver(
             self,
@@ -540,6 +520,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         )
     }
 
+    /// 첫 메뉴가 열린 시점에만 모든 바의 자동 숨김을 보류하고 포인터 감시 방식을 전환.
     @objc private func menuTrackingDidBegin() {
         menuTrackingDepth += 1
         guard menuTrackingDepth == 1 else { return }
@@ -549,17 +530,17 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         startMenuTrackingPollIfNeeded()
     }
 
+    /// 중첩 메뉴가 모두 닫힌 뒤 자동 숨김 억제를 해제하고 포인터 감시 복원.
     @objc private func menuTrackingDidEnd() {
         menuTrackingDepth = max(0, menuTrackingDepth - 1)
         guard menuTrackingDepth == 0 else { return }
         setTaskbarMenuOpen(false)
         stopMenuTrackingPoll()
-        // 装回来（若仍需要）并立刻补一次判断——摘掉的这段时间里鼠标可能已经跨屏或离开热区。
+        // 메뉴가 닫힐 때 현재 위치를 다시 읽어 관찰 중단 중의 화면 이동을 반영.
         reconcileHoverMouseMonitors()
     }
 
-    /// 菜单开着时用 `.common` 模式定时器代替监视器做底边探测（≤30Hz，与监视器节流同频）。
-    /// 只在监视器本来就该在的情形下跑；菜单一关即停、监视器装回。
+    /// 메뉴 추적 중에도 가장자리 깨우기가 동작하도록 공통 실행 모드에서 위치를 확인.
     private func startMenuTrackingPollIfNeeded() {
         guard menuTrackingPollTimer == nil, started, !isSuspended, hoverMonitorsNeeded else { return }
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
@@ -574,9 +555,10 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         menuTrackingPollTimer = nil
     }
 
+    /// 앱 안팎의 마우스 이동과 버튼 드래그를 같은 공용 위치 확인 경로로 전달.
     private func installHoverMouseMonitors() {
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
-        // 监视器回调在安装线程（主线程）送达，assumeIsolated 免去每事件一次 Task 分配。
+        // 관찰자를 등록한 메인 스레드가 콜백을 받으므로 이벤트마다 Task를 생성할 필요가 없음.
         if hoverLocalMouseMonitor == nil {
             hoverLocalMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
                 MainActor.assumeIsolated { self?.hoverPollEventArrived() }
@@ -590,11 +572,10 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         }
     }
 
-    /// 每个鼠标移动事件都进这里（移动时可达上百 Hz）。节流到 ≤30Hz：悬停切换要 350ms 驻留、
-    /// 边缘唤醒对 33ms 无感；窗口内恰好停住的最后一个位置由 trailing 收尾补判，不丢热区进出。
+    /// 초당 최대 30회 처리하고 마지막 위치도 한 번 확인해 가장자리 진입과 이탈을 놓치지 않음.
     private func hoverPollEventArrived() {
         guard Self.hoverMonitorLeanEnabled else {
-            // 旧行为原样：每事件经一次主线程 Task 跳转后全量处理。
+            // 진단용 기존 경로에서는 이동 이벤트마다 메인 액터에서 처리.
             Task { @MainActor [weak self] in self?.pollAllUnits() }
             return
         }
@@ -618,9 +599,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         for unit in units { unit.coordinator.pollMousePosition() }
     }
 
-    /// 只摘监视器，**不碰**唤醒/切屏状态——那些由 `removeHoverMouseMonitors` 在真正拆除时负责。
-    /// 菜单开着的这一两秒里把 `cancelEdgeWake()` 一起做掉的话，隐藏状态下打开状态栏菜单
-    /// 会顺手取消掉正在武装的底边唤醒，属于额外的行为改动。
+    /// 관찰자만 분리해 메뉴가 열린 동안 이미 대기 중인 가장자리 깨우기와 화면 전환을 보존.
     private func removeHoverMouseMonitorsOnly() {
         if let monitor = hoverLocalMouseMonitor {
             NSEvent.removeMonitor(monitor)
@@ -632,6 +611,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
         }
     }
 
+    /// 포인터 추적이 불필요해지면 관찰자와 대기 중인 화면 전환·깨우기를 함께 해제.
     private func removeHoverMouseMonitors() {
         removeHoverMouseMonitorsOnly()
         hoverPollThrottle.reset()

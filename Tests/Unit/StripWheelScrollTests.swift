@@ -18,18 +18,18 @@ final class StripWheelScrollTests: XCTestCase {
         )
     }
 
-    // MARK: - 不接管的情形
+    // MARK: - 가로 스크롤로 처리하지 않는 입력
 
     func testNoVerticalComponentIsNotClaimed() {
         XCTAssertNil(StripWheelScroll.horizontalStep(for: input(dx: 12, dy: 0, precise: true, inverted: true)))
         XCTAssertNil(StripWheelScroll.horizontalStep(for: input(dy: 0, precise: false, inverted: false)))
     }
 
-    /// 横向为主的手势必须放行给 `NSScrollView`——它的惯性和橡皮筋是原生的，接管过来只会更差。
+    /// 가로 이동이 우세한 제스처는 NSScrollView의 기본 관성·탄성 스크롤에 위임.
     func testHorizontallyDominantGestureIsNotClaimed() {
         XCTAssertNil(StripWheelScroll.horizontalStep(for: input(dx: 30, dy: 4, precise: true, inverted: true)))
         XCTAssertNil(StripWheelScroll.horizontalStep(for: input(dx: -30, dy: 4, precise: true, inverted: true)))
-        // 相等也算横向为主：只有严格「垂直压过横向」才接管。
+        // 두 축이 같으면 기본 처리 유지. 세로 이동이 더 클 때만 가로 이동으로 변환.
         XCTAssertNil(StripWheelScroll.horizontalStep(for: input(dx: 8, dy: 8, precise: true, inverted: true)))
     }
 
@@ -37,9 +37,9 @@ final class StripWheelScrollTests: XCTestCase {
         XCTAssertNotNil(StripWheelScroll.horizontalStep(for: input(dx: 3, dy: 20, precise: true, inverted: true)))
     }
 
-    // MARK: - 离散滚轮（带格子的鼠标）
+    // MARK: - 단계식 마우스 휠 입력
 
-    /// 这四格必须与改动前 `sign * deltaY * 56` 的结果逐值一致——手感是已签收的。
+    /// 이산 휠의 방향별 이동량은 기존 sign * deltaY * 56 계산과 일치.
     func testDiscreteWheelMatchesTheShippedFeel() {
         let table: [(dy: CGFloat, inverted: Bool, expected: CGFloat)] = [
             (1, false, 56), (-1, false, -56),
@@ -65,10 +65,9 @@ final class StripWheelScrollTests: XCTestCase {
         )
     }
 
-    // MARK: - 连续事件（触控板 / 妙控鼠标 / 平滑滚轮）
+    // MARK: - 연속 스크롤 이동량 처리
 
-    /// 连续事件的 delta 本来就是点数：1:1 搬运，既不乘 `wheelSpeed` 也不封顶
-    /// （惯性阶段的大 delta 正是它该有的手感）。
+    /// 연속 이벤트의 delta는 이미 포인트 단위. wheelSpeed 배율과 상한 없이 1:1 전달해 관성 유지.
     func testPreciseDeltasArePassedThroughOneToOne() {
         let table: [(dy: CGFloat, inverted: Bool, expected: CGFloat)] = [
             (7, false, 7), (-7, false, -7),
@@ -84,7 +83,7 @@ final class StripWheelScrollTests: XCTestCase {
         }
     }
 
-    /// 同一个 delta，连续事件绝不能被当成离散滚轮放大——那会一下甩到头。
+    /// 같은 delta라도 연속 이벤트에는 이산 휠의 배율을 적용하지 않음.
     func testPreciseDeltasAreNotAmplifiedLikeAWheelNotch() {
         let precise = StripWheelScroll.horizontalStep(for: input(dy: 1, precise: true, inverted: false))
         let discrete = StripWheelScroll.horizontalStep(for: input(dy: 1, precise: false, inverted: false))

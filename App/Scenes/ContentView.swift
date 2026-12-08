@@ -118,8 +118,7 @@ struct ContentView: View {
         .background(Color.white.opacity(0.08), in: Capsule())
     }
 
-    // 可打断（2026-06-13）：调试台与主任务条同口径 —— 不再按 pending 锁点击/置灰/
-    // 转圈；feedback 文字行保留（pending/success/failure 是诊断信息）。
+    /// 상태 갱신 전에도 다음 클릭을 허용하고 대표 창의 실행 피드백 표시.
     @ViewBuilder
     private func taskStripChip(_ item: StripItem) -> some View {
         let feedback = feedbackEntriesByWindowID[item.actionWindowID]
@@ -138,6 +137,7 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.18), value: (item.sameAppCardCount >= 2))
     }
 
+    /// 같은 앱의 여러 슬롯에 제목·상태·개별 동작을 함께 표시.
     private func expandedTaskStripChip(
         _ item: StripItem,
         feedback: IntentFeedbackState.Entry?
@@ -225,6 +225,7 @@ struct ContentView: View {
         }
     }
 
+    /// 단일 슬롯은 아이콘과 실행 피드백 테두리만 표시.
     private func compactTaskStripChip(
         _ item: StripItem,
         feedback: IntentFeedbackState.Entry?
@@ -249,6 +250,7 @@ struct ContentView: View {
             }
     }
 
+    /// 대표 창에 동작을 전달하되 닫기는 슬롯의 모든 실제 창에 적용.
     @ViewBuilder
     private func taskStripContextMenu(_ item: StripItem) -> some View {
         Button("激活") {
@@ -332,6 +334,7 @@ struct ContentView: View {
         .foregroundStyle(.white.opacity(0.82))
     }
 
+    /// 요청 동작과 처리 단계를 조합해 디버그 화면의 피드백 문구 선택.
     private func feedbackText(_ feedback: IntentFeedbackState.Entry) -> String {
         switch feedback.phase {
         case .pending:
@@ -388,6 +391,7 @@ struct ContentView: View {
         }
     }
 
+    /// 알려진 창 상태만 디버그 표시 문구로 바꾸고 나머지는 원문 유지.
     private func localizedStatus(_ status: String) -> String {
         switch status {
         case WindowStatus.active.rawValue:

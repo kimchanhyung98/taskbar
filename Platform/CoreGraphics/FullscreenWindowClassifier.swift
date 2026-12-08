@@ -1,17 +1,10 @@
 import ApplicationServices
 import CoreGraphics
 
-// 焦点窗口「是否全屏、是否属于本屏」的纯判定。Platform 层：`FullscreenIntentMonitor` 在事件 tap
-// 线程上调用它，`PanelCoordinator` 的异步 AX 探测也调；这里不允许出现 AX 调用 / AppKit / 日志。
-// 2026-09-05 从 App/Composition/PanelVisibilityState.swift 搬来，消掉唯一一处 Platform→App 反向依赖。
+// 전체 화면과 화면 귀속의 순수 판정. AX·AppKit 호출이나 로그 없이 여러 조회 경로에서 재사용.
 
-// 异步 AX 全屏探测的纯判定（PanelCoordinator.detectFullscreenViaAX 调用）。
-// role 门禁是硬约束：Finder 挂着一个桌面伪窗口（role=AXScrollArea，frame 恰好等于整屏），
-// 恢复最小化窗口的瞬间它会成为 AXFocusedWindow —— 没有门禁就命中 frame≈整屏兜底，任务条被误隐藏。
-/// 焦点窗口相对**这一块屏**的三态裁决（多屏任务条，2026-09-02）。
-/// `.notOnThisScreen` = 焦点窗口的主体在别的屏上——对本屏的条而言它**不是证据**：
-/// 本屏此刻可能正显示着别的 app 的全屏空间，此时要改问 SkyLight 本屏的当前空间类型
-///（`PanelCoordinator.triggerAsyncFullscreenCheck`），而不是当成「不全屏」把条放出来。
+/// 대상 화면에 대한 전체 화면·일반 창·다른 화면의 세 상태 판정.
+/// 다른 화면의 포커스 창은 이 화면이 일반 데스크톱이라는 근거가 아니므로 Space 정보로 추가 확인.
 enum FullscreenAXVerdict: Equatable {
     case fullscreen
     case windowed
@@ -21,8 +14,7 @@ enum FullscreenAXVerdict: Equatable {
 enum FullscreenWindowClassifier {
     static let frameTolerance: CGFloat = 8
 
-    /// 布尔口径保留给单屏语义的调用方（`FullscreenIntentMonitor.readAXState`、探针副本）：
-    /// 只有 `.fullscreen` 为 true——与三态引入前逐字等价。
+    /// 단일 화면 조회용 Boolean 판정. 대상 화면의 전체 화면일 때만 true 반환.
     static func isFullscreen(
         role: String?,
         isAXFullscreen: Bool,
@@ -39,8 +31,7 @@ enum FullscreenWindowClassifier {
         ) == .fullscreen
     }
 
-    /// `windowLayer` is the focused window's CG layer (`kCGWindowLayer`); nil = not read / unknown.
-    /// No default on purpose: a caller that omits it silently loses the desktop-overlay guard below.
+    /// 포커스 창의 CG 계층을 포함해 판정. nil은 미조회이며 기본값을 두지 않아 호출자의 생략 방지.
     static func classify(
         role: String?,
         isAXFullscreen: Bool,
@@ -48,20 +39,16 @@ enum FullscreenWindowClassifier {
         windowLayer: Int?,
         screenCGFrame: CGRect
     ) -> FullscreenAXVerdict {
+        // Finder 데스크톱 같은 화면 크기 AXScrollArea를 전체 화면으로 오인하지 않도록 창 역할 확인.
         guard role == kAXWindowRole else { return .windowed }
 
         if isAXFullscreen {
             guard let wf = windowFrame else { return .fullscreen }
-            // 归属判据（面积主体在本屏），不是宽度判据。原来的 `width > screen × 0.7` 兼任
-            // 多屏护栏，但把**全屏幕拼贴（真分屏）的半宽 tile 误否**——2026-08-30 实测
-            // （macOS 26.5.2，`scratch/space-probe-20260830-2106.log`）：分屏 tile 报
-            // AXFullScreen=true、frame=(0,40 1278×1400)，1278 < 2560×0.7 被否，任务条
-            // 因此盖在分屏内容上（0.9.10 反馈 `02525cc5`）。面积归属保住护栏的本意：
-            // 同日实测另一块屏上的全屏窗口与本屏不相交，照样拦下。
+            // 분할 전체 화면의 좁은 창도 인정하도록 폭 대신 겹치는 면적으로 화면 귀속 판정.
             return mostlyBelongsToScreen(wf, screenCGFrame) ? .fullscreen : .notOnThisScreen
         }
 
-        // Fallback: frame ≈ full screen (games / HTML5 that skip the AXFullScreen flag)
+        // AX 전체 화면 플래그가 없는 게임·웹 콘텐츠는 전체 화면과 프레임을 비교.
         if let wf = windowFrame {
             let t = frameTolerance
             if abs(wf.width - screenCGFrame.width) < t
@@ -69,10 +56,8 @@ enum FullscreenWindowClassifier {
                 && abs(wf.minX - screenCGFrame.minX) < t
                 && abs(wf.minY - screenCGFrame.minY) < t
             {
-                // A screen-sized window *below* the normal layer is a desktop overlay — wallpaper /
-                // desktop-widget helpers own one and take focus when the desktop is clicked — not
-                // fullscreen content. Without this the bar hides for as long as the desktop has focus.
-                // An unknown layer keeps the fullscreen verdict (borderless games must still hide it).
+                // 일반 계층 아래의 화면 크기 창은 배경화면·위젯으로 처리.
+                // 계층을 읽지 못한 경우에는 테두리 없는 전체 화면의 숨김 동작 유지.
                 if let windowLayer, windowLayer < 0 { return .windowed }
                 return .fullscreen
             }
@@ -82,11 +67,7 @@ enum FullscreenWindowClassifier {
         return .windowed
     }
 
-    /// 窗口面积的一半以上落在这块屏上才算「属于本屏」。纯 CGRect 数学——
-    /// `FullscreenIntentMonitor.readAXState` 也调本判定，结果在事件 tap 线程上消费，
-    /// 这里不允许出现 AX / AppKit / 日志（见 panels-and-screens 规则）。
-    /// 与 `WindowLiftAvoidance` 里私有的同名方法是同一个面积法，刻意不共享——
-    /// 避让那份冻结在自己的规则文件里，两边耦合反而让改动更危险。
+    /// 창 면적의 절반 이상이 대상 화면과 겹치면 해당 화면에 속한 것으로 판정.
     private static func mostlyBelongsToScreen(_ frame: CGRect, _ screen: CGRect) -> Bool {
         let frameArea = frame.width * frame.height
         guard frameArea > 0 else { return false }

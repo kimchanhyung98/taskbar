@@ -2,12 +2,12 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-// 「导出任务条调试快照」的 JSON 报告模型与写盘。只被 `AppRuntime.exportDebugSnapshot` 调用；
-// 2026-09-05 从 AppComposition.swift 搬出，与运行时本体无关。
+// AppRuntime의 명시적 내보내기 요청에서만 사용하는 로컬 JSON 진단 보고서와 파일 저장.
 
-// MARK: - Debug Snapshot Export
+// MARK: - 진단 스냅샷 내보내기
 
 enum TaskbarDebugSnapshotExporter {
+    /// 같은 JSON을 UTC 시각별 파일과 latest 파일에 각각 원자적으로 저장. 파일 간 트랜잭션은 아님.
     static func export(snapshot: DockSnapshot, generatedAt: Date = Date()) throws -> URL {
         let report = TaskbarDebugReport(snapshot: snapshot, generatedAt: generatedAt)
         let encoder = JSONEncoder()
@@ -43,6 +43,7 @@ struct TaskbarDebugReport: Codable {
     let duplicateGroups: [TaskbarDebugDuplicateGroup]
     let liveWindows: [TaskbarDebugLiveWindow]
 
+    /// 추적 순서를 유지해 보고서를 만들고 같은 PID·앱·프레임의 중복 후보 표시.
     init(snapshot: DockSnapshot, generatedAt: Date) {
         let records = snapshot.orderedWindowIDs.compactMap { snapshot.windows[$0] }
         let liveWindows = TaskbarDebugLiveWindow.sample(for: records)
@@ -83,6 +84,7 @@ struct TaskbarDebugReport: Codable {
         }
     }
 
+    /// PID·앱·반올림한 프레임을 결합한 진단용 중복 후보 키. 실제 창 동일성 판정과는 별개.
     private static func duplicateKey(for record: WindowRecord) -> String {
         let app = record.bundleIdentifier ?? record.appID.rawValue
         return "\(record.pid)|\(app)|\(TaskbarDebugRect.signature(for: record.bounds))"
@@ -153,6 +155,7 @@ struct TaskbarDebugCard: Codable {
         )
     }
 
+    /// 중복·프로세스 종료·최소화 및 숨김 유지·제목 변화 순서로 진단 후보 분류.
     private static func classification(
         record: WindowRecord,
         processAlive: Bool,
@@ -178,6 +181,7 @@ struct TaskbarDebugCard: Codable {
         return "unknown"
     }
 
+    /// 같은 수집 출처의 창 중 허용 오차 안에서 프레임이 일치하는 항목 선택.
     private static func frameMatches(
         record: WindowRecord,
         liveWindows: [TaskbarDebugLiveWindow],
@@ -198,12 +202,14 @@ struct TaskbarDebugCard: Codable {
         liveWindows.filter { $0.source == source && titleMatches(record.title, $0.title) }
     }
 
+    /// 빈 제목끼리의 일치는 제외하고 정규화한 제목이 같은 경우만 인정.
     private static func titleMatches(_ lhs: String, _ rhs: String?) -> Bool {
         let lhs = normalizedTitle(lhs)
         let rhs = normalizedTitle(rhs)
         return !lhs.isEmpty && lhs == rhs
     }
 
+    /// 폭 없는 문자와 양끝 공백을 제거하고 소문자로 변환해 AX·CG 제목 차이 비교.
     private static func normalizedTitle(_ title: String?) -> String {
         let scalars =
             title?.unicodeScalars.filter { scalar in
@@ -232,11 +238,13 @@ struct TaskbarDebugLiveWindow: Codable {
     let bounds: TaskbarDebugRect?
     let isMinimized: Bool?
 
+    /// 추적 중인 PID만 대상으로 AX와 화면에 표시된 CG 창을 함께 수집.
     static func sample(for records: [WindowRecord]) -> [TaskbarDebugLiveWindow] {
         let pids = Set(records.map(\.pid))
         return sampleAXWindows(for: pids) + sampleCGWindows(for: pids)
     }
 
+    /// PID별 0.1초 메시지 제한으로 AX 목록 수집. 읽지 못한 PID는 진단 표본에서 제외.
     private static func sampleAXWindows(for pids: Set<Int32>) -> [TaskbarDebugLiveWindow] {
         let reader = AXWindowReader()
         return pids.flatMap { pid in
@@ -259,6 +267,7 @@ struct TaskbarDebugLiveWindow: Codable {
         }
     }
 
+    /// 바탕화면 요소를 제외한 화면 표시 목록에서 추적 PID의 일반 계층 창만 수집.
     private static func sampleCGWindows(for pids: Set<Int32>) -> [TaskbarDebugLiveWindow] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let rawList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
@@ -299,6 +308,7 @@ struct TaskbarDebugRect: Codable {
         height = Double(rect.height)
     }
 
+    /// 프레임이 없으면 별도 표기하고 좌표·크기를 정수로 반올림해 후보 그룹 구성.
     static func signature(for rect: CGRect?) -> String {
         guard let rect else { return "no-frame" }
         return

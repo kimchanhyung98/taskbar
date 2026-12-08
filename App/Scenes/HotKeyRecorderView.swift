@@ -2,17 +2,13 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// 设置窗口里的快捷键录制框。点击进入录制态（「按下新组合…」），按下组合立即上报；
-/// Esc、再点一下、失焦或设置窗口失去前台（`SettingsWindowController.windowDidResignKey`）都取消。**固定尺寸**：录制态只换文案不换行高，
-/// 设置窗口不用重新量高度（`SettingsWindowController` 的量高规则）。
-///
-/// 用第一响应者的 `keyDown` 而不是 `NSEvent.addLocalMonitorForEvents`：monitor 要记着拆、
-/// 还会截走其它输入框的按键；第一响应者天然只收自己的。录制中 `performKeyEquivalent`
-/// 必须返回 true——⌘Q / ⌘W 这类组合先走 key equivalent 通道，不拦会直接触发窗口命令。
+/// 클릭으로 녹음을 시작하고 입력한 단축키를 즉시 전달하는 고정 크기 컨트롤.
+/// Esc·재클릭·포커스 상실·설정 창 비활성화 시 취소. 녹음 중에도 높이 유지.
+/// 첫 응답자로 자신의 입력만 수신하며 performKeyEquivalent에서 ⌘Q·⌘W의 창 명령 실행 차단.
 struct HotKeyRecorder: NSViewRepresentable {
     let currentGlyphs: String
     let onRecord: (StoredHotKeyShortcut) -> Void
-    /// 主键不可展示（表里没有的功能键等）时报给上层弹提示。
+    /// 지원하지 않는 기능키 등 표시할 수 없는 기본 키의 거절 알림.
     let onRejectKey: () -> Void
     var onRecordingChange: (Bool) -> Void = { _ in }
 
@@ -68,8 +64,7 @@ final class HotKeyRecorderNSView: NSView {
 
     override var intrinsicContentSize: NSSize { NSSize(width: 132, height: 24) }
     override var acceptsFirstResponder: Bool { true }
-    /// Focus means "recording", so only a click may give it: left in the key-view loop, the
-    /// window hands it focus on open and the next shortcut typed rebinds the hot key.
+    /// 창을 열자마자 녹음되는 상황을 막도록 키 뷰 순회에서 제외. 클릭으로만 시작.
     override var canBecomeKeyView: Bool { false }
 
     override func mouseDown(with event: NSEvent) {
@@ -119,6 +114,7 @@ final class HotKeyRecorderNSView: NSView {
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
     }
 
+    /// 기본 키를 기다리는 동안 현재 누른 보조 키 표시.
     override func flagsChanged(with event: NSEvent) {
         guard isRecording else { return }
         let mods = Self.carbonModifiers(from: event.modifierFlags)
@@ -137,6 +133,7 @@ final class HotKeyRecorderNSView: NSView {
         handleRecordingKey(event)
     }
 
+    /// 녹음 중에는 메뉴 단축키로 전달되기 전에 입력 소비.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard isRecording, event.type == .keyDown else {
             return super.performKeyEquivalent(with: event)
@@ -145,6 +142,7 @@ final class HotKeyRecorderNSView: NSView {
         return true
     }
 
+    /// 취소·표시 불가 키·유효한 조합을 구분하고 녹음 종료 후 결과 전달.
     private func handleRecordingKey(_ event: NSEvent) {
         if Int(event.keyCode) == kVK_Escape {
             window?.makeFirstResponder(nil)
@@ -171,6 +169,7 @@ final class HotKeyRecorderNSView: NSView {
         onRecord?(stored)
     }
 
+    /// 저장된 단축키 표시로 복귀하고 녹음 강조 해제.
     private func endRecording() {
         guard isRecording else { return }
         isRecording = false
@@ -183,8 +182,7 @@ final class HotKeyRecorderNSView: NSView {
         label.stringValue = String(localized: "Press new shortcut…")
     }
 
-    // A `CGColor` is resolved once, for the appearance current at that moment: re-resolve under
-    // this view's own appearance, and again whenever it changes, or the box keeps the old one.
+    /// CGColor는 생성 시 외형에 고정되므로 현재 뷰 외형에서 테두리·배경을 다시 계산.
     private func refreshChrome() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.borderColor = (isRecording ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
@@ -197,6 +195,7 @@ final class HotKeyRecorderNSView: NSView {
         refreshChrome()
     }
 
+    /// 저장 형식과 Carbon 단축키 등록에 사용하는 보조 키 비트로 변환.
     private static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
         var mods: UInt32 = 0
         if flags.contains(.command) { mods |= UInt32(cmdKey) }

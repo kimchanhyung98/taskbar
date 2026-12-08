@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class KeptAppStoreTests: XCTestCase {
 
-    /// 默认把访达播种标记先置真，让迁移用例只考察迁移本身；播种行为由专门的用例覆盖。
+    /// 기본 fixture에서는 Finder 초기 고정을 생략해 설정 이전만 검증. 초기 고정은 별도 사례로 확인.
     private func makeDefaults(finderSeeded: Bool = true) -> UserDefaults {
         let suite = "test-kept-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -22,7 +22,7 @@ final class KeptAppStoreTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: KeptAppStore.defaultsKey), [])
     }
 
-    // MARK: - 访达一次性播种（owner 2026-08-20：默认勾上）
+    // MARK: - Finder 최초 고정
 
     func testFreshInstallSeedsFinderAsKept() {
         let defaults = makeDefaults(finderSeeded: false)
@@ -36,7 +36,7 @@ final class KeptAppStoreTests: XCTestCase {
     }
 
     func testExistingUserGetsFinderAppendedAtTail() {
-        // 老用户的 V3 早就写好了，播种必须走独立标记键，且追加到尾部不扰动既有顺序。
+        // V3 이전 여부와 독립된 키로 초기 고정을 판정하고 기존 순서 끝에 Finder 추가.
         let defaults = makeDefaults(finderSeeded: false)
         defaults.set(["com.example.first", "com.example.second"], forKey: KeptAppStore.defaultsKey)
         let store = KeptAppStore(defaults: defaults)
@@ -49,12 +49,12 @@ final class KeptAppStoreTests: XCTestCase {
     func testUncheckedFinderIsNotReseededOnNextLaunch() {
         let defaults = makeDefaults(finderSeeded: false)
         let first = KeptAppStore(defaults: defaults)
-        first.remove(FinderTaskbarPolicy.bundleID)  // 用户右键取消勾选
-        let second = KeptAppStore(defaults: defaults)  // 下次启动
+        first.remove(FinderTaskbarPolicy.bundleID)  // 사용자가 고정 해제
+        let second = KeptAppStore(defaults: defaults)  // 다음 실행에서 다시 로드
         XCTAssertFalse(second.contains(FinderTaskbarPolicy.bundleID))
     }
 
-    // MARK: - System all-apps entry (owner 2026-10-07: fresh installs only)
+    // MARK: - 새 설치의 시스템 앱 실행기 고정
 
     func testFreshInstallKeepsAppsRightAfterFinder() {
         let store = KeptAppStore(defaults: makeDefaults(finderSeeded: false))
@@ -119,13 +119,13 @@ final class KeptAppStoreTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: KeptAppStore.defaultsKey), ["com.example.second"])
     }
 
-    // MARK: - V3 migration
+    // MARK: - V3 저장 형식으로 이전
 
     func testMigratesFromV2PlusMessaging() {
         let defaults = makeDefaults()
         defaults.set(["com.example.kept"], forKey: KeptAppStore.previousDefaultsKey)  // kept V2
-        defaults.set(["com.chat.app"], forKey: "messagingBundleIDsV2")  // 权威消息名单
-        defaults.set(["com.ignored.pinned"], forKey: "pinnedAppBundleIDs")  // 有 V2 时 pinned/drawer 被忽略
+        defaults.set(["com.chat.app"], forKey: "messagingBundleIDsV2")  // 우선하는 메시지 앱 목록
+        defaults.set(["com.ignored.pinned"], forKey: "pinnedAppBundleIDs")  // V2가 있으면 이전 고정·서랍 키 제외
         let store = KeptAppStore(defaults: defaults)
         XCTAssertEqual(store.bundleIDs, ["com.example.kept", "com.chat.app"])
         XCTAssertEqual(
@@ -135,7 +135,7 @@ final class KeptAppStoreTests: XCTestCase {
     }
 
     func testMessagingV2KeyIsAuthoritativeEvenWhenEmpty() {
-        // messaging V2 存在但空 → 权威为空，禁止回退旧 messaging 键求并集。
+        // 메시지 V2가 빈 배열이면 이전 메시지 키로 되돌아가 합치지 않음.
         let defaults = makeDefaults()
         defaults.set(["com.example.kept"], forKey: KeptAppStore.previousDefaultsKey)
         defaults.set([String](), forKey: "messagingBundleIDsV2")
@@ -145,12 +145,12 @@ final class KeptAppStoreTests: XCTestCase {
     }
 
     func testMigratesStraightPastV2FoldsV1PinnedDrawerMessaging() {
-        // 无 kept V2 → 折叠 V1 + pinned + drawer + messaging（messaging 现在并入）。
+        // 고정 V2가 없으면 V1·고정·서랍·메시지 목록을 합쳐 이전.
         let defaults = makeDefaults()
         defaults.set(["com.v1.kept"], forKey: "keptAppBundleIDs")  // V1
         defaults.set(["com.pin.app"], forKey: "pinnedAppBundleIDs")
         defaults.set(["com.drawer.app", "com.chat.app"], forKey: "drawerBundleIDs")
-        defaults.set(["com.chat.app"], forKey: "messagingBundleIDs")  // 无 V2，旧 messaging 键权威
+        defaults.set(["com.chat.app"], forKey: "messagingBundleIDs")  // V2가 없으면 이전 메시지 키 사용
         let store = KeptAppStore(defaults: defaults)
         XCTAssertEqual(
             store.bundleIDs,
@@ -175,7 +175,7 @@ final class KeptAppStoreTests: XCTestCase {
     }
 
     func testMigrationFreezesLegacyKeysReadOnly() {
-        // V3 迁移不得删除/覆写冻结旧键（干净回滚）。
+        // 이전 버전으로 복귀할 수 있도록 V3 이전 시 기존 키 보존.
         let defaults = makeDefaults()
         defaults.set(["com.v1.kept"], forKey: "keptAppBundleIDs")
         defaults.set(["com.pin.app"], forKey: "pinnedAppBundleIDs")
