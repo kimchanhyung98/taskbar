@@ -82,8 +82,17 @@ struct SettingsWindowContent: View {
     /// Taskbar, Keyboard Shortcuts; label leading, control trailing — with the setup-guide
     /// entry under them. Rows carry no grey note; the one
     /// disclosure this page owes (scroll reversal) sits behind that row's help button.
-    @ViewBuilder
     private var generalPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            GeneralSettingsPane(store: store, coordinator: coordinator, session: tabState)
+                .padding(.horizontal, Self.paneMargin)
+                .padding(.top, Self.paneMargin)
+            generalControls
+        }
+    }
+
+    @ViewBuilder
+    private var generalControls: some View {
         if #available(macOS 13.0, *) {
             VStack(alignment: .trailing, spacing: 0) {
                 systemForm {
@@ -1036,7 +1045,7 @@ private struct AppearanceModeCards: View {
     }
 }
 
-private struct SettingsAlert: Identifiable {
+struct SettingsAlert: Identifiable {
     let id = UUID()
     let title: String
     let message: String

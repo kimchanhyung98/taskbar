@@ -9,7 +9,7 @@ import SwiftUI
 /// `colorScheme` both derive from the window appearance, so one switch keeps text and plate together.
 ///
 /// The raw value is persisted — renaming a case resets everyone who chose it to `system`.
-enum AppearanceMode: String, CaseIterable {
+enum AppearanceMode: String, CaseIterable, Codable {
     /// Whatever macOS is showing right now, including its own automatic light/dark schedule.
     case system
     case light
@@ -66,8 +66,8 @@ final class AppSettingsStore: ObservableObject {
     static let delayStep: Double = 0.1
     static let finiteDelayMin: Double = 0.1
     static let finiteDelayMax: Double = 3.0
-    static let neverHideDelay: Double = -1.0
-    static let neverWakeDelay: Double = 999.0
+    nonisolated static let neverHideDelay: Double = -1.0
+    nonisolated static let neverWakeDelay: Double = 999.0
     static let sliderIndexMax = 31
     // nonisolated：要在 snapDelay 的默认参数（nonisolated 求值上下文）里引用。
     nonisolated static let defaultNativeDockAutoHideDelay: Double = 1.0
@@ -97,6 +97,7 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var showsBadges: Bool
     @Published private(set) var badgeAttentionEnabled: Bool
     @Published private(set) var theme: TaskbarTheme
+    var isFirstRunThemePending: Bool { defaults.bool(forKey: Keys.firstRunThemePending) }
     @Published private(set) var startMenuScale: Int
     @Published private(set) var startMenuFontSize: Int
     @Published private(set) var startMenuColumns: Int
@@ -115,11 +116,13 @@ final class AppSettingsStore: ObservableObject {
     }
     // The host brackets publication, not a later Combine delivery, so local animations cannot start.
     var layoutChangeHandler: ((TaskbarLayoutKind, () -> Void) -> Void)?
+    var themeLayoutHandler: ((() -> Void) -> Void)?
+    private(set) var isApplyingThemeLayout = false
     /// 最大化窗口避让任务条（菜单「最大化窗口避开任务条」）。
     /// **全新安装播种为开，老用户维持关**（owner 2026-09-01；此前所有人默认关）——
     /// 它配的是同一轮定的「任务条默认常驻」：常驻会压住最大化窗口的底边，避让正好补上。
     /// 但这个功能会真的去改写**别人应用**的窗口尺寸，所以不能因为一次升级就替老用户打开，
-    /// 播种走 `seedWindowLiftEnabledForFreshInstall()`，见那里的注释。
+    /// 새 설치에서는 테마 기본값과 함께 적용.
     @Published private(set) var windowLiftEnabled: Bool
     @Published private(set) var generalWindowLiftEnabled: Bool
     @Published private(set) var windowPreviewsEnabled: Bool
@@ -140,7 +143,10 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var hasSeenWelcome: Bool
     @Published private(set) var nativeDockAutoHideDelay: Double
     var nativeDockRequestedDelay: Double? {
-        Self.storedNumericValue(defaults.object(forKey: Keys.nativeDockRequestedDelay)).map { Self.snapDelay($0) }
+        if let requested = Self.storedNumericValue(defaults.object(forKey: Keys.nativeDockRequestedDelay)) {
+            return Self.snapDelay(requested)
+        }
+        return defaults.bool(forKey: Keys.firstRunNativeDockHidePending) ? Self.neverWakeDelay : nil
     }
     @Published private(set) var edgeAutoHideDelay: Double
     /// 「自动隐藏」切换（菜单/全局快捷键）从常驻恢复时要回到的延迟值。
@@ -193,7 +199,9 @@ final class AppSettingsStore: ObservableObject {
         taskbarTransparency = Self.storedInteger(defaults, Keys.taskbarTransparency, range: 0...100, fallback: 50)
         taskbarCombineMode =
             TaskbarCombineMode(rawValue: defaults.string(forKey: Keys.taskbarCombineMode) ?? "") ?? .never
-        taskbarAlignment = TaskbarAlignment(rawValue: defaults.string(forKey: Keys.taskbarAlignment) ?? "") ?? .center
+        let storedTheme = TaskbarTheme(rawValue: defaults.string(forKey: Keys.startMenuStyle) ?? "") ?? .windows11
+        taskbarAlignment =
+            TaskbarAlignment(rawValue: defaults.string(forKey: Keys.taskbarAlignment) ?? "") ?? storedTheme.alignment
         taskbarOverflowMode =
             TaskbarOverflowMode(rawValue: defaults.string(forKey: Keys.taskbarOverflowMode) ?? "") ?? .default
         taskbarDesktopScope =
@@ -206,7 +214,6 @@ final class AppSettingsStore: ObservableObject {
         showMenuBarIcon = defaults.bool(forKey: Keys.showMenuBarIcon)
         showsBadges = defaults.bool(forKey: Keys.showsBadges)
         badgeAttentionEnabled = defaults.bool(forKey: Keys.badgeAttentionEnabled)
-        let storedTheme = TaskbarTheme(rawValue: defaults.string(forKey: Keys.startMenuStyle) ?? "") ?? .windows11
         theme = storedTheme
         startMenuScale = Self.storedInteger(defaults, Keys.startMenuScale, range: 70...150, fallback: 100)
         startMenuFontSize = Self.storedInteger(defaults, Keys.startMenuFontSize, range: 10...18, fallback: 13)
@@ -227,7 +234,7 @@ final class AppSettingsStore: ObservableObject {
         showRecentApps = defaults.bool(forKey: Keys.showRecentApps)
         recordsAppUsage = defaults.bool(forKey: Keys.recordsAppUsage)
         // 有意**不**进上面的 register：缺键即 false = 老用户维持关。
-        // 全新安装那一次由 `seedWindowLiftEnabledForFreshInstall()` 显式写成 true——
+        // 새 설치에서는 prepareThemeForFreshInstall이 명시적으로 설정.
         // register 一个 true 会把**所有**从没碰过这个开关的老用户一并打开，而这个功能
         // 会改写别人应用的窗口尺寸，不能靠一次升级静默生效。
         windowLiftEnabled = defaults.bool(forKey: Keys.windowLiftEnabled)
@@ -341,7 +348,11 @@ final class AppSettingsStore: ObservableObject {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            if let layoutChangeHandler { layoutChangeHandler(kind, mutation) } else { mutation() }
+            if !isApplyingThemeLayout, let layoutChangeHandler {
+                layoutChangeHandler(kind, mutation)
+            } else {
+                mutation()
+            }
         }
     }
 
@@ -584,14 +595,6 @@ final class AppSettingsStore: ObservableObject {
         // 同 lastEnabledEdgeAutoHideDelay 的精神：再切回固定档时还记得上次选的屏）。
     }
 
-    /// Only a genuinely fresh install may arm this; the store's own init never creates the key.
-    func armTaskbarPerDisplaySeedForFreshInstall(lineage: InstallLineage) {
-        guard lineage == .pristine,
-            defaults.object(forKey: Keys.taskbarScreenPerDisplaySeedPending) == nil
-        else { return }
-        defaults.set(true, forKey: Keys.taskbarScreenPerDisplaySeedPending)
-    }
-
     func applyTaskbarPerDisplaySeed() {
         setDisplayButtonScope(.owningDisplay)
         setTaskbarScreenPlacement(.allScreens)
@@ -625,28 +628,6 @@ final class AppSettingsStore: ObservableObject {
         )
     }
 
-    /// Seeds "lift maximized windows clear of the taskbar" to on for a fresh install (owner 2026-09-01).
-    ///
-    /// **Only `AppDelegate` may call this, once.** The verdict is `InstallLineage`: a snapshot of the
-    /// persistent domain taken at the very start of the process, where an empty domain means a fresh
-    /// install. ⚠️ What is load-bearing is *where* that snapshot is taken — `AppDelegate.installLineage`
-    /// must be that type's **first stored property**, because this store and its siblings write defaults
-    /// inside their own inits, so a snapshot taken one step later is guaranteed to be non-empty. This has
-    /// **nothing** to do with the ordering against `recordFirstLaunchIfNeeded()`; that was the old,
-    /// now-retired verdict.
-    ///
-    /// Getting the order wrong fails in the safe direction: a non-empty domain reads as `.priorUse` and
-    /// nothing is seeded, so the feature goes silently dead for fresh installs rather than flipping an
-    /// existing user. That is why there is **no assertion** here — 71 tests construct this type directly,
-    /// and a process-level assert would abort the whole test run on the first one.
-    ///
-    /// An existing key means the user chose, even if they chose off: always respected, never overwritten.
-    func seedWindowLiftEnabledForFreshInstall(lineage: InstallLineage) {
-        guard lineage == .pristine else { return }
-        guard defaults.object(forKey: Keys.windowLiftEnabled) == nil else { return }
-        setWindowLiftEnabled(true)
-    }
-
     func setWindowPreviewsEnabled(_ value: Bool) {
         guard windowPreviewsEnabled != value else { return }
         windowPreviewsEnabled = value
@@ -663,6 +644,90 @@ final class AppSettingsStore: ObservableObject {
         guard windowLiftEnabled != value else { return }
         windowLiftEnabled = value
         defaults.set(value, forKey: Keys.windowLiftEnabled)
+    }
+
+    func prepareThemeForFreshInstall(lineage: InstallLineage) {
+        guard lineage == .pristine else { return }
+        applyThemeDefaults(.default)
+        defaults.set(true, forKey: Keys.firstRunThemePending)
+    }
+
+    func finishFirstRunTheme(_ selection: TaskbarTheme?) {
+        guard isFirstRunThemePending else { return }
+        if let selection { applyThemeDefaults(selection) }
+        defaults.removeObject(forKey: Keys.firstRunThemePending)
+    }
+
+    func applyThemeDefaults(_ value: TaskbarTheme) {
+        let apply = {
+            self.isApplyingThemeLayout = true
+            defer { self.isApplyingThemeLayout = false }
+            self.restorePreferences(for: value, preset: TaskbarThemePreferences(theme: value))
+            self.setStartMenuPreferences(StartMenuPreferences())
+        }
+        if let themeLayoutHandler { themeLayoutHandler(apply) } else { apply() }
+    }
+
+    private func restorePreferences(for value: TaskbarTheme, preset: TaskbarThemePreferences) {
+        if theme != value { theme = value }
+        defaults.set(value.rawValue, forKey: Keys.startMenuStyle)
+        defaults.removeObject(forKey: Keys.firstRunThemePending)
+        setDockPanelHeight(preset.height)
+        setTaskbarCombineMode(preset.combine)
+        setTaskbarAlignment(preset.alignment)
+        setShowsTaskTitles(preset.showsTitles)
+        setGroupTasksByApp(preset.groupsByApp)
+        setTaskbarOverflowMode(preset.overflow)
+        setStartMenuColumns(preset.columns)
+        setStartIcon(preset.startIcon)
+        setGeneralWindowLiftEnabled(preset.generalLift)
+        setWindowPreviewsEnabled(preset.previews)
+        setWindowLabelWidth(preset.labelWidth)
+        setTitleFontSize(preset.titleFontSize)
+        setTaskbarTransparency(preset.transparency)
+        setUsesGlassBackground(preset.glass)
+        setTaskbarDesktopScope(preset.desktopScope)
+        setTaskbarScreenPlacement(preset.placement)
+        setDisplayButtonScope(preset.buttonScope)
+        setAppearanceMode(preset.appearance)
+        setShowMenuBarIcon(preset.menuBarIcon)
+        setMarksWindowState(preset.marksWindowState)
+        setShowsBadges(preset.badges)
+        setBadgeAttentionEnabled(preset.badgeAttention)
+        setStartMenuScale(preset.menuScale)
+        setStartMenuFontSize(preset.menuFontSize)
+        setRecentAppLimit(preset.recentLimit)
+        setShowRecentApps(preset.recentApps)
+        setShowFrequentApps(preset.frequentApps)
+        setWindowLiftEnabled(preset.windowLift)
+        setFullscreenIntentEnabled(preset.fullscreenIntent)
+        lastEnabledEdgeAutoHideDelay = preset.lastEdgeDelay
+        defaults.set(lastEnabledEdgeAutoHideDelay, forKey: Keys.edgeAutoHideLastEnabledDelay)
+        setEdgeAutoHideDelay(preset.edgeDelay)
+
+        // 읽을 수 없는 모드도 명시적 초기화 후에는 이후 버전에서 다시 적용되지 않도록 저장.
+        defaults.set(taskbarCombineMode.rawValue, forKey: Keys.taskbarCombineMode)
+        defaults.set(taskbarAlignment.rawValue, forKey: Keys.taskbarAlignment)
+        defaults.set(taskbarOverflowMode.rawValue, forKey: Keys.taskbarOverflowMode)
+        defaults.set(appearanceMode.rawValue, forKey: Keys.appearance)
+        defaults.set(taskbarScreenPlacement.mode.rawValue, forKey: Keys.taskbarScreenMode)
+        defaults.set(displayButtonScope.rawValue, forKey: Keys.displayButtonScope)
+        defaults.set(taskbarDesktopScope.rawValue, forKey: Keys.taskbarDesktopScope)
+        if edgeToggleShortcut == nil { defaults.removeObject(forKey: Keys.edgeToggleShortcut) }
+        if startMenuShortcut == nil { defaults.removeObject(forKey: Keys.startMenuShortcut) }
+    }
+
+    func finishWelcomeGuide(theme: TaskbarTheme?, dockGuide: WelcomeGuideDecision.Outcome, hidesDock: Bool = false) {
+        finishFirstRunTheme(theme)
+        if dockGuide == .present && !hidesDock {
+            defaults.removeObject(forKey: Keys.firstRunNativeDockHidePending)
+        }
+        if dockGuide != .skipWithoutMarking { setHasSeenWelcome(true) }
+    }
+
+    func prepareNativeDockForFreshInstall(lineage: InstallLineage) {
+        guard lineage == .pristine, nativeDockRequestedDelay == nil else { return }
+        defaults.set(true, forKey: Keys.firstRunNativeDockHidePending)
     }
 
     func setHasSeenWelcome(_ value: Bool) {
@@ -687,6 +752,7 @@ final class AppSettingsStore: ObservableObject {
         guard value?.isFinite != false else { return }
         if let value {
             defaults.set(Self.snapDelay(value), forKey: Keys.nativeDockRequestedDelay)
+            defaults.removeObject(forKey: Keys.firstRunNativeDockHidePending)
         } else {
             Self.clearNativeDockRequests(in: defaults)
         }
@@ -694,6 +760,7 @@ final class AppSettingsStore: ObservableObject {
 
     nonisolated static func clearNativeDockRequests(in defaults: UserDefaults) {
         defaults.removeObject(forKey: Keys.nativeDockRequestedDelay)
+        defaults.removeObject(forKey: Keys.firstRunNativeDockHidePending)
     }
 
     func refreshNativeDockRequestedDelay() throws {
@@ -820,6 +887,9 @@ final class AppSettingsStore: ObservableObject {
 }
 
 private enum Keys {
+    static let firstRunThemePending = "io.github.kimchanhyung98.taskbar.firstRunThemePending"
+    static let firstRunNativeDockHidePending =
+        "io.github.kimchanhyung98.taskbar.autoHide.nativeDock.firstRunHidePending"
     static let titleFontSize = "io.github.kimchanhyung98.taskbar.titleFontSize"
     static let taskbarTransparency = "io.github.kimchanhyung98.taskbar.taskbarTransparency"
     static let taskbarCombineMode = "io.github.kimchanhyung98.taskbar.taskbarCombineMode"

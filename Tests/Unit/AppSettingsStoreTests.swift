@@ -4,6 +4,330 @@ import XCTest
 
 @MainActor
 final class AppSettingsStoreTests: XCTestCase {
+    func testExplicitResetReplacesUnrecognizedStoredModesAndClearsUnreadableShortcut() {
+        let defaults = makeDefaults()
+        let prefix = TaskbarIdentity.releaseID + "."
+        let modes = [
+            "appearance": "system",
+            "taskbarScreen.mode": "allScreens",
+            "taskbarScreen.buttonScope": "allDisplays",
+            "taskbarDesktopScope": "currentDesktop",
+            "taskbarAlignment": "center",
+            "taskbarCombineMode": "always",
+            "taskbarOverflowMode": "menu",
+            "startMenuStyle": "windows11",
+        ]
+        for key in modes.keys { defaults.set("futureMode", forKey: prefix + key) }
+        let shortcutKey = prefix + "hotKey.edgeAutoHideMode"
+        defaults.set(["keyCode": 40, "modifiers": Int(UInt32.max) + 1, "glyphs": "K"], forKey: shortcutKey)
+
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertNil(store.edgeToggleShortcut)
+        XCTAssertNotNil(defaults.dictionary(forKey: shortcutKey))
+        for key in modes.keys { XCTAssertEqual(defaults.string(forKey: prefix + key), "futureMode") }
+
+        store.applyThemeDefaults(store.theme)
+        for (key, value) in modes { XCTAssertEqual(defaults.string(forKey: prefix + key), value) }
+        XCTAssertNil(defaults.object(forKey: shortcutKey))
+    }
+
+    func testDismissingFirstRunKeepsRecommendedAndSettingsChoiceSupersedesPendingGuide() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        store.prepareThemeForFreshInstall(lineage: .pristine)
+        store.finishFirstRunTheme(nil)
+        let dismissed = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(dismissed.isFirstRunThemePending)
+        XCTAssertEqual(dismissed.theme, .recommended)
+        XCTAssertEqual(dismissed.dockPanelHeight.points, 30)
+        XCTAssertFalse(dismissed.windowPreviewsEnabled)
+        XCTAssertFalse(dismissed.isThemeCustomized)
+        XCTAssertFalse(dismissed.showsTaskTitles)
+
+        let pending = AppSettingsStore(defaults: makeDefaults())
+        pending.prepareThemeForFreshInstall(lineage: .pristine)
+        pending.applyThemeDefaults(.windows10)
+        pending.finishFirstRunTheme(.windows11)
+        XCTAssertFalse(pending.isFirstRunThemePending)
+        XCTAssertEqual(pending.theme, .windows10)
+    }
+
+    func testUpgradedProfilesKeepSeparateButtonsAndCustomSettingsSurviveRestart() {
+        let defaults = makeDefaults()
+        defaults.set("windows10", forKey: TaskbarIdentity.releaseID + ".startMenuStyle")
+        let store = AppSettingsStore(defaults: defaults)
+        store.prepareThemeForFreshInstall(lineage: .priorUse)
+        XCTAssertEqual(store.taskbarCombineMode, .never)
+        XCTAssertEqual(store.taskbarAlignment, .left)
+        XCTAssertTrue(store.isThemeCustomized)
+        store.applyThemeDefaults(.windows11)
+        XCTAssertFalse(store.isThemeCustomized)
+        let standard = GlobalHotKeyShortcut.edgeAutoHideMode
+        store.setEdgeToggleShortcut(
+            .init(keyCode: standard.keyCode, carbonModifiers: standard.carbonModifiers, glyphs: standard.displayGlyphs)
+        )
+        XCTAssertFalse(store.isThemeCustomized)
+        store.setTaskbarAlignment(.left)
+        store.setTaskbarCombineMode(.whenFull)
+        store.setShowsBadges(false)
+        store.setUsesGlassBackground(false)
+        let restarted = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(restarted.taskbarAlignment, .left)
+        XCTAssertEqual(restarted.taskbarCombineMode, .whenFull)
+        XCTAssertFalse(restarted.showsBadges)
+        XCTAssertFalse(restarted.usesGlassBackground)
+        XCTAssertTrue(restarted.isThemeCustomized)
+        restarted.applyThemeDefaults(.windows10)
+        XCTAssertTrue(restarted.showsBadges)
+        XCTAssertTrue(restarted.usesGlassBackground)
+        XCTAssertFalse(restarted.isThemeCustomized)
+    }
+
+    func testFirstRunThemeChoiceSurvivesInterruptedSetupWithSameDefaultsAsRestore() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        store.prepareThemeForFreshInstall(lineage: .pristine)
+        XCTAssertTrue(store.isFirstRunThemePending)
+        XCTAssertEqual(store.theme, .recommended)
+        XCTAssertEqual(store.dockPanelHeight.points, 30)
+        XCTAssertEqual(store.startIcon, "apps")
+        XCTAssertFalse(store.windowPreviewsEnabled)
+        XCTAssertEqual(store.taskbarScreenPlacement, .mainDisplay)
+
+        let restarted = AppSettingsStore(defaults: defaults)
+        restarted.prepareThemeForFreshInstall(lineage: .priorUse)
+        XCTAssertTrue(restarted.isFirstRunThemePending)
+        restarted.finishFirstRunTheme(.windows10)
+
+        let completed = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(completed.isFirstRunThemePending)
+        XCTAssertEqual(completed.theme, .windows10)
+        XCTAssertEqual(completed.startIcon, "win10")
+        XCTAssertFalse(completed.showsTaskTitles)
+        XCTAssertEqual(completed.startMenuColumns, 3)
+        XCTAssertFalse(completed.taskbarPerDisplaySeedPending)
+        XCTAssertEqual(completed.taskbarScreenPlacement, .allScreens)
+        XCTAssertEqual(completed.displayButtonScope, .allDisplays)
+        XCTAssertEqual(completed.taskbarCombineMode, .always)
+        XCTAssertTrue(completed.windowLiftEnabled)
+        XCTAssertTrue(completed.windowPreviewsEnabled)
+        XCTAssertTrue(completed.badgeAttentionEnabled)
+        XCTAssertFalse(completed.isThemeCustomized)
+    }
+
+    func testSwitchingBackAndReapplyingSameThemeRestoreItsDefaults() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        for theme in [TaskbarTheme.windows11, .recommended, .recommended, .windows10, .windows10, .windows11] {
+            store.setDockPanelHeight(DockPanelHeight(clamping: 47))
+            store.setShowsTaskTitles(theme == .windows11)
+            store.setGroupTasksByApp(theme == .windows10)
+            store.setTaskbarOverflowMode(theme == .windows10 ? .menu : .scroll)
+            store.setWindowPreviewsEnabled(theme == .recommended)
+            store.setTaskbarScreenPlacement(.followMouse)
+            store.setStartMenuColumns(4)
+            store.setRecentAppLimit(9)
+            store.applyThemeDefaults(theme)
+
+            let reloaded = AppSettingsStore(defaults: defaults)
+            for settings in [store, reloaded] {
+                XCTAssertEqual(settings.theme, theme)
+                XCTAssertEqual(settings.dockPanelHeight.points, theme == .windows11 ? 40 : 30)
+                XCTAssertEqual(settings.taskbarAlignment, theme == .windows11 ? .center : .left)
+                XCTAssertEqual(settings.taskbarScreenPlacement, theme == .recommended ? .mainDisplay : .allScreens)
+                XCTAssertEqual(settings.windowPreviewsEnabled, theme != .recommended)
+                XCTAssertFalse(settings.showsTaskTitles)
+                XCTAssertFalse(settings.isThemeCustomized)
+                XCTAssertEqual(settings.groupTasksByApp, theme != .windows10)
+                XCTAssertEqual(settings.taskbarOverflowMode, theme == .windows10 ? .scroll : .menu)
+                XCTAssertEqual(settings.startMenuColumns, theme == .windows10 ? 3 : 5)
+                XCTAssertEqual(settings.recentAppLimit, 5)
+            }
+        }
+    }
+
+    func testPresetStartIconsPersistAndManualChoicesRemainCustomUntilApplied() {
+        let defaults = makeDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        let png = Data([1, 2, 3])
+        for (theme, expected) in [(TaskbarTheme.recommended, "apps"), (.windows10, "win10"), (.windows11, "win11")] {
+            store.setStartIcon("png", png: png)
+            XCTAssertEqual(AppSettingsStore(defaults: defaults).startIcon, "png")
+            store.applyThemeDefaults(theme)
+            XCTAssertEqual(store.startIcon, expected)
+            XCTAssertFalse(store.isThemeCustomized)
+            XCTAssertEqual(store.startIconPNG, png)
+            let reloaded = AppSettingsStore(defaults: defaults)
+            XCTAssertEqual(reloaded.startIcon, expected)
+            XCTAssertFalse(reloaded.isThemeCustomized)
+            store.setStartIcon("menu")
+            XCTAssertTrue(store.isThemeCustomized)
+            store.setStartIcon(expected)
+            XCTAssertFalse(store.isThemeCustomized)
+        }
+    }
+
+    func testHiddenWindows10AppHistoryStaysHiddenUntilExplicitlyEnabledOrReset() {
+        let defaults = makeDefaults()
+        let prefix = TaskbarIdentity.releaseID + "."
+        defaults.set("windows10", forKey: prefix + "startMenuStyle")
+        defaults.set(false, forKey: prefix + "showRecentApps")
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertFalse(store.showFrequentApps)
+        store.setShowFrequentApps(true)
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).showFrequentApps)
+        store.setShowFrequentApps(false)
+        store.applyThemeDefaults(.windows10)
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).showFrequentApps)
+        store.applyThemeDefaults(.windows11)
+        XCTAssertFalse(AppSettingsStore(defaults: defaults).showFrequentApps)
+    }
+
+    func testExistingInstallWithoutAThemeKeyRetainsItsWindows11LayoutAndCustomPreviews() {
+        let defaults = makeDefaults()
+        let prefix = TaskbarIdentity.releaseID + "."
+        defaults.set(true, forKey: prefix + "windowPreviewsEnabled")
+        let store = AppSettingsStore(defaults: defaults)
+        store.prepareThemeForFreshInstall(lineage: .priorUse)
+
+        XCTAssertEqual(store.theme, .windows11)
+        XCTAssertEqual(store.taskbarAlignment, .center)
+        XCTAssertTrue(store.windowPreviewsEnabled)
+        XCTAssertFalse(store.isFirstRunThemePending)
+        XCTAssertNil(defaults.object(forKey: prefix + "startMenuStyle"))
+    }
+
+    func testStoredStartMenuStylesAndCustomOptionsSurviveUpgrade() {
+        for theme in TaskbarTheme.allCases {
+            let defaults = makeDefaults()
+            let prefix = TaskbarIdentity.releaseID + "."
+            defaults.set(theme.rawValue, forKey: prefix + "startMenuStyle")
+            defaults.set("currentDesktop", forKey: prefix + "taskbarDesktopScope")
+            defaults.set(36, forKey: prefix + "dockPanelHeight")
+            defaults.set(4, forKey: prefix + "startMenuColumns")
+            defaults.set(theme == .recommended, forKey: prefix + "windowPreviewsEnabled")
+            let store = AppSettingsStore(defaults: defaults)
+
+            store.prepareThemeForFreshInstall(lineage: .priorUse)
+
+            XCTAssertFalse(store.isFirstRunThemePending)
+            XCTAssertEqual(store.theme, theme)
+            XCTAssertEqual(store.taskbarDesktopScope, .currentDesktop)
+            XCTAssertEqual(store.dockPanelHeight.points, 36)
+            XCTAssertEqual(store.startMenuColumns, 4)
+            XCTAssertEqual(store.windowPreviewsEnabled, theme == .recommended)
+            XCTAssertEqual(defaults.string(forKey: prefix + "startMenuStyle"), theme.rawValue)
+
+            store.setTaskbarDesktopScope(.allDesktops)
+            XCTAssertEqual(AppSettingsStore(defaults: defaults).taskbarDesktopScope, .allDesktops)
+            store.setTaskbarDesktopScope(.currentDesktop)
+            XCTAssertEqual(defaults.string(forKey: prefix + "taskbarDesktopScope"), "currentDesktop")
+        }
+    }
+
+    func testApplyingWindows11DefaultsPreservesAppListsOrderRecentHistoryAndExternalPreferences() {
+        let defaults = makeDefaults()
+        let prefix = TaskbarIdentity.releaseID + "."
+        let recentIDs = (1...8).map { "example.app.\($0)" }
+        let preserved: [String: Any] = [
+            KeptAppStore.defaultsKey: ["com.apple.finder", "com.apple.Safari"],
+            "drawerBundleIDs": ["com.apple.Safari"],
+            "drawerDisplayOrder": ["com.apple.Safari"],
+            "stripLiveOrder": ["a1", "b1", "a2"],
+            "stripGroupedLiveOrder": ["b1", "a1", "a2"],
+            "stripLiveOrderBootTime": 42,
+            "stripKeptAppOrderV1": ["com.apple.finder", "com.apple.Safari"],
+            "startMenuRecentBundleIDs": recentIDs,
+            "AppleLanguages": ["ko"],
+            "SUEnableAutomaticChecks": false,
+            "SUAutomaticallyUpdate": false,
+            prefix + "autoHide.nativeDock.restoreJournal": Data([1, 2, 3]),
+        ]
+        for (key, value) in preserved { defaults.set(value, forKey: key) }
+        defaults.set("windows10", forKey: prefix + "startMenuStyle")
+        let store = AppSettingsStore(defaults: defaults)
+        store.setRecentAppLimit(8)
+        let recent = RecentAppStore(limit: store.recentAppLimit, defaults: defaults)
+        let recentSubscription = store.$recentAppLimit.sink { recent.setLimit($0) }
+        defer { recentSubscription.cancel() }
+        store.setLaunchAtLogin(true)
+        store.setHasSeenWelcome(true)
+        store.setNativeDockAutoHideDelay(2.4)
+        store.setNativeDockRequestedDelay(AppSettingsStore.neverWakeDelay)
+        store.setDockPanelHeight(DockPanelHeight(clamping: 48))
+        store.setWindowLabelWidth(WindowLabelWidth(clamping: 250))
+        store.setTitleFontSize(16)
+        store.setTaskbarTransparency(80)
+        store.setTaskbarDesktopScope(.allDesktops)
+        store.setTaskbarOverflowMode(.scroll)
+        store.setTaskbarScreenPlacement(.mainDisplay)
+        store.setAppearanceMode(.dark)
+        store.setShowMenuBarIcon(false)
+        store.setShowsTaskTitles(true)
+        store.setMarksWindowState(true)
+        store.setBadgeAttentionEnabled(false)
+        store.setStartMenuScale(140)
+        store.setStartMenuFontSize(18)
+        store.setStartMenuColumns(6)
+        store.setShowRecentApps(false)
+        store.setWindowLiftEnabled(false)
+        store.setGeneralWindowLiftEnabled(true)
+        store.setGroupTasksByApp(false)
+        store.setFullscreenIntentEnabled(false)
+        store.setWindowPreviewsEnabled(false)
+        store.setEdgeAutoHideDelay(2.3)
+
+        store.applyThemeDefaults(.windows11)
+
+        XCTAssertEqual(store.dockPanelHeight.points, 40)
+        XCTAssertEqual(store.windowLabelWidth, .default)
+        XCTAssertEqual(store.titleFontSize, 12)
+        XCTAssertEqual(store.taskbarTransparency, 50)
+        XCTAssertEqual(store.taskbarDesktopScope, .currentDesktop)
+        XCTAssertEqual(store.taskbarOverflowMode, .menu)
+        XCTAssertEqual(store.taskbarScreenPlacement, .allScreens)
+        XCTAssertEqual(store.appearanceMode, .system)
+        XCTAssertTrue(store.showMenuBarIcon)
+        XCTAssertFalse(store.showsTaskTitles)
+        XCTAssertFalse(store.marksWindowState)
+        XCTAssertTrue(store.badgeAttentionEnabled)
+        XCTAssertEqual(store.theme, .windows11)
+        XCTAssertEqual(store.startMenuScale, 100)
+        XCTAssertEqual(store.startMenuFontSize, 13)
+        XCTAssertEqual(store.startMenuColumns, 5)
+        XCTAssertTrue(store.showRecentApps)
+        XCTAssertTrue(store.windowLiftEnabled)
+        XCTAssertFalse(store.generalWindowLiftEnabled)
+        XCTAssertTrue(store.groupTasksByApp)
+        XCTAssertTrue(store.fullscreenIntentEnabled)
+        XCTAssertTrue(store.windowPreviewsEnabled)
+        XCTAssertEqual(store.edgeAutoHideDelay, AppSettingsStore.firstRunEdgeAutoHideDelay)
+        XCTAssertEqual(store.lastEnabledEdgeAutoHideDelay, AppSettingsStore.defaultEnabledEdgeAutoHideDelay)
+        XCTAssertEqual(recent.bundleIDs, Array(recentIDs.prefix(5)))
+        XCTAssertEqual(store.recentAppLimit, 5)
+        XCTAssertTrue(store.launchAtLogin)
+        XCTAssertTrue(store.hasSeenWelcome)
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 2.4)
+        XCTAssertEqual(store.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
+        let actual = defaults.dictionaryRepresentation().filter { preserved[$0.key] != nil }
+        XCTAssertTrue(NSDictionary(dictionary: actual).isEqual(to: preserved))
+
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.dockPanelHeight.points, 40)
+        XCTAssertEqual(reloaded.theme, .windows11)
+        XCTAssertEqual(reloaded.taskbarOverflowMode, .menu)
+        XCTAssertFalse(reloaded.generalWindowLiftEnabled)
+        XCTAssertTrue(reloaded.groupTasksByApp)
+        XCTAssertTrue(reloaded.windowPreviewsEnabled)
+        XCTAssertTrue(reloaded.badgeAttentionEnabled)
+        XCTAssertEqual(reloaded.recentAppLimit, 5)
+        XCTAssertEqual(reloaded.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
+        let reloadedRecent = RecentAppStore(limit: reloaded.recentAppLimit, defaults: defaults)
+        XCTAssertEqual(reloadedRecent.bundleIDs, Array(recentIDs.prefix(5)))
+        reloadedRecent.setLimit(8)
+        XCTAssertEqual(reloadedRecent.bundleIDs, recentIDs)
+    }
+
     func testMenuBarVisibilityDefaultsOnAndPersistsWithoutChangingTaskbarVisibility() {
         let suite = "MenuBarVisibilityTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -341,28 +665,6 @@ final class AppSettingsStoreTests: XCTestCase {
 
         store.setWindowLiftEnabled(false)
         XCTAssertFalse(AppSettingsStore(defaults: defaults).windowLiftEnabled)
-    }
-
-    /// 全新安装播种为开（owner 2026-09-01），且**只在键从未写过时**播种。
-    func testWindowLiftSeedOnlyAppliesWhenTheUserNeverTouchedIt() {
-        let fresh = makeDefaults()
-        let store = AppSettingsStore(defaults: fresh)
-        store.seedWindowLiftEnabledForFreshInstall(lineage: .pristine)
-        XCTAssertTrue(store.windowLiftEnabled, "全新安装播种为开")
-        XCTAssertTrue(AppSettingsStore(defaults: fresh).windowLiftEnabled, "要落盘")
-
-        // 用户自己关过：即使 seed 再被调到，也不许覆盖他的选择。
-        let chosen = makeDefaults()
-        let existing = AppSettingsStore(defaults: chosen)
-        existing.setWindowLiftEnabled(true)
-        existing.setWindowLiftEnabled(false)
-        existing.seedWindowLiftEnabledForFreshInstall(lineage: .pristine)
-        XCTAssertFalse(existing.windowLiftEnabled, "键已存在 = 用户拨过，尊重")
-
-        // 幂等：播种后再调一次不改变任何东西。
-        store.setWindowLiftEnabled(false)
-        store.seedWindowLiftEnabledForFreshInstall(lineage: .pristine)
-        XCTAssertFalse(store.windowLiftEnabled)
     }
 
     @MainActor
@@ -1838,20 +2140,6 @@ final class AppSettingsStoreTests: XCTestCase {
         )
     }
 
-    func testTaskbarPerDisplaySeedArmsOnlyForPristineInstallAndOnlyOnce() {
-        let defaults = makeDefaults()
-        let store = AppSettingsStore(defaults: defaults)
-
-        store.armTaskbarPerDisplaySeedForFreshInstall(lineage: .priorUse)
-        XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"))
-
-        store.armTaskbarPerDisplaySeedForFreshInstall(lineage: .pristine)
-        XCTAssertTrue(store.taskbarPerDisplaySeedPending)
-        store.consumeTaskbarPerDisplaySeedIfPresent()
-        store.armTaskbarPerDisplaySeedForFreshInstall(lineage: .pristine)
-        XCTAssertFalse(store.taskbarPerDisplaySeedPending, "consumed marker must never re-arm")
-    }
-
     func testAppSettingsStoreInitNeverArmsTaskbarPerDisplaySeed() {
         let defaults = makeDefaults()
 
@@ -1863,7 +2151,7 @@ final class AppSettingsStoreTests: XCTestCase {
     func testExplicitUnchangedPlacementChoiceConsumesTaskbarPerDisplaySeed() {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
-        store.armTaskbarPerDisplaySeedForFreshInstall(lineage: .pristine)
+        defaults.set(true, forKey: TaskbarIdentity.releaseID + ".taskbarScreen.perDisplaySeedPending")
 
         store.setTaskbarScreenPlacement(.followMouse)
 
@@ -1895,7 +2183,7 @@ final class AppSettingsStoreTests: XCTestCase {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
 
-        store.seedWindowLiftEnabledForFreshInstall(lineage: .priorUse)
+        store.prepareThemeForFreshInstall(lineage: .priorUse)
 
         XCTAssertFalse(store.windowLiftEnabled)
         XCTAssertNil(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.windowLiftEnabled"))

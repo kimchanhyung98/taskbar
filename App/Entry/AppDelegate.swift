@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updateService = SparkleUpdateService()
     private lazy var settingsCoordinator = SettingsCoordinator(
         store: settingsStore,
+        drawerStore: drawerStore,
         recentAppStore: recentAppStore,
         launchAtLoginService: launchAtLoginService,
         nativeDockPreferencesService: nativeDockPreferencesService,
@@ -92,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionWindow: NSWindow?
     private var permissionHostingView: NSHostingView<PermissionOnboardingWindowContent>?
     private var welcomeWindow: NSWindow?
+    private var welcomeDockGuide: WelcomeGuideDecision.Outcome = .present
     private var workspaceObservers: [NSObjectProtocol] = []
     private var badgeSubscriptions: Set<AnyCancellable> = []
     private var startMenuHistorySubscription: AnyCancellable?
@@ -138,10 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let isFreshInstall = installLineage == .pristine
         // 全新安装把最大化避让播种为开；老用户维持关（它会改写别人应用的窗口尺寸，
-        // 不能靠一次升级静默打开）。理由见 `AppSettingsStore.seedWindowLiftEnabledForFreshInstall`。
+        // 不能靠一次升级静默打开）。理由见 `AppSettingsStore.prepareThemeForFreshInstall`。
         if isFreshInstall {
-            settingsStore.seedWindowLiftEnabledForFreshInstall(lineage: installLineage)
-            settingsStore.armTaskbarPerDisplaySeedForFreshInstall(lineage: installLineage)
+            settingsStore.prepareThemeForFreshInstall(lineage: installLineage)
+            settingsStore.prepareNativeDockForFreshInstall(lineage: installLineage)
             keptAppStore.seedSystemAppLauncherForFreshInstall(lineage: installLineage) {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
             }
@@ -354,57 +356,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 런타임 시작과 Dock 세션 준비가 모두 끝나면 최초 권장 설정 안내를 판정.
     private func presentWelcomeGuideIfNeeded() {
-        guard hasStartedApp, isNativeDockSessionReady, welcomeWindow == nil, terminationTask == nil else { return }
-        // 先用不需要 I/O 的两个条件挡一道，省掉绝大多数启动的那次异步读。
-        guard !settingsStore.hasSeenWelcome else { return }
-
-        let canWrite = nativeDockPreferencesService.isAvailable
-        guard canWrite else {
-            _ = WelcomeGuideDecision.evaluate(
-                hasSeenWelcome: false,
-                canWriteDockPreferences: false,
-                dockAutohideEnabled: nil
-            )
-            settingsStore.setHasSeenWelcome(true)
-            return
-        }
+        guard hasStartedApp, isNativeDockSessionReady, welcomeWindow == nil, terminationTask == nil,
+            settingsStore.isFirstRunThemePending || !settingsStore.hasSeenWelcome
+        else { return }
 
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let state = await self.nativeDockPreferencesService.currentAutohideState()
+            let canWrite = self.nativeDockPreferencesService.isAvailable
+            let state = canWrite ? await self.nativeDockPreferencesService.currentAutohideState() : nil
             guard self.welcomeWindow == nil, self.panelCoordinator != nil, self.terminationTask == nil else { return }
-            // 这一轮 await 期间用户可能已经从别处看过/改过了，所以重新读一遍标记。
-            switch WelcomeGuideDecision.evaluate(
+            let dockGuide = WelcomeGuideDecision.evaluate(
                 hasSeenWelcome: self.settingsStore.hasSeenWelcome,
-                canWriteDockPreferences: true,
+                canWriteDockPreferences: canWrite,
                 dockAutohideEnabled: state?.enabled
-            ) {
-            case .present:
+            )
+            if self.settingsStore.isFirstRunThemePending {
+                self.showWelcomeWindow(initialTheme: self.settingsStore.theme, dockGuide: dockGuide)
+            } else if dockGuide == .present {
                 self.showWelcomeWindow()
-            case .skipAndMarkSeen:
+            } else if dockGuide == .skipAndMarkSeen {
                 self.settingsStore.setHasSeenWelcome(true)
-            case .skipWithoutMarking:
-                break
             }
         }
     }
 
-    private func showWelcomeWindow() {
+    private func showWelcomeWindow(
+        initialTheme: TaskbarTheme? = nil,
+        dockGuide: WelcomeGuideDecision.Outcome = .present
+    ) {
         if let welcomeWindow {
             welcomeWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
+        welcomeDockGuide = dockGuide
+        let showsDockRecommendations = dockGuide == .present
         let content = WelcomeGuideWindowContent(
+            initialTheme: initialTheme,
+            showsDockRecommendations: showsDockRecommendations,
             onApply: { [weak self] selection in self?.applyWelcomeSelection(selection) },
             onDismiss: { [weak self] in self?.dismissWelcomeGuide() }
         )
         let hosting = NSHostingView(rootView: content)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: WelcomeGuideView.contentWidth, height: 320),
-            // 和权限引导不同，这一扇**可关**：权限没授时 app 根本不能用，那扇窗关掉没有意义；
-            // 这一扇只是个建议，用户有权直接叉掉（叉掉等同「以后再说」，见 windowWillClose）。
+            // 안내 창을 직접 닫아도 '나중에'를 선택한 것으로 기록.
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -415,8 +412,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.delegate = self
         welcomeWindow = window
 
-        // 高度量法同权限引导：根视图外面套了 ScrollView，得用一次性探针量不加滚动时的自然高度。
-        let probe = NSHostingView(rootView: WelcomeGuideView(onApply: { _ in }, onDismiss: {}))
+        // ScrollView 안쪽 콘텐츠의 자연 높이를 별도 측정.
+        let probe = NSHostingView(
+            rootView: WelcomeGuideView(
+                initialTheme: initialTheme,
+                showsDockRecommendations: showsDockRecommendations,
+                onApply: { _ in },
+                onDismiss: {}
+            )
+        )
         probe.setFrameSize(NSSize(width: WelcomeGuideView.contentWidth, height: 0))
         probe.layoutSubtreeIfNeeded()
         let available = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 900
@@ -429,10 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.center()
         window.makeKeyAndOrderFront(nil)
-        // Taskbar此刻是 accessory app，不主动 activate 的话这扇窗会被压在前台应用后面，
-        // 和 2026-07-29 那次「检查更新看起来失效」是同一个坑。
-        // 注意**不要**顺手改成 .regular——那会让程序坞里冒出一个Taskbar图标，
-        // 正好和这扇窗要讲的事情自相矛盾。
+        // 보조 앱 정책을 유지하면서 안내 창을 전면에 표시.
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -442,11 +443,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 走 `applyNativeDock(recommendations:)` 这个唯一写入口，四象限回读和镜像同步都是白拿的；
     /// 别在这里另起一条 defaults 写入。三条合成一次 `killall Dock`，屏幕只闪一次。
     private func applyWelcomeSelection(_ selection: WelcomeGuideSelection) {
-        settingsStore.setHasSeenWelcome(true)
+        if settingsStore.isFirstRunThemePending, let theme = selection.theme,
+            settingsStore.edgeToggleShortcut != nil || settingsStore.startMenuShortcut != nil,
+            case .failure = settingsCoordinator.applyTheme(theme)
+        {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Couldn’t Reset Taskbar Settings")
+            alert.informativeText = String(
+                localized: "The keyboard shortcuts could not be reset. Your theme and saved settings have been kept."
+            )
+            alert.addButton(withTitle: String(localized: "OK"))
+            alert.runModal()
+            return
+        }
+        settingsStore.finishWelcomeGuide(
+            theme: selection.theme,
+            dockGuide: welcomeDockGuide,
+            hidesDock: selection.hidesDock
+        )
         closeWelcomeWindow()
 
         let recommendations = selection.recommendations(hideDelay: AppSettingsStore.neverWakeDelay)
-        // 一条都没勾时按钮本就置灰，这是兜底：什么都不写，也就不该重启 Dock 让屏幕白闪一下。
+        // 선택 항목이 없으면 Dock을 재시작할 필요가 없음.
         guard !recommendations.isEmpty else { return }
 
         Task { @MainActor [weak self] in
@@ -468,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 「以后再说」，以及直接叉掉窗口。**照样记成已看过**——不再骚扰；
     /// 想改的人走状态栏菜单里那条系统 Dock 滑杆。
     private func dismissWelcomeGuide() {
-        settingsStore.setHasSeenWelcome(true)
+        settingsStore.finishWelcomeGuide(theme: nil, dockGuide: welcomeDockGuide)
         closeWelcomeWindow()
     }
 
@@ -896,7 +915,7 @@ extension AppDelegate: NSWindowDelegate {
         guard let window = notification.object as? NSWindow, window === welcomeWindow else { return }
         welcomeWindow = nil
         window.delegate = nil
-        settingsStore.setHasSeenWelcome(true)
+        settingsStore.finishWelcomeGuide(theme: nil, dockGuide: welcomeDockGuide)
     }
 }
 

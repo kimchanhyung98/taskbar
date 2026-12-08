@@ -20,4 +20,146 @@ enum TaskbarTheme: String, CaseIterable, Identifiable, Codable {
 
     static let `default` = TaskbarTheme.recommended
 
+    var barHeight: DockPanelHeight { self == .windows11 ? DockPanelHeight(clamping: 40) : .native }
+    var alignment: TaskbarAlignment { self == .windows11 ? .center : .left }
+    var groupsTasksByApp: Bool { self != .windows10 }
+    var overflowMode: TaskbarOverflowMode { self == .windows10 ? .scroll : .menu }
+    var pinnedColumns: Int { self == .windows10 ? 3 : 5 }
+
+    var layoutDescription: String {
+        switch self {
+        case .recommended:
+            return String(localized: "Left-aligned taskbar on the main display, with window previews off.")
+        case .windows10: return String(localized: "Left-aligned taskbar with grouped apps and Start menu tiles.")
+        case .windows11: return String(localized: "Centered taskbar with icons and a grid of pinned apps.")
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .recommended: return String(localized: "Recommended")
+        case .windows10: return String(localized: "Windows 10")
+        case .windows11: return String(localized: "Windows 11")
+        }
+    }
+}
+
+/// 테마 복원과 사용자 설정 표시가 같은 값들을 기준으로 판정한다.
+struct TaskbarThemePreferences: Equatable, Codable {
+    let height: DockPanelHeight
+    let alignment: TaskbarAlignment
+    let combine: TaskbarCombineMode
+    let showsTitles: Bool
+    let groupsByApp: Bool
+    let overflow: TaskbarOverflowMode
+    let columns: Int
+    let startIcon: String
+    let generalLift: Bool
+    let previews: Bool
+    let labelWidth: WindowLabelWidth
+    let titleFontSize: Int
+    let transparency: Int
+    let glass: Bool
+    let desktopScope: TaskbarDesktopScope
+    let placement: TaskbarScreenPlacement
+    let buttonScope: TaskbarDisplayButtonScope
+    let appearance: AppearanceMode
+    let menuBarIcon: Bool
+    let marksWindowState: Bool
+    let badges: Bool
+    let badgeAttention: Bool
+    let menuScale: Int
+    let menuFontSize: Int
+    let recentLimit: Int
+    let recentApps: Bool
+    let frequentApps: Bool
+    let windowLift: Bool
+    let fullscreenIntent: Bool
+    let lastEdgeDelay: Double
+    let edgeDelay: Double
+
+    init(theme: TaskbarTheme) {
+        height = theme.barHeight
+        alignment = theme.alignment
+        combine = .always
+        showsTitles = false
+        groupsByApp = theme.groupsTasksByApp
+        overflow = theme.overflowMode
+        columns = theme.pinnedColumns
+        switch theme {
+        case .recommended: startIcon = "apps"
+        case .windows10: startIcon = "win10"
+        case .windows11: startIcon = "win11"
+        }
+        generalLift = false
+        previews = theme != .recommended
+        labelWidth = .default
+        titleFontSize = 12
+        transparency = 50
+        glass = true
+        desktopScope = .currentDesktop
+        placement = theme == .recommended ? .mainDisplay : .allScreens
+        buttonScope = .allDisplays
+        appearance = .system
+        menuBarIcon = true
+        marksWindowState = false
+        badges = true
+        badgeAttention = true
+        menuScale = 100
+        menuFontSize = 13
+        recentLimit = 5
+        recentApps = true
+        frequentApps = theme == .windows10
+        windowLift = true
+        fullscreenIntent = true
+        lastEdgeDelay = AppSettingsStore.defaultEnabledEdgeAutoHideDelay
+        edgeDelay = AppSettingsStore.firstRunEdgeAutoHideDelay
+    }
+
+    @MainActor init(store: AppSettingsStore) {
+        height = store.dockPanelHeight
+        alignment = store.taskbarAlignment
+        combine = store.taskbarCombineMode
+        showsTitles = store.showsTaskTitles
+        groupsByApp = store.groupTasksByApp
+        overflow = store.taskbarOverflowMode
+        columns = store.startMenuColumns
+        startIcon = store.startIcon
+        generalLift = store.generalWindowLiftEnabled
+        previews = store.windowPreviewsEnabled
+        labelWidth = store.windowLabelWidth
+        titleFontSize = store.titleFontSize
+        transparency = store.taskbarTransparency
+        glass = store.usesGlassBackground
+        desktopScope = store.taskbarDesktopScope
+        placement = store.taskbarScreenPlacement
+        buttonScope = store.displayButtonScope
+        appearance = store.appearanceMode
+        menuBarIcon = store.showMenuBarIcon
+        marksWindowState = store.marksWindowState
+        badges = store.showsBadges
+        badgeAttention = store.badgeAttentionEnabled
+        menuScale = store.startMenuScale
+        menuFontSize = store.startMenuFontSize
+        recentLimit = store.recentAppLimit
+        recentApps = store.showRecentApps
+        frequentApps = store.showFrequentApps
+        windowLift = store.windowLiftEnabled
+        fullscreenIntent = store.fullscreenIntentEnabled
+        lastEdgeDelay = store.lastEnabledEdgeAutoHideDelay
+        edgeDelay = store.edgeAutoHideDelay
+    }
+}
+
+extension AppSettingsStore {
+    var isThemeCustomized: Bool {
+        if let shortcut = edgeToggleShortcut {
+            let standard = GlobalHotKeyShortcut.edgeAutoHideMode
+            if shortcut.keyCode != standard.keyCode || shortcut.carbonModifiers != standard.carbonModifiers {
+                return true
+            }
+        }
+        return startMenuPreferences != StartMenuPreferences() || startMenuShortcut != nil
+            || TaskbarThemePreferences(store: self) != TaskbarThemePreferences(theme: theme)
+    }
 }

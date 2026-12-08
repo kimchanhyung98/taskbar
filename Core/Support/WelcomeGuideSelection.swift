@@ -1,21 +1,18 @@
 import Foundation
 
-/// 首次引导那一屏三个勾选框的状态。
-///
-/// 默认全勾（`recommended`）。三条同属「把系统 Dock 让给Taskbar」这一件事，但**允许分开勾**：
-/// 这是在写别人的系统偏好，该给用户拒绝其中某一条的余地（owner 2026-08-28 定）。
+/// 첫 실행의 작업표시줄 테마와 선택한 시스템 Dock 권장 설정.
 struct WelcomeGuideSelection: Equatable {
+    var theme: TaskbarTheme?
     var hidesDock: Bool
     var usesScaleMinimizeEffect: Bool
     var minimizesIntoAppIcon: Bool
 
-    static let recommended = WelcomeGuideSelection(
-        hidesDock: true,
-        usesScaleMinimizeEffect: true,
-        minimizesIntoAppIcon: true
-    )
+    /// 작업표시줄 테마는 그대로 두고 시스템 Dock의 권장 옵션만 선택.
+    static let recommended = WelcomeGuideSelection(initialTheme: nil, showsDockRecommendations: true)
 
-    var isEmpty: Bool { !hidesDock && !usesScaleMinimizeEffect && !minimizesIntoAppIcon }
+    var isEmpty: Bool { theme == nil && !hidesDock && !usesScaleMinimizeEffect && !minimizesIntoAppIcon }
+
+    var requiresThemeResetConfirmation: Bool { theme == .windows10 || theme == .windows11 }
 }
 
 /// 一次推荐设置写入要动哪几项。`autoHideDelay == nil` 表示**完全不碰** `autohide` /
@@ -29,6 +26,15 @@ struct NativeDockRecommendations: Equatable {
 }
 
 extension WelcomeGuideSelection {
+    init(initialTheme: TaskbarTheme?, showsDockRecommendations: Bool) {
+        self.init(
+            theme: initialTheme,
+            hidesDock: showsDockRecommendations,
+            usesScaleMinimizeEffect: showsDockRecommendations,
+            minimizesIntoAppIcon: showsDockRecommendations
+        )
+    }
+
     /// 勾选 → 要写哪几个键。**这一步是整条链上最容易把两个最小化选项接反的地方**，所以独立成
     /// 纯函数并单测（`WelcomeGuideDecisionTests`）；只测 `NativeDockRecommendations` 抓不到接反。
     ///

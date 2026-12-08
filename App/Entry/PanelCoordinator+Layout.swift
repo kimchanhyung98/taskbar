@@ -4,7 +4,7 @@ import Combine
 extension PanelCoordinator {
     /// 모드·높이·시작 메뉴 배율과 드래그 상태를 구독해 해당 패널의 배치와 숨김을 갱신.
     func subscribeSettings() {
-        let surfaceChanges = settingsStore.$usesGlassBackground.removeDuplicates()
+        let surfaceChanges = settingsStore.$usesGlassBackground.combineLatest(settingsStore.$theme)
             .dropFirst().map { _ in () }
         surfaceChanges.merge(
             with: NSWorkspace.shared.notificationCenter.publisher(
@@ -16,7 +16,7 @@ extension PanelCoordinator {
         .sink { [weak self] in
             guard let self else { return }
             self.windowPreviewPanel?.updateSurface(
-                theme: .default,
+                theme: self.settingsStore.theme,
                 usesGlass: self.settingsStore.usesGlassBackground
             )
         }.store(in: &subscriptions)
@@ -34,6 +34,7 @@ extension PanelCoordinator {
                 self?.onHoverMonitorsNeedReconcile?()
             }.store(in: &subscriptions)
         settingsStore.$taskbarScreenPlacement.removeDuplicates().dropFirst()
+            .filter { [weak settingsStore] _ in settingsStore?.isApplyingThemeLayout == false }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.screenParametersChanged()
@@ -51,6 +52,7 @@ extension PanelCoordinator {
             .sink { [weak self] _ in self?.layoutStartMenu() }
             .store(in: &subscriptions)
         settingsStore.$dockPanelHeight.removeDuplicates().dropFirst()
+            .filter { [weak settingsStore] _ in settingsStore?.isApplyingThemeLayout == false }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.commitLayoutChange() }
             .store(in: &subscriptions)

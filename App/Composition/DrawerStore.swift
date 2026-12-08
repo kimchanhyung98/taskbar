@@ -48,6 +48,16 @@ final class DrawerStore: ObservableObject {
         }
     }
 
+    /// 현재 Dock 순서로 고정을 교체. 조회 실패 시 기존 목록 보존.
+    @discardableResult
+    func restoreFromDock() -> Bool {
+        guard let tiles = readDockTiles() else { return false }
+        var seen = Set<String>()
+        bundleIDs = tiles.compactMap(Self.dockAppID).filter { seen.insert($0).inserted }
+        persist()
+        return true
+    }
+
     /// 앱 타일의 번들 ID를 읽고 ID가 빠진 타일은 로컬 앱 번들에서 확인.
     private static func dockAppID(from tile: Any) -> String? {
         guard let tile = tile as? [String: Any], tile["tile-type"] as? String == "file-tile",

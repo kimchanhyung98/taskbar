@@ -451,6 +451,7 @@
 		CFDA228954E961FD0D77EB3D /* TaskbarConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BEB216B7237AEB001BB872 /* TaskbarConfiguration.swift */; };
 		D958BEACFA337B0FEA9C811E /* TaskbarConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BEB216B7237AEB001BB872 /* TaskbarConfiguration.swift */; };
 		B6E749271E7A6C9E42902E14 /* TaskbarConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ED8BC2E65332480AA4DD5B9 /* TaskbarConfigurationTests.swift */; };
+		24BA0866D336F649884BD57C /* GeneralSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88921CC7A949F48CA6B77D8B /* GeneralSettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -752,6 +753,7 @@
 		83B1C70DCE3655A4C15FD55B /* StartButtonIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartButtonIcon.swift; sourceTree = "<group>"; };
 		72BEB216B7237AEB001BB872 /* TaskbarConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskbarConfiguration.swift; sourceTree = "<group>"; };
 		8ED8BC2E65332480AA4DD5B9 /* TaskbarConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskbarConfigurationTests.swift; sourceTree = "<group>"; };
+		88921CC7A949F48CA6B77D8B /* GeneralSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralSettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -901,6 +903,7 @@
 				F2A0000000000000000000A0 /* SettingsTab.swift */,
 				D1A000000000000000000012 /* StripProjectionRegistry.swift */,
 				D10000000000000000000002 /* SettingsWindowView.swift */,
+				88921CC7A949F48CA6B77D8B /* GeneralSettingsView.swift */,
 				83B1C70DCE3655A4C15FD55B /* StartButtonIcon.swift */,
 				B12200000000000000000001 /* WindowLabelWidthSlider.swift */,
 				A00000000000000000000067 /* DockStripView.swift */,
@@ -1482,6 +1485,7 @@
 					A00000000000000000001040 /* AppDelegate.swift in Sources */,
 					D20000000000000000000001 /* SettingsWindowController.swift in Sources */,
 					D20000000000000000000002 /* SettingsWindowView.swift in Sources */,
+				24BA0866D336F649884BD57C /* GeneralSettingsView.swift in Sources */,
 				85D28464B5BC2E121FBF28B0 /* StartButtonIcon.swift in Sources */,
 					B12200000000000000000002 /* WindowLabelWidthSlider.swift in Sources */,
 					D20000000000000000000003 /* SettingsCoordinator.swift in Sources */,

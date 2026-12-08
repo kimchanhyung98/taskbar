@@ -5,6 +5,274 @@ import XCTest
 
 @MainActor
 final class SettingsCoordinatorTests: XCTestCase {
+    func testOnlyExplicitDockResetReplacesStartMenuPinsAndDisplayOrder() throws {
+        let suite = "ThemePinResetTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var dockIDs: [String]? = ["example.first", "example.second"]
+        let pins = DrawerStore(defaults: defaults) {
+            dockIDs?.map { ["tile-type": "file-tile", "tile-data": ["bundle-identifier": $0]] }
+        }
+        let store = AppSettingsStore(defaults: defaults)
+        let coordinator = SettingsCoordinator(
+            store: store,
+            drawerStore: pins,
+            launchAtLoginService: LaunchServiceStub(state: .off),
+            nativeDockPreferencesService: NativeDockServiceStub(),
+            updateService: UpdateControlStub(),
+            hotKeyRegistrar: { _ in .registered }
+        )
+        XCTAssertEqual(pins.bundleIDs, dockIDs)
+        pins.add("example.custom")
+        pins.move("example.custom", to: "example.first")
+
+        try coordinator.applyTheme(.windows10).get()
+        XCTAssertEqual(pins.bundleIDs, ["example.custom", "example.first", "example.second"])
+        XCTAssertEqual(defaults.stringArray(forKey: "drawerDisplayOrder"), pins.bundleIDs)
+        store.setDockPanelHeight(DockPanelHeight(clamping: 47))
+
+        // 조회 실패 시 사용자가 정한 고정 목록과 표시 순서 보존.
+        dockIDs = nil
+        try coordinator.resetTaskbarSettings().get()
+        XCTAssertEqual(pins.bundleIDs, ["example.custom", "example.first", "example.second"])
+        XCTAssertEqual(store.theme, .windows10)
+        XCTAssertEqual(store.dockPanelHeight.points, 30)
+
+        // 초기화할 때마다 최신 Dock 순서로 교체하고 재실행 후에도 같은 순서 사용.
+        dockIDs = ["example.second", "example.first", "example.new"]
+        try coordinator.resetTaskbarSettings().get()
+        XCTAssertEqual(pins.bundleIDs, dockIDs)
+        XCTAssertEqual(defaults.stringArray(forKey: "drawerDisplayOrder"), dockIDs)
+        XCTAssertEqual(DrawerStore(defaults: defaults) { nil }.bundleIDs, dockIDs)
+
+        dockIDs = []
+        try coordinator.resetTaskbarSettings().get()
+        XCTAssertTrue(pins.bundleIDs.isEmpty)
+        XCTAssertEqual(defaults.stringArray(forKey: "drawerDisplayOrder"), [])
+
+        dockIDs = ["example.new"]
+        try coordinator.resetTaskbarSettings().get()
+        XCTAssertEqual(pins.bundleIDs, dockIDs)
+    }
+
+    func testSettingsResetDoesNotReregisterAnAlreadyDefaultShortcut() {
+        let store = makeStore()
+        store.setTaskbarTransparency(80)
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { _ in
+                XCTFail("the default shortcut is already registered")
+                return .registrationFailed(-9878)
+            }
+        )
+
+        guard case .success = coordinator.resetTaskbarSettings() else { return XCTFail("reset failed") }
+        XCTAssertEqual(store.taskbarTransparency, 50)
+    }
+
+    func testRejectedFirstRunDockHideDoesNotRunAfterPermissionGrantAndRestart() async {
+        let suite = "test.welcome.deferredDock.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSettingsStore(defaults: defaults)
+        store.prepareNativeDockForFreshInstall(lineage: .pristine)
+        let initial = NativeDockServiceStub()
+        let coordinator = makeCoordinator(store: store, native: initial)
+        let startup = await coordinator.startNativeDockSession(reapplyRequestedDelay: false)
+        XCTAssertNil(startup)
+        XCTAssertEqual(initial.events, ["restore"])
+        XCTAssertEqual(store.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
+
+        store.finishWelcomeGuide(theme: .windows10, dockGuide: .present, hidesDock: false)
+
+        let restarted = AppSettingsStore(defaults: defaults)
+        let next = NativeDockServiceStub()
+        let result = await makeCoordinator(store: restarted, native: next).startNativeDockSession()
+        XCTAssertNil(result)
+        XCTAssertNil(restarted.nativeDockRequestedDelay)
+        XCTAssertEqual(next.events, ["restore"])
+    }
+
+    func testSettingsResetShortcutConflictDoesNotPartiallyResetOtherSettings() {
+        let store = makeStore()
+        let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        store.setEdgeToggleShortcut(custom)
+        store.setDockPanelHeight(DockPanelHeight(clamping: 44))
+        store.setGeneralWindowLiftEnabled(true)
+        store.setGroupTasksByApp(true)
+        let coordinator = makeCoordinator(store: store, hotKeys: { _ in .registrationFailed(-9878) })
+
+        guard case .failure(.registrationFailed) = coordinator.resetTaskbarSettings() else {
+            return XCTFail("registration failure must be reported")
+        }
+
+        XCTAssertEqual(store.edgeToggleShortcut, custom)
+        XCTAssertEqual(store.dockPanelHeight.points, 44)
+        XCTAssertTrue(store.generalWindowLiftEnabled)
+        XCTAssertTrue(store.groupTasksByApp)
+    }
+
+    func testSettingsResetRegistersDefaultShortcutAndLeavesExternalServicesUntouched() {
+        let store = makeStore(launchAtLogin: true, nativeDelay: 2.0)
+        store.setEdgeToggleShortcut(
+            StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        )
+        store.setTitleFontSize(16)
+        store.setNativeDockRequestedDelay(AppSettingsStore.neverWakeDelay)
+        let native = NativeDockServiceStub()
+        let launch = LaunchServiceStub(state: .on)
+        let updates = UpdateControlStub()
+        updates.automaticallyChecksForUpdates = false
+        updates.automaticallyDownloadsUpdates = false
+        var shortcuts: [GlobalHotKeyShortcut] = []
+        let coordinator = makeCoordinator(
+            store: store,
+            launch: launch,
+            native: native,
+            updates: updates,
+            hotKeys: {
+                shortcuts.append($0)
+                return .registered
+            }
+        )
+        var endedEditing = false
+        coordinator.layoutSessionEndHandler = { token in
+            XCTAssertNil(token)
+            endedEditing = true
+        }
+
+        guard case .success = coordinator.resetTaskbarSettings() else { return XCTFail("reset failed") }
+
+        XCTAssertEqual(shortcuts, [.edgeAutoHideMode])
+        XCTAssertNil(store.edgeToggleShortcut)
+        XCTAssertEqual(store.titleFontSize, 12)
+        XCTAssertTrue(endedEditing)
+        XCTAssertTrue(native.events.isEmpty)
+        XCTAssertTrue(native.appliedDelays.isEmpty)
+        XCTAssertEqual(store.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 2.0)
+        XCTAssertEqual(launch.state, .on)
+        XCTAssertTrue(store.launchAtLogin)
+        XCTAssertFalse(updates.automaticallyChecksForUpdates)
+        XCTAssertFalse(updates.automaticallyDownloadsUpdates)
+    }
+
+    func testThemeSwitchRestoresConflictingStartMenuRegistrationWhenDefaultKeyTransferFails() {
+        let store = makeStore()
+        let edge = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        let defaultEdge = GlobalHotKeyShortcut.edgeAutoHideMode
+        let start = StoredHotKeyShortcut(
+            keyCode: defaultEdge.keyCode,
+            carbonModifiers: defaultEdge.carbonModifiers,
+            glyphs: defaultEdge.displayGlyphs
+        )
+        store.setEdgeToggleShortcut(edge)
+        store.setStartMenuShortcut(start)
+        var startCalls: [GlobalHotKeyShortcut?] = []
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { _ in .registrationFailed(-9878) },
+            startMenuHotKeys: { shortcut in
+                startCalls.append(shortcut)
+                return .registered
+            }
+        )
+
+        XCTAssertThrowsError(try coordinator.applyTheme(.windows10).get())
+        XCTAssertEqual(startCalls, [nil, GlobalHotKeyShortcut(startMenu: start)])
+        XCTAssertEqual(store.edgeToggleShortcut, edge)
+        XCTAssertEqual(store.startMenuShortcut, start)
+        XCTAssertEqual(store.theme, .windows11)
+    }
+
+    func testThemeSwitchKeepsUnrelatedStartMenuRegistrationWhenDefaultAutoHideRegistrationFails() {
+        let store = makeStore()
+        let edge = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        let start = StoredHotKeyShortcut(keyCode: 37, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘L")
+        store.setEdgeToggleShortcut(edge)
+        store.setStartMenuShortcut(start)
+        store.setTitleFontSize(16)
+        var activeStart: GlobalHotKeyShortcut? = GlobalHotKeyShortcut(startMenu: start)
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { _ in .registrationFailed(-9878) },
+            startMenuHotKeys: { target in
+                guard target == nil else { return .registrationFailed(-9878) }
+                activeStart = nil
+                return .registered
+            }
+        )
+
+        XCTAssertThrowsError(try coordinator.applyTheme(.windows10).get()) {
+            XCTAssertEqual($0 as? HotKeyChangeError, .registrationFailed)
+        }
+
+        XCTAssertEqual(activeStart, GlobalHotKeyShortcut(startMenu: start))
+        XCTAssertEqual(store.edgeToggleShortcut, edge)
+        XCTAssertEqual(store.startMenuShortcut, start)
+        XCTAssertEqual(store.titleFontSize, 16)
+        XCTAssertEqual(store.theme, .windows11)
+    }
+
+    func testSettingsResetReleasesStartMenuBeforeRestoringConflictingDefaultAutoHideShortcut() throws {
+        let store = makeStore()
+        store.setEdgeToggleShortcut(
+            StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
+        )
+        let edgeDefault = GlobalHotKeyShortcut.edgeAutoHideMode
+        store.setStartMenuShortcut(
+            StoredHotKeyShortcut(
+                keyCode: edgeDefault.keyCode,
+                carbonModifiers: edgeDefault.carbonModifiers,
+                glyphs: edgeDefault.displayGlyphs
+            )
+        )
+        var calls: [String] = []
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { target in
+                XCTAssertEqual(target, edgeDefault)
+                calls.append("edge default")
+                return .registered
+            },
+            startMenuHotKeys: { target in
+                XCTAssertNil(target)
+                calls.append("remove start")
+                return .registered
+            }
+        )
+
+        try coordinator.resetTaskbarSettings().get()
+
+        XCTAssertEqual(calls, ["remove start", "edge default"])
+        XCTAssertNil(store.edgeToggleShortcut)
+        XCTAssertNil(store.startMenuShortcut)
+    }
+
+    func testThemeRestoreAppliesHeightAndScreenPlacementInOneLayoutUpdate() throws {
+        let store = makeStore()
+        let coordinator = makeCoordinator(store: store)
+        store.setTaskbarScreenPlacement(.mainDisplay)
+        store.setDockPanelHeight(DockPanelHeight(clamping: 27))
+        store.setWindowLabelWidth(WindowLabelWidth(clamping: 209))
+        var transactions = 0
+        store.layoutChangeHandler = { _, apply in
+            XCTFail("A preset must not lay out its individual slider changes")
+            apply()
+        }
+        store.themeLayoutHandler = { apply in
+            transactions += 1
+            XCTAssertEqual(store.taskbarScreenPlacement, .mainDisplay)
+            apply()
+            XCTAssertEqual(store.taskbarScreenPlacement, .allScreens)
+            XCTAssertEqual(store.dockPanelHeight.points, 40)
+            XCTAssertEqual(store.windowLabelWidth, .default)
+            XCTAssertFalse(store.isApplyingThemeLayout)
+        }
+        try coordinator.applyTheme(.windows11).get()
+        XCTAssertEqual(transactions, 1)
+    }
+
     func testClearAppHistoryPreservesPinnedAppsAndRecordingPreference() {
         let suite = "SettingsCoordinatorHistoryTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -579,6 +847,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         let launch = ControlledLaunchService(reader: reader)
         let coordinator = SettingsCoordinator(
             store: makeStore(),
+            drawerStore: makeDrawer(),
             launchAtLoginService: launch,
             nativeDockPreferencesService: NativeDockServiceStub(),
             updateService: UpdateControlStub(),
@@ -605,6 +874,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         let store = makeStore(nativeDelay: 0.1)
         let coordinator = SettingsCoordinator(
             store: store,
+            drawerStore: makeDrawer(),
             launchAtLoginService: LaunchServiceStub(state: .off),
             nativeDockPreferencesService: native,
             updateService: UpdateControlStub(),
@@ -832,6 +1102,7 @@ final class SettingsCoordinatorTests: XCTestCase {
 
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
+        drawer: DrawerStore? = nil,
         recent: RecentAppStore? = nil,
         launch: LaunchServiceStub? = nil,
         native: NativeDockPreferencesServicing? = nil,
@@ -841,6 +1112,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     ) -> SettingsCoordinator {
         SettingsCoordinator(
             store: store ?? makeStore(),
+            drawerStore: drawer ?? makeDrawer(),
             recentAppStore: recent,
             launchAtLoginService: launch ?? LaunchServiceStub(state: .off),
             nativeDockPreferencesService: native ?? NativeDockServiceStub(),
@@ -848,6 +1120,13 @@ final class SettingsCoordinatorTests: XCTestCase {
             hotKeyRegistrar: hotKeys ?? { _ in .registered },
             startMenuHotKeyRegistrar: startMenuHotKeys ?? { _ in .registered }
         )
+    }
+
+    private func makeDrawer() -> DrawerStore {
+        let suite = "SettingsCoordinatorDrawerTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return DrawerStore(defaults: defaults, readDockTiles: { nil })
     }
 
     private func makeStore(
@@ -1036,6 +1315,20 @@ private enum TestError: Error {
 
 @MainActor
 final class NativeDockRestoreTests: XCTestCase {
+    func testExternalDockEditAlsoDiscardsAnUncommittedFirstRunHideRequest() async throws {
+        let dock = DockDomain(["autohide": false])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: dock.suite))
+        let store = AppSettingsStore(defaults: defaults)
+        store.prepareNativeDockForFreshInstall(lineage: .pristine)
+        let service = dock.service(defaults: defaults)
+        try await service.apply(delay: AppSettingsStore.neverWakeDelay)
+        dock.values["autohide-delay"] = 2
+
+        let preservedExternalChange = try await service.restoreAutohidePreferences()
+        XCTAssertTrue(preservedExternalChange)
+        XCTAssertNil(AppSettingsStore(defaults: defaults).nativeDockRequestedDelay)
+    }
+
     private final class DefaultsProbe: UserDefaults {
         enum Event: Equatable {
             case removed(String)
