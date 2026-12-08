@@ -243,13 +243,15 @@ final class StripProjectionTests: XCTestCase {
             item("p1", app: "pinned", display: "A"), item("u1", app: "editor", display: "A"),
             item("p2", app: "pinned", display: "B"), item("u2", app: "editor", display: "A"),
             item("p3", app: "pinned", display: "A"), item("other-screen", app: "editor", display: "B"),
+            item("other-space", app: "editor", display: "A"),
             item("app-music", app: "music", display: "A"),
         ]
         let filter = StripDisplayFilter(scope: "A", connectedUUIDs: ["A", "B"], primaryUUID: "A")
         let projection = project(
             items,
             pins: ["pinned", "music", "offline"],
-            display: filter
+            display: filter,
+            hiddenDesktopWindowIDs: ["other-space"]
         )
         let exact = StripButtons(projection: projection, mode: .whenFull, taskAreaWidth: 200, taskSlot: 40)
         XCTAssertFalse(exact.combines)

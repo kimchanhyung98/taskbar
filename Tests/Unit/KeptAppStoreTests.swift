@@ -9,6 +9,7 @@ final class KeptAppStoreTests: XCTestCase {
     private func makeDefaults(finderSeeded: Bool = true) -> UserDefaults {
         let suite = "test-kept-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         defaults.removePersistentDomain(forName: suite)
         if finderSeeded { defaults.set(true, forKey: KeptAppStore.finderSeedKey) }
         return defaults
