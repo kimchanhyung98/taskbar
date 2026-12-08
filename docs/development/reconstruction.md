@@ -92,7 +92,7 @@ taskbar 릴리스 방식은 미정이며 기존 스크립트·도메인의 운�
 | 화면 구성 | `DisplayTopologyStore`, `TaskbarScreenOrchestrator`, 화면 귀속·이동·창 피하기 | [화면 배치](/docs/windows/displays.md) |
 | 패널 수명 | `PanelCoordinator`, 숨김 이유·입력 감시·시작 메뉴·팝업·커서·툴팁 | [패널과 자동 숨김](/docs/taskbar/panels.md) |
 | 전체 화면 | 입력 의도·CG/AX 분류·Space 전환·별도 overlay Space | [전체 화면](/docs/windows/fullscreen.md) |
-| 설정 화면 | 4개 탭·메뉴·세션 상태·부작용 조정·로그인 항목·원래 Dock | [설정](/docs/system/settings.md) |
+| 설정 화면 | 6개 영역·네이티브 메뉴·세션 상태·부작용 조정·로그인 항목·원래 Dock | [설정](/docs/system/settings.md) |
 | 입력·첫 실행 | Carbon 단축키·환경 정리·설치 이력·안내 | [입력과 첫 실행](/docs/system/input.md) |
 | 권한 복구 | 설치 위치·AX 권한·watchdog·복구 세대·재실행 | [권한과 복구](/docs/system/permissions.md) |
 | 저장 | defaults 키·JSON 필드·파일 경로·오류·마이그레이션 | [저장](/docs/system/storage.md) |
