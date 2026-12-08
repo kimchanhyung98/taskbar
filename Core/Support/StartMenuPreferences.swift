@@ -40,3 +40,23 @@ enum StartMenuCatalogView: String, CaseIterable, Codable {
         }
     }
 }
+
+/// 파일 조회 개수는 결과와 무관하게 고정하고, 조회 완료 후 빈 자리를 최근 앱으로 채움.
+struct StartMenuRecentLayout {
+    let appCount: Int
+    let fileLimit: Int
+
+    init(source: StartMenuRecentSource, limit: Int, availableApps: Int, fileCount: Int, isLoading: Bool) {
+        let limit = max(0, limit)
+        let apps = min(limit, max(0, availableApps))
+        let reservedApps = source == .appsAndFiles ? min(apps, 3, (limit + 1) / 2) : 0
+        fileLimit = source == .apps ? 0 : limit - reservedApps
+        switch source {
+        case .apps: appCount = apps
+        case .appsAndFiles:
+            appCount = isLoading ? reservedApps : min(apps, max(0, limit - fileCount))
+        case .files, .downloads:
+            appCount = !isLoading && fileCount == 0 ? apps : 0
+        }
+    }
+}

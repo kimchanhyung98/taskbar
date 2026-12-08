@@ -14,9 +14,11 @@ struct StartMenuView: View {
     let onOpen: (StartMenuApp) -> Void
     let onClose: () -> Void
 
+    @StateObject var files = StartMenuFileStore()
     @State private var showsAllCatalog = false
     @State private var listDragOrigin: Double?
     @State private var pinsDragOrigin: Double?
+    @State private var fileOpenFailed = false
     @State private var selection: StartMenuSelection?
     @State private var hoveredID: String?
     @State private var pinDrag: (source: String, token: UUID)?
@@ -27,9 +29,21 @@ struct StartMenuView: View {
     private var usesTiles: Bool { settings.theme == .windows10 }
     private var searching: Bool { !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var preferences: StartMenuPreferences { settings.startMenuPreferences }
+    private var fileSource: StartMenuRecentSource {
+        settings.theme == .windows11 && settings.showRecentApps ? preferences.recentSource : .apps
+    }
     private var historySection: StartMenuSection { usesTiles ? .frequent : .recent }
     private var recentCandidates: [StartMenuApp] {
         recent.visibleApps(resolving: catalog.application(bundleID:))
+    }
+    private var recentLayout: StartMenuRecentLayout {
+        StartMenuRecentLayout(
+            source: fileSource,
+            limit: settings.recentAppLimit,
+            availableApps: recentCandidates.count,
+            fileCount: files.files.count,
+            isLoading: files.isLoading
+        )
     }
 
     private var historyApps: [StartMenuApp] {
@@ -38,7 +52,12 @@ struct StartMenuView: View {
             return Array(frequentAppIDs.lazy.compactMap(catalog.application(bundleID:)).prefix(3))
         }
         guard settings.showRecentApps else { return [] }
-        return recentCandidates
+        return settings.theme == .windows11
+            ? Array(recentCandidates.prefix(recentLayout.appCount)) : recentCandidates
+    }
+
+    private var fileLimit: Int {
+        recentLayout.fileLimit
     }
 
     var body: some View {
@@ -93,6 +112,8 @@ struct StartMenuView: View {
                         }
                         if let app {
                             onOpen(app)
+                        } else if let file = files.files.first(where: { $0.id == selection?.bundleID }) {
+                            openFile(file)
                         }
                     },
                     focusSearch: { selection = nil },
@@ -153,6 +174,15 @@ struct StartMenuView: View {
                 Color(nsColor: .windowBackgroundColor)
             }
         }
+        .onAppear { files.load(source: fileSource, limit: fileLimit) }
+        .onChange(of: fileSource) { files.load(source: $0, limit: fileLimit) }
+        .onChange(of: fileLimit) { files.load(source: fileSource, limit: $0) }
+        .onDisappear { files.stop() }
+        .alert(String(localized: "Couldn’t Open File"), isPresented: $fileOpenFailed) {
+            Button("OK") {}
+        } message: {
+            Text("The file may have moved or is no longer available.")
+        }
         .clipShape(RoundedRectangle(cornerRadius: usesTiles ? 0 : 12 * scale, style: .continuous))
     }
 
@@ -179,7 +209,7 @@ struct StartMenuView: View {
         )
         let historySection = StartMenuNavigationSection(
             section: historySection,
-            ids: history.map(\.bundleID)
+            ids: history.map(\.bundleID) + files.files.map(\.id)
         )
         if settings.theme == .windows11 {
             return [pinnedSection, historySection] + (preferences.showsAllApps ? [catalogNavigation] : [])
@@ -264,7 +294,7 @@ struct StartMenuView: View {
         GeometryReader { geometry in
             let hasHistory =
                 !usesTiles && settings.showRecentApps
-                && (settings.theme != .windows11 || !history.isEmpty)
+                && (settings.theme != .windows11 || !history.isEmpty || !files.files.isEmpty || files.isLoading)
             VStack(spacing: 0) {
                 if preferences.showsPins {
                     ScrollViewReader { proxy in
@@ -285,8 +315,25 @@ struct StartMenuView: View {
                                 if settings.theme != .windows11 {
                                     historyList(history)
                                 } else {
-                                    sectionHeading(String(localized: "Recent apps"))
+                                    sectionHeading(recentHeading(hasApps: !history.isEmpty))
                                     ForEach(history) { app in row(app, section: .recent) }
+                                    if files.isLoading {
+                                        ProgressView().controlSize(.small).padding(14)
+                                    }
+                                    ForEach(files.files) { file in
+                                        Button {
+                                            openFile(file)
+                                        } label: {
+                                            HStack(spacing: 8) {
+                                                Image(nsImage: NSWorkspace.shared.icon(forFile: file.url.path))
+                                                    .resizable().frame(width: 22, height: 22)
+                                                Text(file.name).lineLimit(1)
+                                                Spacer()
+                                            }.padding(.horizontal, 14).padding(.vertical, 5).contentShape(Rectangle())
+                                        }.buttonStyle(.plain).help(file.name)
+                                            .background(highlight(selection?.bundleID == file.id))
+                                            .id(StartMenuSelection(section: .recent, bundleID: file.id).scrollID)
+                                    }
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }.onChange(of: selection) {
@@ -296,6 +343,15 @@ struct StartMenuView: View {
                 }
             }
         }
+    }
+
+    /// 대체 표시가 끝나면 실제 내용에 맞는 제목 사용.
+    private func recentHeading(hasApps: Bool) -> String {
+        if hasApps {
+            return files.files.isEmpty && !files.isLoading
+                ? String(localized: "Recent apps") : String(localized: "Recent Items")
+        }
+        return files.state.source == .downloads ? String(localized: "Downloads") : String(localized: "Recent Files")
     }
 
     private func resizeDivider(vertical: Bool, extent: CGFloat) -> some View {
@@ -323,6 +379,10 @@ struct StartMenuView: View {
                     pinsDragOrigin = nil
                 }
             )
+    }
+
+    private func openFile(_ file: StartMenuFile) {
+        if NSWorkspace.shared.open(file.url) { onClose() } else { fileOpenFailed = true }
     }
 
     private func orderedResults(_ apps: [StartMenuApp]) -> [StartMenuApp] {

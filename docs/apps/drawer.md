@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 시작 메뉴
-description: 설치 앱 검색·고정·최근 기록·키보드 탐색과 앱 실행·메뉴 수명 계약.
+description: 설치 앱 검색·고정·최근 앱과 파일·키보드 탐색·메뉴 수명 계약.
 tags: [apps, start-menu, launcher]
 sources:
   - id: view
@@ -22,6 +22,9 @@ sources:
   - id: history
     resource: taskbar 저장소의 App/Composition/RecentAppStore.swift 및 FrequentAppUsage.swift
     title: 최근 앱·주간 사용 빈도 저장 계층
+  - id: recent-files
+    resource: taskbar 저장소의 App/Composition/StartMenuFileStore.swift 및 Core/Support/StartMenuPreferences.swift
+    title: 최근 파일 조회와 최근 앱 대체 표시
 ---
 
 # 시작 메뉴
@@ -35,7 +38,7 @@ sources:
 - 검색은 설치 앱 카탈로그의 표시 이름·파일명·별칭·키워드·Finder 태그 검색 사용. 검색 중에는 표시 방식과 관계없이 결과 목록을 제공.
 - 저장된 Windows 11 스타일은 고정·최근 영역과 전체 앱 페이지를 전환. 전체 앱은 분류·격자·목록 중 선택 가능. 다른 스타일은 이름순 목록과 머리글을 사용.
 - Windows 10 스타일은 왼쪽에 자주 쓰는 앱 최대 3개와 전체 앱 목록, 오른쪽에 고정 타일 표시. 자주 쓰는 앱의 표시는 최근 앱 표시와 별도 저장.
-- 양쪽 영역의 기본 비율은 전체 앱 40%, 오른쪽 60%. 고정·최근 영역은 기본 65%·35%이며 각각 독립 스크롤. Windows 11에서 최근 기록이 비어 있거나 최근 표시를 끄면 고정 영역이 남은 공간 사용.
+- 양쪽 영역의 기본 비율은 전체 앱 40%, 오른쪽 60%. 고정·최근 영역은 기본 65%·35%이며 각각 독립 스크롤. Windows 11에서 최근 앱·파일이 모두 없거나 최근 표시를 끄면 고정 영역이 남은 공간 사용.
 - General → Start Menu에서 고정·전체 앱 표시, 영역 잠금, 비율 초기화를 조절. 잠금을 끄면 구분선을 드래그해 전체 앱 영역 25–70%, 고정 영역 20–85% 범위에서 조절.
 - 메뉴 배율은 70–150%(기본 100%), 글꼴은 10–18pt(기본 13pt), 고정 격자는 3–6열(기본 5열). 좁은 폭과 미설치 문구에 맞춰 실제 열 수 감소.
 - 설치되지 않은 고정 앱은 자리를 유지하고 실행은 비활성화. 고정 해제와 순서 이동은 가능.
@@ -55,7 +58,7 @@ General → Keyboard Shortcuts의 **시작 메뉴 열기**에서 전역 단축�
 검색 필드가 입력 포커스를 유지하면서 방향키로 결과 또는 격자를 이동.
 Tab·Shift-Tab은 검색 필드와 비어 있지 않은 전체 앱·고정·최근·자주 쓰는 앱 영역 사이를 이동. Windows 11의 전체 앱·뒤로 버튼도 키보드로 선택하고 Enter로 페이지 전환.
 격자의 위·아래는 같은 열을 우선하며 미설치 항목을 건너뜀.
-Enter는 선택한 앱을 열며, 검색 중 선택이 없으면 첫 결과 사용.
+Enter는 선택한 앱이나 파일을 열며, 앱 검색 중 선택이 없으면 첫 결과 사용.
 검색어를 바꾸거나 설치 목록이 바뀌면 선택을 현재 항목에 맞춰 갱신.[^input][^view]
 
 IME 조합 중 방향키·Tab·Enter·Escape는 입력기에 위임.
@@ -189,12 +192,37 @@ UTC 월요일을 경계로 이번 주와 지난 세 주만 보관하고 미래 �
 저장 전 비정상 종료한 경우 마지막 지연 변경분은 보장하지 않음.[^history]
 키·타입은 [로컬 저장과 복원](/docs/system/storage.md#앱-사용-기록-키) 참조.
 
+## 최근 파일
+
+Windows 11 스타일에서 최근 항목을 **앱과 파일 / 앱 / 최근 파일 / 다운로드** 중 선택.
+앱과 파일은 최근 앱에 최대 3개이자 표시 한도의 절반을 올림한 수만큼 자리를 배정하고, 나머지를 파일로 채움.
+파일이 부족하면 남은 자리에 최근 앱을 추가하며 표시 한도는 앱과 파일의 합계에 적용.[^recent-files]
+
+파일 조회는 메뉴가 열리고 최근 표시가 켜진 동안만 수행.
+최근 파일은 문서·데스크탑·다운로드 폴더의 최근 30일 Spotlight 메타데이터를 마지막 사용 시각으로 정렬.
+다운로드는 다운로드 폴더의 추가 시각으로 정렬.
+각 쿼리는 수집 완료 또는 3초 후에 멈추며 최신 200개 결과 안에서 최대 10개를 선택. 실시간 감시는 하지 않음.[^recent-files]
+
+최근 파일 조회가 비거나 실패하면 다운로드를 조회.
+다운로드 인덱스도 비면 백그라운드에서 해당 폴더의 최상위 항목을 최대 200개, 탐색 예산 250ms로 확인.
+이 직접 조회는 숨김 파일·하위 폴더·앱 패키지·심볼릭 링크를 제외하고 최근 30일의 추가 시각이 있는 읽기 가능한 일반 파일만 사용.
+파일 내용은 읽지 않으며, 시각이 없거나 접근할 수 없는 항목은 건너뜀.[^recent-files]
+
+파일이 끝까지 없으면 최근 앱으로 대체. 앱도 없으면 최근 영역을 접음.
+제목은 실제 결과에 따라 최근 항목·최근 파일·다운로드·최근 앱으로 변경하고, 조회 중에는 로딩 상태 유지.
+대체 결과는 저장된 항목 종류를 바꾸지 않으므로 다음 열기에서 다시 조회.
+메뉴를 닫거나 소스·표시 한도를 바꾸면 이전 조회를 취소하고 늦은 결과는 폐기.
+파일 목록은 디스크에 저장하지 않으며, 파일 열기 요청이 실패하면 메뉴에 오류 표시.[^recent-files][^view]
+
 ## 검증 범위
 
 `StartMenuInteractionTests`는 키보드·IME·필드 편집기 클릭·스타일별 배율·작은 화면·PID별 창 선택을 확인. SwiftUI 렌더 결과의 최근 제목 중복과 전체 앱 페이지의 키보드 전환도 검사.
 `DrawerStoreMigrationTests`는 기존 목록 이관·Dock 일회 초기화·작업표시줄 고정 분리·미설치 자리·순서 재로딩을 확인.
 `RecentAppStoreTests`는 임시 환경설정과 직접 기록 호출로 중지·재개·삭제, 기간 만료, 저장 횟수, 표시 제한과 재로드를 확인.
 `AppSettingsStoreTests`는 최근 설정의 재시작 복원·범위·잘못된 저장값을, `SettingsCoordinatorTests`는 삭제 후 고정 목록과 기록 설정 보존을 확인.
+`StartMenuFileStoreTests`는 조회 대역과 임시 폴더로 대체 순서·취소·개수 제한을 확인.
+메뉴 렌더 검사는 대역 파일 결과의 다운로드 제목, 최근 앱으로 대체한 뒤 키보드 선택, 빈 영역 접기를 확인.
+이 검사는 실제 사용자 폴더의 Spotlight 결과나 파일 연결 앱의 실행 성공을 검증하지 않음.
 이 단위 테스트만으로 실제 OS 활성화 알림부터 메뉴 표시까지의 전체 경로를 검증한 것은 아님.
 실제 앱 실행, 다른 화면·Space와 물리 입력은 별도 [실행 검증](/docs/development/verification.md) 대상.
 
@@ -204,3 +232,4 @@ UTC 월요일을 경계로 이번 주와 지난 세 주만 보관하고 미래 �
 [^launch-state]: [AppLaunchController.swift](/App/Composition/AppLaunchController.swift), [AppComposition.swift](/App/Composition/AppComposition.swift), [WindowListMenuPlan.swift](/Core/Support/WindowListMenuPlan.swift).
 [^launch-target]: [AppLaunchTargetDecision.swift](/Core/Support/AppLaunchTargetDecision.swift), [AppLaunchTargetDecisionTests.swift](/Tests/Unit/AppLaunchTargetDecisionTests.swift).
 [^history]: [RecentAppStore.swift](/App/Composition/RecentAppStore.swift), [FrequentAppUsage.swift](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests.swift](/Tests/Unit/RecentAppStoreTests.swift), [AppSettingsStoreTests.swift](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests.swift](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^recent-files]: [StartMenuFileStore.swift](/App/Composition/StartMenuFileStore.swift), [StartMenuPreferences.swift](/Core/Support/StartMenuPreferences.swift), [StartMenuFileStoreTests.swift](/Tests/Unit/StartMenuFileStoreTests.swift).
