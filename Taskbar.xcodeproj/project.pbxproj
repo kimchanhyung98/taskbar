@@ -277,6 +277,7 @@
 		A00000000000000000000D202 /* ProcessEnvironmentScrub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000D200 /* ProcessEnvironmentScrub.swift */; };
 		A00000000000000000000E202 /* WindowTitleSettle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000E200 /* WindowTitleSettle.swift */; };
 		A00000000000000000000B102 /* FinderTaskbarPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B100 /* FinderTaskbarPolicy.swift */; };
+		A00000000000000000000B103 /* FinderTaskbarPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B100 /* FinderTaskbarPolicy.swift */; };
 		A00000000000000000000C102 /* ScheduledUpdatePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000C100 /* ScheduledUpdatePresentation.swift */; };
 		A00000000000000000000D211 /* ProcessEnvironmentScrubTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000D210 /* ProcessEnvironmentScrubTests.swift */; };
 		A00000000000000000000E211 /* WindowTitleSettleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000E210 /* WindowTitleSettleTests.swift */; };
@@ -1705,6 +1706,7 @@
 					A0000000000000000000100D /* LifecycleTransitionEngine.swift in Sources */,
 					A0000000000000000000103A /* AppFallbackRetentionPolicy.swift in Sources */,
 					A00000000000000000001018 /* PendingCloseTracker.swift in Sources */,
+					A00000000000000000000B103 /* FinderTaskbarPolicy.swift in Sources */,
 					A0000000000000000000101D /* AXWindowReader.swift in Sources */,
 					A00000000000000000001038 /* AXWindowMatchPolicy.swift in Sources */,
 					A0000000000000000000100F /* AccessibilitySource.swift in Sources */,

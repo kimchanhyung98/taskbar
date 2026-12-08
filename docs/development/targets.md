@@ -21,7 +21,7 @@ sources:
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 앱 | 76 | 59 | 37 | 1 | 0 | 0 | 173 |
 | 검사 | 45 | 57 | 31 | 1 | 89 | 2 | 225 |
-| WindowLab | 0 | 19 | 11 | 0 | 0 | 4 | 34 |
+| WindowLab | 0 | 20 | 11 | 0 | 0 | 4 | 35 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
 디렉토리별 Swift 패키지나 공통 framework로 자동 분리되는 구조는 아님.
@@ -97,7 +97,7 @@ OS 작업의 대역·주입 경계는 각 테스트에서 결정.
 
 ## WindowLab 타깃
 
-다음 34개 파일만 포함.[^project]
+다음 35개 파일만 포함.[^project]
 CLI 전용 `main.swift` 사용.
 
 ```text
@@ -118,6 +118,7 @@ Core/Support/AppLaunchTargetDecision.swift
 Core/Support/ClickLatencyTrace.swift
 Core/Support/DebugSwitch.swift
 Core/Support/FinderNewWindowTarget.swift
+Core/Support/FinderTaskbarPolicy.swift
 Core/Support/MinimizeHandoffTarget.swift
 Core/Support/TaskbarIdentity.swift
 Platform/Accessibility/AXElementCache.swift
