@@ -698,6 +698,7 @@ struct SettingsWindowContent: View {
 
     @ViewBuilder
     private var startMenuLayoutControls: some View {
+        StartIconPicker(store: store)
         IntegerSettingRow(
             title: String(localized: "Start menu scale"),
             value: store.startMenuScale,

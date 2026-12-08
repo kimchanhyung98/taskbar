@@ -100,6 +100,8 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var startMenuFontSize: Int
     @Published private(set) var startMenuColumns: Int
     @Published private(set) var startMenuPreferences: StartMenuPreferences
+    @Published private(set) var startIcon: String
+    @Published private(set) var startIconPNG: Data?
     @Published private(set) var showFrequentApps: Bool
     @Published private(set) var recentAppLimit: Int
     @Published private(set) var showRecentApps: Bool
@@ -210,6 +212,8 @@ final class AppSettingsStore: ObservableObject {
             defaults.data(forKey: Keys.startMenuPreferences).flatMap {
                 try? JSONDecoder().decode(StartMenuPreferences.self, from: $0)
             }?.sanitized() ?? StartMenuPreferences()
+        startIcon = defaults.string(forKey: Keys.startIcon) ?? "default"
+        startIconPNG = defaults.data(forKey: Keys.startIconPNG)
         let storedFrequentApps = defaults.object(forKey: Keys.showFrequentApps) as? Bool
         let initialFrequentApps =
             storedFrequentApps
@@ -411,6 +415,15 @@ final class AppSettingsStore: ObservableObject {
         guard value != startMenuPreferences, let data = try? JSONEncoder().encode(value) else { return }
         startMenuPreferences = value
         defaults.set(data, forKey: Keys.startMenuPreferences)
+    }
+
+    func setStartIcon(_ value: String, png: Data? = nil) {
+        if let png {
+            startIconPNG = png
+            defaults.set(png, forKey: Keys.startIconPNG)
+        }
+        startIcon = value
+        defaults.set(value, forKey: Keys.startIcon)
     }
 
     func setShowFrequentApps(_ value: Bool) {
@@ -809,6 +822,8 @@ private enum Keys {
     static let showsTaskTitles = "io.github.kimchanhyung98.taskbar.showsTaskTitles"
     static let marksWindowState = "io.github.kimchanhyung98.taskbar.marksWindowState"
 
+    static let startIcon = "io.github.kimchanhyung98.taskbar.startIcon"
+    static let startIconPNG = "io.github.kimchanhyung98.taskbar.startIconPNG"
     static let startMenuStyle = "io.github.kimchanhyung98.taskbar.startMenuStyle"
     static let startMenuScale = "io.github.kimchanhyung98.taskbar.startMenuScale"
     static let startMenuFontSize = "io.github.kimchanhyung98.taskbar.startMenuFontSize"
