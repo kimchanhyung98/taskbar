@@ -8,7 +8,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift
     title: 앱 설정과 기본값
   - id: settings-ui
-    resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift, App/Entry/SettingsWindowController.swift 및 Core/Support/AccessoryWindowPresentation.swift
+    resource: taskbar 저장소의 App/Scenes/SettingsWindowView.swift, SettingsTab.swift, StartButtonIcon.swift, App/Entry/SettingsWindowController.swift 및 Core/Support/AccessoryWindowPresentation.swift
     title: 설정 창과 탭
   - id: status-menu
     resource: taskbar 저장소의 App/Entry/StatusMenuController.swift
@@ -87,6 +87,7 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 | 앱 배지 표시 | 켜기 |
 | 새 배지·개수 증가 강조 | 끄기, 배지 표시와 독립 |
 | 시작 메뉴 스타일 | 저장값이 없거나 알 수 없으면 Windows 11 배치 |
+| 시작 버튼 아이콘 | 기본 아이콘, 시스템 앱·Windows 로고·PNG 등으로 변경 가능 |
 | 시작 메뉴 배율 | 100%, 조절 범위 70–150% |
 | 시작 메뉴 글꼴·고정 열 | 13pt·5열, 조절 범위 10–18pt·3–6열 |
 | 시작 메뉴 영역 | 고정·전체 앱 표시, 크기 잠금 끄기 |
@@ -104,7 +105,7 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 
 | 탭 | 구성 |
 |---|---|
-| General | 언어, 화면 모양, 배지·알림 강조, 최근 앱·사용 기록, 전역 단축키, 초기 안내 다시 열기 |
+| General | 언어, 화면 모양, 배지·알림 강조, 시작 아이콘·최근 앱·사용 기록, 전역 단축키, 초기 안내 다시 열기 |
 | Advanced | 전체 화면 전환 예측, 일반 창 겹침 방지, 창 미리보기·권한 안내, 바 정렬·높이·투명도·유리, 결합·제목·상태·넘침·데스크톱 범위 |
 | Diagnostics | 진단 수집·복사, 창 제목 포함 여부, 최근 문제 목록 |
 | About | 버전, 수동 업데이트 확인, 자동 확인·다운로드 설정 |
@@ -112,6 +113,19 @@ Dock 설정 페이지 열기는 환경설정 변경이나 Dock 재시작 없이 
 설정 탭 선택은 실행 중에만 기억.
 진단 보고서는 설정 창을 닫으면 폐기하며 창 제목 포함 선택도 해제.[^settings-ui]
 진단 수집 범위는 [진단과 로그](/docs/system/diagnostics.md), 업데이트 조건은 [외부 연동](/docs/system/integrations.md) 참조.
+
+### 시작 아이콘
+
+General의 시작 메뉴 영역에서 시작 버튼 아이콘을 선택하면 즉시 적용·저장.
+선택 목록에는 기본 아이콘, Windows 10·11 로고, 앱 격자, Apple 메뉴, 메뉴 아이콘을 표시.
+Launchpad와 Applications 아이콘은 해당 시스템 앱이 설치된 경우에만 선택 목록에 표시.
+다른 macOS에서 저장한 시스템 앱이 없으면 앱 격자로 표시하며 저장한 선택은 유지.
+
+**PNG 선택**은 5MiB 이하·각 변 8192픽셀 이하의 PNG를 허용.
+긴 변이 256픽셀을 넘으면 비율을 유지하며 축소한 복사본을 저장하므로 원본 파일을 옮기거나 삭제해도 사용 가능.
+다른 아이콘으로 바꿔도 PNG는 보관하며 다시 선택 가능.
+아이콘을 바꿔도 시작 버튼의 클릭 영역은 작업표시줄 높이 유지.
+구현은 [아이콘 선택과 렌더링](/App/Scenes/StartButtonIcon.swift), [PNG 검증](/App/Composition/TaskbarConfiguration.swift), 검사는 [PNG와 저장값 검사](/Tests/Unit/TaskbarConfigurationTests.swift) 참조.[^settings-store][^settings-ui]
 
 ### 최근 앱과 사용 기록
 
