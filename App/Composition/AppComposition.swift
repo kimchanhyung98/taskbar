@@ -58,10 +58,6 @@ final class AppRuntime: ObservableObject {
         }
     )
 
-    /// `activateWhenAppears`' one pending request; the generation retires its timeout.
-    private var pendingAppearanceFind: (@MainActor (DockSnapshot) -> String?)?
-    private var appearanceGeneration: UInt64 = 0
-
     private let tracker: AppTracker
 
     func diagnosticApps() -> [AppEntry] { tracker.diagnosticApps() }
@@ -76,7 +72,6 @@ final class AppRuntime: ObservableObject {
     private let desktopSpaceQueue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).desktop-spaces")
     private var feedbackTimer: Timer?
     private var startedAt: Date?
-    var onToggleStartMenu: (() -> Void)?
 
     private let debugSnapshotLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "debug-snapshot")
     private let chipProbeLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "ChipProbe")
@@ -150,8 +145,6 @@ final class AppRuntime: ObservableObject {
         intentPipeline.resetFeedback()
         publishFeedbackEntries()
         if !optimisticStatesByWindowID.isEmpty { optimisticStatesByWindowID = [:] }
-        pendingAppearanceFind = nil
-        appearanceGeneration &+= 1
         appLauncher.stopLaunchSessions()
     }
 
@@ -324,52 +317,6 @@ final class AppRuntime: ObservableObject {
         publishFeedbackEntries()
         updateFeedbackTimer()
         return success
-    }
-
-    /// Activates the window `find` picks as soon as the inventory shows it — for a window another app
-    /// opens on request without activating itself, since activating that app would also raise its
-    /// last-used window. If none shows up within `timeout` the request is simply dropped — never an
-    /// app-level activation: the window is on screen either way, and a loaded Finder can take
-    /// seconds to reach the inventory. A newer request replaces an older one.
-    func activateWhenAppears(timeout: TimeInterval, find: @escaping @MainActor (DockSnapshot) -> String?) {
-        appearanceGeneration &+= 1
-        pendingAppearanceFind = nil
-        if let windowID = find(snapshot) {
-            if Self.chipProbeEnabled {
-                chipProbeLogger.info("appear-activate immediate windowID=\(windowID, privacy: .public)")
-            }
-            activate(windowID: windowID)
-            return
-        }
-        let generation = appearanceGeneration
-        pendingAppearanceFind = find
-        pendingAppearanceStartedAt = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, self.appearanceGeneration == generation, self.pendingAppearanceFind != nil else {
-                    return
-                }
-                self.pendingAppearanceFind = nil
-                if Self.chipProbeEnabled {
-                    self.chipProbeLogger.info(
-                        "appear-activate dropped after \(Int(timeout * 1000), privacy: .public)ms"
-                    )
-                }
-            }
-        }
-    }
-
-    private var pendingAppearanceStartedAt = Date()
-
-    private func resolvePendingAppearance() {
-        guard let find = pendingAppearanceFind, let windowID = find(snapshot) else { return }
-        pendingAppearanceFind = nil
-        if Self.chipProbeEnabled {
-            chipProbeLogger.info(
-                "appear-activate found windowID=\(windowID, privacy: .public) afterMs=\(Int(Date().timeIntervalSince(self.pendingAppearanceStartedAt) * 1000), privacy: .public)"
-            )
-        }
-        activate(windowID: windowID)
     }
 
     /// 跨屏投放的分派：真窗口卡 → 搬窗口；`app-*` 兜底卡 / 保留占位（没有窗口可搬）→ 改这个 app
@@ -733,12 +680,6 @@ final class AppRuntime: ObservableObject {
         }
     }
 
-    /// 기존 실행 진입점은 공유 컨트롤러에 위임하고 설치 경로는 시스템 후보에서 선택.
-    @discardableResult
-    func beginLaunch(_ bundleID: String) -> Bool {
-        appLauncher.beginLaunch(bundleID, preferredURL: nil)
-    }
-
     /// 선택한 설치 경로의 실행 중인 앱을 표시하거나 해당 경로로 실행 요청.
     @discardableResult
     func openApplication(_ bundleID: String, preferredURL: URL? = nil, toggleFrontWindow: Bool = false) -> Bool {
@@ -796,7 +737,6 @@ final class AppRuntime: ObservableObject {
         reconcileOptimisticStates()
         reevaluateHeldActions()
         updateFeedbackTimer()
-        resolvePendingAppearance()
         if let startedAt {
             let ms = Int(Date().timeIntervalSince(startedAt) * 1000)
             debugState.setObservationStatusText(hasRequiredPermissions ? "实时 \(ms)ms" : "仅窗口列表")
