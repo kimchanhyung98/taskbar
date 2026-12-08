@@ -3,11 +3,9 @@ import Foundation
 
 enum WindowDisplayTitle {
     static func resolve(rawTitle: String?, fallbackName: String) -> String {
-        let title =
-            rawTitle.flatMap { title in
-                title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : title
-            } ?? fallbackName
-        return title == "Taskbar" ? String(localized: "Taskbar") : title
+        rawTitle.flatMap { title in
+            title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : title
+        } ?? fallbackName
     }
 
     /// 卡片标签用：去掉窗口标题尾部那截「分隔符 + 应用名」（`local-dc02 - Google Chrome`

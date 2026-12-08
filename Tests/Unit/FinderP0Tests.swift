@@ -1108,6 +1108,17 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
+    func testOtherAppWithTaskbarNameRemainsEligible() {
+        let window = candidate(
+            bundleIdentifier: "com.example.taskbar",
+            appName: "Taskbar",
+            title: "Taskbar",
+            activationPolicy: .regular,
+            executablePath: "/Applications/Taskbar.app/Contents/MacOS/Taskbar"
+        )
+        XCTAssertEqual(DockWindowEligibilityPolicy().verdict(window), .eligible)
+    }
+
     func testAXTaskbarWindowRulesKeepsStandardWindows() {
         XCTAssertEqual(
             AXTaskbarWindowRules.decision(
@@ -1770,7 +1781,7 @@ final class FinderP0Tests: XCTestCase {
         )
     }
 
-    func testStripItemsHideTitleForSingleAppCard() {
+    func testStripItemKeepsSingleWindowTitle() {
         let record = windowRecord(
             id: WindowID(rawValue: "cg-chrome-1"),
             pid: 101,
@@ -1783,6 +1794,7 @@ final class FinderP0Tests: XCTestCase {
         let items = StripItem.items(from: retainedSnapshot(record))
 
         XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].title, "Chrome")
         XCTAssertEqual(items[0].sameAppCardCount, 1)
     }
 
@@ -1806,6 +1818,7 @@ final class FinderP0Tests: XCTestCase {
 
         let items = StripItem.items(from: retainedSnapshot(first, second))
 
+        XCTAssertEqual(items.map(\.title), ["First", "Second"])
         XCTAssertEqual(items.map(\.sameAppCardCount), [2, 2])
     }
 
@@ -1831,10 +1844,11 @@ final class FinderP0Tests: XCTestCase {
 
         let items = StripItem.items(from: retainedSnapshot(first, second))
 
+        XCTAssertEqual(items.map(\.title), ["First", "Second"])
         XCTAssertEqual(items.map(\.sameAppCardCount), [2, 2])
     }
 
-    func testStripItemsHideTitlesForDifferentSingleAppCards() {
+    func testStripItemsKeepTitlesForDifferentSingleAppCards() {
         let chrome = windowRecord(
             id: WindowID(rawValue: "cg-chrome-1"),
             pid: 101,
@@ -1854,6 +1868,7 @@ final class FinderP0Tests: XCTestCase {
 
         let items = StripItem.items(from: retainedSnapshot(chrome, terminal))
 
+        XCTAssertEqual(items.map(\.title), ["Chrome", "Terminal"])
         XCTAssertEqual(items.map(\.sameAppCardCount), [1, 1])
     }
 

@@ -26,14 +26,14 @@ final class WindowDisplayTitleTests: XCTestCase {
         )
     }
 
-    func testTaskbarNameUsesLocalizedDisplayName() {
+    func testTaskbarKeepsItsProductSpelling() {
         XCTAssertEqual(
             WindowDisplayTitle.resolve(rawTitle: "Taskbar", fallbackName: "Fallback"),
-            String(localized: "Taskbar")
+            "Taskbar"
         )
         XCTAssertEqual(
             WindowDisplayTitle.resolve(rawTitle: nil, fallbackName: "Taskbar"),
-            String(localized: "Taskbar")
+            "Taskbar"
         )
     }
 
