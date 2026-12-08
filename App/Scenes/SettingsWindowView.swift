@@ -42,12 +42,19 @@ struct SettingsWindowContent: View {
     @State private var presentedAlert: SettingsAlert?
     @State private var confirmsHistoryDeletion = false
     @State private var heightToken: UInt64?
+    @State private var isApplyingDockMinimize = false
 
     var body: some View {
         Group {
             switch tabState.selected {
             case .general: generalPane
-            case .advanced: advancedPane
+            case .advanced:
+                advancedPane
+                    .task { await coordinator.refreshDockMinimizePreferences() }
+                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) {
+                        _ in
+                        Task { await coordinator.refreshDockMinimizePreferences() }
+                    }
             case .diagnostics: diagnosticsPane
             case .about: aboutPane
             }
@@ -282,6 +289,14 @@ struct SettingsWindowContent: View {
                 } header: {
                     Text("Customization")
                 }
+                Section {
+                    minimizeControls
+                } header: {
+                    Text("Minimization")
+                } footer: {
+                    Text("These system preferences remain in effect when Taskbar is paused or quits.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.bottom, Self.afterFormMargin)
         } else {
@@ -298,8 +313,57 @@ struct SettingsWindowContent: View {
                             .padding(.vertical, 11)
                     }
                 }
+                settingsSection("Minimization") {
+                    settingsGroup { minimizeControls.padding(.vertical, 11) }
+                    Text("These system preferences remain in effect when Taskbar is paused or quits.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(Self.paneMargin)
+        }
+    }
+
+    private var minimizeControls: some View {
+        Group {
+            if let preferences = coordinator.dockMinimizePreferences {
+                Picker(
+                    String(localized: "Minimize effect"),
+                    selection: Binding(
+                        get: { preferences.effect },
+                        set: { applyDockMinimize(effect: $0) }
+                    )
+                ) {
+                    ForEach(DockMinimizeEffect.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                }
+                .pickerStyle(.menu)
+                Toggle(
+                    "Minimize windows into application icon",
+                    isOn: Binding(
+                        get: { preferences.intoApplication },
+                        set: { applyDockMinimize(into: $0) }
+                    )
+                )
+                .toggleStyle(.switch)
+            } else {
+                Text("Couldn’t read Dock settings.").foregroundStyle(.secondary)
+            }
+        }
+        .disabled(!store.isEnabled || coordinator.isChangingActivation || isApplyingDockMinimize)
+    }
+
+    private func applyDockMinimize(effect: DockMinimizeEffect? = nil, into: Bool? = nil) {
+        guard store.isEnabled, !coordinator.isChangingActivation, !isApplyingDockMinimize else { return }
+        isApplyingDockMinimize = true
+        Task { @MainActor in
+            let error = await coordinator.applyDockMinimize(effect: effect, intoApplication: into)
+            isApplyingDockMinimize = false
+            if let error {
+                presentedAlert = SettingsAlert(
+                    title: String(localized: "Couldn’t Change Dock Settings"),
+                    message: error.localizedDescription
+                )
+            }
         }
     }
 

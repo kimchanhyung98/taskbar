@@ -267,8 +267,15 @@ Dock 설정 페이지를 여는 기능은 이 쓰기 제한과 별개.[^system-s
 | 항상 표시 | `autohide=false`, 기존 `autohide-delay` 유지 |
 | 유한 깨우기 지연 | `autohide=true`, `autohide-delay`에 0.1–3.0초를 소수 한 자리로 저장 |
 | 깨우지 않음 | `autohide=true`, `autohide-delay=999.0`, `orientation="bottom"`, `tilesize=1`, `magnification=false` |
-| 축소 효과 선택 | `mineffect="scale"` |
-| 앱 아이콘으로 최소화 선택 | `minimize-to-application=true` |
+| 최소화 효과 선택 | `mineffect="genie"` 또는 `"scale"` |
+| 앱 아이콘으로 최소화 설정 | `minimize-to-application=true` 또는 `false` |
+
+고급 탭에서 최소화 효과와 앱 아이콘으로 최소화 여부를 변경.
+탭 진입·앱 활성 복귀·적용 완료 때 시스템 값을 다시 읽고, 적용 실패 시에도 실제 읽은 값을 표시.
+읽기에 실패하면 값을 추정해 편집하지 않고 안내 표시.
+키가 없으면 요술 램프 효과와 앱 아이콘 최소화 끄기로 표시하며, 알 수 없는 효과값은 요술 램프로 표시.
+이 두 설정은 자동 숨김 복원 대상이 아니므로 일시 정지·종료 후에도 유지.
+정지·활성화 전환·적용 중에는 해당 컨트롤 편집을 차단.[^settings-ui][^system-settings]
 
 쓰기 명령은 `/usr/bin/defaults`를 실행 파일과 인자 배열로 호출.
 순서는 autohide, delay, 완전 숨김용 위치·크기·확대, mineffect, minimize-to-application 중 선택된 항목 순.

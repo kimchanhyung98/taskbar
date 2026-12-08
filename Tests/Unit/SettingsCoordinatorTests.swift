@@ -1254,6 +1254,70 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.nativeDockRequestedDelay, 0.8)
     }
 
+    func testMinimizeControlsCanExplicitlyRestoreGenieAndSeparateDockIcons() {
+        var preferences = NativeDockRecommendations(
+            autoHideDelay: nil,
+            minimizeEffectScale: true,
+            minimizeIntoAppIcon: true
+        )
+        preferences.minimizeEffect = .genie
+        preferences.minimizeIntoApplication = false
+        XCTAssertEqual(
+            NativeDockPreferencesService.commands(for: preferences).map(\.arguments),
+            [
+                ["write", "com.apple.dock", "mineffect", "-string", "genie"],
+                ["write", "com.apple.dock", "minimize-to-application", "-bool", "false"],
+                ["Dock"],
+            ]
+        )
+        preferences.minimizeEffectScale = false
+        preferences.minimizeIntoAppIcon = false
+        XCTAssertFalse(preferences.isEmpty)
+    }
+
+    func testMinimizeSettingRefreshesActualResultAfterSuccessAndFailure() async {
+        let store = makeStore(nativeDelay: 0.3)
+        let native = NativeDockServiceStub(states: [NativeDockAutohideState(enabled: true, delay: 0.9)])
+        let coordinator = makeCoordinator(store: store, native: native)
+        native.minimizePreferences = DockMinimizePreferences(effect: .scale, intoApplication: true)
+        await coordinator.refreshDockMinimizePreferences()
+        XCTAssertEqual(coordinator.dockMinimizePreferences, native.minimizePreferences)
+
+        native.minimizePreferences = DockMinimizePreferences(effect: .genie, intoApplication: true)
+        let success = await coordinator.applyDockMinimize(effect: .genie)
+        XCTAssertNil(success)
+        XCTAssertEqual(native.appliedRecommendations.last?.minimizeEffect, .genie)
+        XCTAssertNil(native.appliedRecommendations.last?.minimizeIntoApplication)
+        XCTAssertEqual(coordinator.dockMinimizePreferences, native.minimizePreferences)
+
+        native.applyError = TestError.failed
+        let failure = await coordinator.applyDockMinimize(intoApplication: false)
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(native.appliedRecommendations.last?.minimizeIntoApplication, false)
+        XCTAssertEqual(coordinator.dockMinimizePreferences?.intoApplication, true)
+        XCTAssertTrue(native.appliedDelays.isEmpty)
+        XCTAssertEqual(native.states.count, 1)
+        XCTAssertEqual(store.nativeDockAutoHideDelay, 0.3)
+
+        native.minimizePreferences = nil
+        await coordinator.refreshDockMinimizePreferences()
+        XCTAssertNil(coordinator.dockMinimizePreferences)
+    }
+
+    func testPausedMinimizeSettingRejectsWritesAndStillRefreshesActualState() async {
+        let store = makeStore()
+        store.setEnabled(false)
+        let native = NativeDockServiceStub()
+        native.minimizePreferences = DockMinimizePreferences(effect: .scale, intoApplication: true)
+        let coordinator = makeCoordinator(store: store, native: native)
+
+        let error = await coordinator.applyDockMinimize(effect: .genie, intoApplication: false)
+
+        XCTAssertNotNil(error)
+        XCTAssertTrue(native.appliedRecommendations.isEmpty)
+        XCTAssertEqual(coordinator.dockMinimizePreferences, native.minimizePreferences)
+    }
+
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
         drawer: DrawerStore? = nil,
@@ -1326,6 +1390,7 @@ private final class NativeDockServiceStub: NativeDockPreferencesServicing {
     var appliedRecommendations: [NativeDockRecommendations] = []
     var events: [String] = []
     var restoreFoundExternalChanges = false
+    var minimizePreferences: DockMinimizePreferences?
 
     init(isAvailable: Bool = true, states: [NativeDockAutohideState?] = []) {
         self.isAvailable = isAvailable
@@ -1342,6 +1407,8 @@ private final class NativeDockServiceStub: NativeDockPreferencesServicing {
     func currentAutohideState() async -> NativeDockAutohideState? {
         states.isEmpty ? nil : states.removeFirst()
     }
+
+    func currentMinimizePreferences() async -> DockMinimizePreferences? { minimizePreferences }
 
     func openSystemSettings() -> Bool { true }
 
@@ -1469,6 +1536,44 @@ private enum TestError: Error {
 
 @MainActor
 final class NativeDockRestoreTests: XCTestCase {
+    func testMinimizeReaderUsesCurrentValuesAndDefaultsWithoutWriting() async {
+        let dock = DockDomain()
+        let service = dock.service()
+        let missing = await service.currentMinimizePreferences()
+        XCTAssertEqual(missing, DockMinimizePreferences(effect: .genie, intoApplication: false))
+        dock.values = ["mineffect": "scale", "minimize-to-application": NSNumber(value: true)]
+        let changed = await service.currentMinimizePreferences()
+        XCTAssertEqual(changed, DockMinimizePreferences(effect: .scale, intoApplication: true))
+        dock.values["mineffect"] = "unknown"
+        let unknown = await service.currentMinimizePreferences()
+        XCTAssertEqual(unknown?.effect, .genie)
+        XCTAssertEqual(dock.restarts, 0)
+        XCTAssertEqual(dock.values["mineffect"] as? String, "unknown")
+    }
+
+    func testMinimizeReaderReturnsNilOnReadFailureAndSkipsSandboxReads() async {
+        let dock = DockDomain()
+        let failed = NativeDockPreferencesService(
+            sandbox: SandboxEnvironment(isSandboxed: false),
+            runner: { _, _ in XCTFail("읽기에서 시스템 명령 실행 금지") },
+            defaults: UserDefaults(suiteName: dock.suite)!,
+            readDockValue: { _ in throw TestError.failed }
+        )
+        let failedResult = await failed.currentMinimizePreferences()
+        XCTAssertNil(failedResult)
+        let sandboxed = NativeDockPreferencesService(
+            sandbox: SandboxEnvironment(isSandboxed: true),
+            runner: { _, _ in XCTFail("샌드박스에서 시스템 명령 실행 금지") },
+            defaults: UserDefaults(suiteName: dock.suite)!,
+            readDockValue: { _ in
+                XCTFail("샌드박스에서 Dock 읽기 금지")
+                return nil
+            }
+        )
+        let sandboxResult = await sandboxed.currentMinimizePreferences()
+        XCTAssertNil(sandboxResult)
+    }
+
     func testExternalDockEditAlsoDiscardsAnUncommittedFirstRunHideRequest() async throws {
         let dock = DockDomain(["autohide": false])
         let defaults = try XCTUnwrap(UserDefaults(suiteName: dock.suite))
