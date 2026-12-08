@@ -23,11 +23,34 @@
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © 2026 Moonbai Studio. Licensed under GPL-3.0-or-later.</string>
+  <string>GPL-3.0-or-later. See LICENSE in the app resources.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.kimchanhyung98.taskbar.reorder.pin</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string></array>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.kimchanhyung98.taskbar.reorder.task</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string></array>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.kimchanhyung98.taskbar.start-menu-pin</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string></array>
+    </dict>
+  </array>
   <key>NSAppleEventsUsageDescription</key>
   <string>Taskbar uses Finder automation to open Finder windows.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Taskbar uses screen recording access to show window previews when you hover over taskbar buttons.</string>
   <!-- 默认自动检查。关闭入口在设置窗口「关于」区——不给关的后台联网检查比多一个勾选项糟糕。 -->
   <key>SUEnableAutomaticChecks</key>
   <true/>

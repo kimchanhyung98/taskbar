@@ -473,6 +473,8 @@
 		0A87558729996E43B3143243 /* DisplaySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C84908CBDC9750F8747D1A9 /* DisplaySettingsView.swift */; };
 		98B654181FB68A3B49FA719F /* StartMenuSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0093791F291888189444D7B5 /* StartMenuSettingsView.swift */; };
 		F066AED215677D749689325E /* DockSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55199E4238F595559EB6C2F /* DockSettingsView.swift */; };
+		A2DA88A071C632937CF50A81 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = E733109CF6AF4D0FB15B31BE /* LICENSE */; };
+		A311BF4F5348183F1763B2BB /* TRADEMARK.md in Resources */ = {isa = PBXBuildFile; fileRef = BA9122107B28D7446B1C9060 /* TRADEMARK.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -790,6 +792,8 @@
 		5C84908CBDC9750F8747D1A9 /* DisplaySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplaySettingsView.swift; sourceTree = "<group>"; };
 		0093791F291888189444D7B5 /* StartMenuSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartMenuSettingsView.swift; sourceTree = "<group>"; };
 		A55199E4238F595559EB6C2F /* DockSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockSettingsView.swift; sourceTree = "<group>"; };
+		E733109CF6AF4D0FB15B31BE /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = SOURCE_ROOT; };
+		BA9122107B28D7446B1C9060 /* TRADEMARK.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = TRADEMARK.md; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1203,6 +1207,8 @@
 				A00000000000000000000015 /* Assets.xcassets */,
 				A1C0A1C0A1C0000000000001 /* AppIcon.icon */,
 				A00000000000000000000016 /* Info.plist */,
+				E733109CF6AF4D0FB15B31BE /* LICENSE */,
+				BA9122107B28D7446B1C9060 /* TRADEMARK.md */,
 				A00000000000000000000F10 /* Localizable.xcstrings */,
 				A00000000000000000000F11 /* InfoPlist.xcstrings */,
 			);
@@ -1479,6 +1485,8 @@
 				A1C0A1C0A1C0000000000002 /* AppIcon.icon in Resources */,
 				A00000000000000000001F10 /* Localizable.xcstrings in Resources */,
 				A00000000000000000001F11 /* InfoPlist.xcstrings in Resources */,
+				A2DA88A071C632937CF50A81 /* LICENSE in Resources */,
+				A311BF4F5348183F1763B2BB /* TRADEMARK.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
