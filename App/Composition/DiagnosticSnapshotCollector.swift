@@ -245,3 +245,38 @@ enum DiagnosticSnapshotCollector {
             "titleRules finderGeneric=\(FinderWindowRules.matchesGenericTitle(title)) filtered=\(DockWindowEligibilityPolicy.matchesFilteredTitle(title))"
     }
 }
+
+extension DiagnosticReport {
+    /// Main thread, from a user action only — the variant read-back builds throwaway windows,
+    /// which must not happen inside a SwiftUI update.
+    static func collect(appVersion: String?) -> DiagnosticReport {
+        let workspace = NSWorkspace.shared
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return DiagnosticReport(
+            appVersion: appVersion,
+            systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+            hardwareModel: hardwareModel(),
+            language: Bundle.main.preferredLocalizations.first ?? "en",
+            appearance: "\(isDark ? "dark" : "light") (\(NSApp.appearance == nil ? "follows system" : "fixed"))",
+            reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+            increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast,
+            displays: NSScreen.screens.map {
+                "\(Int($0.frame.width))x\(Int($0.frame.height))@\(Int($0.backingScaleFactor))x"
+            },
+            glassPath: "standard visual effect",
+            glassComposite: "single panel",
+            glassRefresh: "not used",
+            glassTint: nil,
+            glassVariants: [],
+            glassPanels: []
+        )
+    }
+
+    private static func hardwareModel() -> String? {
+        var size = 0
+        guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 1 else { return nil }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &buffer, &size, nil, 0) == 0 else { return nil }
+        return String(cString: buffer)
+    }
+}

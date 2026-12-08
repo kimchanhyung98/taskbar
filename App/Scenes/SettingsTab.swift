@@ -2,39 +2,30 @@ import Combine
 import Foundation
 
 enum SettingsTab: String, CaseIterable {
-    case general
-    case advanced
-    case diagnostics
-    case about
+    case general, taskbar, startMenu, display, dock, information
 
     var title: String {
         switch self {
         case .general: return String(localized: "General")
-        case .advanced: return String(localized: "Advanced")
-        case .diagnostics: return String(localized: "Diagnostics")
-        case .about: return String(localized: "About")
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .general: return "gearshape"
-        case .advanced: return "wrench.and.screwdriver"
-        case .diagnostics: return "stethoscope"
-        case .about: return "info.circle"
+        case .taskbar: return String(localized: "Taskbar")
+        case .startMenu: return String(localized: "Start Menu")
+        case .display: return String(localized: "Display")
+        case .dock: return "Dock"
+        case .information: return String(localized: "Information")
         }
     }
 }
 
-/// controller → SwiftUI 的选中页桥。controller 持有唯一一份 = 会话内记住所选标签；
-/// **不落 UserDefaults**（与「设置窗口不跨重启记位置」同一条规矩）。
-/// 量高探针必须共享这同一个实例，否则量的是别的页。
 @MainActor
 final class SettingsTabState: ObservableObject {
     @Published var selected: SettingsTab = .general
+    @Published var dockDelayDraft: Double?
     @Published var pendingTheme: TaskbarTheme?
 
-    func discardDrafts() { pendingTheme = nil }
+    func discardDrafts() {
+        dockDelayDraft = nil
+        pendingTheme = nil
+    }
 }
 
 @MainActor

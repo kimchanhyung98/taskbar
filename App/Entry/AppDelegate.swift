@@ -95,10 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 completion: completion
             )
         },
-        // 直通 showWelcomeWindow()，不走 presentWelcomeGuideIfNeeded()——那条对
-        // hasSeenWelcome 已置位的存量用户永远静默跳过，而存量用户正是这个入口的全部受众。
-        // 入口 2026-09-01 从状态栏菜单搬进设置卡「通用」页（owner 拍板）；直通这一点不变。
-        onShowWelcomeGuide: { [weak self] in self?.showWelcomeWindow() }
+        onShowDebugConsole: { [weak self] in self?.showDebugConsole() },
+        onExportDebugSnapshot: { [weak self] in self?.exportDebugSnapshot() }
     )
     /// 常驻切换全局快捷键。回调只切设置（经 settingsStore），不经过 panelCoordinator——
     /// 后者在权限引导完成前是 nil，settingsStore 从 AppDelegate 构造起即存在。
@@ -134,20 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var statusMenuController = StatusMenuController(
         store: settingsStore,
         settingsCoordinator: settingsCoordinator,
-        isAccessibilityTrusted: { [weak self] in self?.cachedAccessibilityTrusted ?? false },
-        onShowDebugConsole: { [weak self] in self?.showDebugConsole() },
-        onExportDebugSnapshot: { [weak self] in self?.exportDebugSnapshot() },
         onShowSettings: { [weak self] in self?.openSettings(nil) },
         onMenuVisibilityChanged: { [weak self] isOpen in
             self?.panelCoordinator?.setTaskbarMenuOpen(isOpen)
         },
-        onQuit: { NSApp.terminate(nil) },
-        hotKeyGlyphs: { [weak self] in
-            self?.edgeToggleHotKey?.shortcut.displayGlyphs
-                ?? GlobalHotKeyShortcut.edgeAutoHideMode.displayGlyphs
-        },
-        isToggleHotKeyRegistered: { [weak self] in self?.edgeToggleHotKey?.isRegistered ?? false },
-        connectedScreens: { DisplayIdentity.connectedScreenOptions() }
+        onQuit: { NSApp.terminate(nil) }
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
