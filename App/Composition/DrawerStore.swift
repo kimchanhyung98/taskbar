@@ -103,6 +103,12 @@ final class DrawerStore: ObservableObject {
         defaults.set(next, forKey: orderKey)
     }
 
+    /// 검증된 구성 파일의 고정 순서로 교체.
+    func replace(with ids: [String]) {
+        bundleIDs = ids
+        persist()
+    }
+
     private func persist() {
         defaults.set(bundleIDs, forKey: key)
         defaults.set(bundleIDs, forKey: orderKey)

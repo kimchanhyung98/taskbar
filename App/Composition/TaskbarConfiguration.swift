@@ -1,6 +1,129 @@
 import AppKit
 import ImageIO
 
+/// 장치·권한·사용 기록을 제외한 이동 가능한 설정. 설정 창과 CLI가 같은 형식을 사용.
+struct TaskbarConfiguration: Codable, Equatable {
+    var version = 1
+    let theme: TaskbarTheme
+    let preferences: TaskbarThemePreferences
+    let startMenu: StartMenuPreferences
+    let taskbarShortcut: StoredHotKeyShortcut?
+    let startMenuShortcut: StoredHotKeyShortcut?
+    private(set) var startIconPNG: Data?
+    let language: AppLanguageOption?
+    let recordsAppUsage: Bool
+    let pinnedStartApps: [String]
+    let pinnedTaskbarApps: [String]
+    static let maximumBytes = 8 * 1024 * 1024
+
+    @MainActor init(store: AppSettingsStore, startPins: [String], taskbarPins: [String]) {
+        theme = store.theme
+        preferences = TaskbarThemePreferences(store: store)
+        startMenu = store.startMenuPreferences
+        taskbarShortcut = store.edgeToggleShortcut
+        startMenuShortcut = store.startMenuShortcut
+        startIconPNG = store.startIconPNG
+        language = store.configuredLanguage
+        recordsAppUsage = store.recordsAppUsage
+        pinnedStartApps = startPins
+        pinnedTaskbarApps = taskbarPins
+    }
+
+    static func read(from url: URL) throws -> Self {
+        try decode(readData(from: url))
+    }
+
+    /// 심볼릭 링크는 허용하고 일반 파일만 제한 크기로 읽어 시작 시 대기·과다 할당 방지.
+    static func readData(from url: URL) throws -> Data {
+        guard url.isFileURL else { throw ConfigurationError.invalid }
+        let resolved = url.resolvingSymlinksInPath()
+        let info = try resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard info.isRegularFile == true, let size = info.fileSize, size <= maximumBytes else {
+            throw ConfigurationError.invalid
+        }
+        let handle = try FileHandle(forReadingFrom: resolved)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: maximumBytes + 1) ?? Data()
+        guard data.count <= maximumBytes else { throw ConfigurationError.invalid }
+        return data
+    }
+
+    /// CLI와 시작 시 자동 적용의 저장 경로 공유. 런타임을 시작하기 전에만 호출.
+    @MainActor func applyWhileStopped(defaults: UserDefaults = .standard, persistentDomainName: String? = nil) throws {
+        let value = try validate()
+        let store = AppSettingsStore(defaults: defaults, persistentDomainName: persistentDomainName)
+        store.applyConfiguration(value)
+        DrawerStore(defaults: defaults, readDockTiles: { nil }).replace(with: pinnedStartApps)
+        KeptAppStore(defaults: defaults).replace(with: pinnedTaskbarApps)
+        // 처음 가져온 Mac의 초기 구성 선택이 파일 내용을 덮어쓰지 않도록 완료 표시.
+        store.setHasSeenWelcome(true)
+    }
+
+    static func decode(_ data: Data) throws -> Self {
+        guard data.count <= maximumBytes else { throw ConfigurationError.invalid }
+        let value: Self
+        do { value = try JSONDecoder().decode(Self.self, from: data) } catch { throw ConfigurationError.invalid }
+        return try value.validate()
+    }
+
+    func encoded() throws -> Data {
+        let value = try validate()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(value)
+    }
+
+    /// 부분 적용을 막도록 전체 값을 검사하고, PNG를 축소한 구성 반환.
+    @discardableResult
+    func validate() throws -> Self {
+        guard version == 1 else { throw ConfigurationError.unsupportedVersion }
+        let p = preferences
+        guard p.height == DockPanelHeight(clamping: p.height.points),
+            p.labelWidth == WindowLabelWidth(clamping: p.labelWidth.points),
+            (3...6).contains(p.columns), (10...16).contains(p.titleFontSize),
+            (0...100).contains(p.transparency), (70...150).contains(p.menuScale),
+            (10...18).contains(p.menuFontSize), (1...10).contains(p.recentLimit),
+            startMenu == startMenu.sanitized(),
+            Self.validDelay(p.edgeDelay, allowsVisible: true), Self.validDelay(p.lastEdgeDelay, allowsVisible: false),
+            ["default", "win10", "win11", "launchpad", "grid", "apps", "apple", "menu", "png"].contains(p.startIcon)
+        else { throw ConfigurationError.invalid }
+        if let screen = p.placement.pinnedSelection {
+            guard !screen.uuid.isEmpty, screen.uuid.count <= 128, !screen.name.isEmpty, screen.name.count <= 256 else {
+                throw ConfigurationError.invalid
+            }
+        }
+        for ids in [pinnedStartApps, pinnedTaskbarApps] {
+            guard ids.count <= 1000, Set(ids).count == ids.count,
+                ids.allSatisfy({
+                    !$0.isEmpty && $0.count <= 255 && !$0.contains(where: { $0.isWhitespace || $0.isNewline })
+                })
+            else { throw ConfigurationError.invalid }
+        }
+        for key in [taskbarShortcut, startMenuShortcut].compactMap({ $0 }) {
+            guard !key.glyphs.isEmpty, key.glyphs.count <= 64,
+                HotKeyShortcutValidation.validate(keyCode: key.keyCode, carbonModifiers: key.carbonModifiers) == nil
+            else { throw ConfigurationError.invalidShortcut }
+        }
+        let edge = taskbarShortcut.map(GlobalHotKeyShortcut.init(stored:)) ?? .edgeAutoHideMode
+        if let start = startMenuShortcut, start.keyCode == edge.keyCode, start.carbonModifiers == edge.carbonModifiers {
+            throw ConfigurationError.invalidShortcut
+        }
+        var value = self
+        if let png = startIconPNG {
+            value.startIconPNG = try StartIconPNG.normalized(png)
+        } else if p.startIcon == "png" {
+            throw ConfigurationError.invalid
+        }
+        return value
+    }
+
+    private static func validDelay(_ value: Double, allowsVisible: Bool) -> Bool {
+        value.isFinite
+            && ((0.1...3).contains(value) && abs(value * 10 - (value * 10).rounded()) < 0.00001 || value == 999
+                || (allowsVisible && value == -1))
+    }
+}
+
 /// PNG 선택·구성 파일에 같은 크기 제한 적용. 원본 전체 비트맵을 만들지 않고 축소.
 enum StartIconPNG {
     static let maximumBytes = 5 * 1024 * 1024
@@ -37,10 +160,14 @@ enum StartIconPNG {
 }
 
 enum ConfigurationError: LocalizedError {
-    case invalid
+    case invalid, unsupportedVersion, invalidShortcut, appRunning
     var errorDescription: String? {
         switch self {
         case .invalid: return String(localized: "The configuration file is invalid. No settings were changed.")
+        case .unsupportedVersion: return String(localized: "This configuration version is not supported.")
+        case .invalidShortcut: return String(localized: "The configuration contains invalid or conflicting shortcuts.")
+        case .appRunning:
+            return String(localized: "Quit Taskbar before importing from the terminal, or import in Settings.")
         }
     }
 }

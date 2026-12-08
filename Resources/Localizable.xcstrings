@@ -7141,6 +7141,270 @@
           }
         }
       }
+    },
+    "At startup, ~/.config/taskbar/settings.json is applied when its contents change. The file is never modified.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At startup, ~/.config/taskbar/settings.json is applied when its contents change. The file is never modified."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動時に~/.config/taskbar/settings.jsonの内容が変更されていれば適用します。ファイルは変更しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작 시 ~/.config/taskbar/settings.json의 내용이 바뀌었으면 적용합니다. 파일은 수정하지 않습니다."
+          }
+        }
+      }
+    },
+    "Configuration Error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration Error"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성 파일 오류"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構成ファイルのエラー"
+          }
+        }
+      }
+    },
+    "Configuration File": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration File"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성 파일"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構成ファイル"
+          }
+        }
+      }
+    },
+    "Couldn’t apply ~/.config/taskbar/settings.json. Existing settings were kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t apply ~/.config/taskbar/settings.json. Existing settings were kept."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~/.config/taskbar/settings.jsonを適用できませんでした。既存の設定は保持されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~/.config/taskbar/settings.json을 적용하지 못했습니다. 기존 설정은 유지했습니다."
+          }
+        }
+      }
+    },
+    "Load Configuration": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "불러오기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込む"
+          }
+        }
+      }
+    },
+    "Load Configuration?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load Configuration?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성을 불러올까요?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構成を読み込みますか？"
+          }
+        }
+      }
+    },
+    "Quit Taskbar before importing from the terminal, or import in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Taskbar before importing from the terminal, or import in Settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널에서 불러오기 전에 Taskbar를 종료하거나 설정 창에서 불러오세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターミナルから読み込む前にTaskbarを終了するか、設定画面で読み込んでください。"
+          }
+        }
+      }
+    },
+    "Save Configuration": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
+          }
+        }
+      }
+    },
+    "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정, 단축키, 아이콘, 고정 앱을 JSON으로 저장합니다. macOS Dock 설정, 로그인 항목, 사용 기록은 포함하지 않습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定、ショートカット、アイコン、固定アプリをJSON形式で保存します。Dockの設定、ログイン項目、使用履歴は含みません。"
+          }
+        }
+      }
+    },
+    "Settings, shortcuts, icons, and pinned apps will be replaced. Usage history and system settings are kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings, shortcuts, icons, and pinned apps will be replaced. Usage history and system settings are kept."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정, 단축키, 아이콘, 고정 앱을 교체합니다. 사용 기록과 시스템 설정은 유지합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定、ショートカット、アイコン、固定アプリを置き換えます。使用履歴とシステム設定は保持します。"
+          }
+        }
+      }
+    },
+    "The configuration contains invalid or conflicting shortcuts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configuration contains invalid or conflicting shortcuts."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성 파일에 사용할 수 없거나 중복된 단축키가 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構成ファイルに無効または重複したショートカットがあります。"
+          }
+        }
+      }
+    },
+    "This configuration version is not supported.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This configuration version is not supported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지원하지 않는 구성 파일 버전입니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この構成ファイルのバージョンには対応していません。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

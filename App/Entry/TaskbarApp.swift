@@ -5,6 +5,10 @@ import SwiftUI
 enum TaskbarEntry {
     static func main() {
         ProcessEnvironmentScrub.apply()
+        if CommandLine.arguments.dropFirst().first == "config" {
+            exit(ConfigurationCommand.run(Array(CommandLine.arguments.dropFirst(2))))
+        }
+        StartupConfiguration.prepareForLaunch()
         AppLanguageOption.migrateUnsupportedSelection()
         TaskbarApp.main()
     }

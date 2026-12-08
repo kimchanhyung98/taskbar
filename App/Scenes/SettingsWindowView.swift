@@ -68,6 +68,17 @@ struct SettingsWindowContent: View {
         // 弹性宽度下左边缘恒在 padding 处，最多重排换行。测高探针给的仍是 contentWidth 的提案。
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(coordinator.isChangingActivation)
+        .onAppear {
+            guard let error = StartupConfiguration.launchError else { return }
+            StartupConfiguration.launchError = nil
+            presentedAlert = SettingsAlert(
+                title: String(localized: "Configuration Error"),
+                message: String(
+                    localized: "Couldn’t apply ~/.config/taskbar/settings.json. Existing settings were kept."
+                )
+                    + "\n\n" + error.localizedDescription
+            )
+        }
         .onReceive(store.objectWillChange) { tabState.pendingTheme = nil }
         .alert(item: $presentedAlert) { alert in
             guard let actionTitle = alert.actionTitle, let action = alert.action else {
@@ -114,6 +125,9 @@ struct SettingsWindowContent: View {
             .padding(.horizontal, Self.paneMargin)
             .padding(.top, Self.paneMargin)
             GeneralSettingsPane(store: store, coordinator: coordinator, session: tabState)
+                .padding(.horizontal, Self.paneMargin)
+                .padding(.top, Self.paneMargin)
+            ConfigurationFileControls(coordinator: coordinator)
                 .padding(.horizontal, Self.paneMargin)
                 .padding(.top, Self.paneMargin)
             generalControls

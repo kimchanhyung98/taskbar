@@ -460,6 +460,11 @@
 		8EAF1AB5AADF2200D483F335 /* PostHogTelemetryTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50100842AD69E5F78B64E03C /* PostHogTelemetryTransport.swift */; };
 		61D83DE59BFE384A768B5B66 /* TelemetryRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CF95B19AA7DCBBEE99E184A /* TelemetryRecorderTests.swift */; };
 		379BCDFDE216E1A661F0C949 /* PostHogTelemetryTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 791FB99E953C78540616D7A2 /* PostHogTelemetryTransportTests.swift */; };
+		1DFBA5C42F85F04F5814ED94 /* StartupConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFDAAE99F0A97696C2FD42A1 /* StartupConfiguration.swift */; };
+		71B07B1C1BB02E744D40AADD /* StartupConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFDAAE99F0A97696C2FD42A1 /* StartupConfiguration.swift */; };
+		ED287B0AB458472BA9E7F8ED /* ConfigurationCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0FF25BC9766DC3BD6721E9 /* ConfigurationCommand.swift */; };
+		5963C7CEB701A7E51F8C92A4 /* StartupConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEFEAFA1C287B7C89C47EC1E /* StartupConfigurationTests.swift */; };
+		824134C3362BD545DF0B7197 /* ConfigurationFileControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BAEECCC276B2D4061A84A44 /* ConfigurationFileControls.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -767,6 +772,10 @@
 		50100842AD69E5F78B64E03C /* PostHogTelemetryTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostHogTelemetryTransport.swift; sourceTree = "<group>"; };
 		9CF95B19AA7DCBBEE99E184A /* TelemetryRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryRecorderTests.swift; sourceTree = "<group>"; };
 		791FB99E953C78540616D7A2 /* PostHogTelemetryTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostHogTelemetryTransportTests.swift; sourceTree = "<group>"; };
+		FFDAAE99F0A97696C2FD42A1 /* StartupConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupConfiguration.swift; sourceTree = "<group>"; };
+		BF0FF25BC9766DC3BD6721E9 /* ConfigurationCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationCommand.swift; sourceTree = "<group>"; };
+		AEFEAFA1C287B7C89C47EC1E /* StartupConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StartupConfigurationTests.swift"; sourceTree = "<group>"; };
+		6BAEECCC276B2D4061A84A44 /* ConfigurationFileControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationFileControls.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -822,6 +831,7 @@
 		A00000000000000000000024 /* Entry */ = {
 			isa = PBXGroup;
 			children = (
+				BF0FF25BC9766DC3BD6721E9 /* ConfigurationCommand.swift */,
 				E9000000000000000000002A /* PanelCoordinator+StartMenu.swift */,
 				E9000000000000000000002B /* PanelCoordinator+Visibility.swift */,
 				E9000000000000000000002C /* PanelCoordinator+Layout.swift */,
@@ -845,6 +855,7 @@
 		A00000000000000000000025 /* Composition */ = {
 			isa = PBXGroup;
 			children = (
+				FFDAAE99F0A97696C2FD42A1 /* StartupConfiguration.swift */,
 				50100842AD69E5F78B64E03C /* PostHogTelemetryTransport.swift */,
 				C63273249A1960D504173F72 /* TelemetryRecorder.swift */,
 				E90000000000000000000002 /* TaskbarDebugSnapshot.swift */,
@@ -898,6 +909,7 @@
 		A00000000000000000000026 /* Scenes */ = {
 			isa = PBXGroup;
 			children = (
+				6BAEECCC276B2D4061A84A44 /* ConfigurationFileControls.swift */,
 				A0000000000000000000006A /* StartMenuView.swift */,
 				08812F2B64914BB09CBEEB51 /* StartMenuSearchField.swift */,
 				A00000000000000000001C20 /* IconBitmapRenderer.swift */,
@@ -1225,6 +1237,7 @@
 		A00000000000000000000057 /* Unit */ = {
 			isa = PBXGroup;
 			children = (
+				AEFEAFA1C287B7C89C47EC1E /* StartupConfigurationTests.swift */,
 				791FB99E953C78540616D7A2 /* PostHogTelemetryTransportTests.swift */,
 				9CF95B19AA7DCBBEE99E184A /* TelemetryRecorderTests.swift */,
 				D7C1A0000000000000000005 /* StartMenuInteractionTests.swift */,
@@ -1456,6 +1469,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ED287B0AB458472BA9E7F8ED /* ConfigurationCommand.swift in Sources */,
+				824134C3362BD545DF0B7197 /* ConfigurationFileControls.swift in Sources */,
+				1DFBA5C42F85F04F5814ED94 /* StartupConfiguration.swift in Sources */,
 				8026DA43F5405F63243BD88A /* PostHogTelemetryTransport.swift in Sources */,
 				62C003F3FE72D832D86858C2 /* TelemetryRecorder.swift in Sources */,
 				1A3E6BD655ECB999D87D9265 /* TelemetryEvent.swift in Sources */,
@@ -1689,6 +1705,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				71B07B1C1BB02E744D40AADD /* StartupConfiguration.swift in Sources */,
+				5963C7CEB701A7E51F8C92A4 /* StartupConfigurationTests.swift in Sources */,
 				379BCDFDE216E1A661F0C949 /* PostHogTelemetryTransportTests.swift in Sources */,
 				61D83DE59BFE384A768B5B66 /* TelemetryRecorderTests.swift in Sources */,
 				8EAF1AB5AADF2200D483F335 /* PostHogTelemetryTransport.swift in Sources */,

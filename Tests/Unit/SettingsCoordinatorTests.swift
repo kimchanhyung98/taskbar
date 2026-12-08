@@ -1334,6 +1334,123 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.dockMinimizePreferences, native.minimizePreferences)
     }
 
+    func testConfigurationImportRollsBackShortcutRegistrationBeforeAnySettingWrite() throws {
+        let source = makeStore()
+        source.applyThemeDefaults(.windows10)
+        source.setStartMenuShortcut(
+            StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(controlKey | cmdKey), glyphs: "⌃⌘K")
+        )
+        let config = TaskbarConfiguration(store: source, startPins: [], taskbarPins: [])
+        let store = makeStore()
+        store.applyThemeDefaults(.recommended)
+        store.setTaskbarTransparency(77)
+        let before = TaskbarThemePreferences(store: store)
+        var edgeCalls: [GlobalHotKeyShortcut] = []
+        var startCalls: [GlobalHotKeyShortcut?] = []
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { key in
+                edgeCalls.append(key)
+                return .registered
+            },
+            startMenuHotKeys: { key in
+                startCalls.append(key)
+                return key == nil ? .registered : .registrationFailed(-9878)
+            }
+        )
+        XCTAssertThrowsError(try coordinator.importConfiguration(config))
+        XCTAssertEqual(TaskbarThemePreferences(store: store), before)
+        XCTAssertNil(store.startMenuShortcut)
+        XCTAssertEqual(edgeCalls.count, 2)
+        XCTAssertEqual(startCalls.count, 3)
+        XCTAssertNil(startCalls.last!)
+    }
+
+    func testConfigurationImportNormalizesPNGBeforeWriting() throws {
+        let source = makeStore()
+        source.applyThemeDefaults(.windows10)
+        let image = try XCTUnwrap(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: 512,
+                pixelsHigh: 1024,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        )
+        source.setStartIcon("png", png: try XCTUnwrap(image.representation(using: .png, properties: [:])))
+        let config = TaskbarConfiguration(store: source, startPins: [], taskbarPins: [])
+        let store = makeStore()
+        let coordinator = makeCoordinator(store: store)
+        try coordinator.importConfiguration(config)
+        let imported = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(store.startIconPNG)))
+        XCTAssertEqual(imported.pixelsWide, 128)
+        XCTAssertEqual(imported.pixelsHigh, 256)
+        XCTAssertEqual(store.startIcon, "png")
+
+        // 잘못된 PNG는 테마·아이콘을 포함한 설정 전체를 유지.
+        source.applyThemeDefaults(.windows11)
+        source.setStartIcon("png", png: Data("invalid png".utf8))
+        let before = coordinator.configuration()
+        XCTAssertThrowsError(
+            try coordinator.importConfiguration(
+                TaskbarConfiguration(store: source, startPins: [], taskbarPins: [])
+            )
+        )
+        XCTAssertEqual(coordinator.configuration(), before)
+    }
+
+    func testConfigurationImportCanSwapShortcutsAndPausedImportDoesNotRegister() throws {
+        let source = makeStore()
+        source.applyThemeDefaults(.windows10)
+        let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(controlKey | cmdKey), glyphs: "⌃⌘K")
+        let standard = GlobalHotKeyShortcut.edgeAutoHideMode
+        source.setEdgeToggleShortcut(custom)
+        source.setStartMenuShortcut(
+            StoredHotKeyShortcut(
+                keyCode: standard.keyCode,
+                carbonModifiers: standard.carbonModifiers,
+                glyphs: standard.displayGlyphs
+            )
+        )
+        let config = TaskbarConfiguration(store: source, startPins: ["com.apple.Music"], taskbarPins: [])
+        let store = makeStore()
+        store.setStartMenuShortcut(custom)
+        var registeredEdge = standard
+        var registeredStart: GlobalHotKeyShortcut? = GlobalHotKeyShortcut(startMenu: custom)
+        var calls = 0
+        let coordinator = makeCoordinator(
+            store: store,
+            hotKeys: { key in
+                calls += 1
+                guard key.keyCode != registeredStart?.keyCode else { return .registrationFailed(-9878) }
+                registeredEdge = key
+                return .registered
+            },
+            startMenuHotKeys: { key in
+                calls += 1
+                guard key?.keyCode != registeredEdge.keyCode else { return .registrationFailed(-9878) }
+                registeredStart = key
+                return .registered
+            }
+        )
+        try coordinator.importConfiguration(config)
+        XCTAssertEqual(store.edgeToggleShortcut, custom)
+        XCTAssertEqual(store.startMenuShortcut?.keyCode, standard.keyCode)
+        XCTAssertEqual(coordinator.configuration().pinnedStartApps, ["com.apple.Music"])
+        XCTAssertEqual(TaskbarThemePreferences(store: store), config.preferences)
+        store.setEnabled(false)
+        let previousCalls = calls
+        try coordinator.importConfiguration(config)
+        XCTAssertEqual(calls, previousCalls)
+        XCTAssertFalse(store.isEnabled)
+    }
+
     private func makeCoordinator(
         store: AppSettingsStore? = nil,
         drawer: DrawerStore? = nil,
