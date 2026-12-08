@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 외부 연동과 업데이트
-description: 업데이트 피드의 시작 조건과 업데이트 상태 관리 계약.
+description: 업데이트 피드의 시작 조건과 동의한 진단 요약의 전송 계약.
 tags: [integrations, updates]
 sources:
   - id: project-rules
@@ -16,6 +16,9 @@ sources:
   - id: settings-flow
     resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift 및 App/Scenes/SettingsWindowView.swift
     title: 업데이트 사용자 흐름
+  - id: telemetry
+    resource: taskbar 저장소의 App/Composition/PostHogTelemetryTransport.swift, TelemetryRecorder.swift 및 Core/Support/TelemetryEvent.swift
+    title: 동의한 요약의 전송 경계
   - id: integration-tests
     resource: taskbar 저장소의 Tests/Unit/ScheduledUpdatePresentationTests.swift 및 SettingsCoordinatorTests.swift
     title: 요청·응답·상태 전이의 단위 테스트
@@ -24,7 +27,8 @@ sources:
 # 외부 연동과 업데이트
 
 upstream 라이선스·이메일 구독·피드백 전송 기능을 제거한 상태. 업데이트는 배포 번들의 유효한 피드·공개키가 있을 때만 시작.[^updater][^settings-flow]
-taskbar의 릴리스 방식은 미정이며 외부 서버로 데이터를 보내는 기능 추가는 금지.[^project-rules]
+공개 릴리스는 별도 결정 사항.
+진단 요약은 사용자가 명시적으로 공유에 동의했을 때만 PostHog로 전송.[^telemetry]
 아래 내용은 현재 코드의 계약이며 공개 업데이트 서버의 운영 상태를 보장하지 않음.
 제품 결정 범위는 [제품 개요](/docs/product/overview.md) 참조.
 
@@ -35,6 +39,22 @@ taskbar의 릴리스 방식은 미정이며 외부 서버로 데이터를 보내
 | `SparkleUpdateService` | 배포 번들의 유효한 HTTPS 피드·32바이트 공개키가 있을 때만 시작 | About, 메뉴 막대의 대기 업데이트 |
 
 `SettingsCoordinator`는 각 서비스를 주입받아 메뉴와 설정 창에 결과 제공.[^settings-flow]
+
+## 진단 전송
+
+Release는 포함된 프로젝트 쓰기 전용 토큰과 `https://us.i.posthog.com/i/v1/analytics/events` 사용.
+Debug 또는 버전에 `dev`가 포함된 개발 빌드는 `TASKBAR_POSTHOG_TEST_TOKEN`이 없으면 전송 미구성 상태.
+`TASKBAR_POSTHOG_HOST`로 지정하는 주소도 HTTPS 루트만 허용.
+개인 API 키·사용자 정보·쿼리·fragment·추가 경로는 구성에서 거부.[^telemetry]
+
+사용자 동의 이후에만 전용 세션 생성.
+쿠키·자격증명 저장소·캐시를 비활성화하고 리다이렉트를 거부.
+요청 제한 시간은 10초.
+200 응답도 이벤트별 성공·재시도·거부를 구분하며, 404·408·429·5xx와 네트워크 오류는 제한된 재시도 대상으로 처리.
+공유를 끄면 진행 요청을 취소하고 이전 세대의 응답을 무시.[^telemetry]
+
+전송 항목·횟수·보존 제한은 [진단과 로그](/docs/system/diagnostics.md) 참조.
+단위 테스트는 격리된 URLProtocol 대역으로 검증하며 실제 서버 수집 상태를 입증하지 않음.[^telemetry-tests]
 
 ## 업데이트 시작과 선택
 
@@ -107,3 +127,5 @@ Release는 `SUFeedURL`의 HTTPS 주소와 `SUPublicEDKey`의 Base64 32바이트 
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^settings-flow]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [SettingsWindowView](/App/Scenes/SettingsWindowView.swift).
 [^integration-tests]: [ScheduledUpdatePresentationTests](/Tests/Unit/ScheduledUpdatePresentationTests.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^telemetry]: [PostHogTelemetryTransport](/App/Composition/PostHogTelemetryTransport.swift), [TelemetryRecorder](/App/Composition/TelemetryRecorder.swift), [TelemetryEvent](/Core/Support/TelemetryEvent.swift).
+[^telemetry-tests]: [PostHogTelemetryTransportTests](/Tests/Unit/PostHogTelemetryTransportTests.swift), [TelemetryRecorderTests](/Tests/Unit/TelemetryRecorderTests.swift).

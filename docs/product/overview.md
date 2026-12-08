@@ -130,7 +130,8 @@ Sparkle의 초기 자동 확인·자동 다운로드 값은 모두 켜짐이며 
 - 앱 실행이 가능해진 뒤에도 `/Applications/Taskbar.app` 종료 후 실행 필요.[^project-policy]
 - 서명 없이 빌드한 산출물은 컴파일 확인용이며 직접 실행 금지.[^project-policy]
 - 태그 생성과 릴리스 전에 버전 번호 제안 및 오너의 명시적 승인 필요.[^project-policy]
-- 외부 서버로 데이터를 보내는 신규 기능 추가 금지.[^project-policy]
+- 진단 요약 공유는 명시적 동의가 있는 동안 허용된 요약만 전송. 항목·철회·보존 범위는 [진단과 로그](/docs/system/diagnostics.md) 참조.
+- 그 밖의 외부 데이터 전송 기능 추가는 별도 결정 필요.[^project-policy]
 
 현재 존재하는 외부 통신 경로는 [외부 연동](/docs/system/integrations.md)에 별도 명시.
 해당 코드의 존재는 taskbar의 배포 방식이나 서비스 운영이 확정되었다는 뜻이 아님.

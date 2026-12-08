@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: 진단과 로그
-description: 진단 보고서 수집·복사·첨부, 최근 문제 목록과 로컬 로그의 범위 및 개인정보 경계.
+description: 로컬 진단 보고서·문제 로그와 동의한 진단 요약의 공유 범위.
 tags: [diagnostics, logging, privacy]
 sources:
   - id: diagnostic-ui
@@ -19,6 +19,9 @@ sources:
   - id: inventory-log
     resource: taskbar 저장소의 Platform/AppTracking/WindowInventoryAnomalyLog.swift
     title: 상세 창 추적 로그
+  - id: diagnostic-sharing
+    resource: taskbar 저장소의 Core/Support/TelemetryEvent.swift, App/Composition/TelemetryRecorder.swift, PostHogTelemetryTransport.swift 및 App/Entry/AppDelegate.swift
+    title: 동의·사건 분류·일별 집계와 전송 범위
   - id: diagnostic-tests
     resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift
     title: 진단 수명·크기 제한·문제 로그 테스트
@@ -29,7 +32,26 @@ sources:
 Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 복사하는 기능.
 최근 문제 목록은 실행 중 기록한 문제를 별도로 조회.[^diagnostic-ui][^diagnostic-collector][^issue-log]
 보고서 생성·복사 자체는 서버 전송을 실행하지 않음.
-진단 보고서를 서버로 전송하는 기능은 없음.
+진단 요약 공유는 별도 선택이며 기본값은 끄기.
+보고서 원문은 전송하지 않음.[^diagnostic-sharing]
+
+## 진단 요약 공유
+
+공유를 켜면 그때부터 중요한 문제를 로컬에 기록하고 정해진 요약만 PostHog로 보낸다. 최초 동의 전에는 자동 문제 로그 파일·원격 집계·진단 전송 세션을 만들지 않는다. 공유를 끄면 사건 구독을 해제하고 진행 중인 요청을 취소하며, 열린 집계와 전송 대기열을 비운다. 이미 저장한 로컬 문제 파일은 보존한다. 다시 켜면 새 동의 기간의 집계를 시작하며 과거 파일을 읽어 전송하지 않는다.[^diagnostic-sharing][^issue-log]
+
+| PostHog 이벤트 | 발생 조건과 해석 |
+|---|---|
+| `taskbar_daily_active` | 동의한 설치에서 앱이 실행 중인 날에 현지 날짜 기준으로 하루 한 번 설정 7개를 요약한다. 하루 계속 켜 둔 앱도 포함하므로 실행 횟수·실제 사용 시간·사용자 수를 나타내지 않는다. |
+| `taskbar_diagnostic` | 허용된 문제·복구 사건이 발생하면 종류별 하루 첫 건을 전송 대기열에 넣는다. 모든 종류를 합쳐 하루 최대 10건이다. |
+| `taskbar_diagnostic_daily` | 날짜나 앱 버전·배포 채널·macOS 주 버전이 바뀌면 이전 구간의 종류별 발생 횟수를 보낸다. 즉시 보고한 건도 포함한다. 전체 발생 횟수는 이 이벤트의 `count`만 합산한다. |
+
+하루 단위 제한은 동의가 유지되는 기간에 적용한다. 공유를 껐다가 다시 켜면 같은 날이라도 새 집계를 시작한다.[^diagnostic-sharing]
+
+원격 진단은 사건 종류, 결과(실패·중단·복구), 횟수를 담는다. 허용하는 사건은 13종이다. 중복 작업 자동 정리·앱 창 읽기 실패·전체 화면 표시 반복, 창 높이 조정의 적용 실패·되돌림, 손쉬운 사용 권한 상실·복구·재실행 실패, 시스템 Dock 설정 적용·세션 시작·복원 실패, 단축키 등록 실패, 로그인 항목 변경 실패를 구분한다.[^diagnostic-sharing]
+
+설정 요약에는 작업표시줄 자동 숨김, 최대화 창 겹침 방지, 일반 창 겹침 방지, 같은 앱 창 나란히 정렬, 데스크톱 범위, 화면 배치 모드, 작업표시줄 테마가 들어간다. 테마에는 기존 전송 필드 `start_menu_style`을 사용한다. 공통 항목은 임의로 생성한 설치 ID, 이벤트 UUID·발생 시각과 날짜, 앱 버전·배포 채널·macOS 주 버전 및 스키마 버전이다. 창 제목·앱 이름이나 번들 ID·PID·경로·검색어·화면 UUID·단축키 조합·보고서 원문은 보내지 않는다. 연결 과정에서 서버는 접속 IP를 볼 수 있다. 요청에는 IP 위치 추정과 사용자 프로필 처리를 끄는 값을 넣는다.[^diagnostic-sharing]
+
+오프라인에서도 한 집계 구간의 종류별 횟수는 최대 100만 회, 전송 대기열은 최대 64건·7일이다. 이벤트마다 최초 전송을 포함해 최대 세 번 시도한다. 재시도는 최소 60초, 다음은 300초를 기다린다. 서버의 `Retry-After`가 더 길면 그 시간을 따른다. 재시도에는 같은 이벤트 UUID·요청 ID·발생 시각·배치 생성 시각을 사용한다.[^diagnostic-sharing]
 
 ## 사용자 흐름
 
@@ -226,7 +248,9 @@ hasDestroyEvidence는 leftCGList로 일찍 해제한 기록에서만 포함.[^is
 
 ## 로그 저장
 
-문제 로그는 기본 활성화이며 `~/Library/Logs/<현재 번들 ID>/issues.jsonl`에 저장.
+문제 로그는 진단 공유에 동의한 동안 `~/Library/Logs/<현재 번들 ID>/issues.jsonl`에 저장.
+공유를 끄면 미저장 집계는 폐기하고 기존 파일은 보존.
+동의 전에는 파일을 만들지 않으며 재동의해도 과거 파일을 원격 전송하지 않음.[^diagnostic-sharing]
 같은 kind·bundleID·scope를 첫 이벤트부터 10분 동안 집계.
 창 조정 scope는 중단 이유와 화면 폭×높이·scale·builtIn 조합, 다른 분류는 빈 scope.
 추가 이벤트마다 count 증가, ts는 두 시각 중 최신값, detail은 마지막 이벤트로 교체.
@@ -240,7 +264,7 @@ hasDestroyEvidence는 leftCGList로 일찍 해제한 기록에서만 포함.[^is
 문제 세부 정보는 열거형·숫자·불리언 필드로 제한하며 창 제목·파일 경로 원문을 저장하지 않음.[^issue-log]
 쓰기 오류 발생 시 오류 로그를 남기고 해당 인스턴스의 문제 로그 기록·조회 중단.
 읽을 수 없는 파일은 빈 목록, 해석할 수 없는 줄은 제외.
-시작 시 만료·손상된 줄 정리와 크기 제한 적용.
+동의에 따라 기록기를 활성화할 때 만료·손상된 줄 정리와 크기 제한 적용.
 기록 파일 열기에는 O_NOFOLLOW 사용하며 부분 write와 EINTR 재시도 처리.
 `DOCK_ISSUE_LOG=0`이면 비활성화, XCTestCase가 로드된 shared 인스턴스도 비활성화.[^issue-log]
 
@@ -264,7 +288,9 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 | `DiagnosticsSession`·`DiagnosticsTests` | 세대 변경·중복·닫힌 세션의 늦은 결과 폐기 |
 | `DiagnosticSnapshotReport`·`DiagnosticsTests` | 읽기 실패와 없음 구분, 다국어 텍스트의 60KiB 제한 |
 | `DiagnosticReportTests` | 필드별 표시, 누락값과 비교 불가 상태 표현 |
-| `IssueLogTests` | 집계·보관 기간·크기 정리·파일 권한·제목 원문 제외 |
+| `IssueLogTests` | 집계·보관 기간·크기 정리·파일 권한·제목 원문 제외·동의 철회 |
+| `TelemetryRecorderTests` | 기본 꺼짐·일별 집계·64건/7일/3회 제한·이전 동의 콜백 폐기 |
+| `PostHogTelemetryTransportTests` | 요청 필드·응답별 재시도·전용 세션·철회·리다이렉트 거부 |
 
 단위 테스트는 보고서·세션·파일 저장 계약을 확인.[^diagnostic-tests]
 실제 다른 앱이 AX 정보를 제공하는지와 수집 시점의 표시 상태는 [개발 검증](/docs/development/verification.md)의 실행 확인 범위.
@@ -274,4 +300,5 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 [^diagnostic-report]: [DiagnosticReport](/App/Composition/DiagnosticReport.swift).
 [^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).
 [^inventory-log]: [WindowInventoryAnomalyLog](/Platform/AppTracking/WindowInventoryAnomalyLog.swift).
+[^diagnostic-sharing]: [이벤트와 허용 필드](/Core/Support/TelemetryEvent.swift), [동의와 집계](/App/Composition/TelemetryRecorder.swift), [전송](/App/Composition/PostHogTelemetryTransport.swift), [앱 수명과 설정 연결](/App/Entry/AppDelegate.swift).
 [^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift).
