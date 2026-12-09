@@ -171,9 +171,11 @@ Finder 종료의 영구 슬롯 유지 경로와 `AppTracker.stop()`은 공유 AX
 ## 토글의 전면 창 확인
 
 `PlatformActionExecutor.isWindowFrontmost`는 대상 CG ID가 있어야 수행.
-앱의 AX 포커스 창과 그 CG ID를 읽고 대상 번호와 비교. 앱·창 요소의 messaging timeout은 각각 0.1초이며 읽기 시도는 각 1회.
+앱의 AX 포커스 창과 그 CG ID를 읽고 대상 번호와 비교.
+앱·창 요소의 messaging timeout은 각각 0.1초이며 읽기 시도는 각 1회.
 현재 화면의 CG 목록에서 PID·CG ID가 일치하는 대상과 유효한 프레임·양의 alpha를 요구.
-대상 앞에 겹치는 창이 있거나 필요한 속성을 읽지 못하면 확인 실패. Taskbar 자신의 창, 음수 layer, alpha 0인 창은 가림에서 제외.
+대상 앞에 겹치는 창이 있거나 필요한 속성을 읽지 못하면 확인 실패.
+Taskbar 자신의 창, 음수 layer, alpha 0인 창은 가림에서 제외.
 앱 전면 여부와 조회 후 창의 동일성은 상위 `IntentPipeline`이 확인.[^executor]
 
 ## 활성화·최소화 해제
@@ -270,7 +272,8 @@ Command-N의 앱별 의미에 따라 새 문서가 열리거나 아무 변화가
 새 탭은 Command-T, 비공개 창은 Safari·Chrome의 Shift-Command-N 또는 Firefox의 Shift-Command-P로 메뉴 항목 식별.
 키 이벤트 전송 대신 AX 메뉴 요소에 `kAXPressAction` 요청.[^browser]
 
-명령 진입 시 손쉬운 사용 권한 확인. 권한이 없으면 실행하지 않음.
+명령 진입 시 손쉬운 사용 권한 확인.
+권한이 없으면 실행하지 않음.
 사용자 앱별·전역 단축키 설정에 같은 키·Command·Shift 조합이 있으면 잘못된 항목 실행을 피하기 위해 중단.
 카드의 PID가 주어지면 해당 프로세스만 선택하며, 번들 ID 불일치·종료 상태면 중단.
 PID가 없는 실행 아이콘은 동일 번들의 활성 프로세스, 그 밖의 실행 프로세스 순서로 선택.
@@ -311,7 +314,8 @@ macOS 주 버전 27 이상이며 재열기 경로가 켜져 있으면 `aevt/rapp
 그 밖의 실패 또는 재열기 미사용 시 Finder의 `NewWindowTarget`·`NewWindowTargetPath`로 폴더 선택.
 `PfHm`은 홈, `PfDe`는 Desktop, `PfDo`는 Documents, `PfLo`는 저장 경로, `PfVo`는 저장 경로 또는 `/` 사용.
 알 수 없는 선택과 잘못된 경로는 홈 사용.
-저장 경로는 일반 절대 경로 또는 `file://` 경로이며 `file://localhost/` 접두사도 허용. 일반 경로의 퍼센트 문자는 보존하고 `file://` 경로만 한 번 디코딩.
+저장 경로는 일반 절대 경로 또는 `file://` 경로이며 `file://localhost/` 접두사도 허용.
+일반 경로의 퍼센트 문자는 보존하고 `file://` 경로만 한 번 디코딩.
 파일 URL의 퍼센트 디코딩 실패, 절대 경로가 아닌 값, 널 문자가 있는 경로는 거부.
 대상 폴더 검사는 0.5초 대기이며 검사 불가·폴더 아님은 홈 사용.
 폴더 검사는 한 번에 하나만 실행하며 timeout 뒤 이전 검사가 끝나기 전 새 검사는 즉시 불확정 반환.

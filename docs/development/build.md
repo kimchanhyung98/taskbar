@@ -89,7 +89,8 @@ AppKit·SwiftUI·Combine·ApplicationServices·CoreGraphics 등은 OS SDK 모듈
 npm 패키지는 앱 런타임에 포함하지 않음.[^commands]
 새 의존성 추가에는 명확한 필요 근거가 필요한 프로젝트 규칙 적용.[^policy]
 
-진단 전송은 사용자 동의 뒤 Foundation으로 PostHog Capture v1 호출. Debug·개발 버전의 테스트 토큰 조건과 전송 필드는 [외부 연동](/docs/system/integrations.md#진단-전송) 참조.
+진단 전송은 사용자 동의 뒤 Foundation으로 PostHog Capture v1 호출.
+Debug·개발 버전의 테스트 토큰 조건과 전송 필드는 [외부 연동](/docs/system/integrations.md#진단-전송) 참조.
 
 ## 앱 번들
 
@@ -156,7 +157,8 @@ en ko ja
 3. 영어·한국어·일본어의 번역값과 정확한 지원 언어 집합 검사.
 4. 원문·번역의 형식 지정자와 순서 비교.
 5. Info.plist 현지화 키·언어 검사.
-6. 한국어·일본어에 영어 원문이 남았는지 검사. 앱 이름·OS 이름·`OK` 등 공통 표기 제외.
+6. 한국어·일본어에 영어 원문이 남았는지 검사.
+   앱 이름·OS 이름·`OK` 등 공통 표기 제외.
 
 SwiftUI의 `alert` 제목도 사용자 문자열 키 수집에 포함.
 
@@ -183,7 +185,8 @@ Debug 설정 창에서 여는 개발 콘솔(`App/Scenes/ContentView.swift`)의 U
 기본 검사 로그는 `build/xcodebuild-test.log`.[^commands]
 명령별 세부 조건은 [개발과 검증](/docs/development/verification.md) 참조.
 
-Debug와 Release는 별도 번들 ID 사용. 앱 실행·설치는 컴파일 검사와 구분하며, 실행 중인 설치본과 사용자의 설정·권한을 보호해야 함.[^policy]
+Debug와 Release는 별도 번들 ID 사용.
+앱 실행·설치는 컴파일 검사와 구분하며, 실행 중인 설치본과 사용자의 설정·권한을 보호해야 함.[^policy]
 
 ## 패키징 스크립트의 계약
 
@@ -199,11 +202,14 @@ Debug와 Release는 별도 번들 ID 사용. 앱 실행·설치는 컴파일 검
 
 패키징 단계:
 
-1. `TASKBAR_RELEASE_VERSION`과 `TASKBAR_RELEASE_BUILD`를 함께 지정하면 해당 버전·양의 빌드 번호 사용. 생략하면 프로젝트 설정 사용. 베타 접미사는 파일명·피드에 사용하고 앱 번들은 숫자 버전만 사용.
+1. `TASKBAR_RELEASE_VERSION`과 `TASKBAR_RELEASE_BUILD`를 함께 지정하면 해당 버전·양의 빌드 번호 사용.
+   생략하면 프로젝트 설정 사용.
+   베타 접미사는 파일명·피드에 사용하고 앱 번들은 숫자 버전만 사용.
 2. 현지화·디버그 스위치·단위 테스트·가용성 검사.
 3. `ARCHS="x86_64 arm64"`, `ONLY_ACTIVE_ARCH=NO`, `CLANG_COVERAGE_MAPPING=NO`로 Release 빌드.
 4. 임시 사본에서 심볼 제거 후 Sparkle Updater·Autoupdate → framework → 앱 순서로 서명.
-5. 앱과 framework의 Team ID 일치와 Apple Events entitlement 확인. 인증서 서명에는 hardened runtime 필수.
+5. 앱과 framework의 Team ID 일치와 Apple Events entitlement 확인.
+   인증서 서명에는 hardened runtime 필수.
 6. 두 아키텍처·coverage 계측 부재·심볼·버전·번들 식별자·dSYM UUID 확인.
    앱 리소스의 `LICENSE`·`TRADEMARK.md`는 저장소 원본과, `Sparkle-LICENSE.txt`는 빌드에 사용한 Sparkle 라이선스와 비교.
 7. `--notarize`일 때 앱 공증·staple 후 ZIP 검증, DMG 공증·staple·Gatekeeper 검사.
