@@ -62,6 +62,7 @@ final class AppRuntime: ObservableObject {
     private var snapshotSubscription: AnyCancellable?
     private var desktopFilterSubscription: AnyCancellable?
     private var suspendedDesktopMoves = SuspendedWindowDesktopMoves()
+    private let displayMoves = WindowDisplayMoveQueue()
     private let desktopSpaceQueue = DispatchQueue(label: "\(TaskbarIdentity.bundleID).desktop-spaces")
     private var feedbackTimer: Timer?
     private var startedAt: Date?
@@ -122,6 +123,7 @@ final class AppRuntime: ObservableObject {
     /// 추적·구독·보류 동작·앱 실행 세션을 해제해 정지 뒤 예약 실행 방지.
     func stop() {
         intentPipeline.cancelPendingPlan()
+        displayMoves.cancelAll()
         tracker.stop()
         snapshotSubscription?.cancel()
         snapshotSubscription = nil
@@ -344,8 +346,7 @@ final class AppRuntime: ObservableObject {
         guard let cgWindowID = representative.cgWindowID, cgWindowID != 0 else { return }
         let table = displayTableProvider()
         guard let target = table.displays.first(where: { $0.uuid == uuid }) else { return }
-        let source = table.displays.first { $0.uuid == item.displayUUID }
-        let pid = pid_t(item.pid)
+        let pid = pid_t(representative.pid)
         let previous = representative.displayUUID ?? item.displayUUID
         let noted = tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid)
         if Self.displayTraceEnabled {
@@ -362,53 +363,48 @@ final class AppRuntime: ObservableObject {
             suspendedDesktopMoves.record(groupID: item.id, displayUUID: uuid, spaceID: spaces[uuid])
         }
         let trace = Self.displayTraceEnabled ? displayTraceLogger : nil
-        Self.actionQueue.async { [weak self] in
+        displayMoves.submit(windowID: cgWindowID) { () -> WindowDisplayMove.Result in
             let reader = AXWindowReader()
             // AX에서 사라진 창은 다시 나타날 때까지 지정한 화면에 표시.
             guard let handle = reader.captureHandle(forPID: pid, cgWindowID: cgWindowID, messagingTimeout: 0.1),
                 let current = reader.frame(of: handle.element, messagingTimeout: 0.1)
             else {
                 trace?.info("moveWindow no AX handle pid=\(pid) cg=\(cgWindowID) → pin untilVisible")
-                Task { @MainActor [weak self] in
-                    self?.tracker.noteWindowMoved(
-                        pid: pid,
-                        cgWindowID: cgWindowID,
-                        displayUUID: uuid,
-                        hold: .untilVisible
-                    )
-                }
-                return
+                return .unavailable
             }
-            let frame = WindowDisplayMove.targetFrame(window: current, from: source, to: target)
-            // AppKit의 좌표 보정을 허용하도록 다시 읽은 프레임의 화면 귀속으로 성공 여부를 판정.
-            let result = reader.setFrame(
-                frame,
-                for: handle.element,
-                messagingTimeout: 0.1,
-                verificationTolerance: 8
-            )
-            let landedFrame: CGRect? = {
-                if case let .success(actual) = result { return actual }
-                return reader.frame(of: handle.element, messagingTimeout: 0.1)
-            }()
-            if let landedFrame, WindowDisplayMove.landedOnTarget(actual: landedFrame, target: uuid, table: table) {
-                trace?.info(
-                    "moveWindow landed pid=\(pid) cg=\(cgWindowID) frame=\(String(describing: landedFrame), privacy: .public)"
+            return WindowDisplayMove.perform(
+                window: current,
+                previousDisplayUUID: previous,
+                target: target,
+                table: table,
+                readFrame: { reader.frame(of: handle.element, messagingTimeout: 0.1) }
+            ) { frame in
+                let result = reader.setFrame(
+                    frame,
+                    for: handle.element,
+                    messagingTimeout: 0.1,
+                    verificationTolerance: 8
                 )
-                // AX 쓰기가 끝난 시점부터 이전 위치 관측값의 반영을 잠시 보류.
-                Task { @MainActor [weak self] in
-                    self?.tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid, hold: .brief)
-                }
-                return
+                if case let .success(actual) = result { return actual }
+                trace?.info(
+                    "moveWindow setFrame failed pid=\(pid) cg=\(cgWindowID) result=\(String(describing: result), privacy: .public)"
+                )
+                return nil
             }
-            trace?.info(
-                "moveWindow setFrame failed pid=\(pid) cg=\(cgWindowID) result=\(String(describing: result), privacy: .public) landed=\(String(describing: landedFrame), privacy: .public)"
-            )
-            _ = reader.setFrame(current, for: handle.element, messagingTimeout: 0.1, verificationTolerance: 8)
-            // 표시 중인 창은 이동 실패 시 원래 화면으로 복원. 화면에 없는 창은 대상 화면을 기억.
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let verdict = self.tracker.resolveFailedWindowMove(
+        } apply: { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .cancelled:
+                return
+            case .unavailable:
+                tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid, hold: .untilVisible)
+            case .landed(let frame):
+                trace?.info(
+                    "moveWindow landed pid=\(pid) cg=\(cgWindowID) frame=\(String(describing: frame), privacy: .public)"
+                )
+                tracker.noteWindowMoved(pid: pid, cgWindowID: cgWindowID, displayUUID: uuid, hold: .brief)
+            case .failed(let previous):
+                let verdict = tracker.resolveFailedWindowMove(
                     pid: pid,
                     cgWindowID: cgWindowID,
                     target: uuid,
