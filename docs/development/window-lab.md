@@ -197,9 +197,11 @@ MainActor에서 비어 있는 `DockState`와 새 식별·수명·배치·닫기 
 
 Chrome은 제목에서 중국어로 표시된 탭 그룹 소속 문구를 제거한다. 문구의 큰따옴표 안에는 그룹 이름이 한 글자 이상 있어야 한다.[^rules]
 그다음 ` - google chrome canary`, ` - google chrome beta`, ` - google chrome dev`, ` - google chrome` 순으로 첫 일치 접미어 제거.[^rules]
-WeChat은 ‘즐겨찾기’, ‘모멘트’, ‘사진과 동영상’에 해당하는 중국어·영어 제목을 거부한다.[^rules]
+WeChat은 앞뒤 공백 제거와 소문자화 후 제목이 `favorites`, `moments`, `images and videos` 또는 각 중국어 판정값과 일치하면 거부.
+중국어 원문은 [제목 목록](/Core/Identity/Rules/IdentityRuleEngine.swift) 참조.[^rules]
 거부 결과는 `ambiguous`, `filtered-<pid>`, `low`, `filtered-by-rule`이며 기억에 기록하지 않음.[^identity][^rules]
-Feishu는 제목이 비어 있거나 중국어 앱 이름과 같으면 앱 단위 ID를 사용한다. 접근성 관측에 창 프레임이 없어도 같은 규칙을 적용한다.[^rules]
+Feishu는 제목이 비어 있거나 중국어 앱 이름과 같으면 앱 단위 ID 사용.
+접근성 관측에서 창 프레임이 없으면 제목과 관계없이 앱 단위 ID 사용.[^rules]
 대체 결과는 `app-<bundleIdentifier>`, `medium`, `feishu-app-fallback`이며 정규화 제목은 기존 제목 또는 `feishu-app`.[^rules]
 
 ### CG ID가 있는 관측
