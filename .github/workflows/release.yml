@@ -83,6 +83,7 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile
 
       - name: Check format and release logic
+        if: steps.plan.outputs.reuse != 'true'
         run: make format-check lint
 
       - name: Import Developer ID certificate
