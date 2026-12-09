@@ -151,7 +151,7 @@ final class WindowTitleTooltipTests: XCTestCase {
         XCTAssertGreaterThan(
             extrapolated,
             native.tailHeight,
-            "直边外推必须落在实际尖端之下——差的那截才是圆头"
+            "꼬리 양쪽 직선을 연장한 교점은 둥글게 처리한 실제 끝보다 아래에 있어야 합니다."
         )
         XCTAssertEqual(native.cornerRadius, native.height / 2)
     }
@@ -182,19 +182,19 @@ final class WindowTitleTooltipTests: XCTestCase {
         let style = WindowTitleTooltipStyle.native
         let rect = CGRect(x: 0, y: 0, width: 85, height: style.height + style.tailHeight)
         let box = WindowTitleTooltipShape(style: style).path(in: rect).boundingRect
-        XCTAssertEqual(box.maxY, rect.maxY, accuracy: 0.5, "尖端要顶到形状底边")
-        XCTAssertEqual(box.width, rect.width, accuracy: 0.5, "主体要占满整宽")
+        XCTAssertEqual(box.maxY, rect.maxY, accuracy: 0.5, "꼬리 끝이 도형의 아래쪽 경계에 닿아야 합니다.")
+        XCTAssertEqual(box.width, rect.width, accuracy: 0.5, "말풍선 본체가 전체 너비를 채워야 합니다.")
 
         let tip = WindowTitleTooltipShape(style: style).path(in: rect)
         let nearTip = tip.boundingRect
         XCTAssertEqual(nearTip.midX, rect.midX, accuracy: 0.5)
         XCTAssertFalse(
             tip.contains(CGPoint(x: rect.minX + 2, y: rect.maxY - 1)),
-            "尖角两侧必须是空的，不能是一整条底边"
+            "꼬리 끝의 양옆은 도형 바깥이어야 합니다."
         )
         XCTAssertTrue(
             tip.contains(CGPoint(x: rect.midX, y: rect.maxY - 1)),
-            "中心那一竖必须还在形状里"
+            "꼬리 끝의 중앙은 도형 안에 있어야 합니다."
         )
     }
 
@@ -617,7 +617,7 @@ final class ScreenRectReaderTests: XCTestCase {
         view.enqueue(CGRect(x: 1, y: 2, width: 3, height: 4))
         view.cancelPendingDelivery()
         scheduler.runAll()
-        XCTAssertTrue(reported.isEmpty, "detach 之后排队的投递必须作废")
+        XCTAssertTrue(reported.isEmpty, "뷰를 분리하면 대기 중인 좌표 전달을 취소해야 합니다.")
     }
 
     func testWindowMovementTriggersAFreshReport() {
@@ -641,13 +641,13 @@ final class ScreenRectReaderTests: XCTestCase {
         window.setFrameOrigin(CGPoint(x: 400, y: 300))
         NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
         scheduler.runAll()
-        XCTAssertFalse(reported.isEmpty, "窗口移动后必须补一次上报")
+        XCTAssertFalse(reported.isEmpty, "창을 옮기면 변경된 화면 좌표를 전달해야 합니다.")
 
         view.removeFromSuperview()
         reported.removeAll()
         NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
         scheduler.runAll()
-        XCTAssertTrue(reported.isEmpty, "已 detach 的探针不该再上报")
+        XCTAssertTrue(reported.isEmpty, "분리한 뷰는 창을 옮겨도 좌표를 전달하지 않아야 합니다.")
     }
 
 }

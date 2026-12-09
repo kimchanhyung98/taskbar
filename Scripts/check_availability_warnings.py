@@ -27,20 +27,20 @@ def main() -> int:
     hits = []
     for log in logs:
         if not log.exists():
-            print(f'❌ 构建日志不存在：{log}')
+            print(f'❌ 빌드 로그를 찾을 수 없습니다: {log}')
             return 1
         for line in log.read_text(errors='replace').splitlines():
             if PATTERN.search(line) and OURS.search(line):
                 hits.append(line.strip())
 
     if hits:
-        print('❌ 构建日志里有「一致性 / API 只在更高版本 macOS 上可用」的警告。')
-        print('   这类警告不拦构建，但在最低支持的系统上是运行时崩溃，必须改掉：')
+        print('❌ 빌드 로그에서 더 높은 macOS 버전이 필요한 API 또는 프로토콜 준수 경고를 발견했습니다.')
+        print('   빌드가 성공해도 최소 지원 버전에서는 앱이 비정상 종료될 수 있습니다. 아래 경고를 수정하세요.')
         for line in dict.fromkeys(hits):
             print(f'   {line}')
         return 1
 
-    print(f'✅ 未发现跨版本一致性警告（扫了 {len(logs)} 份构建日志）')
+    print(f'✅ 빌드 로그 {len(logs)}개에서 macOS 버전 호환성 경고가 발견되지 않았습니다.')
     return 0
 
 

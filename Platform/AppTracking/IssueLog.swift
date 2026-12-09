@@ -483,7 +483,7 @@ final class IssueLog {
             timer?.cancel()
             timer = nil
             Logger(subsystem: TaskbarIdentity.bundleID, category: "issue-log")
-                .error("问题记录写入失败，已停用：\(String(describing: error), privacy: .public)")
+                .error("동작 기록을 저장하지 못해 기록을 중단했습니다: \(String(describing: error), privacy: .public)")
         }
     }
 }

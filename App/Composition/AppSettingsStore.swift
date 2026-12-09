@@ -968,14 +968,14 @@ private enum Keys {
     static let launchAtLogin = "io.github.kimchanhyung98.taskbar.launchAtLogin"
     static let isEnabled = "io.github.kimchanhyung98.taskbar.isEnabled"
     static let showMenuBarIcon = "io.github.kimchanhyung98.taskbar.showMenuBarIcon"
-    /// Continuous bar height in points (since the drag-to-resize release).
+    /// 드래그로 높이를 조절하는 버전부터 작업표시줄 높이를 포인트 단위의 연속값으로 저장.
     static let dockPanelHeight = "io.github.kimchanhyung98.taskbar.dockPanelHeight"
     static let windowLabelWidth = "io.github.kimchanhyung98.taskbar.windowLabelWidth.points"
-    /// Legacy four-tier raw string. **Read once for migration, never written or removed.**
+    /// 이전 버전의 4단계 크기 문자열. 높이 설정을 이전할 때 한 번만 읽고 수정하거나 삭제하지 않음.
     static let dockSize = "io.github.kimchanhyung98.taskbar.dockSize"
-    /// system / light / dark. Missing key = system.
-    /// The pre-glass `io.github.kimchanhyung98.taskbar.appearanceMode` is an orphan and stays one: never read,
-    /// written or removed — a choice made for that older look is not carried over.
+    /// system, light, dark 중 하나를 저장. 키가 없으면 system 사용.
+    /// 유리 효과 도입 전의 `io.github.kimchanhyung98.taskbar.appearanceMode` 키는 읽거나 수정하거나 삭제하지 않음.
+    /// 이전 디자인에서 선택한 모양은 새 설정으로 가져오지 않음.
     static let appearance = "io.github.kimchanhyung98.taskbar.appearance"
     static let windowLiftEnabled = "io.github.kimchanhyung98.taskbar.windowLiftEnabled"
     static let windowPreviewsEnabled = "io.github.kimchanhyung98.taskbar.windowPreviewsEnabled"
@@ -991,8 +991,8 @@ private enum Keys {
     static let badgeAttentionEnabled = "io.github.kimchanhyung98.taskbar.badgeAttentionEnabled"
     /// 고정 화면 사전: uuid / name. 포인터 따라가기로 바꿔도 마지막 고정 화면 유지.
     static let taskbarScreenPinned = "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"
-    /// A fresh install waiting to first see multiple displays. Missing key = existing user,
-    /// false = already consumed.
+    /// 새 설치에서 여러 화면을 처음 감지할 때까지 true로 유지.
+    /// 키가 없으면 기존 설치이며, false이면 초기 배치가 더 이상 대기 중이 아님.
     static let taskbarScreenPerDisplaySeedPending =
         "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"
     /// 저장 키가 바뀌면 기존 사용자에게 안내가 다시 표시되므로 유지.

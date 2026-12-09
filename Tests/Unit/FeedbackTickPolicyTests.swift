@@ -122,7 +122,7 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
             appID: AppID(rawValue: "com.example.app"),
             pid: 1234,
             bundleIdentifier: "com.example.app",
-            title: "窗口",
+            title: "창",
             bounds: nil,
             status: status,
             isOnDesktop: true,
@@ -158,7 +158,7 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         XCTAssertEqual(
             state.entriesByWindowID[windowID]?.phase,
             .success,
-            "failure 必须能被后续真实快照纠正——AX 动作可能已生效而即时回读没跟上"
+            "AX 동작 결과를 뒤늦게 확인하면 후속 스냅샷으로 실패 상태를 성공으로 바꾼다"
         )
     }
 
@@ -239,7 +239,7 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         XCTAssertEqual(
             state.entriesByWindowID[windowID]?.updatedAt,
             firstSuccessAt,
-            "同相位重复对账不能刷新 updatedAt，否则 1.5s retention 永远走不到"
+            "같은 상태를 다시 확인해도 1.5초 보존 기간의 시작 시각은 그대로 유지한다"
         )
     }
 
@@ -257,7 +257,7 @@ final class IntentFeedbackStateRetentionTests: XCTestCase {
         state.reconcile(snapshot: snapshot(status: .minimized), now: start.addingTimeInterval(2.2))
         XCTAssertTrue(
             state.entriesByWindowID.isEmpty,
-            "terminal 条目没被清掉的话，按需计时器就永远停不下来"
+            "갱신 타이머를 멈출 수 있도록 완료한 항목을 제거한다"
         )
     }
 }

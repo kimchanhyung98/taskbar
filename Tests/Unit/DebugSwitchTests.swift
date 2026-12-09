@@ -7,7 +7,7 @@ final class DebugSwitchTests: XCTestCase {
         XCTAssertEqual(s.kind, .killSwitch)
         XCTAssertTrue(s.isEnabled(in: [:]))
         XCTAssertTrue(s.isEnabled(in: [s.rawValue: "1"]))
-        XCTAssertTrue(s.isEnabled(in: [s.rawValue: "false"]), "只有字面 \"0\" 才关，与迁移前一致")
+        XCTAssertTrue(s.isEnabled(in: [s.rawValue: "false"]), "이전과 같이 문자열 \"0\"만 기능을 끈다")
         XCTAssertFalse(s.isEnabled(in: [s.rawValue: "0"]))
     }
 
@@ -15,7 +15,7 @@ final class DebugSwitchTests: XCTestCase {
         let s = DebugSwitch.hoverTrace
         XCTAssertEqual(s.kind, .trace)
         XCTAssertFalse(s.isEnabled(in: [:]))
-        XCTAssertFalse(s.isEnabled(in: [s.rawValue: "true"]), "只有字面 \"1\" 才开，与迁移前一致")
+        XCTAssertFalse(s.isEnabled(in: [s.rawValue: "true"]), "이전과 같이 문자열 \"1\"만 추적을 켠다")
         XCTAssertTrue(s.isEnabled(in: [s.rawValue: "1"]))
     }
 

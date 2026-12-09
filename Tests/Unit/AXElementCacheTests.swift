@@ -50,8 +50,8 @@ final class AXElementCacheTests: XCTestCase {
         cache.store(pid: 42, cgWindowID: 7, element: element)
 
         XCTAssertNotNil(cache.element(pid: 42, cgWindowID: 7))
-        XCTAssertNil(cache.element(pid: 42, cgWindowID: 8), "同 pid 不同窗口不能串")
-        XCTAssertNil(cache.element(pid: 43, cgWindowID: 7), "同窗口号不同 pid 不能串")
+        XCTAssertNil(cache.element(pid: 42, cgWindowID: 8), "같은 PID라도 창 ID가 다르면 캐시를 공유하지 않는다")
+        XCTAssertNil(cache.element(pid: 43, cgWindowID: 7), "같은 창 ID라도 PID가 다르면 캐시를 공유하지 않는다")
     }
 
     /// pid가 0 이하이거나 cgWindowID가 0인 식별자는 저장·조회 거부.
@@ -92,9 +92,9 @@ final class AXElementCacheTests: XCTestCase {
 
         cache.retain(pid: 42, liveCGWindowIDs: [2])
 
-        XCTAssertFalse(cache.containsForTesting(pid: 42, cgWindowID: 1), "CG 里没有了，出列")
-        XCTAssertTrue(cache.containsForTesting(pid: 42, cgWindowID: 2), "CG 里还在，留着")
-        XCTAssertTrue(cache.containsForTesting(pid: 99, cgWindowID: 1), "别的进程不受影响")
+        XCTAssertFalse(cache.containsForTesting(pid: 42, cgWindowID: 1), "CG 목록에서 사라진 창은 캐시에서 제거한다")
+        XCTAssertTrue(cache.containsForTesting(pid: 42, cgWindowID: 2), "CG 목록에 남은 창은 캐시에 유지한다")
+        XCTAssertTrue(cache.containsForTesting(pid: 99, cgWindowID: 1), "다른 프로세스의 캐시를 유지한다")
     }
 
     func testRemoveDropsExactlyOneEntry() {

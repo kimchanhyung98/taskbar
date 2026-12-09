@@ -36,7 +36,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
             readOutcome: .success(count: 1)
         )
 
-        XCTAssertTrue(changed, "跨屏移动必须算作座位变化，否则清单永远不发布新位置")
+        XCTAssertTrue(changed, "다른 화면으로 이동하면 변경을 감지해 새 위치를 게시해야 한다")
         tracker.rebuildSnapshotForTesting()
         XCTAssertEqual(tracker.snapshot.windows[WindowID(rawValue: "cgw-\(cgWindow)")]?.displayUUID, "B")
     }
@@ -55,7 +55,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
             readOutcome: .success(count: 1)
         )
 
-        XCTAssertFalse(changed, "同屏内移动不能触发重建（指纹只含粗粒度键，不含坐标）")
+        XCTAssertFalse(changed, "같은 화면 안에서 좌표만 바뀌면 스냅샷을 다시 만들지 않는다")
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
         XCTAssertEqual(tracker.snapshot, before)
     }
@@ -292,7 +292,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertTrue(
             tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: cgSnapshot(bounds: [cgWindow: frameOnB]))
         )
-        XCTAssertFalse(tracker.noteWindowMoved(pid: pid, cgWindowID: 999, displayUUID: "B"), "不在册的座位不认")
+        XCTAssertFalse(tracker.noteWindowMoved(pid: pid, cgWindowID: 999, displayUUID: "B"), "추적하지 않는 창의 이동은 무시한다")
     }
 
     /// AX 핸들을 얻지 못한 창은 드래그한 대상 화면에 고정하고 오래된 CG 좌표·화면 목록 재계산 무시.
@@ -359,9 +359,9 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
             readOutcome: .success(count: 2)
         )
         let app = tracker.fixtureAppForTesting(pid: pid)
-        XCTAssertEqual(app?.windowsByID[cgWindow]?.token, "tabgrp-\(pid)-s9", "座位跟着被搬的窗口")
+        XCTAssertEqual(app?.windowsByID[cgWindow]?.token, "tabgrp-\(pid)-s9", "이동한 창은 기존 탭 그룹 토큰을 유지한다")
         XCTAssertEqual(app?.windowsByID[cgWindow]?.displayUUID, "B")
-        XCTAssertNotEqual(app?.windowsByID[other]?.token, "tabgrp-\(pid)-s9", "旧帧上的窗口自成座位")
+        XCTAssertNotEqual(app?.windowsByID[other]?.token, "tabgrp-\(pid)-s9", "이전 위치에 있는 다른 창은 별도 토큰을 사용한다")
         XCTAssertEqual(app?.windowsByID[other]?.displayUUID, "A")
     }
 
@@ -426,7 +426,7 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         tracker.noteNoWindowHome(bundleID: "com.example.fixture", displayUUID: "A")
         XCTAssertEqual(tracker.snapshot.windows[fallbackID]?.displayUUID, "A")
         tracker.noteNoWindowHome(bundleID: "com.other", displayUUID: "B")
-        XCTAssertEqual(tracker.snapshot.windows[fallbackID]?.displayUUID, "A", "别的 bundle 不受影响")
+        XCTAssertEqual(tracker.snapshot.windows[fallbackID]?.displayUUID, "A", "다른 앱의 소속 화면은 그대로 유지한다")
     }
 
     // MARK: - 테스트 데이터

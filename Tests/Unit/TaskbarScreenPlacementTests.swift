@@ -23,15 +23,15 @@ final class TaskbarScreenPlacementTests: XCTestCase {
 
     func testDisplayTitlesUniqueNamesUntouched() {
         XCTAssertEqual(
-            TaskbarScreenResolution.displayTitles(names: ["内建显示器", "LG HDR 4K"]),
-            ["内建显示器", "LG HDR 4K"]
+            TaskbarScreenResolution.displayTitles(names: ["내장 디스플레이", "LG HDR 4K"]),
+            ["내장 디스플레이", "LG HDR 4K"]
         )
     }
 
     func testDisplayTitlesNumbersDuplicatesFromSecondOccurrence() {
         XCTAssertEqual(
-            TaskbarScreenResolution.displayTitles(names: ["LG HDR 4K", "LG HDR 4K", "内建显示器", "LG HDR 4K"]),
-            ["LG HDR 4K", "LG HDR 4K (2)", "内建显示器", "LG HDR 4K (3)"]
+            TaskbarScreenResolution.displayTitles(names: ["LG HDR 4K", "LG HDR 4K", "내장 디스플레이", "LG HDR 4K"]),
+            ["LG HDR 4K", "LG HDR 4K (2)", "내장 디스플레이", "LG HDR 4K (3)"]
         )
     }
 
@@ -63,12 +63,12 @@ final class TaskbarScreenPlacementTests: XCTestCase {
 
     // MARK: - 메뉴 막대의 화면 선택 항목 표시
 
-    private let screens = [(uuid: "A", title: "内建显示器"), (uuid: "B", title: "LG HDR 4K")]
+    private let screens = [(uuid: "A", title: "내장 디스플레이"), (uuid: "B", title: "LG HDR 4K")]
 
     func testMenuHiddenWithSingleScreenAndFollowMouse() {
         let presentation = TaskbarScreenMenuPresentation(
             placement: .followMouse,
-            connectedScreens: [(uuid: "A", title: "内建显示器")]
+            connectedScreens: [(uuid: "A", title: "내장 디스플레이")]
         )
         XCTAssertTrue(presentation.isHidden)
     }
@@ -77,7 +77,7 @@ final class TaskbarScreenPlacementTests: XCTestCase {
     func testMenuVisibleWithSingleScreenWhilePinned() {
         let presentation = TaskbarScreenMenuPresentation(
             placement: .pinned(PinnedScreenSelection(uuid: "B", name: "LG HDR 4K")),
-            connectedScreens: [(uuid: "A", title: "内建显示器")]
+            connectedScreens: [(uuid: "A", title: "내장 디스플레이")]
         )
         XCTAssertFalse(presentation.isHidden)
     }
@@ -144,7 +144,7 @@ final class TaskbarScreenPlacementTests: XCTestCase {
             connectedScreens: screens
         )
         let pinnedFormat = String(localized: "Pinned to %@")
-        XCTAssertEqual(presentation.items[2].title, String(format: pinnedFormat, "内建显示器"))
+        XCTAssertEqual(presentation.items[2].title, String(format: pinnedFormat, "내장 디스플레이"))
         XCTAssertEqual(presentation.items[3].title, String(format: pinnedFormat, "LG HDR 4K"))
         XCTAssertEqual(
             presentation.items[4].title,
@@ -164,7 +164,7 @@ final class TaskbarScreenPlacementTests: XCTestCase {
         let presentation = TaskbarScreenMenuPresentation(placement: .followMouse, connectedScreens: screens)
         let prefix = TaskbarScreenMenuPresentation.pinnedTitlePrefix
         XCTAssertFalse(prefix.isEmpty)
-        XCTAssertEqual(presentation.items[2].title, prefix + "内建显示器")
+        XCTAssertEqual(presentation.items[2].title, prefix + "내장 디스플레이")
         XCTAssertEqual(presentation.items[3].title, prefix + "LG HDR 4K")
     }
 
@@ -184,7 +184,7 @@ final class TaskbarScreenPlacementTests: XCTestCase {
     func testMenuVisibleWithSingleScreenWhileAllScreens() {
         let presentation = TaskbarScreenMenuPresentation(
             placement: .allScreens,
-            connectedScreens: [(uuid: "A", title: "内建显示器")]
+            connectedScreens: [(uuid: "A", title: "내장 디스플레이")]
         )
         XCTAssertFalse(presentation.isHidden)
     }

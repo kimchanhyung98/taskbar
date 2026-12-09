@@ -57,7 +57,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(backend.registeredModifiers, UInt32(optionKey | shiftKey | cmdKey))
         XCTAssertEqual(backend.registeredHotKeyID?.signature, shortcut.signature)
         XCTAssertEqual(backend.registeredHotKeyID?.id, shortcut.id)
-        XCTAssertEqual(backend.registeredExclusive, true, "独占注册是被锁住的行为：组合键被他人持有时必须确定性失败")
+        XCTAssertEqual(backend.registeredExclusive, true, "다른 앱이 같은 조합을 사용하면 등록이 실패하도록 단축키를 독점 등록한다")
         XCTAssertEqual(diagnostics.count, 0)
     }
 
@@ -277,7 +277,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.start(), .registered)
         drainMainQueue()
 
-        XCTAssertEqual(fired, 0, "旧注册排队的 pressed 不能借新注册状态触发")
+        XCTAssertEqual(fired, 0, "등록을 바꾸기 전에 대기 중이던 키 입력은 무시한다")
 
         XCTAssertTrue(backend.send(.pressed(signature: shortcut.signature, id: shortcut.id)))
         drainMainQueue()
@@ -307,7 +307,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(backend.calls, ["install", "register", "unregister", "removeHandler", "install", "register"])
         XCTAssertEqual(backend.registeredKeyCode, 40)
         XCTAssertEqual(backend.registeredModifiers, UInt32(controlKey | cmdKey))
-        XCTAssertEqual(backend.registeredHotKeyID?.signature, shortcut.signature, "换键不换身份：signature/id 不变")
+        XCTAssertEqual(backend.registeredHotKeyID?.signature, shortcut.signature, "키를 바꿔도 단축키의 서명과 ID를 유지한다")
         XCTAssertEqual(backend.registeredHotKeyID?.id, shortcut.id)
     }
 
@@ -319,9 +319,9 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         // 새 키가 이미 사용 중이면 이전 단축키를 다시 등록해 복원.
         backend.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
         XCTAssertEqual(monitor.update(shortcut: customShortcut), .registrationFailed(OSStatus(eventHotKeyExistsErr)))
-        XCTAssertTrue(monitor.isRegistered, "回退后旧键重新生效")
+        XCTAssertTrue(monitor.isRegistered, "새 단축키 등록이 실패하면 기존 단축키를 복원한다")
         XCTAssertEqual(monitor.shortcut, shortcut)
-        XCTAssertEqual(backend.registeredKeyCode, shortcut.keyCode, "最后一次注册的是旧键")
+        XCTAssertEqual(backend.registeredKeyCode, shortcut.keyCode, "마지막으로 등록한 키는 기존 단축키여야 한다")
     }
 
     func testUpdateDropsPressQueuedUnderOldRegistration() {
@@ -334,7 +334,7 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         _ = monitor.update(shortcut: customShortcut)
         drainMainQueue()
 
-        XCTAssertEqual(fired, 0, "旧注册排队的 pressed 不能借新注册状态触发")
+        XCTAssertEqual(fired, 0, "등록을 바꾸기 전에 대기 중이던 키 입력은 무시한다")
     }
 
     private func drainMainQueue() {

@@ -30,7 +30,7 @@ final class HotKeyGlyphsTests: XCTestCase {
         XCTAssertNil(HotKeyGlyphs.keyString(keyCode: 9999, charactersIgnoringModifiers: ""))
         XCTAssertNil(
             HotKeyGlyphs.keyString(keyCode: UInt32(kVK_F13), charactersIgnoringModifiers: "\u{F710}"),
-            "私有区功能键字符、表里又没有 → 不认"
+            "대응표에 없는 전용 영역 기능 키 문자는 무시한다"
         )
     }
 

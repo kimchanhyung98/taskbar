@@ -71,7 +71,7 @@ final class MinimizeSettleGateTests: XCTestCase {
         for elapsed in stride(from: 0.05, through: 1.3, by: 0.05) {
             switch verdict(confirmed: false, elapsed: elapsed) {
             case .hold(let until):
-                XCTAssertFalse(dispatched, "dispatchNow 之后不得回到 hold(elapsed=\(elapsed))")
+                XCTAssertFalse(dispatched, "즉시 실행을 결정한 뒤에는 다시 대기하지 않는다(경과 시간 \(elapsed)초)")
                 XCTAssertGreaterThanOrEqual(until, lastDeadline)
                 lastDeadline = until
             case .dispatchNow:

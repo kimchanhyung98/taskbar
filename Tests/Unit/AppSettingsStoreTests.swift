@@ -525,9 +525,13 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertNotEqual(store.lastEnabledEdgeAutoHideDelay, AppSettingsStore.neverHideDelay)
 
         store.toggleEdgeAutoHideMode()
-        XCTAssertEqual(store.edgeAutoHideDelay, AppSettingsStore.defaultEnabledEdgeAutoHideDelay, "常驻 → 自动隐藏")
+        XCTAssertEqual(
+            store.edgeAutoHideDelay,
+            AppSettingsStore.defaultEnabledEdgeAutoHideDelay,
+            "항상 표시에서 자동 숨기기로 전환해야 합니다."
+        )
         store.toggleEdgeAutoHideMode()
-        XCTAssertEqual(store.edgeAutoHideDelay, AppSettingsStore.neverHideDelay, "再按一次切回常驻")
+        XCTAssertEqual(store.edgeAutoHideDelay, AppSettingsStore.neverHideDelay, "다시 누르면 항상 표시로 돌아와야 합니다.")
     }
 
     func testLegacyDisabledEnabledKeyMigratesToNeverHideOnlyWhenKeyExists() {
@@ -596,11 +600,15 @@ final class AppSettingsStoreTests: XCTestCase {
     func testDockPanelHeightDefaultsToNativeAndPersists() {
         let defaults = makeDefaults()
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
-        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 30, "清洗后的值启动即写回")
+        XCTAssertEqual(
+            defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"),
+            30,
+            "시작할 때 보정한 높이를 저장해야 합니다."
+        )
 
         let store = AppSettingsStore(defaults: defaults)
         store.setDockPanelHeight(DockPanelHeight(clamping: 70))
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 48, "条高要跨重启保持")
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 48, "다시 시작해도 작업표시줄 높이를 유지해야 합니다.")
         XCTAssertEqual(defaults.object(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight") as? Double, 48)
     }
 
@@ -612,10 +620,14 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 30)
 
         defaults.set(Double.nan, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native, "NaN 也要回退")
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native, "NaN이면 기본 높이를 사용해야 합니다.")
 
         defaults.set(999, forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight")
-        XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, DockPanelHeight.maximum, "越界夹到范围")
+        XCTAssertEqual(
+            AppSettingsStore(defaults: defaults).dockPanelHeight.points,
+            DockPanelHeight.maximum,
+            "최댓값을 넘는 높이는 최댓값으로 제한해야 합니다."
+        )
         XCTAssertEqual(
             defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"),
             DockPanelHeight.maximum
@@ -627,11 +639,15 @@ final class AppSettingsStoreTests: XCTestCase {
         let defaults = makeDefaults()
         defaults.set("extraLarge", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight.points, 48)
-        XCTAssertEqual(defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"), 48, "迁移结果写进新键")
+        XCTAssertEqual(
+            defaults.double(forKey: "io.github.kimchanhyung98.taskbar.dockPanelHeight"),
+            48,
+            "이전한 높이를 새 키에 저장해야 합니다."
+        )
         XCTAssertEqual(
             defaults.string(forKey: "io.github.kimchanhyung98.taskbar.dockSize"),
             "extraLarge",
-            "旧键只读不删，回滚还读得回"
+            "이전 버전에서도 읽을 수 있도록 기존 키를 보존해야 합니다."
         )
     }
 
@@ -648,18 +664,22 @@ final class AppSettingsStoreTests: XCTestCase {
         let defaults = makeDefaults()
         defaults.set("gigantic", forKey: "io.github.kimchanhyung98.taskbar.dockSize")
         XCTAssertEqual(AppSettingsStore(defaults: defaults).dockPanelHeight, .native)
-        XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.dockSize"), "gigantic", "旧键不动")
+        XCTAssertEqual(
+            defaults.string(forKey: "io.github.kimchanhyung98.taskbar.dockSize"),
+            "gigantic",
+            "기존 키의 값은 유지해야 합니다."
+        )
     }
 
     @MainActor
     func testWindowLiftEnabledStaysOffForUpgradersAndPersists() {
         let defaults = makeDefaults()
-        XCTAssertFalse(AppSettingsStore(defaults: defaults).windowLiftEnabled, "升级上来的老用户维持关")
+        XCTAssertFalse(AppSettingsStore(defaults: defaults).windowLiftEnabled, "업그레이드한 사용자는 창 겹침 방지가 꺼진 상태로 시작해야 합니다.")
 
         let store = AppSettingsStore(defaults: defaults)
         store.setWindowLiftEnabled(true)
         XCTAssertTrue(store.windowLiftEnabled)
-        XCTAssertTrue(AppSettingsStore(defaults: defaults).windowLiftEnabled, "开启后要跨重启保持")
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).windowLiftEnabled, "사용자가 켠 뒤에는 다시 시작해도 켜져 있어야 합니다.")
 
         store.setWindowLiftEnabled(false)
         XCTAssertFalse(AppSettingsStore(defaults: defaults).windowLiftEnabled)
@@ -893,7 +913,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(
             NativeDockPreferencesService.decodeAutohideState(autohideValue: false, delayValue: "bad"),
             NativeDockAutohideState(enabled: false, delay: nil),
-            "系统明确关闭时，坏 delay 不得掩盖可信的 autohide 真值"
+            "시스템에서 자동 숨기기를 껐다면 지연 값이 잘못되어도 꺼짐 상태를 유지해야 합니다."
         )
 
         XCTAssertNil(NativeDockPreferencesService.decodeAutohideState(autohideValue: "true", delayValue: 0.2))
@@ -1132,7 +1152,7 @@ final class AppSettingsStoreTests: XCTestCase {
     }
 
     func testCorruptRememberedValuesFallBackToDefault() {
-        let corruptValues: [Any] = ["字符串", Double.nan, AppSettingsStore.neverHideDelay, -50.0]
+        let corruptValues: [Any] = ["문자열", Double.nan, AppSettingsStore.neverHideDelay, -50.0]
         for corrupt in corruptValues {
             let defaults = makeDefaults()
             defaults.set(
@@ -1273,14 +1293,14 @@ final class AppSettingsStoreTests: XCTestCase {
     func testEdgeToggleShortcutDefaultsToNilAndRoundTrips() {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
-        XCTAssertNil(store.edgeToggleShortcut, "缺键 = 默认 ⌥⇧⌘D")
+        XCTAssertNil(store.edgeToggleShortcut, "저장한 단축키가 없으면 기본값 ⌥⇧⌘D를 사용해야 합니다.")
 
         let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: 4352, glyphs: "⌃⌘K")
         store.setEdgeToggleShortcut(custom)
         XCTAssertEqual(store.edgeToggleShortcut, custom)
 
         let reloaded = AppSettingsStore(defaults: defaults)
-        XCTAssertEqual(reloaded.edgeToggleShortcut, custom, "跨启动往返")
+        XCTAssertEqual(reloaded.edgeToggleShortcut, custom, "다시 시작해도 지정한 단축키를 읽을 수 있어야 합니다.")
     }
 
     func testStartMenuShortcutStartsUnsetAndPersistsOnlyUntilRemoved() {
@@ -1326,7 +1346,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertNil(store.edgeToggleShortcut)
         XCTAssertNil(
             defaults.dictionary(forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"),
-            "恢复默认要删键，不是写空值"
+            "기본값으로 복원하면 저장한 단축키의 키를 삭제해야 합니다."
         )
 
         defaults.set(
@@ -1338,12 +1358,12 @@ final class AppSettingsStoreTests: XCTestCase {
             ["keyCode": 99999, "modifiers": 256, "glyphs": "X"],
             forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
         )
-        XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "keyCode 超出 16 位不认")
+        XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "16비트 범위를 벗어난 키 코드는 거부해야 합니다.")
         defaults.set(
             ["keyCode": 40, "modifiers": 256, "glyphs": ""],
             forKey: "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
         )
-        XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "空字形不认")
+        XCTAssertNil(AppSettingsStore(defaults: defaults).edgeToggleShortcut, "단축키 표시 문자가 비어 있으면 거부해야 합니다.")
     }
 
     func testEdgeSectionTitleMentionsShortcutOnlyWhenRegistered() {
@@ -1358,7 +1378,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(
             AutoHideToggleMenuModel.edgeSectionTitle(isHotKeyRegistered: false, glyphs: "⌃⌘K"),
             String(localized: "Taskbar app name", defaultValue: "Taskbar"),
-            "注册失败时不提任何组合"
+            "단축키 등록에 실패하면 메뉴에 키 조합을 표시하지 않아야 합니다."
         )
     }
 
@@ -1431,7 +1451,7 @@ final class AppSettingsStoreTests: XCTestCase {
                 previous: previous
             ),
             0.5,
-            "多步写入可能已部分生效，读得到就按读到的来"
+            "설정이 일부만 적용됐으면 시스템에서 다시 읽은 값을 사용해야 합니다."
         )
         XCTAssertEqual(
             AutoHideToggleMenuModel.resolvedStoreDelay(
@@ -1510,7 +1530,7 @@ final class AppSettingsStoreTests: XCTestCase {
                 currentStoreDelay: 1.0
             ),
             AppSettingsStore.finiteDelayMin,
-            "系统开关明确开启时，负 delay 不能被解释成 App 的常驻哨兵"
+            "시스템에서 자동 숨기기를 켰다면 음수 지연 값을 항상 표시로 해석하면 안 됩니다."
         )
         XCTAssertEqual(
             AutoHideToggleMenuModel.reconciledStoreDelay(
@@ -1533,7 +1553,7 @@ final class AppSettingsStoreTests: XCTestCase {
             autohideReader: { NativeDockAutohideState(enabled: true, delay: 0.5) }
         )
         let sandboxedState = await sandboxed.currentAutohideState()
-        XCTAssertNil(sandboxedState, "沙箱下读不到，返回 nil 让调用方回退存值")
+        XCTAssertNil(sandboxedState, "샌드박스에서 읽을 수 없으면 호출자가 저장값을 쓸 수 있도록 nil을 반환해야 합니다.")
 
         let readable = NativeDockPreferencesService(
             sandbox: SandboxEnvironment(isSandboxed: false),
@@ -1673,10 +1693,10 @@ final class AppSettingsStoreTests: XCTestCase {
 
         store.setNativeDockAutoHideDelay(AppSettingsStore.neverHideDelay)
         XCTAssertEqual(store.nativeDockAutoHideDelay, AppSettingsStore.neverHideDelay)
-        XCTAssertEqual(store.lastEnabledNativeDockAutoHideDelay, 2.0, "写入常驻不动 remembered")
+        XCTAssertEqual(store.lastEnabledNativeDockAutoHideDelay, 2.0, "항상 표시로 바꿔도 마지막 자동 숨기기 지연 값을 유지해야 합니다.")
 
         let rebuilt = AppSettingsStore(defaults: defaults)
-        XCTAssertEqual(rebuilt.lastEnabledNativeDockAutoHideDelay, 2.0, "跨 Store 重建保留 remembered")
+        XCTAssertEqual(rebuilt.lastEnabledNativeDockAutoHideDelay, 2.0, "설정 저장소를 다시 만들어도 마지막 자동 숨기기 지연 값을 유지해야 합니다.")
     }
 
     func testSanitizedLastEnabledDelayHonorsPerGroupFallback() {
@@ -1863,7 +1883,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(
             defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
             "followMouse",
-            "坏选择回退后要立刻重写 mode 键，否则每次启动重走回退且 UI 与存值对不上"
+            "고정 화면 선택이 잘못되면 즉시 마우스 따라가기 모드를 저장해야 합니다."
         )
     }
 
@@ -1877,7 +1897,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(
             defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"),
             "someFutureMode",
-            "将来版本的档被老版本读到时只降级运行，不毁掉用户的选择"
+            "현재 버전이 모르는 모드는 사용자가 저장한 값을 보존해야 합니다."
         )
     }
 
@@ -1971,7 +1991,7 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.mode"), "followMouse")
         XCTAssertNotNil(
             defaults.dictionary(forKey: "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"),
-            "remembered 惯例：切回跟随鼠标保留上次选的屏"
+            "마우스 따라가기로 돌아가도 마지막으로 고정한 화면을 기억해야 합니다."
         )
     }
 

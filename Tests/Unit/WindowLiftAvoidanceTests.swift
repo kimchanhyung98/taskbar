@@ -866,7 +866,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         guard case let .abandoned(repeatedSession) = repeated.state else {
             return XCTFail("Abandoned session must persist while the window remains maximized")
         }
-        XCTAssertEqual(repeatedSession.abandonedAt, 1001.6, "后续观察不得刷新 abandonedAt")
+        XCTAssertEqual(repeatedSession.abandonedAt, 1001.6, "이후 관찰에서는 abandonedAt을 유지해야 합니다.")
     }
 
     func testLeavingMaximizedClearsLiftedAndAbandonedSessions() throws {
@@ -920,7 +920,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
             return XCTFail("Expected lifted session to remain active")
         }
         XCTAssertEqual(session.generation, 2)
-        XCTAssertEqual(session.settledAt, 1000.6, "target 观察只刷新 generation，不动 settledAt")
+        XCTAssertEqual(session.settledAt, 1000.6, "목표 프레임을 관찰하면 generation만 갱신하고 settledAt은 유지해야 합니다.")
     }
 
     func testStaleWriteCompletionAndObservationCannotChangeNewerSession() throws {
@@ -1760,7 +1760,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
                 state: state,
                 event: .nonMaximizedObserved(generation: generation, at: settledAt + 1.0, frame: target)
             )
-            XCTAssertEqual(transition.action, .none, "round \(round): target 观察不应清会话")
+            XCTAssertEqual(transition.action, .none, "반복 \(round)에서 목표 프레임을 관찰하면 현재 세션을 유지해야 합니다.")
 
             // 쓰기 완료 후 재배치 판정 구간을 넘겨 원래 최대화 프레임으로 전환.
             generation += 1
@@ -1777,7 +1777,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
                     generation: generation,
                     isRelift: false
                 ),
-                "round \(round): 用户节奏落 M 必须开全新会话"
+                "반복 \(round)에서 사용자가 다시 최대화하면 새 세션을 시작해야 합니다."
             )
 
             // 쓰기 완료로 올림 상태에 들어간 뒤 다음 사용자 조작 반복.

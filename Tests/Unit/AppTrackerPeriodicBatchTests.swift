@@ -603,7 +603,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
 
         tracker.destroyForTesting(pid: pidA, cgWindowID: cgWindowA)
 
-        XCTAssertEqual(reader.untimedReadCount, 0, "destroy 处理器不得在主 actor 上做不限时 AX 读")
+        XCTAssertEqual(reader.untimedReadCount, 0, "창 제거 이벤트를 처리할 때 메인 액터에서 시간제한 없이 AX를 조회해서는 안 된다")
         XCTAssertTrue(tracker.hasPendingEventReadForTesting(pid: pidA))
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
         XCTAssertEqual(reader.readCount, 1)

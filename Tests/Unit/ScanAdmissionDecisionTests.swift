@@ -43,9 +43,9 @@ final class ScanAdmissionDecisionTests: XCTestCase {
     /// 원본 창이 3개라도 모두 부적격이면 빈 필터 결과로 거부.
     func testRawWindowsPresentButNoneEligibleIsRejected() {
         let raw = [
-            FakeWindow(name: "透明面板", eligible: false),
-            FakeWindow(name: "扩展窗口", eligible: false),
-            FakeWindow(name: "系统内部", eligible: false),
+            FakeWindow(name: "투명 패널", eligible: false),
+            FakeWindow(name: "확장 창", eligible: false),
+            FakeWindow(name: "시스템 내부 창", eligible: false),
         ]
         let prepared = ScanAdmissionDecision.prepare(rawWindows: raw, isEligible: isEligible)
 
@@ -57,8 +57,8 @@ final class ScanAdmissionDecisionTests: XCTestCase {
 
     /// 승인 결과에는 원본 배열 대신 필터를 통과한 창 자체만 전달.
     func testMixedWindowsCarryOnlyEligibleOnes() {
-        let keeper = FakeWindow(name: "真窗口", eligible: true)
-        let raw = [FakeWindow(name: "假窗口", eligible: false), keeper, FakeWindow(name: "假窗口2", eligible: false)]
+        let keeper = FakeWindow(name: "추적 대상", eligible: true)
+        let raw = [FakeWindow(name: "제외 창 1", eligible: false), keeper, FakeWindow(name: "제외 창 2", eligible: false)]
         let prepared = ScanAdmissionDecision.prepare(rawWindows: raw, isEligible: isEligible)
 
         XCTAssertEqual(prepared.rawCount, 3)
@@ -84,7 +84,7 @@ final class ScanAdmissionDecisionTests: XCTestCase {
 
     private func eligiblePrepared() -> ScanAdmissionDecision.Prepared<FakeWindow> {
         ScanAdmissionDecision.prepare(
-            rawWindows: [FakeWindow(name: "真窗口", eligible: true)],
+            rawWindows: [FakeWindow(name: "추적 대상", eligible: true)],
             isEligible: isEligible
         )
     }

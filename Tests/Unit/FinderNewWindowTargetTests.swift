@@ -20,11 +20,11 @@ final class FinderNewWindowTargetTests: XCTestCase {
     }
 
     func testOtherFolderPathForms() {
-        let work = URL(fileURLWithPath: "/Users/tester/工作 文件", isDirectory: true)
-        XCTAssertEqual(resolve("PfLo", "file:///Users/tester/%E5%B7%A5%E4%BD%9C%20%E6%96%87%E4%BB%B6/"), .folder(work))
-        XCTAssertEqual(resolve("PfLo", "file:///Users/tester/工作 文件/"), .folder(work))
-        XCTAssertEqual(resolve("PfLo", "file://localhost/Users/tester/工作 文件/"), .folder(work))
-        XCTAssertEqual(resolve("PfLo", "/Users/tester/工作 文件"), .folder(work))
+        let work = URL(fileURLWithPath: "/Users/tester/업무 문서", isDirectory: true)
+        XCTAssertEqual(resolve("PfLo", "file:///Users/tester/%EC%97%85%EB%AC%B4%20%EB%AC%B8%EC%84%9C/"), .folder(work))
+        XCTAssertEqual(resolve("PfLo", "file:///Users/tester/업무 문서/"), .folder(work))
+        XCTAssertEqual(resolve("PfLo", "file://localhost/Users/tester/업무 문서/"), .folder(work))
+        XCTAssertEqual(resolve("PfLo", "/Users/tester/업무 문서"), .folder(work))
     }
 
     func testUnusableOtherFolderPathGoesHome() {
@@ -106,7 +106,7 @@ final class FinderNewWindowTargetTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let file = dir.appendingPathComponent("工作")
+        let file = dir.appendingPathComponent("업무")
         try Data().write(to: file)
         XCTAssertTrue(BoundedDirectoryProbe.fileSystemIsDirectory(dir))
         XCTAssertFalse(BoundedDirectoryProbe.fileSystemIsDirectory(file))
