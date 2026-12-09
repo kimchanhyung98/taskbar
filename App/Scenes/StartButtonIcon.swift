@@ -76,6 +76,7 @@ struct StartButtonIcon: View {
 struct StartIconPicker: View {
     @ObservedObject var store: AppSettingsStore
     @State private var error = false
+    @State private var hoveredIcon: String?
     // 설치되지 않은 시스템 앱은 선택 목록에서 제외. 가용성 조회는 프로세스당 한 번 수행.
     private static let options = ["default", "win10", "win11", "launchpad", "grid", "apps", "apple", "menu"].filter {
         key in
@@ -96,16 +97,19 @@ struct StartIconPicker: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 44, maximum: 44), spacing: 8)],
-                alignment: .leading,
-                spacing: 8
-            ) {
+        VStack(spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 9), spacing: 6) {
                 ForEach(Self.options, id: \.self) { key in choice(key, title: StartButtonIcon.title(for: key)) }
                 if store.startIconPNG != nil { choice("png", title: StartButtonIcon.title(for: "png")) }
-            }.padding(3)
-            Button("Choose PNG…", action: choosePNG)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            SettingsDivider()
+            SettingsBanner {
+                Text(String(format: String(localized: "Selected: %@"), StartButtonIcon.title(for: selectedIcon)))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button("Choose PNG…", action: choosePNG).buttonStyle(SettingsButtonStyle(small: true))
+            }
         }
         .alert(String(localized: "Couldn’t Open PNG"), isPresented: $error) {
             Button("OK") {}
@@ -113,21 +117,37 @@ struct StartIconPicker: View {
             Text("Choose a PNG image smaller than 5 MB and 8192 pixels per side.")
         }
     }
+
     private func choice(_ key: String, title: String) -> some View {
-        Button {
+        let selected = selectedIcon == key
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button {
             store.setStartIcon(key)
         } label: {
-            StartButtonIcon(key: key, png: store.startIconPNG).frame(width: 24, height: 24)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-                .background(
-                    RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(selectedIcon == key ? 0.12 : 0))
-                )
+            StartButtonIcon(key: key, png: store.startIconPNG).frame(width: 18, height: 18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).aspectRatio(1, contentMode: .fit)
+                .background(shape.fill(selected ? SettingsPalette.card : SettingsPalette.content))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7).stroke(Color.primary.opacity(selectedIcon == key ? 0.8 : 0.15))
+                    shape.strokeBorder(
+                        selected
+                            ? SettingsPalette.ink
+                            : hoveredIcon == key ? SettingsPalette.borderStrong : SettingsPalette.hairline,
+                        lineWidth: 1.5
+                    )
                 )
-        }.buttonStyle(.plain).help(title).accessibilityLabel(Text(title))
-            .accessibilityAddTraits(selectedIcon == key ? .isSelected : [])
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain).help(title).accessibilityLabel(Text(title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onHover { inside in
+            if inside {
+                hoveredIcon = key
+            } else if hoveredIcon == key {
+                hoveredIcon = nil
+            }
+        }
     }
+
     /// 파일 경로 대신 제한 크기로 디코딩한 PNG 복사본 저장. 원본 이동·삭제 후에도 사용 가능.
     private func choosePNG() {
         let panel = NSOpenPanel()

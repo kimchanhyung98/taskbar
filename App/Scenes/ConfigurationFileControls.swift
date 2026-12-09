@@ -10,21 +10,21 @@ struct ConfigurationFileControls: View {
     @State private var importedLanguageChanged = false
 
     var body: some View {
-        HStack {
-            Text("Configuration File")
-            SettingsHelp(
-                text: String(
+        SettingsSection(title: String(localized: "Configuration File")) {
+            SettingsRow(
+                title: String(localized: "Back Up and Restore Settings (JSON)"),
+                detail: String(
                     localized:
                         "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded."
-                ) + "\n\n"
+                ) + " "
                     + String(
                         localized:
                             "At startup, ~/.config/taskbar/settings.json is applied when its contents change. The file is never modified."
                     )
-            )
-            Spacer()
-            Button("Save Configuration", action: save)
-            Button("Load Configuration", action: load)
+            ) {
+                Button("Save Configuration", action: save)
+                Button("Load Configuration", action: load)
+            }
         }
         .alert("Load Configuration?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }))
         {

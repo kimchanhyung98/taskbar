@@ -213,14 +213,15 @@ chezmoi 등으로 위 경로의 파일을 배치해도 같은 규칙으로 자�
 
 ## 설정 창
 
-사이드바에서 여섯 영역을 선택.[^settings-ui]
+사이드바는 구성(일반·작업표시줄·시작 메뉴·화면 및 창)과 시스템(Dock·정보) 두 묶음으로 여섯 영역을 표시.
+머리말에는 영역 이름, 영역 설명을 여는 i 버튼, 현재 구성 이름을 표시. 항목 도움말은 항목 아래 설명으로 항상 표시.[^settings-ui]
 
 | 영역 | 구성 |
 |---|---|
-| 일반 | 테마 프리셋, 구성 파일, 언어, 화면 모양·유리, 로그인 시 실행, 메뉴 막대 아이콘 |
+| 일반 | 테마 프리셋, 언어, 화면 모양·유리, 로그인 시 실행, 메뉴 막대 아이콘, 구성 파일 |
 | 작업표시줄 | 정렬·크기·투명도, 깨우기 지연·단축키, 창 버튼·제목·넘침, 미리보기, 배지·알림 강조 |
 | 시작 메뉴 | 시작 아이콘, 단축키·크기·글자·열, 영역 크기, 표시 항목, 사용 기록·삭제 |
-| 화면 | 표시 화면·작업 목록 범위, 최대화·일반 창 겹침 방지, 전체 화면 전환 예측 |
+| 화면 및 창 | 표시 화면·작업 목록 범위, 최대화·일반 창 겹침 방지, 전체 화면 전환 예측 |
 | Dock | 깨우기 지연 초안·적용, 최소화 효과·위치, 시스템 Dock 설정 열기 |
 | 정보 | 버전·업데이트, 진단 수집·공유·문제 목록, 설정 초기화, 개발 빌드의 디버그 명령 |
 
@@ -261,7 +262,7 @@ Windows 10 스타일은 자주 쓰는 앱을 최대 3개 표시하며 해당 표
 
 옵션은 변경 즉시 저장하며 끄면 열린 미리보기 종료.
 macOS 14 이상에서 썸네일을 표시하려면 화면 기록 권한 필요. 권한은 별도의 허용 버튼에서만 요청.
-macOS 12·13은 아이콘·제목·닫기 버튼 카드를 표시하며 옵션의 도움말에 이 제한 안내.
+macOS 12·13은 아이콘·제목·닫기 버튼 카드를 표시하며 옵션 설명에 이 제한 안내.
 유리 배경과 macOS의 투명도 줄이기는 열린 미리보기에도 즉시 반영.
 세부 동작은 [미리보기](/docs/taskbar/panels.md#창-미리보기), 요청 시점은 [화면 기록 권한](/docs/system/permissions.md#미리보기-화면-기록-권한) 참조.[^settings-ui][^settings-store]
 
@@ -269,6 +270,7 @@ macOS 12·13은 아이콘·제목·닫기 버튼 카드를 표시하며 옵션�
 
 SettingsWindowController가 실행 중 영역 선택을 보유하며 최초 선택은 일반.
 창은 기본 906×650pt, 최소 780×520pt이며 크기 조절 가능.
+제목 막대 영역까지 콘텐츠를 표시하고 신호등 버튼은 사이드바 위쪽에 위치.
 `TaskbarSettings` 이름으로 창 위치·크기를 저장하고 다음 실행에서 복원.[^settings-ui]
 
 이미 열린 창은 기존 SwiftUI host를 유지하고 앞으로 표시하므로 편집 초안·스크롤 위치 보존.
@@ -387,7 +389,7 @@ Dock 설정 열기는 deep link 우선, 실패 시 `/System/Library/PreferencePa
 설정 선택 표시도 앱 영구 도메인만 읽어 명시적 선택을 판별하며, 값이 없으면 실제 번들 언어 사용.
 명시적 선택은 앱의 `AppleLanguages`에 단일 언어 ID 배열로 저장하며 다음 실행부터 적용.
 현재 표시된 언어를 다시 골라도 명시적 선택값 저장.
-현재 메뉴에 표시된 선택지와 다른 언어를 고를 때만 재실행 안내 표시.
+실행 중인 언어와 다른 언어를 고르면 언어 행에 재실행 안내와 재실행 버튼 표시.
 현재 언어 선택 화면에는 시스템 따르기로 되돌리는 별도 항목 없음.[^language][^settings-ui]
 
 언어 안내에서 재실행을 선택하면 도우미 프로세스를 시작한 뒤 현재 앱의 정상 종료 요청.
@@ -450,7 +452,7 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 실제 시스템 권한·단축키 충돌·Dock 재시작 확인 범위는 [개발 검증](/docs/development/verification.md) 참조.
 
 [^settings-store]: [테마 기본값](/App/Composition/TaskbarTheme.swift), [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
-[^settings-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [일반](/App/Scenes/GeneralSettingsView.swift), [작업표시줄](/App/Scenes/TaskbarSettingsView.swift), [시작 메뉴](/App/Scenes/StartMenuSettingsView.swift), [화면](/App/Scenes/DisplaySettingsView.swift), [Dock](/App/Scenes/DockSettingsView.swift), [정보](/App/Scenes/InformationSettingsView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift), [AccessoryWindowPresentation](/Core/Support/AccessoryWindowPresentation.swift).
+[^settings-ui]: [SettingsWindowView](/App/Scenes/SettingsWindowView.swift), [일반](/App/Scenes/GeneralSettingsView.swift), [작업표시줄](/App/Scenes/TaskbarSettingsView.swift), [시작 메뉴](/App/Scenes/StartMenuSettingsView.swift), [화면 및 창](/App/Scenes/DisplaySettingsView.swift), [Dock](/App/Scenes/DockSettingsView.swift), [정보](/App/Scenes/InformationSettingsView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift), [AccessoryWindowPresentation](/Core/Support/AccessoryWindowPresentation.swift).
 [^status-menu]: [StatusMenuController](/App/Entry/StatusMenuController.swift).
 [^system-settings]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [LaunchAtLoginService](/App/Composition/LaunchAtLoginService.swift), [NativeDockPreferencesService](/App/Composition/NativeDockPreferencesService.swift), [LegacyLoginItemBackend](/App/Composition/LegacyLoginItemBackend.swift), [AutoHideToggleMenuModel](/App/Composition/AutoHideToggleMenuModel.swift).
 [^language]: [AppLanguageOption](/Core/Support/AppLanguageOption.swift).

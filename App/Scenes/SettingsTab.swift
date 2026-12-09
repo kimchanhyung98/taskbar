@@ -9,11 +9,55 @@ enum SettingsTab: String, CaseIterable {
         case .general: return String(localized: "General")
         case .taskbar: return String(localized: "Taskbar")
         case .startMenu: return String(localized: "Start Menu")
-        case .display: return String(localized: "Display")
+        case .display: return String(localized: "Displays & Windows")
         case .dock: return "Dock"
         case .information: return String(localized: "Information")
         }
     }
+
+    /// 머리말의 i 버튼에서 보여 주는 영역 요약.
+    var help: String {
+        switch self {
+        case .general:
+            return String(
+                localized:
+                    "Apply a base configuration and manage language, appearance, login, and the configuration file (JSON)."
+            )
+        case .taskbar:
+            return String(
+                localized:
+                    "Set the taskbar’s alignment, height, transparency, window buttons, previews, and app badges."
+            )
+        case .startMenu:
+            return String(
+                localized: "Manage the Start button icon, shortcut, menu size, content, and app usage history."
+            )
+        case .display:
+            return String(
+                localized:
+                    "Choose where the taskbar and window buttons appear, which windows to list, and how windows avoid the taskbar."
+            )
+        case .dock: return String(localized: "Adjust the macOS Dock’s wake delay and minimize behavior.")
+        case .information:
+            return String(
+                localized: "Check the version and updates, view diagnostics and the event log, and reset settings."
+            )
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "house"
+        case .taskbar: return "dock.rectangle"
+        case .startMenu: return "square.grid.2x2"
+        case .display: return "display"
+        case .dock: return "ellipsis.rectangle"
+        case .information: return "info.circle"
+        }
+    }
+
+    /// 사이드바의 시스템 묶음. 나머지는 앱 구성 묶음에 표시.
+    var isSystem: Bool { self == .dock || self == .information }
 }
 
 @MainActor

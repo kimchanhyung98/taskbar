@@ -9,18 +9,17 @@ struct DockSettingsPane: View {
     @State private var presentedAlert: SettingsAlert?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            SettingsSection(
-                title: String(localized: "Dock Visibility"),
-                help: String(
-                    localized:
-                        "Dock visibility settings are restored when Taskbar is paused or quits. Changes made outside Taskbar are preserved."
-                )
-            ) {
-                HStack {
-                    Text("Dock wake delay")
-                    Spacer()
-                    Slider(
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(title: String(localized: "Dock Visibility")) {
+                SettingsRow(
+                    title: String(localized: "Dock wake delay"),
+                    detail: String(
+                        localized:
+                            "Dock visibility settings are restored when Taskbar is paused or quits. Changes made outside Taskbar are preserved."
+                    )
+                ) {
+                    SettingsSlider(
+                        title: String(localized: "Dock wake delay"),
                         value: Binding(
                             get: {
                                 Double(
@@ -34,58 +33,68 @@ struct DockSettingsPane: View {
                                 session.dockDelayDraft = delay == store.nativeDockAutoHideDelay ? nil : delay
                             }
                         ),
-                        in: 0...Double(AppSettingsStore.sliderIndexMax),
-                        step: 1
-                    ).frame(width: 120).accessibilityLabel(Text("Dock wake delay"))
-                    Text(
-                        AutoHideToggleMenuModel.delayDisplayName(
+                        bounds: 0...Double(AppSettingsStore.sliderIndexMax),
+                        valueText: AutoHideToggleMenuModel.delayDisplayName(
                             sliderIndex: AppSettingsStore.sliderIndexFromDelay(
                                 session.dockDelayDraft ?? store.nativeDockAutoHideDelay
                             )
                         )
-                    ).frame(minWidth: 70, alignment: .trailing)
-                    Button("Apply") { applyDelay() }.disabled(session.dockDelayDraft == nil)
+                    )
+                    Button("Apply") { applyDelay() }
+                        .buttonStyle(SettingsButtonStyle(kind: .primary, small: true))
+                        .disabled(session.dockDelayDraft == nil)
                 }
             }
             .disabled(!store.isEnabled)
-            SettingsSection(
-                title: String(localized: "Minimization"),
-                help: String(localized: "These system preferences remain in effect when Taskbar is paused or quits.")
-            ) {
+            SettingsSection(title: String(localized: "Minimization")) {
                 if let preferences = coordinator.dockMinimizePreferences {
-                    SettingsPicker(
-                        String(localized: "Minimize effect"),
-                        selection: Binding(
-                            get: { preferences.effect },
-                            set: { effect in applyMinimize(effect: effect) }
+                    SettingsRow(
+                        title: String(localized: "Minimize effect"),
+                        detail: String(
+                            localized: "These system preferences remain in effect when Taskbar is paused or quits."
                         )
                     ) {
-                        ForEach(DockMinimizeEffect.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        Picker(
+                            String(localized: "Minimize effect"),
+                            selection: Binding(
+                                get: { preferences.effect },
+                                set: { effect in applyMinimize(effect: effect) }
+                            )
+                        ) {
+                            ForEach(DockMinimizeEffect.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
                     }
-                    Divider()
+                    SettingsDivider()
                     SettingsToggle(
                         title: String(localized: "Minimize windows into application icon"),
                         isOn: Binding(get: { preferences.intoApplication }, set: { into in applyMinimize(into: into) })
                     )
                 } else {
-                    Text("Couldn’t read Dock settings.").foregroundStyle(.secondary)
+                    Text("Couldn’t read Dock settings.").font(.system(size: 11)).foregroundColor(SettingsPalette.ink3)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                 }
             }
             .disabled(!store.isEnabled)
-            Button("System Settings") {
-                if !coordinator.openNativeDockSettings() {
-                    showError(
-                        NSError(
-                            domain: "Dock",
-                            code: 1,
-                            userInfo: [
-                                NSLocalizedDescriptionKey: String(
-                                    localized:
-                                        "Open System Settings and go to Desktop & Dock (on macOS 12, Dock & Menu Bar)."
+            SettingsSection {
+                SettingsRow(title: String(localized: "macOS Dock Settings")) {
+                    Button("System Settings") {
+                        if !coordinator.openNativeDockSettings() {
+                            showError(
+                                NSError(
+                                    domain: "Dock",
+                                    code: 1,
+                                    userInfo: [
+                                        NSLocalizedDescriptionKey: String(
+                                            localized:
+                                                "Open System Settings and go to Desktop & Dock (on macOS 12, Dock & Menu Bar)."
+                                        )
+                                    ]
                                 )
-                            ]
-                        )
-                    )
+                            )
+                        }
+                    }
                 }
             }
         }
