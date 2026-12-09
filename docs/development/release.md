@@ -158,11 +158,13 @@ CI는 별도 임시 파일로 업데이트에 서명한다.
 1. [Settings → Pages](https://github.com/kimchanhyung98/taskbar/settings/pages) → Build and deployment → Source: GitHub Actions로 설정한다.
 2. Settings → Environments → `github-pages` → Deployment branches and tags에 태그 `v*`를 허용한다.
    수동 실행을 위해 `main` 브랜치도 허용한다.
-3. 피드는 `https://chanhyung.kim/taskbar/appcast.xml`이다.
-   계정의 기존 Pages 도메인을 사용하므로 이 프로젝트만을 위한 DNS 변경은 필요하지 않다.
+3. Settings → Pages → Custom domain에 `taskbar.chanhyung.kim`을 등록한다.
+4. DNS에서 `taskbar.chanhyung.kim`의 CNAME 레코드를 `kimchanhyung98.github.io`로 지정한다.
 
-`github.io` 주소는 계정의 사용자 지정 도메인으로 이동할 수 있다.
-앱에는 HTTPS 주소를 직접 넣는다.
+앱의 업데이트 피드 주소는 `https://taskbar.chanhyung.kim/appcast.xml`이다.
+이미 공개된 beta.1 앱은 이전 주소 `https://chanhyung.kim/taskbar/appcast.xml`을 사용한다.
+이 앱도 업데이트를 받을 수 있도록 Cloudflare에서 이전 피드 경로를 새 주소로 보내는 301 리디렉션을 유지한다.
+리디렉션은 해당 호스트와 경로에만 적용하고 쿼리 문자열을 보존한다.
 워크플로는 HTTPS에서 HTTP로 이동하는 응답을 거부한다.
 Pages의 Enforce HTTPS는 인증서가 준비된 뒤 켤 수 있다.
 실제 인증서·외부 응답은 첫 게시 후 다시 확인한다.
@@ -173,6 +175,7 @@ Actions → Release → Run workflow에서 같은 기존 태그를 선택한다.
 
 - 릴리스 공개 후 피드 게시가 실패했으면 공개된 파일을 내려받아 버전·빌드 번호·해시와 업데이트 서명을 검증한 뒤 이어서 게시한다.
   기존 파일을 덮어쓰지 않는다.
+  파일 재사용 시 소스 검사·빌드를 반복하지 않으며, 아래 산출물 검증은 다시 수행한다.
 - 파일이 모두 올라간 초안도 재사용한다.
   ZIP의 업데이트 서명을 검증하고, DMG의 Developer ID·Team ID·타임스탬프·공증 티켓·Gatekeeper 검사를 다시 통과해야 공개한다.
   업로드가 중단되어 파일이 빠진 초안은 공개하지 않는다.

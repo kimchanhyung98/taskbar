@@ -59,6 +59,18 @@ class ReleaseFeedTests(unittest.TestCase):
         self.publish(new)
         self.assertEqual(release.read_feed(self.feed)[1], [self.metadata, new])
 
+    def test_next_beta_updates_feed_link_and_keeps_existing_release(self):
+        first = {**self.metadata, "version": "1.0.0-beta.1", "build": 63}
+        second = {**self.metadata, "version": "1.0.0-beta.2", "build": 64}
+        self.publish(first)
+        tree = ET.parse(self.feed)
+        tree.find("channel/link").text = "https://chanhyung.kim/taskbar/appcast.xml"
+        tree.write(self.feed)
+        self.publish(second)
+        root, items = release.read_feed(self.feed)
+        self.assertEqual(root.findtext("channel/link"), release.FEED_URL)
+        self.assertEqual(items, [first, second])
+
     def test_complete_draft_is_reused_without_rebuilding(self):
         self.assertTrue(self.plan(releases=[self.record(draft=True)])["reuse"])
 

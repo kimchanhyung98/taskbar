@@ -69,7 +69,7 @@ Launch·Analyze는 Debug, Profile·Archive는 Release 사용.[^project]
 
 설정값의 기준은 Xcode 프로젝트.[^project]
 최소 실행 OS와 빌드 SDK를 구분.
-현재 CI는 macOS 26에서 Xcode 26을 선택하며 macOS 26 API의 가용성 분기 검사 수행.[^commands]
+CI는 Intel 기반 macOS 15 러너에 설치된 최신 Xcode 26을 선택해 빌드 로그의 API 가용성 경고를 검사.[^commands]
 macOS 12 실제 실행 호환성은 컴파일 경고 검사만으로 확정 불가.
 
 작업표시줄은 Swift/AppKit의 시각 효과 배경을 사용하며 별도 Objective-C 브리지 헤더는 없음.[^resources]

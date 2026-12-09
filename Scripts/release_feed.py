@@ -14,7 +14,7 @@ from pathlib import Path
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 TASKBAR = "https://github.com/kimchanhyung98/taskbar/release"
 RELEASES = "https://github.com/kimchanhyung98/taskbar/releases"
-FEED_URL = "https://chanhyung.kim/taskbar/appcast.xml"
+FEED_URL = "https://taskbar.chanhyung.kim/appcast.xml"
 ET.register_namespace("sparkle", SPARKLE)
 ET.register_namespace("taskbar", TASKBAR)
 
@@ -65,7 +65,6 @@ def read_feed(path):
         root = ET.Element("rss", version="2.0")
         channel = ET.SubElement(root, "channel")
         ET.SubElement(channel, "title").text = "Taskbar"
-        ET.SubElement(channel, "link").text = FEED_URL
         ET.SubElement(channel, "description").text = "Taskbar updates"
         return root, []
     root = ET.parse(path).getroot()
@@ -130,6 +129,11 @@ def publish(source, metadata, archive, output, public_key):
     if archive.stat().st_size != data["length"] or archive_hash(archive) != data["sha256"]:
         raise ValueError("업데이트 ZIP이 서명 당시의 파일과 다릅니다.")
     root, items = read_feed(source)
+    channel = root.find("channel")
+    link = channel.find("link")
+    if link is None:
+        link = ET.SubElement(channel, "link")
+    link.text = FEED_URL
     current = next((item for item in items if item["version"] == data["version"]), None)
     if any(item["publicKey"] != public_key for item in items):
         raise ValueError("기존 피드의 공개 키가 다릅니다.")
@@ -152,7 +156,7 @@ def publish(source, metadata, archive, output, public_key):
             ET.SubElement(item, f"{{{TASKBAR}}}{field}").text = data[field]
         ET.SubElement(item, "enclosure", url=archive_url(data["version"]), length=str(data["length"]),
                       type="application/octet-stream", **{f"{{{SPARKLE}}}edSignature": data["signature"]})
-        root.find("channel").append(item)
+        channel.append(item)
     output.parent.mkdir(parents=True, exist_ok=True)
     ET.indent(root)
     ET.ElementTree(root).write(output, encoding="utf-8", xml_declaration=True)

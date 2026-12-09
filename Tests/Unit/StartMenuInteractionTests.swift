@@ -10,7 +10,7 @@ final class StartMenuInteractionTests: XCTestCase {
             let (window, host) = makeMenuHost(theme: theme, recentIDs: ["com.apple.finder"])
             defer { window.close() }
             let text = try renderedText(host)
-            XCTAssertTrue(text.contains("pinned apps"), "실제 화면 렌더 확인: \(text)")
+            XCTAssertEqual(text.filter { $0 == "pinned apps" }.count, 1, "\(theme): \(text)")
             XCTAssertEqual(text.filter { $0 == "recent apps" }.count, 1, "\(theme): \(text)")
         }
     }
@@ -103,7 +103,11 @@ final class StartMenuInteractionTests: XCTestCase {
         request.recognitionLanguages = ["en-US"]
         request.recognitionLevel = .accurate
         try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
-        return request.results?.compactMap { $0.topCandidates(1).first?.string.lowercased() } ?? []
+        // Vision이 제목 옆의 세로획을 별도 문자로 읽을 수 있어 줄 양끝의 세로획과 공백만 제거.
+        let lineEdges = CharacterSet(charactersIn: " |")
+        return request.results?.compactMap {
+            $0.topCandidates(1).first?.string.trimmingCharacters(in: lineEdges).lowercased()
+        } ?? []
     }
 
     private func makeMenuHost(

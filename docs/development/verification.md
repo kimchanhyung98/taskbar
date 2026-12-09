@@ -33,7 +33,7 @@ sources:
 ## 환경
 
 - 앱 최소 실행 대상은 macOS 12.0.[^xcode]
-- CI 빌드 환경은 macOS 26과 Xcode 26.[^ci]
+- CI 빌드 환경은 Intel 기반 macOS 15 러너(`macos-15-intel`)와 Xcode 26.[^ci]
 - macOS 26 SDK API를 포함하므로 최소 실행 OS와 빌드 SDK 구분 필요.[^ci]
 - Xcode 프로젝트는 `Taskbar.xcodeproj`.[^makefile]
 - 앱·검사 스킴은 `Taskbar`.[^makefile]

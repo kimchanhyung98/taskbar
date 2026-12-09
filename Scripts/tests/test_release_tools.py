@@ -237,11 +237,14 @@ sign_release_app "$2" 'Developer ID Application: Test (TEAM)' "$3" || exit 1
         binary = app / "Contents/MacOS/Taskbar"
         subprocess.run(["xcrun", "clang", "-dynamiclib", str(library), "-o", str(version / "Sparkle")],
                        check=True, capture_output=True)
-        subprocess.run(["xcrun", "clang", str(main), "-o", str(binary)], check=True, capture_output=True)
-        shutil.copy2(binary, updater / "Contents/MacOS/Updater")
-        shutil.copy2(binary, version / "Autoupdate")
-        subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", str(binary)],
-                       check=True, capture_output=True)
+        standalone = self.root / "Taskbar"
+        subprocess.run(["xcrun", "clang", str(main), "-o", str(standalone)], check=True, capture_output=True)
+        shutil.copy2(standalone, updater / "Contents/MacOS/Updater")
+        shutil.copy2(standalone, version / "Autoupdate")
+        result = subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", str(standalone)],
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        standalone.rename(binary)
         entitlements = self.root / "entitlements.plist"
         entitlements.write_bytes(plistlib.dumps({"com.apple.security.automation.apple-events": True}))
         result = subprocess.run(["bash", "-c", 'source "$1"; sign_release_app "$2" - "$3"', "test",

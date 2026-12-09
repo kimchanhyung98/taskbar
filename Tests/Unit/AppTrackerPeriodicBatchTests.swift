@@ -94,6 +94,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
     }
 
     func testInFlightEventReadSuppressesPeriodicBatchForThatPid() async {
+        let snapshot = cgSnapshot()
         let reader = PeriodicBatchReader(
             resultsByPID: [pidA: .success([makeSnapshot(pid: pidA, cgWindowID: cgWindowA, title: "Window")])],
             blocksTimedReads: true
@@ -101,7 +102,8 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         let tracker = AppTracker(
             reader: reader,
             processProvider: BatchFixedProcessProvider(),
-            cgSnapshotProvider: { [snapshot = cgSnapshot()] in snapshot },
+            cgSnapshotProvider: { snapshot },
+            onScreenWindowIDsProvider: { snapshot.onScreenWindowIDs },
             eventAXAsyncEnabled: true
         )
         tracker.installFixtureForTesting(makeApp(pid: pidA, cgWindowID: cgWindowA))
@@ -110,7 +112,7 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         XCTAssertTrue(tracker.hasPendingEventReadForTesting(pid: pidA))
 
         // 이벤트 조회 중인 PID는 이번 배치에서 제외해 중복 예약 방지.
-        tracker.runPeriodicBatchForTesting(cgSnapshot: cgSnapshot())
+        tracker.runPeriodicBatchForTesting(cgSnapshot: snapshot)
 
         reader.releaseOne()
         await waitUntil { !tracker.hasPendingEventReadForTesting(pid: self.pidA) }
