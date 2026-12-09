@@ -162,6 +162,9 @@ CI는 별도 임시 파일로 업데이트에 서명한다.
 4. DNS에서 `taskbar.chanhyung.kim`의 CNAME 레코드를 `kimchanhyung98.github.io`로 지정한다.
 
 앱의 업데이트 피드 주소는 `https://taskbar.chanhyung.kim/appcast.xml`이다.
+이미 공개된 beta.1 앱은 이전 주소 `https://chanhyung.kim/taskbar/appcast.xml`을 사용한다.
+이 앱도 업데이트를 받을 수 있도록 Cloudflare에서 이전 피드 경로를 새 주소로 보내는 301 리디렉션을 유지한다.
+리디렉션은 해당 호스트와 경로에만 적용하고 쿼리 문자열을 보존한다.
 워크플로는 HTTPS에서 HTTP로 이동하는 응답을 거부한다.
 Pages의 Enforce HTTPS는 인증서가 준비된 뒤 켤 수 있다.
 실제 인증서·외부 응답은 첫 게시 후 다시 확인한다.
