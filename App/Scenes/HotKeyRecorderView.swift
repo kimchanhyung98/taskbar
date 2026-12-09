@@ -44,10 +44,10 @@ final class HotKeyRecorderNSView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 8
         layer?.borderWidth = 1
         label.alignment = .center
-        label.font = .systemFont(ofSize: NSFont.systemFontSize(for: .regular))
+        label.font = .systemFont(ofSize: 11.5, weight: .semibold)
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
@@ -62,7 +62,7 @@ final class HotKeyRecorderNSView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("HotKeyRecorderNSView is code-only") }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: 132, height: 24) }
+    override var intrinsicContentSize: NSSize { NSSize(width: 132, height: 28) }
     override var acceptsFirstResponder: Bool { true }
     /// 창을 열자마자 녹음되는 상황을 막도록 키 뷰 순회에서 제외. 클릭으로만 시작.
     override var canBecomeKeyView: Bool { false }
@@ -185,8 +185,13 @@ final class HotKeyRecorderNSView: NSView {
     /// CGColor는 생성 시 외형에 고정되므로 현재 뷰 외형에서 테두리·배경을 다시 계산.
     private func refreshChrome() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = (isRecording ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
-            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let accent = NSColor(srgbRed: 59 / 255, green: 130 / 255, blue: 246 / 255, alpha: 1)
+            let border = NSColor(white: dark ? 0.255 : 0.867, alpha: 1)
+            let control = NSColor(white: dark ? 0.209 : 0.949, alpha: 1)
+            layer?.borderColor = (isRecording ? accent : border).cgColor
+            layer?.backgroundColor = (isRecording ? accent.withAlphaComponent(0.1) : control).cgColor
+            label.textColor = isRecording ? accent : NSColor(white: dark ? 0.941 : 0.133, alpha: 1)
         }
     }
 

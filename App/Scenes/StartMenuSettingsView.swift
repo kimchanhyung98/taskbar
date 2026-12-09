@@ -8,14 +8,12 @@ struct StartMenuSettingsPane: View {
     @State private var confirmsHistoryDeletion = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: 22) {
             SettingsSection(title: String(localized: "Start Button Icon")) { StartIconPicker(store: store) }
             SettingsSection(title: String(localized: "Layout and Shortcuts")) {
-                HStack {
-                    Text("Open Start menu")
-                    Spacer()
+                SettingsRow(title: String(localized: "Open Start menu")) {
                     if store.startMenuShortcut != nil {
-                        Button("Remove Shortcut") { applyShortcut(nil) }
+                        Button("Remove Shortcut") { applyShortcut(nil) }.buttonStyle(SettingsButtonStyle(small: true))
                     }
                     HotKeyRecorder(
                         currentGlyphs: store.startMenuShortcut?.glyphs ?? String(localized: "Not set"),
@@ -30,6 +28,7 @@ struct StartMenuSettingsPane: View {
                     )
                     .fixedSize()
                 }
+                SettingsDivider()
                 IntegerSettingRow(
                     title: String(localized: "Start menu scale"),
                     value: store.startMenuScale,
@@ -37,6 +36,7 @@ struct StartMenuSettingsPane: View {
                     unit: "%",
                     set: store.setStartMenuScale
                 )
+                SettingsDivider()
                 IntegerSettingRow(
                     title: String(localized: "Start menu font size"),
                     value: store.startMenuFontSize,
@@ -44,43 +44,53 @@ struct StartMenuSettingsPane: View {
                     unit: "pt",
                     set: store.setStartMenuFontSize
                 )
+                SettingsDivider()
                 IntegerSettingRow(
                     title: String(localized: "Pinned columns"),
                     value: store.startMenuColumns,
                     bounds: 3...6,
                     set: store.setStartMenuColumns
                 )
-                SettingsToggle(
+                SettingsDivider()
+                SettingsRow(
                     title: String(localized: "Lock Section Sizes"),
-                    help: String(localized: "Turn off to resize Start menu sections by dragging their dividers."),
-                    isOn: preference(\.locked)
-                )
-                Button("Reset Section Sizes") {
-                    var value = store.startMenuPreferences
-                    value.listFraction = 0.4
-                    value.pinsFraction = 0.65
-                    store.setStartMenuPreferences(value)
-                }.disabled(
-                    store.startMenuPreferences.listFraction == 0.4 && store.startMenuPreferences.pinsFraction == 0.65
-                )
+                    detail: String(localized: "Turn off to resize Start menu sections by dragging their dividers.")
+                ) {
+                    Button("Reset Section Sizes") {
+                        var value = store.startMenuPreferences
+                        value.listFraction = 0.4
+                        value.pinsFraction = 0.65
+                        store.setStartMenuPreferences(value)
+                    }
+                    .buttonStyle(SettingsButtonStyle(small: true))
+                    .disabled(
+                        store.startMenuPreferences.listFraction == 0.4
+                            && store.startMenuPreferences.pinsFraction == 0.65
+                    )
+                    SettingsSwitch(title: String(localized: "Lock Section Sizes"), isOn: preference(\.locked))
+                }
             }
-            SettingsSection(title: String(localized: "Content")) {
+            SettingsSection(title: String(localized: "Content and Usage History")) {
                 SettingsToggle(
                     title: String(localized: "Show pinned apps"),
                     isOn: preference(\.showsPins)
                 )
+                SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Show all apps"),
                     isOn: preference(\.showsAllApps)
                 )
                 if store.theme == .windows11 {
-                    SettingsPicker(String(localized: "Recent Items"), selection: preference(\.recentSource)) {
-                        ForEach(StartMenuRecentSource.allCases, id: \.self) { Text($0.displayName).tag($0) }
-                    }.disabled(!store.showRecentApps)
-                    SettingsPicker(String(localized: "All Apps View"), selection: preference(\.catalogView)) {
-                        ForEach(StartMenuCatalogView.allCases, id: \.self) { Text($0.displayName).tag($0) }
-                    }.disabled(!store.startMenuPreferences.showsAllApps)
+                    SettingsDivider()
+                    SettingsRow(title: String(localized: "All Apps View")) {
+                        Picker(String(localized: "All Apps View"), selection: preference(\.catalogView)) {
+                            ForEach(StartMenuCatalogView.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                    }
+                    .disabled(!store.startMenuPreferences.showsAllApps)
                 }
+                SettingsDivider()
                 if store.theme == .windows10 {
                     SettingsToggle(
                         title: String(localized: "Show frequently used apps"),
@@ -92,6 +102,17 @@ struct StartMenuSettingsPane: View {
                             ? String(localized: "Show recent items") : String(localized: "Show recent apps"),
                         isOn: Binding(get: { store.showRecentApps }, set: store.setShowRecentApps)
                     )
+                    if store.theme == .windows11 {
+                        SettingsDivider()
+                        SettingsRow(title: String(localized: "Recent Items")) {
+                            Picker(String(localized: "Recent Items"), selection: preference(\.recentSource)) {
+                                ForEach(StartMenuRecentSource.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                            }
+                            .pickerStyle(.menu).labelsHidden()
+                        }
+                        .disabled(!store.showRecentApps)
+                    }
+                    SettingsDivider()
                     IntegerSettingRow(
                         title: String(localized: "Recent item limit"),
                         value: store.recentAppLimit,
@@ -100,25 +121,24 @@ struct StartMenuSettingsPane: View {
                     )
                     .disabled(!store.showRecentApps)
                 }
-            }
-            SettingsSection(title: String(localized: "Usage History")) {
-                SettingsToggle(
+                SettingsDivider()
+                SettingsRow(
                     title: String(localized: "Record app usage"),
-                    help: String(
+                    detail: String(
                         localized:
                             "Record recent and frequent apps while Taskbar is running. Turning this off keeps existing history."
-                    ),
-                    isOn: Binding(get: { store.recordsAppUsage }, set: store.setRecordsAppUsage)
-                )
-                HStack {
-                    Text("Recent and frequent apps")
-                    Spacer()
+                    )
+                ) {
                     Button(role: .destructive) {
                         confirmsHistoryDeletion = true
                     } label: {
                         Text("Clear History")
                     }
-                    .buttonStyle(DestructiveSettingsButtonStyle())
+                    .buttonStyle(SettingsButtonStyle(kind: .danger, small: true))
+                    SettingsSwitch(
+                        title: String(localized: "Record app usage"),
+                        isOn: Binding(get: { store.recordsAppUsage }, set: store.setRecordsAppUsage)
+                    )
                 }
             }
         }

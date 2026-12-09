@@ -7,26 +7,28 @@ struct TaskbarSettingsPane: View {
     @State private var presentedAlert: SettingsAlert?
     @State private var heightToken: UInt64?
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            SettingsSection(title: String(localized: "Taskbar Appearance")) {
-                SettingsPicker(
-                    String(localized: "Taskbar alignment"),
-                    selection: Binding(get: { store.taskbarAlignment }, set: store.setTaskbarAlignment)
-                ) {
-                    Text("Left").tag(TaskbarAlignment.left)
-                    Text("Center").tag(TaskbarAlignment.center)
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(title: String(localized: "Appearance and Visibility")) {
+                SettingsRow(title: String(localized: "Taskbar alignment")) {
+                    Picker(
+                        String(localized: "Taskbar alignment"),
+                        selection: Binding(get: { store.taskbarAlignment }, set: store.setTaskbarAlignment)
+                    ) {
+                        Text("Left").tag(TaskbarAlignment.left)
+                        Text("Center").tag(TaskbarAlignment.center)
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
                 }
-                Divider()
-                HStack {
-                    Text("Taskbar Size")
-                    Spacer()
-                    Slider(
+                SettingsDivider()
+                SettingsRow(title: String(localized: "Taskbar Size")) {
+                    SettingsSlider(
+                        title: String(localized: "Taskbar Size"),
                         value: Binding(
                             get: { Double(store.dockPanelHeight.points) },
                             set: { coordinator.setTaskbarHeight(DockPanelHeight(clamping: $0), token: heightToken) }
                         ),
-                        in: Double(DockPanelHeight.minimum)...Double(DockPanelHeight.maximum),
-                        step: 1,
+                        bounds: Double(DockPanelHeight.minimum)...Double(DockPanelHeight.maximum),
+                        valueText: "\(Int(store.dockPanelHeight.points)) pt",
                         onEditingChanged: { editing in
                             if editing {
                                 heightToken = coordinator.beginTaskbarHeightEditing()
@@ -35,13 +37,9 @@ struct TaskbarSettingsPane: View {
                                 heightToken = nil
                             }
                         }
-                    ).frame(width: 130).accessibilityLabel(Text("Taskbar Size"))
-                    Text(verbatim: "\(Int(store.dockPanelHeight.points)) pt").monospacedDigit().frame(
-                        width: 52,
-                        alignment: .trailing
                     )
                 }
-                Divider()
+                SettingsDivider()
                 IntegerSettingRow(
                     title: String(localized: "Taskbar transparency"),
                     value: store.taskbarTransparency,
@@ -49,34 +47,33 @@ struct TaskbarSettingsPane: View {
                     unit: "%",
                     set: store.setTaskbarTransparency
                 )
-            }
-            SettingsSection(title: String(localized: "Visibility")) {
+                SettingsDivider()
                 WakeDelayRow(
                     title: String(localized: "Taskbar wake delay"),
                     delay: store.edgeAutoHideDelay,
                     set: store.setEdgeAutoHideDelay
                 )
-                Divider()
-                HStack {
-                    Text("Show/hide taskbar")
-                    Spacer()
-                    hotKeyControls
-                }
+                SettingsDivider()
+                SettingsRow(title: String(localized: "Show/hide taskbar")) { hotKeyControls }
             }
             SettingsSection(title: String(localized: "Window Buttons")) {
-                SettingsPicker(
-                    String(localized: "Combine taskbar buttons"),
-                    selection: Binding(get: { store.taskbarCombineMode }, set: store.setTaskbarCombineMode)
-                ) {
-                    Text("Always combine").tag(TaskbarCombineMode.always)
-                    Text("When the taskbar is full").tag(TaskbarCombineMode.whenFull)
-                    Text("Never combine").tag(TaskbarCombineMode.never)
+                SettingsRow(title: String(localized: "Combine taskbar buttons")) {
+                    Picker(
+                        String(localized: "Combine taskbar buttons"),
+                        selection: Binding(get: { store.taskbarCombineMode }, set: store.setTaskbarCombineMode)
+                    ) {
+                        Text("Always combine").tag(TaskbarCombineMode.always)
+                        Text("When the taskbar is full").tag(TaskbarCombineMode.whenFull)
+                        Text("Never combine").tag(TaskbarCombineMode.never)
+                    }
+                    .pickerStyle(.menu).labelsHidden()
                 }
+                SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Keep windows from the same app together"),
                     isOn: Binding(get: { store.groupTasksByApp }, set: store.setGroupTasksByApp)
                 ).disabled(store.taskbarCombineMode == .always)
-                Divider()
+                SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Show task titles"),
                     isOn: Binding(
@@ -84,16 +81,16 @@ struct TaskbarSettingsPane: View {
                         set: store.setShowsTaskTitles
                     )
                 ).disabled(store.taskbarCombineMode == .always)
-                HStack {
-                    Text("Task width")
-                    Spacer()
-                    WindowLabelWidthSlider(width: store.windowLabelWidth, coordinator: coordinator).frame(width: 130)
-                    Text(verbatim: "\(Int(store.windowLabelWidth.points)) pt").monospacedDigit().frame(
-                        width: 52,
-                        alignment: .trailing
-                    )
+                SettingsDivider()
+                SettingsRow(title: String(localized: "Task width")) {
+                    HStack(spacing: 10) {
+                        WindowLabelWidthSlider(width: store.windowLabelWidth, coordinator: coordinator)
+                            .frame(width: 136)
+                        SettingsValueText(text: "\(Int(store.windowLabelWidth.points)) pt")
+                    }
                 }
                 .disabled(store.taskbarCombineMode == .always || !store.showsTaskTitles)
+                SettingsDivider()
                 IntegerSettingRow(
                     title: String(localized: "Title font size"),
                     value: store.titleFontSize,
@@ -101,25 +98,30 @@ struct TaskbarSettingsPane: View {
                     unit: "pt",
                     set: store.setTitleFontSize
                 ).disabled(store.taskbarCombineMode == .always || !store.showsTaskTitles)
+                SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Mark minimized and hidden windows"),
                     isOn: Binding(get: { store.marksWindowState }, set: store.setMarksWindowState)
                 )
-                Divider()
-                SettingsPicker(
-                    String(localized: "When tasks don’t fit"),
-                    selection: Binding(get: { store.taskbarOverflowMode }, set: store.setTaskbarOverflowMode)
-                ) {
-                    ForEach(TaskbarOverflowMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                SettingsDivider()
+                SettingsRow(title: String(localized: "When tasks don’t fit")) {
+                    Picker(
+                        String(localized: "When tasks don’t fit"),
+                        selection: Binding(get: { store.taskbarOverflowMode }, set: store.setTaskbarOverflowMode)
+                    ) {
+                        ForEach(TaskbarOverflowMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
                 }
             }
-            SettingsSection(title: String(localized: "Previews")) { WindowPreviewSettingsRow(store: store) }
-            SettingsSection(title: String(localized: "Notifications")) {
+            SettingsSection(title: String(localized: "Previews and Notifications")) {
+                WindowPreviewSettingsRow(store: store)
+                SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Show app badges"),
                     isOn: Binding(get: { store.showsBadges }, set: store.setShowsBadges)
                 )
-                Divider()
+                SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Highlight apps when badges appear or increase"),
                     isOn: Binding(get: { store.badgeAttentionEnabled }, set: store.setBadgeAttentionEnabled)
@@ -136,9 +138,9 @@ struct TaskbarSettingsPane: View {
     }
     @ViewBuilder
     private var hotKeyControls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if store.edgeToggleShortcut != nil {
-                Button("Reset to Default") { applyShortcut(nil) }
+                Button("Reset to Default") { applyShortcut(nil) }.buttonStyle(SettingsButtonStyle(small: true))
             }
             HotKeyRecorder(
                 currentGlyphs: store.edgeToggleShortcut?.glyphs
@@ -175,39 +177,31 @@ private struct WindowPreviewSettingsRow: View {
     @State private var showsSettingsInstructions = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 0) {
             SettingsToggle(
                 title: String(localized: "Show window previews"),
-                help: previewHelp,
+                detail: previewDetail,
                 isOn: Binding(get: { store.windowPreviewsEnabled }, set: store.setWindowPreviewsEnabled)
             )
             if #available(macOS 14.0, *), store.windowPreviewsEnabled {
-                if hasScreenRecordingAccess {
-                    Label("Screen recording access is allowed.", systemImage: "checkmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Allow screen recording to show window thumbnails.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    HStack {
+                SettingsDivider()
+                SettingsBanner {
+                    if hasScreenRecordingAccess {
+                        SettingsPill(text: String(localized: "Screen recording access is allowed."), isPositive: true)
+                    } else {
+                        SettingsPill(
+                            text: hasRequestedAccess
+                                ? String(localized: "Enable Taskbar in System Settings to use window previews.")
+                                : String(localized: "Allow screen recording to show window thumbnails."),
+                            isPositive: false
+                        )
+                        Spacer(minLength: 8)
                         if !hasRequestedAccess {
                             Button("Allow Screen Recording…", action: requestScreenRecordingAccess)
+                                .buttonStyle(SettingsButtonStyle(kind: .primary, small: true))
                         }
                         Button("Open System Settings", action: openScreenRecordingSettings)
-                    }
-                    if hasRequestedAccess {
-                        Text("Enable Taskbar in System Settings to use window previews.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text("After allowing access, quit and reopen Taskbar if previews are still unavailable.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if showsSettingsInstructions {
-                        Text("Open System Settings and go to Privacy & Security > Screen Recording.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .buttonStyle(SettingsButtonStyle(small: true))
                     }
                 }
             }
@@ -216,6 +210,22 @@ private struct WindowPreviewSettingsRow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshScreenRecordingAccess()
         }
+    }
+
+    /// 권한이 없으면 재실행 안내, 시스템 설정을 열지 못하면 이동 경로를 설명에 추가.
+    private var previewDetail: String {
+        var lines = [previewHelp]
+        if #available(macOS 14.0, *), store.windowPreviewsEnabled, !hasScreenRecordingAccess {
+            lines.append(
+                String(localized: "After allowing access, quit and reopen Taskbar if previews are still unavailable.")
+            )
+            if showsSettingsInstructions {
+                lines.append(
+                    String(localized: "Open System Settings and go to Privacy & Security > Screen Recording.")
+                )
+            }
+        }
+        return lines.joined(separator: " ")
     }
 
     private var previewHelp: String {
@@ -256,19 +266,13 @@ struct IntegerSettingRow: View {
     let set: (Int) -> Void
 
     var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Slider(
+        SettingsRow(title: title) {
+            SettingsSlider(
+                title: title,
                 value: Binding(get: { Double(value) }, set: { set(Int($0.rounded())) }),
-                in: Double(bounds.lowerBound)...Double(bounds.upperBound),
-                step: 1
+                bounds: Double(bounds.lowerBound)...Double(bounds.upperBound),
+                valueText: unit.isEmpty ? "\(value)" : "\(value) \(unit)"
             )
-            .frame(width: 130)
-            .accessibilityLabel(Text(title))
-            Text(verbatim: unit.isEmpty ? "\(value)" : "\(value) \(unit)")
-                .monospacedDigit()
-                .frame(minWidth: 56, alignment: .trailing)
         }
     }
 }
@@ -281,22 +285,16 @@ struct WakeDelayRow: View {
 
     var body: some View {
         let index = AppSettingsStore.sliderIndexFromDelay(delay)
-        HStack {
-            Text(title).fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Slider(
+        SettingsRow(title: title) {
+            SettingsSlider(
+                title: title,
                 value: Binding(
                     get: { Double(index) },
                     set: { set(AppSettingsStore.delayFromSliderIndex(Int($0.rounded()))) }
                 ),
-                in: 0...Double(AppSettingsStore.sliderIndexMax),
-                step: 1
+                bounds: 0...Double(AppSettingsStore.sliderIndexMax),
+                valueText: AutoHideToggleMenuModel.delayDisplayName(sliderIndex: index)
             )
-            .frame(width: 130)
-            .accessibilityLabel(Text(title))
-            .accessibilityValue(Text(AutoHideToggleMenuModel.delayDisplayName(sliderIndex: index)))
-            Text(AutoHideToggleMenuModel.delayDisplayName(sliderIndex: index))
-                .frame(minWidth: 90, alignment: .trailing)
         }
     }
 }

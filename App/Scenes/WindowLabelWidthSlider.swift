@@ -11,6 +11,7 @@ struct WindowLabelWidthSlider: NSViewRepresentable {
         slider.endEditing = { coordinator.endWindowLabelWidthEditing(token: $0) }
         slider.change = { coordinator.setWindowLabelWidth($0, token: $1) }
         slider.setAccessibilityLabel(String(localized: "Task width"))
+        slider.controlSize = .small  // 설정창의 다른 SwiftUI 슬라이더와 같은 크기.
         return slider
     }
 

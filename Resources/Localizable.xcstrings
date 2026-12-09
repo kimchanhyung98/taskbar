@@ -24,6 +24,167 @@
         }
       }
     },
+    "Adjust the macOS Dock’s wake delay and minimize behavior.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust the macOS Dock’s wake delay and minimize behavior."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dockの呼び出し時間と最小化の動作を調整します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dock의 표시 지연과 최소화 방식을 조정합니다."
+          }
+        }
+      }
+    },
+    "Appearance and Visibility": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance and Visibility"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観と表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모양 및 표시"
+          }
+        }
+      }
+    },
+    "Apply a base configuration and manage language, appearance, login, and the configuration file (JSON).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply a base configuration and manage language, appearance, login, and the configuration file (JSON)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基本構成を適用し、言語、テーマ、ログイン時の起動、構成ファイル(JSON)を管理します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 구성을 적용하고 언어, 테마, 로그인 시 실행, 구성 파일(JSON)을 관리합니다."
+          }
+        }
+      }
+    },
+    "Back Up and Restore Settings (JSON)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back Up and Restore Settings (JSON)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定のバックアップと復元(JSON)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 백업 및 복원 (JSON)"
+          }
+        }
+      }
+    },
+    "Check the version and updates, view diagnostics and the event log, and reset settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the version and updates, view diagnostics and the event log, and reset settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バージョンとアップデートを確認し、診断レポートと動作記録の表示、設定の初期化を行います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "버전과 업데이트를 확인하고, 진단 보고서와 동작 기록을 보고, 설정을 초기화합니다."
+          }
+        }
+      }
+    },
+    "Choose where the taskbar and window buttons appear, which windows to list, and how windows avoid the taskbar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where the taskbar and window buttons appear, which windows to list, and how windows avoid the taskbar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーとウインドウボタンを表示する画面、表示するウインドウ、タスクバーとの重なり防止を設定します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄과 창 버튼을 표시할 화면, 창 목록 범위, 작업표시줄과 창의 겹침 방지를 설정합니다."
+          }
+        }
+      }
+    },
+    "Content and Usage History": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content and Usage History"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示内容と使用履歴"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표시 항목 및 사용 기록"
+          }
+        }
+      }
+    },
     "Copied": {
       "extractionState": "manual",
       "localizations": {
@@ -112,6 +273,236 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@에 수집됨"
+          }
+        }
+      }
+    },
+    "Debug builds only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug builds only"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバッグビルドのみ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디버그 빌드 전용"
+          }
+        }
+      }
+    },
+    "Diagnostic Report": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostic Report"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断レポート"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진단 보고서"
+          }
+        }
+      }
+    },
+    "Displays & Windows": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Displays & Windows"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面とウインドウ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 및 창"
+          }
+        }
+      }
+    },
+    "macOS Dock Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dock Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dockのシステム設定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dock 시스템 설정"
+          }
+        }
+      }
+    },
+    "Manage the Start button icon, shortcut, menu size, content, and app usage history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage the Start button icon, shortcut, menu size, content, and app usage history."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スタートボタンのアイコン、ショートカット、メニューのサイズ、表示内容、アプリの使用履歴を管理します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작 버튼 아이콘, 열기 단축키, 메뉴 크기, 표시 항목, 앱 사용 기록을 관리합니다."
+          }
+        }
+      }
+    },
+    "Previews and Notifications": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previews and Notifications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューと通知"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리보기 및 알림"
+          }
+        }
+      }
+    },
+    "Return Taskbar and Start menu settings to the current configuration’s defaults.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return Taskbar and Start menu settings to the current configuration’s defaults."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーとスタートメニューの設定を現在の構成の初期値に戻します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄과 시작 메뉴 설정을 현재 구성의 기본값으로 되돌립니다."
+          }
+        }
+      }
+    },
+    "Selected: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択中: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택됨: %@"
+          }
+        }
+      }
+    },
+    "Set the taskbar’s alignment, height, transparency, window buttons, previews, and app badges.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set the taskbar’s alignment, height, transparency, window buttons, previews, and app badges."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーの配置、高さ、透明度、ウインドウボタン、プレビュー、アプリのバッジを設定します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업표시줄의 정렬, 높이, 투명도, 창 버튼, 미리보기, 앱 배지를 설정합니다."
+          }
+        }
+      }
+    },
+    "Setup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構成"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성"
           }
         }
       }
@@ -1106,28 +1497,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "언어"
-          }
-        }
-      }
-    },
-    "Later": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Later"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "あとで"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "나중에"
           }
         }
       }
@@ -3753,28 +4122,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Taskbarの動作中、最近のアプリとよく使うアプリを記録します。オフにしても既存の履歴は保持します。"
-          }
-        }
-      }
-    },
-    "Recent and frequent apps": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recent and frequent apps"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최근·자주 사용하는 앱"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近のアプリとよく使うアプリ"
           }
         }
       }
@@ -6677,29 +7024,6 @@
         }
       }
     },
-    "Content": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Content"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "表示内容"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "표시 항목"
-          }
-        }
-      }
-    },
     "Debug Console": {
       "extractionState": "manual",
       "localizations": {
@@ -6742,29 +7066,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "개발"
-          }
-        }
-      }
-    },
-    "Display": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Display"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画面"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면"
           }
         }
       }
@@ -6976,52 +7277,6 @@
         }
       }
     },
-    "Notifications": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Notifications"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通知"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "알림"
-          }
-        }
-      }
-    },
-    "Previews": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Previews"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビュー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "미리보기"
-          }
-        }
-      }
-    },
     "Recognizes full-screen buttons, shortcuts, and Space gestures. Typed text is never recorded.": {
       "extractionState": "manual",
       "localizations": {
@@ -7229,29 +7484,6 @@
         }
       }
     },
-    "Taskbar Appearance": {
-      "comment": "设置窗口 · 通用 · 外观",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appearance"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外観モード"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모양"
-          }
-        }
-      }
-    },
     "Taskbar and Start menu settings will return to the current theme’s defaults. Start menu pins will be replaced with the apps pinned in your Dock, in Dock order. Taskbar pins, window order, recent app history, language, login, update, and Dock settings are kept.": {
       "extractionState": "manual",
       "localizations": {
@@ -7298,28 +7530,6 @@
         }
       }
     },
-    "Usage History": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usage History"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용 기록"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用履歴"
-          }
-        }
-      }
-    },
     "View Diagnostic Report": {
       "extractionState": "manual",
       "localizations": {
@@ -7339,29 +7549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "진단 보고서 보기"
-          }
-        }
-      }
-    },
-    "Visibility": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Visibility"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "表示"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "표시"
           }
         }
       }
