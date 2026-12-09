@@ -51,22 +51,50 @@ final class ManualPanelHostTests: XCTestCase {
                 pressure: type == .leftMouseUp ? 0 : 1
             )!
         }
-        NSApp.postEvent(event(.leftMouseUp, finish), atStart: true)
-        NSApp.postEvent(event(.leftMouseDragged, finish), atStart: true)
-        slider.mouseDown(with: event(.leftMouseDown, start))
+        func gesture(from start: CGPoint, dragThrough points: [CGPoint], to end: CGPoint) {
+            var dragPoints = points
+            // 마우스를 누른 뒤 추적 루프에서 드래그와 버튼 해제를 실제 입력 순서로 전달.
+            let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
+                MainActor.assumeIsolated {
+                    if dragPoints.isEmpty {
+                        NSApp.postEvent(event(.leftMouseUp, end), atStart: true)
+                        timer.invalidate()
+                    } else {
+                        NSApp.postEvent(event(.leftMouseDragged, dragPoints.removeFirst()), atStart: true)
+                    }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .eventTracking)
+            defer { timer.invalidate() }
+            NSApp.postEvent(event(.leftMouseDown, start), atStart: true)
+            guard
+                let down = NSApp.nextEvent(
+                    matching: .leftMouseDown,
+                    until: .distantPast,
+                    inMode: .default,
+                    dequeue: true
+                )
+            else {
+                return XCTFail("슬라이더를 누른 이벤트를 큐에서 가져와야 한다.")
+            }
+            NSApp.sendEvent(down)
+        }
+        let initialValue = slider.doubleValue
+        gesture(from: start, dragThrough: [CGPoint(x: start.x + 25, y: start.y), finish], to: finish)
         XCTAssertEqual(began, 1)
         XCTAssertEqual(ended, [1])
         XCTAssertFalse(updates.isEmpty)
         XCTAssertTrue(updates.allSatisfy { $0.1 == 1 })
+        XCTAssertGreaterThan(slider.doubleValue, initialValue)
 
         updates = []
         let track = slider.convert(CGPoint(x: 30, y: knob.midY), to: nil)
-        NSApp.postEvent(event(.leftMouseUp, track), atStart: true)
-        slider.mouseDown(with: event(.leftMouseDown, track))
+        gesture(from: track, dragThrough: [], to: track)
         XCTAssertEqual(began, 1)
         XCTAssertEqual(ended, [1])
         XCTAssertFalse(updates.isEmpty)
         XCTAssertTrue(updates.allSatisfy { $0.1 == nil })
+        XCTAssertLessThan(slider.doubleValue, initialValue)
     }
 
     func testLayoutSessionsAreExclusiveAndOldTokensCannotEndTheirSuccessor() {
