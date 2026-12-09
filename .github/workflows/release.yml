@@ -23,7 +23,7 @@ concurrency:
 jobs:
   release:
     if: github.repository == 'kimchanhyung98/taskbar'
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 90
     environment:
       name: github-pages
