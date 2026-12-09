@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:taskbar="https://github.com/kimchanhyung98/taskbar/release" version="2.0">
+  <channel>
+    <title>Taskbar</title>
+    <link>https://chanhyung.kim/taskbar/appcast.xml</link>
+    <description>Taskbar updates</description>
+    <item>
+      <title>Taskbar 1.0.0-beta.1</title>
+      <pubDate>Wed, 09 Dec 2026 18:41:51 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>63</sparkle:version>
+      <sparkle:shortVersionString>1.0.0-beta.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/kimchanhyung98/taskbar/releases/tag/v1.0.0-beta.1</sparkle:fullReleaseNotesLink>
+      <taskbar:publicKey>vHgo4UgoxoDhvTyH4lILvyas0nmUbnH6oOV7e1I3WLY=</taskbar:publicKey>
+      <taskbar:sha256>c7846efe804d1c328ea1aba3fbce6e048961f4a2dd4c3ed94914bcd1163bed6e</taskbar:sha256>
+      <enclosure url="https://github.com/kimchanhyung98/taskbar/releases/download/v1.0.0-beta.1/Taskbar-1.0.0-beta.1.zip" length="6642368" type="application/octet-stream" sparkle:edSignature="CDp4J9Pj5qKrKv5D9RbmFVxv2+S374qx5S7KEVWO+XZaiMVO1brLiq+IZZCBl2X8RuBrz0AN8dwjYOznGNxJAg==" />
+    </item>
+  </channel>
+</rss>
