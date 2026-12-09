@@ -63,6 +63,7 @@ app="$stage/Taskbar.app"
 ditto "$DD/Build/Products/Release/Taskbar.app" "$app"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" == "$APP_ID" ]]
 cp "$ROOT/LICENSE" "$ROOT/TRADEMARK.md" "$app/Contents/Resources/"
+install -m 644 "$ROOT/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 strip_release_binary "$app/Contents/MacOS/Taskbar"
 verify_release_binary "$app/Contents/MacOS/Taskbar"
 sign_release_app "$app" "${TASKBAR_SIGNING_IDENTITY:--}" "$ROOT/Resources/Taskbar.entitlements"

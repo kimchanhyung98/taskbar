@@ -223,6 +223,8 @@ sign_release_app "$2" 'Developer ID Application: Test (TEAM)' "$3" || exit 1
         (framework / "Versions/Current").symlink_to("A")
         (framework / "Sparkle").symlink_to("Versions/Current/Sparkle")
         (framework / "Resources").symlink_to("Versions/Current/Resources")
+        (version / "XPCServices").mkdir()
+        (framework / "XPCServices").symlink_to("Versions/Current/XPCServices")
         library = self.root / "library.c"
         library.write_text("int probe_value(void) { return 42; }\n")
         main = self.root / "main.c"
@@ -246,6 +248,8 @@ sign_release_app "$2" 'Developer ID Application: Test (TEAM)' "$3" || exit 1
                                  str(SCRIPTS / "lib/release_binary.sh"), str(app), str(entitlements)],
                                 env=self.env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((version / "XPCServices").exists())
+        self.assertFalse(os.path.lexists(framework / "XPCServices"))
         result = subprocess.run([str(binary), str(framework / "Sparkle")], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 

@@ -149,6 +149,9 @@ Actions → Release → Run workflow에서 **같은 기존 태그**를 선택한
 
 - 내려받은 DMG에 대해 `xcrun stapler validate`, `spctl --assess --type open --context context:primary-signature`가 통과하는지 확인한다.
 - 설치한 앱의 서명·Team ID·버전·업데이트 URL을 확인한다.
+- `lipo -archs`로 Taskbar 본체와 Sparkle의 `Sparkle`, `Autoupdate`, `Updater.app/Contents/MacOS/Updater` 실행 파일에 `arm64`와 `x86_64`가 모두 포함됐는지 확인.
+  실행 검사는 Mac의 기본 아키텍처로 진행.
+  Apple Silicon에서 `arch -x86_64`를 지정하면 Rosetta가 사용되어 macOS 호환성 알림이 뜰 수 있다.
 - 접근성 허용, 작업표시줄·시작 메뉴, 설정 저장, 선택한 경우 화면 기록 허용과 미리보기를 확인한다.
 - 다음 버전에서 이전 설치가 Sparkle 업데이트를 받아 정상 교체되는지 확인한다. 베타 참여를 켠 경우와 끈 경우의 검색 대상도 확인한다. Debug 앱이나 피드 없는 로컬 패키지는 이 검증을 대신하지 못한다.
 

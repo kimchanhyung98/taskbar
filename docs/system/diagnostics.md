@@ -20,7 +20,7 @@ sources:
     resource: taskbar 저장소의 Platform/AppTracking/WindowInventoryAnomalyLog.swift
     title: 상세 창 추적 로그
   - id: diagnostic-sharing
-    resource: taskbar 저장소의 Core/Support/TelemetryEvent.swift, App/Composition/TelemetryRecorder.swift, PostHogTelemetryTransport.swift 및 App/Entry/AppDelegate.swift
+    resource: taskbar 저장소의 Core/Support/TelemetryEvent.swift, App/Composition/TelemetryRecorder.swift, PostHogTelemetryTransport.swift, App/Entry/AppDelegate.swift 및 Scripts/package_release.sh
     title: 동의·사건 분류·일별 집계와 전송 범위
   - id: diagnostic-tests
     resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift
@@ -50,6 +50,12 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 원격 진단은 사건 종류, 결과(실패·중단·복구), 횟수를 담는다. 허용하는 사건은 13종이다. 중복 작업 자동 정리·앱 창 읽기 실패·전체 화면 표시 반복, 창 높이 조정의 적용 실패·되돌림, 손쉬운 사용 권한 상실·복구·재실행 실패, 시스템 Dock 설정 적용·세션 시작·복원 실패, 단축키 등록 실패, 로그인 항목 변경 실패를 구분한다.[^diagnostic-sharing]
 
 설정 요약에는 작업표시줄 자동 숨김, 최대화 창 겹침 방지, 일반 창 겹침 방지, 같은 앱 창 나란히 정렬, 데스크톱 범위, 화면 배치 모드, 작업표시줄 테마가 들어간다. 테마에는 기존 전송 필드 `start_menu_style`을 사용한다. 공통 항목은 임의로 생성한 설치 ID, 이벤트 UUID·발생 시각과 날짜, 앱 버전·배포 채널·macOS 주 버전 및 스키마 버전이다. 창 제목·앱 이름이나 번들 ID·PID·경로·검색어·화면 UUID·단축키 조합·보고서 원문은 보내지 않는다. 연결 과정에서 서버는 접속 IP를 볼 수 있다. 요청에는 IP 위치 추정과 사용자 프로필 처리를 끄는 값을 넣는다.[^diagnostic-sharing]
+
+배포 채널(`build_channel`)은 실행 중인 빌드를 기준으로 기록.
+
+- Debug 빌드는 `development`, 베타 패키지는 `beta`, 정식 패키지는 `stable` 사용.
+- 패키징할 때 배포 버전에서 채널을 정해 앱 번들의 `TaskbarReleaseChannel`에 기록.
+- 채널 값이 없는 기존 Release 빌드는 번들 버전에 `beta`가 있으면 베타로 분류.[^diagnostic-sharing]
 
 오프라인에서도 한 집계 구간의 종류별 횟수는 최대 100만 회, 전송 대기열은 최대 64건·7일이다. 이벤트마다 최초 전송을 포함해 최대 세 번 시도한다. 재시도는 최소 60초, 다음은 300초를 기다린다. 서버의 `Retry-After`가 더 길면 그 시간을 따른다. 재시도에는 같은 이벤트 UUID·요청 ID·발생 시각·배치 생성 시각을 사용한다.[^diagnostic-sharing]
 
@@ -297,5 +303,5 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 [^diagnostic-report]: [DiagnosticReport](/App/Composition/DiagnosticReport.swift).
 [^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).
 [^inventory-log]: [WindowInventoryAnomalyLog](/Platform/AppTracking/WindowInventoryAnomalyLog.swift).
-[^diagnostic-sharing]: [이벤트와 허용 필드](/Core/Support/TelemetryEvent.swift), [동의와 집계](/App/Composition/TelemetryRecorder.swift), [전송](/App/Composition/PostHogTelemetryTransport.swift), [앱 수명과 설정 연결](/App/Entry/AppDelegate.swift).
+[^diagnostic-sharing]: [이벤트와 허용 필드](/Core/Support/TelemetryEvent.swift), [동의와 집계](/App/Composition/TelemetryRecorder.swift), [전송](/App/Composition/PostHogTelemetryTransport.swift), [앱 수명과 설정 연결](/App/Entry/AppDelegate.swift), [배포 채널 기록](/Scripts/package_release.sh).
 [^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift).

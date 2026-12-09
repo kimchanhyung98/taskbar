@@ -76,8 +76,7 @@ final class TelemetryRecorder: ObservableObject {
             #if DEBUG
             return "development"
             #else
-            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-            return version.contains("beta") ? "beta" : "stable"
+            return TelemetryRecorder.releaseBuildChannel(from: Bundle.main.infoDictionary ?? [:])
             #endif
         }(),
         schedulesHeartbeat: Bool = true
@@ -104,6 +103,14 @@ final class TelemetryRecorder: ObservableObject {
     deinit {
         heartbeat?.cancel()
         if let observer { TaskbarDiagnostics.removeObserver(observer) }
+    }
+
+    nonisolated static func releaseBuildChannel(from info: [String: Any]) -> String {
+        if let channel = info["TaskbarReleaseChannel"] as? String, channel == "beta" || channel == "stable" {
+            return channel
+        }
+        let version = info["CFBundleShortVersionString"] as? String ?? ""
+        return version.contains("beta") ? "beta" : "stable"
     }
 
     /// 앱 수명 시작 시 저장된 명시적 동의만 반영. 최초 실행은 자동 기록과 통신 모두 비활성.
