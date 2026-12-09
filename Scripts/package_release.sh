@@ -136,6 +136,8 @@ VERSION="${release_version:-$BUNDLE_VERSION}"
 BUILD="$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleVersion)"
 [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ && "$BUILD" =~ ^[1-9][0-9]*$ ]] || die "unexpected version $VERSION ($BUILD)"
 [[ "$BUNDLE_VERSION" == "${VERSION%%-*}" ]] || die "bundle and release version mismatch"
+release_channel=stable
+if [[ "$VERSION" == *-beta.* ]]; then release_channel=beta; fi
 [[ "$(plist_value "$BUILT_APP/Contents/Info.plist" CFBundleIdentifier)" == "$APP_ID" ]] || die "unexpected app identifier"
 [[ -d "$DSYM" ]] || die "missing debug symbols: $DSYM"
 
@@ -165,6 +167,7 @@ trap 'exit 1' HUP INT TERM
 app="$work/stage/Taskbar.app"
 mkdir -p "$work/stage" "$work/dmg-stage" "$work/check-zip"
 ditto "$BUILT_APP" "$app"
+plutil -replace TaskbarReleaseChannel -string "$release_channel" "$app/Contents/Info.plist"
 if [[ -n "$sparkle_account" ]]; then
   sparkle_bin="$ROOT/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
   # -p는 이미 저장된 공개 키만 조회. 키 생성 및 기본 Keychain 계정 사용 금지.
@@ -201,6 +204,7 @@ verify_app() {
   [[ "$(plist_value "$info" CFBundleExecutable)" == "Taskbar" ]] || die "unexpected executable name"
   [[ "$(plist_value "$info" CFBundleShortVersionString)" == "$BUNDLE_VERSION" ]] || die "version mismatch"
   [[ "$(plist_value "$info" CFBundleVersion)" == "$BUILD" ]] || die "build number mismatch"
+  [[ "$(plist_value "$info" TaskbarReleaseChannel)" == "$release_channel" ]] || die "release channel mismatch"
   verify_release_binary "$candidate/Contents/MacOS/Taskbar"
   local notice updater="$candidate/Contents/Frameworks/Sparkle.framework/Versions/Current/Updater.app"
   for notice in LICENSE TRADEMARK.md; do

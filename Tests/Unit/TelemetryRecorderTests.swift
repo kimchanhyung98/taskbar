@@ -6,6 +6,15 @@ import XCTest
 /// 별도 설정 도메인과 수동 시계·전송 대역으로 동의 및 일일 집계 경계 검증.
 @MainActor
 final class TelemetryRecorderTests: XCTestCase {
+    func testReleaseChannelUsesPackagedValueAndSupportsOlderBundles() {
+        let version = "CFBundleShortVersionString"
+        let channel = "TaskbarReleaseChannel"
+        XCTAssertEqual(TelemetryRecorder.releaseBuildChannel(from: [version: "1.0.0", channel: "beta"]), "beta")
+        XCTAssertEqual(TelemetryRecorder.releaseBuildChannel(from: [version: "1.0.0", channel: "stable"]), "stable")
+        XCTAssertEqual(TelemetryRecorder.releaseBuildChannel(from: [version: "1.0.0-beta.1"]), "beta")
+        XCTAssertEqual(TelemetryRecorder.releaseBuildChannel(from: [version: "1.0.0"]), "stable")
+    }
+
     func testDefaultOffNeverCollectsSettingsCreatesAnIDOrSends() {
         let fixture = fixture()
         let recorder = fixture.makeRecorder()
