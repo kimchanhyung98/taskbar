@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 권한 안내 중에도 단축키가 동작하도록 설정 저장소를 직접 사용.
     private var edgeToggleHotKey: GlobalHotKeyMonitor?
     private var startMenuHotKey: GlobalHotKeyMonitor?
+    private var hotKeyHandoff: AnyCancellable?
     private var hotKeysReleased = false
     private var isRecordingHotKey = false
     private var terminationTask: Task<Void, Never>?
@@ -217,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Logger(subsystem: TaskbarIdentity.bundleID, category: "hotkey")
                     .warning("시작 메뉴 단축키 등록 실패: \(String(describing: error), privacy: .public)")
             }
+            retryConflictingHotKeys(after: previousInstances)
 
             #if DEBUG
             // 자동 구성 파일이 없을 때만 개발 기본값 복원. 최초 테마 선택은 사용자에게 맡김.
@@ -311,6 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateNow
         }
         // 창 복원을 기다리는 동안에도 이벤트 루프는 동작하므로 단축키 입력과 권한 복구 작업을 먼저 중단.
+        hotKeyHandoff = nil
         releaseHotKey()
         permissionCoordinator?.terminationRequested()
 
@@ -834,7 +837,27 @@ extension AppDelegate: PermissionEffectHandler {
         }
     }
 
-    /// 설정이 없는 동안은 모니터도 만들지 않고, 등록에 성공한 시작 메뉴 조합만 유지.
+    /// 기존 인스턴스가 종료될 때 최초 등록이 충돌한 단축키만 한 번 재시도.
+    private func retryConflictingHotKeys(after previousInstances: [NSRunningApplication]) {
+        guard !previousInstances.isEmpty else { return }
+        let conflicts = [edgeToggleHotKey, startMenuHotKey].compactMap { $0 }
+            .filter(\.hasRegistrationConflict)
+            .map { ($0, $0.shortcut) }
+        guard !conflicts.isEmpty else { return }
+        hotKeyHandoff = Publishers.MergeMany(previousInstances.map { $0.publisher(for: \.isTerminated) })
+            .receive(on: DispatchQueue.main)
+            .first { _ in previousInstances.allSatisfy(\.isTerminated) }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                let active = self.settingsStore.isEnabled && !self.hotKeysReleased && !self.isRecordingHotKey
+                for (monitor, shortcut) in conflicts {
+                    guard monitor === self.edgeToggleHotKey || monitor === self.startMenuHotKey else { continue }
+                    monitor.previousInstancesDidTerminate(for: shortcut, startImmediately: active)
+                }
+            }
+    }
+
+    /// 시작 메뉴 설정이 없으면 등록을 해제. 저장된 조합의 점유 충돌은 이후 인스턴스 인계를 위해 유지.
     private func updateStartMenuHotKey(_ shortcut: GlobalHotKeyShortcut?) -> GlobalHotKeyMonitor.RegistrationStatus {
         guard let shortcut else {
             startMenuHotKey?.stop()
@@ -847,7 +870,12 @@ extension AppDelegate: PermissionEffectHandler {
             self?.panelCoordinator?.toggleStartMenu()
         }
         let status = monitor.start()
-        if status == .registered { startMenuHotKey = monitor }
+        if status == .registered
+            || (monitor.hasRegistrationConflict
+                && shortcut == settingsStore.startMenuShortcut.map(GlobalHotKeyShortcut.init(startMenu:)))
+        {
+            startMenuHotKey = monitor
+        }
         return status
     }
 
