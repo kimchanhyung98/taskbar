@@ -18,26 +18,8 @@ method = method.replace("        let knob = cell.knobRect", """
                 "window",panel.windowNumber,"visible",panel.isVisible,"appActive",NSApp.isActive)
         }
         geometry("initial")
-        switch mode {
-        case "display":
-            panel.layoutIfNeeded()
+        if mode != "baseline" {
             slider.display()
-        case "slider-display":
-            slider.display()
-        case "layout":
-            panel.layoutIfNeeded()
-        case "calc":
-            cell.calcDrawInfo(slider.bounds)
-        case "bitmap":
-            panel.layoutIfNeeded()
-            if let bitmap = slider.bitmapImageRepForCachingDisplay(in: slider.bounds) {
-                slider.cacheDisplay(in: slider.bounds, to: bitmap)
-            }
-        case "settled":
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
-            panel.layoutIfNeeded()
-            panel.displayIfNeeded()
-        default: break
         }
         geometry("sized")
         let knob = cell.knobRect""")
@@ -53,7 +35,23 @@ method = method.replace("slider.mouseDown(with: down)", """geometry("after-deque
                       cell.knobRect(flipped:slider.isFlipped).contains(point))
             }
             print("identity", originalDown === down, "current", NSApp.currentEvent?.type.rawValue as Any)
-            slider.mouseDown(with: selected)
+            if mode.contains("prequeue") || mode.contains("drag-ahead") {
+                var sequence = points.map { event(.leftMouseDragged, $0) }
+                if mode.contains("prequeue") {
+                    sequence.append(event(.leftMouseUp, end))
+                    timer.invalidate()
+                }
+                for e in sequence.reversed() { NSApp.postEvent(e, atStart: true) }
+                dragPoints = []
+                print("prequeued", sequence.map { $0.type.rawValue }, sequence.map { $0.timestamp })
+            }
+            if mode.hasSuffix("-app") {
+                NSApp.sendEvent(selected)
+            } else if mode.hasSuffix("-window") {
+                panel.sendEvent(selected)
+            } else {
+                slider.mouseDown(with: selected)
+            }
             print("after-tracking",slider.doubleValue,"remainingDrags",dragPoints.count)
             geometry("after-tracking")""")
 method = method.replace("if dragPoints.isEmpty {", """print("timer", dragPoints)
@@ -75,6 +73,7 @@ with TemporaryDirectory(prefix="taskbar-ci-slider-") as directory:
     binary = swift.with_suffix("")
     swift.write_text(main)
     run(["xcrun", "swiftc", "-swift-version", "5", str(swift), "-o", str(binary)], check=True)
-    for mode in ["baseline", "original", "layout", "slider-display", "calc", "display", "bitmap", "settled"]:
+    for mode in ["baseline", "display", "display-app", "display-window", "prequeue", "prequeue-app", "prequeue-window",
+                 "drag-ahead", "drag-ahead-app", "drag-ahead-window"]:
         print("====", mode, flush=True)
         run([str(binary),mode], timeout=12, check=True)
