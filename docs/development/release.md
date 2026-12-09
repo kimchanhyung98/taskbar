@@ -158,11 +158,10 @@ CI는 별도 임시 파일로 업데이트에 서명한다.
 1. [Settings → Pages](https://github.com/kimchanhyung98/taskbar/settings/pages) → Build and deployment → Source: GitHub Actions로 설정한다.
 2. Settings → Environments → `github-pages` → Deployment branches and tags에 태그 `v*`를 허용한다.
    수동 실행을 위해 `main` 브랜치도 허용한다.
-3. 피드는 `https://chanhyung.kim/taskbar/appcast.xml`이다.
-   계정의 기존 Pages 도메인을 사용하므로 이 프로젝트만을 위한 DNS 변경은 필요하지 않다.
+3. Settings → Pages → Custom domain에 `taskbar.chanhyung.kim`을 등록한다.
+4. DNS에서 `taskbar.chanhyung.kim`의 CNAME 레코드를 `kimchanhyung98.github.io`로 지정한다.
 
-`github.io` 주소는 계정의 사용자 지정 도메인으로 이동할 수 있다.
-앱에는 HTTPS 주소를 직접 넣는다.
+앱의 업데이트 피드 주소는 `https://taskbar.chanhyung.kim/appcast.xml`이다.
 워크플로는 HTTPS에서 HTTP로 이동하는 응답을 거부한다.
 Pages의 Enforce HTTPS는 인증서가 준비된 뒤 켤 수 있다.
 실제 인증서·외부 응답은 첫 게시 후 다시 확인한다.

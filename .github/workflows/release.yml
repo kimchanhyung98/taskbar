@@ -32,7 +32,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       TASKBAR_SPARKLE_ACCOUNT: taskbar-release
-      TASKBAR_SPARKLE_FEED_URL: https://chanhyung.kim/taskbar/appcast.xml
+      TASKBAR_SPARKLE_FEED_URL: https://taskbar.chanhyung.kim/appcast.xml
       TASKBAR_SPARKLE_PUBLIC_KEY: ${{ secrets.SPARKLE_PUBLIC_KEY }}
     steps:
       - name: Validate tag syntax
@@ -198,7 +198,7 @@ jobs:
           else
             git worktree add --detach "$feed_worktree" HEAD
             git -C "$feed_worktree" checkout --orphan taskbar-feed
-            git -C "$feed_worktree" rm -r --quiet .
+            git -C "$feed_worktree" rm -r --force --quiet .
           fi
           cp build/release-site/appcast.xml build/release-site/index.html build/release-site/.nojekyll "$feed_worktree/"
           git -C "$feed_worktree" add appcast.xml index.html .nojekyll
