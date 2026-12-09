@@ -22,9 +22,6 @@ RE_SWIFTUI = re.compile(r'\b(?:Text|Button|Toggle|Label|Picker|TextField|alert)\
 # UI 문구·로그·앱 이름의 문자열을 함께 추출. 한자 포함 여부는 scan()에서 판별.
 RE_CHINESE = re.compile(STR)
 
-# 개발 빌드의 메뉴에서 여는 디버그 콘솔은 현지화 검사 대상에서 제외.
-SKIP_FILES = {'App/Scenes/ContentView.swift'}
-
 
 def unescape(s):
     """Swift 문자열에서 사용하는 따옴표·줄바꿈·역슬래시 이스케이프 복원."""
@@ -93,8 +90,6 @@ def scan():
     for d in DIRS:
         for f in sorted((ROOT / d).rglob('*.swift')):
             rel = str(f.relative_to(ROOT))
-            if rel in SKIP_FILES:
-                continue
             text = strip_comments(f.read_text(encoding='utf-8'))
             for rx in (RE_LOCALIZED, RE_SWIFTUI):
                 for m in rx.finditer(text):

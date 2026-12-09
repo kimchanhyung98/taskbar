@@ -8,7 +8,7 @@ import os
 @MainActor
 final class DebugRuntimeState: ObservableObject {
     @Published private(set) var feedbackEntriesByWindowID: [String: IntentFeedbackState.Entry] = [:]
-    @Published private(set) var observationStatusText: String = "正在启动"
+    @Published private(set) var observationStatusText: String = String(localized: "Starting…")
 
     func setFeedbackEntries(_ entries: [String: IntentFeedbackState.Entry]) {
         guard entries != feedbackEntriesByWindowID else { return }
@@ -720,7 +720,11 @@ final class AppRuntime: ObservableObject {
         updateFeedbackTimer()
         if let startedAt {
             let ms = Int(Date().timeIntervalSince(startedAt) * 1000)
-            debugState.setObservationStatusText(hasRequiredPermissions ? "实时 \(ms)ms" : "仅窗口列表")
+            debugState.setObservationStatusText(
+                hasRequiredPermissions
+                    ? String(format: String(localized: "Tracking started in %d ms"), ms)
+                    : String(localized: "Window list only")
+            )
             self.startedAt = nil
         }
     }
