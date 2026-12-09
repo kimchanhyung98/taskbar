@@ -5,25 +5,51 @@ import XCTest
 
 @MainActor
 final class ManualPanelHostTests: XCTestCase {
-    func testNativeSliderMouseTrackingBracketsDragButNotTrackClick() {
+    private final class TrackingCell: NSSliderCell {
+        var dragPoints: [CGPoint] = []
+
+        // 이벤트 대기 대신 지정한 좌표를 AppKit의 실제 슬라이더 추적 메서드로 전달.
+        override func trackMouse(
+            with event: NSEvent,
+            in rect: NSRect,
+            of controlView: NSView,
+            untilMouseUp flag: Bool
+        ) -> Bool {
+            guard let slider = controlView as? NSSlider else { return false }
+            var previous = slider.convert(event.locationInWindow, from: nil)
+            guard super.startTracking(at: previous, in: slider) else { return false }
+            defer { super.stopTracking(last: previous, current: previous, in: slider, mouseIsUp: true) }
+            slider.sendAction(slider.action, to: slider.target)
+            for point in dragPoints {
+                guard super.continueTracking(last: previous, current: point, in: slider) else { return false }
+                slider.sendAction(slider.action, to: slider.target)
+                previous = point
+            }
+            return true
+        }
+    }
+
+    func testSliderMouseDownBracketsDragChangesButNotTrackClick() {
         let panel = makePanel(size: NSSize(width: 320, height: 50))
         panel.alphaValue = 0
         let slider = WindowLabelWidthSliderView()
+        let cell = TrackingCell()
+        cell.minValue = slider.minValue
+        cell.maxValue = slider.maxValue
+        cell.doubleValue = slider.doubleValue
+        cell.target = slider.target
+        cell.action = slider.action
+        cell.isContinuous = slider.isContinuous
+        slider.cell = cell
         slider.frame = NSRect(x: 10, y: 10, width: 300, height: 26)
         panel.contentView?.addSubview(slider)
         panel.orderFront(nil)
-        panel.displayIfNeeded()
+        slider.display()
         defer {
-            // 슬라이더가 소비하지 않은 합성 입력을 다음 AppKit 테스트에 남기지 않음.
-            while NSApp.nextEvent(
-                matching: [.leftMouseDragged, .leftMouseUp],
-                until: .distantPast,
-                inMode: .eventTracking,
-                dequeue: true
-            ) != nil {}
             panel.orderOut(nil)
             panel.close()
         }
+
         var began = 0
         var ended: [UInt64?] = []
         var updates: [(WindowLabelWidth, UInt64?)] = []
@@ -33,54 +59,28 @@ final class ManualPanelHostTests: XCTestCase {
         }
         slider.endEditing = { ended.append($0) }
         slider.change = { updates.append(($0, $1)) }
-        let cell = slider.cell as! NSSliderCell
-        let knob = cell.knobRect(flipped: slider.isFlipped)
-        XCTAssertGreaterThan(knob.width, 0)
-        let start = slider.convert(CGPoint(x: knob.midX, y: knob.midY), to: nil)
-        let finish = CGPoint(x: start.x + 50, y: start.y)
-        func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
-            NSEvent.mouseEvent(
-                with: type,
-                location: point,
+        func mouseDown(at point: CGPoint) {
+            let event = NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: slider.convert(point, to: nil),
                 modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: panel.windowNumber,
                 context: nil,
                 eventNumber: 0,
                 clickCount: 1,
-                pressure: type == .leftMouseUp ? 0 : 1
+                pressure: 1
             )!
+            slider.mouseDown(with: event)
         }
-        func gesture(from start: CGPoint, dragThrough points: [CGPoint], to end: CGPoint) {
-            var dragPoints = points
-            // 마우스를 누른 뒤 추적 루프에서 드래그와 버튼 해제를 실제 입력 순서로 전달.
-            let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
-                MainActor.assumeIsolated {
-                    if dragPoints.isEmpty {
-                        NSApp.postEvent(event(.leftMouseUp, end), atStart: true)
-                        timer.invalidate()
-                    } else {
-                        NSApp.postEvent(event(.leftMouseDragged, dragPoints.removeFirst()), atStart: true)
-                    }
-                }
-            }
-            RunLoop.main.add(timer, forMode: .eventTracking)
-            defer { timer.invalidate() }
-            NSApp.postEvent(event(.leftMouseDown, start), atStart: true)
-            guard
-                let down = NSApp.nextEvent(
-                    matching: .leftMouseDown,
-                    until: .distantPast,
-                    inMode: .default,
-                    dequeue: true
-                )
-            else {
-                return XCTFail("슬라이더를 누른 이벤트를 큐에서 가져와야 한다.")
-            }
-            slider.mouseDown(with: down)
-        }
+
+        let knob = cell.knobRect(flipped: slider.isFlipped)
+        XCTAssertGreaterThan(knob.width, 0)
+        let start = CGPoint(x: knob.midX, y: knob.midY)
+        XCTAssertTrue(slider.bounds.contains(start), "bounds=\(slider.bounds), knob=\(knob)")
         let initialValue = slider.doubleValue
-        gesture(from: start, dragThrough: [CGPoint(x: start.x + 25, y: start.y), finish], to: finish)
+        cell.dragPoints = [CGPoint(x: start.x + 25, y: start.y), CGPoint(x: start.x + 50, y: start.y)]
+        mouseDown(at: start)
         XCTAssertEqual(began, 1)
         XCTAssertEqual(ended, [1])
         XCTAssertFalse(updates.isEmpty)
@@ -88,8 +88,8 @@ final class ManualPanelHostTests: XCTestCase {
         XCTAssertGreaterThan(slider.doubleValue, initialValue)
 
         updates = []
-        let track = slider.convert(CGPoint(x: 30, y: knob.midY), to: nil)
-        gesture(from: track, dragThrough: [], to: track)
+        cell.dragPoints = []
+        mouseDown(at: CGPoint(x: 30, y: start.y))
         XCTAssertEqual(began, 1)
         XCTAssertEqual(ended, [1])
         XCTAssertFalse(updates.isEmpty)
