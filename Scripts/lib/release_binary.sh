@@ -81,8 +81,8 @@ sign_release_app() {
   local framework="$app/Contents/Frameworks/Sparkle.framework"
   local version="$framework/Versions/Current" nested signed_entitlements app_details framework_details app_team framework_team
   [[ -d "$framework" ]] || { echo "Sparkle.framework가 없습니다." >&2; return 1; }
-  # 샌드박스 앱용 XPC 서비스는 기존 로컬 Release와 같이 제외.
-  rm -rf "$version/XPCServices" || return 1
+  # 샌드박스 앱용 XPC 서비스와 이를 가리키는 링크를 함께 제거.
+  rm -rf "$version/XPCServices" "$framework/XPCServices" || return 1
   for nested in "$version/Updater.app" "$version/Autoupdate" "$framework"; do
     [[ -e "$nested" ]] || { printf 'Sparkle 실행 파일이 없습니다: %s\n' "$nested" >&2; return 1; }
     codesign --force --sign "$identity" --options "$signing_options" "$timestamp" "$nested" || return 1

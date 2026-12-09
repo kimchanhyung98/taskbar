@@ -204,9 +204,11 @@ Debug와 Release는 별도 번들 ID 사용. 앱 실행·설치는 컴파일 검
 3. `ARCHS="x86_64 arm64"`, `ONLY_ACTIVE_ARCH=NO`, `CLANG_COVERAGE_MAPPING=NO`로 Release 빌드.
 4. 임시 사본에서 심볼 제거 후 Sparkle Updater·Autoupdate → framework → 앱 순서로 서명.
 5. 앱과 framework의 Team ID 일치와 Apple Events entitlement 확인. 인증서 서명에는 hardened runtime 필수.
-6. 두 아키텍처·coverage 계측 부재·심볼·버전·번들 식별자·LICENSE·TRADEMARK 원문·dSYM UUID 확인.
+6. 두 아키텍처·coverage 계측 부재·심볼·버전·번들 식별자·dSYM UUID 확인.
+   앱 리소스의 `LICENSE`·`TRADEMARK.md`는 저장소 원본과, `Sparkle-LICENSE.txt`는 빌드에 사용한 Sparkle 라이선스와 비교.
 7. `--notarize`일 때 앱 공증·staple 후 ZIP 검증, DMG 공증·staple·Gatekeeper 검사.
-8. 최종 ZIP·DMG·dSYM ZIP의 해시 목록 생성. 모든 결과 준비 뒤 출력 디렉터리에 추가.[^packaging]
+8. 최종 DMG를 읽기 전용으로 마운트해 `verify_app`으로 앱 번들을 검사.
+   마운트 해제 후 ZIP·DMG·dSYM ZIP의 해시 목록을 만들고 결과를 출력 디렉터리에 추가.[^packaging]
 
 `TASKBAR_SIGNING_IDENTITY`가 없으면 ad hoc 서명 사용.
 ad hoc 서명은 자체 framework 로드를 위해 hardened runtime을 끄며, 인증서 서명은 기존 보호 유지.

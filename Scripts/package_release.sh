@@ -153,7 +153,11 @@ done
 work="$(mktemp -d "$DIST/.taskbar-package.XXXXXX")"
 # 검증 중단 또는 같은 버전의 동시 실행 시 이번 실행에서 연결한 파일만 되돌림.
 complete=false
+dmg_mounted=false
 cleanup() {
+  if [[ "$dmg_mounted" == true ]]; then
+    hdiutil detach "$work/check-dmg" >/dev/null || return 1
+  fi
   if [[ "$complete" != true ]]; then
     for name in "${files[@]}"; do
       if [[ "$work/$name" -ef "$DIST/$name" ]]; then rm -f "$DIST/$name"; fi
@@ -165,11 +169,13 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 app="$work/stage/Taskbar.app"
-mkdir -p "$work/stage" "$work/dmg-stage" "$work/check-zip"
+sparkle_artifact="$ROOT/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle"
+mkdir -p "$work/stage" "$work/dmg-stage" "$work/check-zip" "$work/check-dmg"
 ditto "$BUILT_APP" "$app"
 plutil -replace TaskbarReleaseChannel -string "$release_channel" "$app/Contents/Info.plist"
+install -m 644 "$sparkle_artifact/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 if [[ -n "$sparkle_account" ]]; then
-  sparkle_bin="$ROOT/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
+  sparkle_bin="$sparkle_artifact/bin"
   # -p는 이미 저장된 공개 키만 조회. 키 생성 및 기본 Keychain 계정 사용 금지.
   public_key="$("$sparkle_bin/generate_keys" --account "$sparkle_account" -p)" || die "Sparkle account has no existing key"
   [[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || die "Sparkle account returned an invalid Ed25519 public key"
@@ -210,6 +216,7 @@ verify_app() {
   for notice in LICENSE TRADEMARK.md; do
     cmp "$ROOT/$notice" "$candidate/Contents/Resources/$notice"
   done
+  cmp "$sparkle_artifact/LICENSE" "$candidate/Contents/Resources/Sparkle-LICENSE.txt"
   if [[ "$notarize" == true ]]; then
     verify_identity "$candidate" true
     verify_identity "$updater" true
@@ -253,6 +260,11 @@ if [[ "$notarize" == true ]]; then
 fi
 codesign --verify --strict "$work/$stem.dmg"
 hdiutil verify "$work/$stem.dmg"
+hdiutil attach -readonly -nobrowse -mountpoint "$work/check-dmg" "$work/$stem.dmg" >/dev/null
+dmg_mounted=true
+verify_app "$work/check-dmg/Taskbar.app"
+hdiutil detach "$work/check-dmg" >/dev/null
+dmg_mounted=false
 
 ditto -c -k --sequesterRsrc --keepParent "$DSYM" "$work/$stem.app.dSYM.zip"
 (cd "$work" && shasum -a 256 "$stem.zip" "$stem.dmg" "$stem.app.dSYM.zip" >"$stem.sha256")
