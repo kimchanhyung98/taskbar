@@ -85,8 +85,12 @@ final class GlobalHotKeyMonitor {
     private var isPressedDown = false
     /// 등록 성공마다 세대를 변경해 이전 등록에서 예약한 콜백 무효화.
     private var registrationGeneration: UInt64 = 0
-    /// 성공 결과와 실패 결과 캐시. 중지하거나 명시적으로 키를 바꾸기 전 자동 재시도 없음.
+    /// 같은 조합의 반복 등록을 막고 이전 인스턴스가 종료되면 점유 충돌만 재시도.
     private var attemptedStatus: RegistrationStatus?
+
+    var hasRegistrationConflict: Bool {
+        attemptedStatus == .registrationFailed(OSStatus(eventHotKeyExistsErr))
+    }
 
     init(
         shortcut: GlobalHotKeyShortcut,
@@ -146,8 +150,14 @@ final class GlobalHotKeyMonitor {
         guard wasRegistered else { return }
         backend.unregister()
         backend.removeHandler()
-        // 정상 등록을 중지한 경우만 재시작 허용. 실패 결과는 명시적 키 변경 전까지 유지.
         attemptedStatus = nil
+    }
+
+    /// 대기 중 사용자가 바꾼 조합은 보존하고, 단축키를 중단한 상태라면 다음 start까지 등록을 미룸.
+    func previousInstancesDidTerminate(for original: GlobalHotKeyShortcut, startImmediately: Bool) {
+        guard shortcut == original, hasRegistrationConflict else { return }
+        attemptedStatus = nil
+        if startImmediately { start() }
     }
 
     /// 새 단축키 등록에 실패하면 이전 조합으로 복원하고 새 조합의 실패 결과 반환.

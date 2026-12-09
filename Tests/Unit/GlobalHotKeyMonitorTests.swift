@@ -162,6 +162,53 @@ final class GlobalHotKeyMonitorTests: XCTestCase {
         XCTAssertEqual(backend.calls, ["install", "register", "unregister", "removeHandler"])
     }
 
+    func testPreviousInstanceExitRetriesOnlyTheOriginalConflict() {
+        let backend = FakeHotKeyBackend()
+        backend.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
+        let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
+        XCTAssertEqual(monitor.start(), .registrationFailed(OSStatus(eventHotKeyExistsErr)))
+
+        monitor.previousInstancesDidTerminate(for: shortcut, startImmediately: true)
+        XCTAssertTrue(monitor.isRegistered)
+        XCTAssertEqual(backend.calls, ["install", "register", "removeHandler", "install", "register"])
+    }
+
+    func testPreviousInstanceExitWhileSuspendedDefersRegistrationUntilStart() {
+        let backend = FakeHotKeyBackend()
+        backend.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
+        let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
+        _ = monitor.start()
+        monitor.stop()
+
+        monitor.previousInstancesDidTerminate(for: shortcut, startImmediately: false)
+        XCTAssertFalse(monitor.isRegistered)
+        XCTAssertEqual(backend.calls, ["install", "register", "removeHandler"])
+        XCTAssertEqual(monitor.start(), .registered)
+    }
+
+    func testPreviousInstanceExitPreservesChangedShortcutAndUnrelatedFailure() {
+        let backend = FakeHotKeyBackend()
+        backend.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
+        let monitor = GlobalHotKeyMonitor(shortcut: shortcut, backend: backend) {}
+        _ = monitor.start()
+        XCTAssertEqual(monitor.update(shortcut: customShortcut), .registered)
+        monitor.stop()
+        backend.registerStatus = OSStatus(eventHotKeyExistsErr)
+        _ = monitor.start()
+        let callsAfterChange = backend.calls
+        monitor.previousInstancesDidTerminate(for: shortcut, startImmediately: true)
+        XCTAssertEqual(monitor.shortcut, customShortcut)
+        XCTAssertEqual(backend.calls, callsAfterChange)
+
+        let other = FakeHotKeyBackend()
+        other.registerStatus = OSStatus(paramErr)
+        let failed = GlobalHotKeyMonitor(shortcut: shortcut, backend: other) {}
+        _ = failed.start()
+        failed.previousInstancesDidTerminate(for: shortcut, startImmediately: true)
+        XCTAssertEqual(failed.start(), .registrationFailed(OSStatus(paramErr)))
+        XCTAssertEqual(other.calls, ["install", "register", "removeHandler"])
+    }
+
     func testStopWithoutSuccessfulStartTouchesNothing() {
         let backend = FakeHotKeyBackend()
         backend.installStatus = OSStatus(paramErr)
