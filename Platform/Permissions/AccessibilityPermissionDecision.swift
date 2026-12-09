@@ -16,20 +16,13 @@ enum AppInstallLocation: String, Equatable {
 
         if path.split(separator: "/").contains("AppTranslocation") {
             self = .appTranslocation
-        } else if Self.isUnderApplications(path) {
+        } else if BuildProvenance.isUnderApplications(path) {
             self = .applications
         } else if isReadOnlyVolume(url) == true {
             self = .readOnlyVolume
         } else {
             self = .other
         }
-    }
-
-    private static func isUnderApplications(_ path: String) -> Bool {
-        for root in ["/Applications", NSHomeDirectory() + "/Applications"] {
-            if path == root || path.hasPrefix(root + "/") { return true }
-        }
-        return false
     }
 
     /// 임시 사본은 TCC에 등록하지 않음.
