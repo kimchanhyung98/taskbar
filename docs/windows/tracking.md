@@ -187,7 +187,7 @@ token이 맞으면 진행 표시를 제거한 뒤 변경 세대와 프로세스 
 
 시스템 bundle 제외값은 `com.apple.notificationcenterui`, `com.apple.controlcenter`.
 앱 이름 제외값은 `Notification Center`, `Control Center`.
-창 제목 제외값은 앞뒤 공백 제거 후 `Notification Center`, `通知中心`.
+창 제목에서 앞뒤 공백을 제거한 뒤 영어 또는 중국어의 ‘알림 센터’와 일치하면 제외한다.
 실행 경로에 `.appex/`, `ThemeWidgetControlViewService.xpc`, `ChronoCore.framework/Support/chronod`, `DockHelper.xpc`, `com.apple.dock.extra.xpc`, `ControlCenterHelper.xpc`가 있으면 제외.[^eligibility]
 
 | 앱 정책 | 일반 메타데이터 통과 조건 |
@@ -203,7 +203,7 @@ subrole이 없으면 최소 80×40pt인 `AXWindow`도 허용.
 Feishu 대상 bundle ID는 `com.electron.lark`, `com.feishu.app`, `com.bytedance.lark`이며 같은 메인 창 검사 적용.[^eligibility]
 
 Finder는 위 메타데이터 검사를 통과한 뒤 최소 40×40pt와 비어 있지 않은 제목 요구.
-소문자로 정규화한 제목 `finder`·`访达` 제외.
+제목을 소문자로 바꾼 뒤 영어 또는 중국어의 Finder 앱 이름과 일치하면 제외한다.
 Finder만 최소화된 `AXWindow`·`AXDialog` 조합을 추가 허용.[^finder]
 
 새 앱의 AX 목록이 비어 있지 않아도 적격 창이 없으면 추가 스캔에서 추적 대상으로 등록하지 않음.[^tracker][^eligibility]

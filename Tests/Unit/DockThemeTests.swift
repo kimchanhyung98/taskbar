@@ -14,14 +14,14 @@ final class DockThemeTests: XCTestCase {
             theme.tooltipPlateOpacity * theme.tooltipPlateWhite * 255
                 + (1 - theme.tooltipPlateOpacity) * background
         }
-        XCTAssertEqual(composite(over: 0), 173, accuracy: 6, "黑底实测 173")
-        XCTAssertEqual(composite(over: 145), 216, accuracy: 6, "绿壁纸底实测 216")
-        XCTAssertEqual(composite(over: 235), 247, accuracy: 6, "浅色窗口底实测 247（2026-08-17 新增第三点）")
+        XCTAssertEqual(composite(over: 0), 173, accuracy: 6, "검은 배경에서 측정한 값은 173이다")
+        XCTAssertEqual(composite(over: 145), 216, accuracy: 6, "녹색 배경화면에서 측정한 값은 216이다")
+        XCTAssertEqual(composite(over: 235), 247, accuracy: 6, "밝은 창 배경에서 측정한 값은 247이다")
         XCTAssertLessThan(theme.tooltipPlateOpacity, 0.85)
     }
 
     func testTooltipRimIsBrighterThanItsFill() {
-        XCTAssertEqual(theme.tooltipRim.base, .white, "暗边等于没有边")
+        XCTAssertEqual(theme.tooltipRim.base, .white, "채우기보다 밝은 테두리를 만들려면 기본색이 흰색이어야 한다")
         func fill(over background: Double) -> Double {
             theme.tooltipPlateOpacity * theme.tooltipPlateWhite * 255
                 + (1 - theme.tooltipPlateOpacity) * background

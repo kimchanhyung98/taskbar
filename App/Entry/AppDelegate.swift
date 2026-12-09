@@ -209,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let hotKeyStatus = settingsStore.isEnabled ? hotKey.start() : .registered
             if hotKeyStatus != .registered {
                 Logger(subsystem: TaskbarIdentity.bundleID, category: "hotkey")
-                    .warning("常驻切换全局快捷键注册失败：\(String(describing: hotKeyStatus), privacy: .public)，本次启动不重试")
+                    .warning("작업표시줄 표시 전환 단축키 등록 실패: \(String(describing: hotKeyStatus), privacy: .public)")
             }
 
             if let stored = settingsStore.startMenuShortcut,
@@ -298,7 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             for app in others where !app.isTerminated {
-                logger.error("旧实例 pid=\(app.processIdentifier, privacy: .public) 3 秒内未退出，强制结束")
+                logger.error("이전 인스턴스가 3초 안에 종료되지 않아 강제 종료합니다. pid=\(app.processIdentifier, privacy: .public)")
                 app.forceTerminate()
             }
         }
@@ -744,7 +744,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "任务条调试台"
+        window.title = String(localized: "Debug Console")
         window.contentView = NSHostingView(
             rootView: DebugConsoleView()
                 .environmentObject(runtime)

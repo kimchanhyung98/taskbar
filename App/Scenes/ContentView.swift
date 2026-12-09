@@ -35,28 +35,36 @@ struct ContentView: View {
             .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 20) {
-                Text("任务条调试台")
+                Text("Debug Console")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
 
-                Text("底部任务条现在由真实窗口观察链路驱动。飞书在窗口级信息不可靠时，会退回为一个稳定的应用级条目。")
-                    .foregroundStyle(.white.opacity(0.72))
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "The taskbar shows the windows it can track. When individual Feishu windows can’t be identified, it shows one entry for the app."
+                )
+                .foregroundStyle(.white.opacity(0.72))
+                .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 18) {
-                    summaryPill(label: "已跟踪", value: "\(stripItems.count)")
-                    summaryPill(label: "可见", value: "\(visibleStatusCount)")
-                    summaryPill(label: "权限", value: hasRequiredPermissions ? "辅助权限已就绪" : "仅窗口列表可用")
-                    summaryPill(label: "启动", value: observationStatusText)
+                    summaryPill(label: String(localized: "Tracked"), value: "\(stripItems.count)")
+                    summaryPill(label: String(localized: "Visible"), value: "\(visibleStatusCount)")
+                    summaryPill(
+                        label: String(localized: "Permissions"),
+                        value: hasRequiredPermissions
+                            ? String(localized: "Accessibility granted") : String(localized: "Window list only")
+                    )
+                    summaryPill(label: String(localized: "Startup"), value: observationStatusText)
                 }
 
                 if hasRequiredPermissions == false {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("尚未授予辅助功能权限。")
+                        Text("Accessibility permission is required.")
                             .font(.headline)
                             .foregroundStyle(.white)
-                        Text("任务条仍可通过系统窗口列表显示部分窗口，但在权限开启前，窗口标题、最小化状态和位置侧证据会不完整。")
-                            .foregroundStyle(.white.opacity(0.72))
+                        Text(
+                            "The system window list still shows some windows. Without Accessibility permission, their titles, minimized state, and positions may be incomplete."
+                        )
+                        .foregroundStyle(.white.opacity(0.72))
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -67,17 +75,19 @@ struct ContentView: View {
 
                 if stripItems.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("还没有跟踪到窗口")
+                        Text("No windows tracked yet")
                             .font(.headline)
                             .foregroundStyle(.white)
-                        Text("保持应用打开，然后切换或移动几个窗口。观察链路写入快照后，底部任务条会自动出现条目。")
-                            .foregroundStyle(.white.opacity(0.72))
+                        Text(
+                            "Leave an app open and switch or move a window. It will appear in the taskbar when tracking updates."
+                        )
+                        .foregroundStyle(.white.opacity(0.72))
                     }
                     .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("任务条")
+                    Text("Taskbar")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.78))
 
@@ -157,7 +167,7 @@ struct ContentView: View {
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.78))
                 if item.isAppLevelFallback {
-                    Text("应用")
+                    Text("App")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(Color(red: 0.17, green: 0.22, blue: 0.18))
                         .padding(.horizontal, 8)
@@ -185,24 +195,24 @@ struct ContentView: View {
             }
 
             HStack(spacing: 8) {
-                actionButton(label: "激活") {
+                actionButton(label: String(localized: "Activate Window")) {
                     onActivate(item.actionWindowID)
                 }
 
                 if item.canHide {
-                    actionButton(label: "隐藏") {
+                    actionButton(label: String(localized: "Hide")) {
                         onHide(item.actionWindowID)
                     }
                 }
 
                 if item.canMinimize {
-                    actionButton(label: "最小化") {
+                    actionButton(label: String(localized: "Minimize")) {
                         onMinimize(item.actionWindowID)
                     }
                 }
 
                 if item.canClose {
-                    actionButton(label: "关闭") {
+                    actionButton(label: String(localized: "Close Window")) {
                         for windowID in item.memberWindowIDs { onClose(windowID) }
                     }
                 }
@@ -253,25 +263,25 @@ struct ContentView: View {
     /// 대표 창에 동작을 전달하되 닫기는 슬롯의 모든 실제 창에 적용.
     @ViewBuilder
     private func taskStripContextMenu(_ item: StripItem) -> some View {
-        Button("激活") {
+        Button("Activate Window") {
             onActivate(item.actionWindowID)
         }
 
         if item.canHide {
-            Button("隐藏") {
+            Button("Hide") {
                 onHide(item.actionWindowID)
             }
         }
 
         if item.canMinimize {
-            Button("最小化") {
+            Button("Minimize") {
                 onMinimize(item.actionWindowID)
             }
         }
 
         if item.canClose {
             Divider()
-            Button("关闭") {
+            Button("Close Window") {
                 for windowID in item.memberWindowIDs { onClose(windowID) }
             }
         }
@@ -304,7 +314,7 @@ struct ContentView: View {
                 .offset(x: 2, y: 2)
         }
         .frame(width: 32, height: 32)
-        .accessibilityLabel("\(item.title) 应用图标")
+        .accessibilityLabel(String(format: String(localized: "%@ app icon"), item.title))
     }
 
     private func statusColor(_ status: String) -> Color {
@@ -340,53 +350,53 @@ struct ContentView: View {
         case .pending:
             switch feedback.action {
             case .toggle:
-                return "正在尝试切换这个窗口"
+                return String(localized: "Switching window…")
             case .activate:
-                return "正在尝试把这个窗口带到前台"
+                return String(localized: "Bringing window to front…")
             case .minimize:
-                return "正在尝试最小化这个窗口"
+                return String(localized: "Minimizing window…")
             case .hide:
-                return "正在尝试隐藏这个应用"
+                return String(localized: "Hiding app…")
             case .close:
-                return "正在尝试关闭这个窗口"
+                return String(localized: "Closing window…")
             case .quit:
-                return "正在尝试退出这个应用"
+                return String(localized: "Quitting app…")
             case .newWindow:
-                return "正在尝试新建窗口"
+                return String(localized: "Opening new window…")
             }
         case .success:
             switch feedback.action {
             case .toggle:
-                return "这个窗口已切换"
+                return String(localized: "Window switched")
             case .activate:
-                return "这个窗口已带到前台"
+                return String(localized: "Window brought to front")
             case .minimize:
-                return "这个窗口已最小化"
+                return String(localized: "Window minimized")
             case .hide:
-                return "这个应用已隐藏"
+                return String(localized: "App hidden")
             case .close:
-                return "这个窗口已关闭"
+                return String(localized: "Window closed")
             case .quit:
-                return "这个应用已退出"
+                return String(localized: "App quit")
             case .newWindow:
-                return "已请求新建窗口"
+                return String(localized: "New window requested")
             }
         case .failure:
             switch feedback.action {
             case .toggle:
-                return "没能切换这个窗口"
+                return String(localized: "Couldn’t switch window")
             case .activate:
-                return "没能把这个窗口带到前台"
+                return String(localized: "Couldn’t bring window to front")
             case .minimize:
-                return "没能最小化这个窗口"
+                return String(localized: "Couldn’t minimize window")
             case .hide:
-                return "没能隐藏这个应用"
+                return String(localized: "Couldn’t hide app")
             case .close:
-                return "没能关闭这个窗口"
+                return String(localized: "Couldn’t close window")
             case .quit:
-                return "没能退出这个应用"
+                return String(localized: "Couldn’t quit app")
             case .newWindow:
-                return "没能新建窗口"
+                return String(localized: "Couldn’t open new window")
             }
         }
     }
@@ -395,17 +405,17 @@ struct ContentView: View {
     private func localizedStatus(_ status: String) -> String {
         switch status {
         case WindowStatus.active.rawValue:
-            return "活跃"
+            return String(localized: "Active")
         case WindowStatus.inactive.rawValue:
-            return "未激活"
+            return String(localized: "Inactive")
         case WindowStatus.minimized.rawValue:
-            return "已最小化"
+            return String(localized: "Minimized")
         case WindowStatus.hidden.rawValue:
-            return "已隐藏"
+            return String(localized: "Hidden")
         case WindowStatus.closedPending.rawValue:
-            return "关闭确认中"
+            return String(localized: "Waiting for window to close")
         case WindowStatus.disappeared.rawValue:
-            return "暂时消失"
+            return String(localized: "Temporarily missing")
         default:
             return status
         }

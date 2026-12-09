@@ -26,7 +26,7 @@ final class StripBlockLandingTests: XCTestCase {
     /// 항목 사이 2pt 간격과 영역 바깥에서도 가장 가까운 삽입 위치 반환.
     func testEveryPointerPositionResolvesToASlot() {
         for x in stride(from: CGFloat(-200), through: 400, by: 1) {
-            XCTAssertNotEqual(hit(x), "nil", "x=\(x) 必须能落位")
+            XCTAssertNotEqual(hit(x), "nil", "x=\(x)에서 삽입 위치를 찾을 수 있어야 한다")
         }
     }
 
@@ -51,7 +51,7 @@ final class StripBlockLandingTests: XCTestCase {
         // 세로 위치만 바꾼 프레임에도 동일한 x 좌표의 삽입 결과 유지.
         let shifted = live.mapValues { $0.offsetBy(dx: 0, dy: 500) }
         for x in stride(from: CGFloat(-50), through: 200, by: 7) {
-            XCTAssertEqual(hit(x, shifted), hit(x), "x=\(x) 的落位不该受纵向位置影响")
+            XCTAssertEqual(hit(x, shifted), hit(x), "세로 위치를 바꿔도 x=\(x)의 삽입 위치는 같아야 한다")
         }
     }
 

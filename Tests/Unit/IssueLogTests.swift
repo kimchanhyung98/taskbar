@@ -362,7 +362,7 @@ final class IssueLogTests: XCTestCase {
                 .init(
                     header: "app",
                     hasSeatOrStrip: true,
-                    inventory: Array(repeating: String(repeating: "中", count: 1000), count: 100)
+                    inventory: Array(repeating: String(repeating: "글", count: 1000), count: 100)
                 )
             ],
             recentIssues: lines
@@ -370,7 +370,7 @@ final class IssueLogTests: XCTestCase {
         for text in [
             report.text,
             {
-                report.basic = String(repeating: "中", count: 30_000)
+                report.basic = String(repeating: "글", count: 30_000)
                 return report.text
             }(),
         ] {

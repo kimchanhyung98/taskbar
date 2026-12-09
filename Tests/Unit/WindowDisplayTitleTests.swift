@@ -51,7 +51,7 @@ final class WindowDisplayTitleTests: XCTestCase {
             XCTAssertEqual(
                 WindowDisplayTitle.trimmingAppNameSuffix("Cursor\(separator)Google Chrome", appName: "Google Chrome"),
                 "Cursor",
-                "分隔符「\(separator)」没被认出来"
+                "구분자 ‘\(separator)’를 인식해야 합니다."
             )
         }
     }
@@ -92,16 +92,16 @@ final class WindowDisplayTitleTests: XCTestCase {
 
     func testAppNameInTheMiddleIsNotTouched() {
         XCTAssertEqual(
-            WindowDisplayTitle.trimmingAppNameSuffix("Google Chrome 更新说明", appName: "Google Chrome"),
-            "Google Chrome 更新说明"
+            WindowDisplayTitle.trimmingAppNameSuffix("Google Chrome 업데이트 안내", appName: "Google Chrome"),
+            "Google Chrome 업데이트 안내"
         )
     }
 
     /// 앱 이름이 접미사로 반복되는 경우만 제거. 접두사 형태는 원문 유지.
     func testLeadingAppNameIsOutOfScopeForNow() {
         XCTAssertEqual(
-            WindowDisplayTitle.trimmingAppNameSuffix("Safari — 起始页", appName: "Safari"),
-            "Safari — 起始页"
+            WindowDisplayTitle.trimmingAppNameSuffix("Safari — 시작 페이지", appName: "Safari"),
+            "Safari — 시작 페이지"
         )
     }
 

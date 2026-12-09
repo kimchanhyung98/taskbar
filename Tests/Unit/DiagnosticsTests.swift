@@ -132,7 +132,7 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
             seats: [
                 .init(
                     identity: identity,
-                    title: "private-chat 文件",
+                    title: "private-chat 파일",
                     retention:
                         "everSeenVisible=1 CGpresent=1 onScreen=0 shadowPool=0 age=10 absentProbe=0 minAbsentAge=2",
                     placement: "screen:0",
@@ -145,7 +145,7 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
             windows: [
                 .init(
                     cgID: 2,
-                    title: "private-chat 文件",
+                    title: "private-chat 파일",
                     role: nil,
                     subrole: nil,
                     size: nil,
@@ -189,12 +189,12 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
     }
 
     func testTitlesOnEmptyUnreadAndLimit() {
-        XCTAssertTrue(report([inventory().block(includeTitles: true)]).text.contains("private-chat 文件"))
+        XCTAssertTrue(report([inventory().block(includeTitles: true)]).text.contains("private-chat 파일"))
         XCTAssertEqual(DiagnosticText.title(nil, include: true), "title: unread")
         XCTAssertEqual(DiagnosticText.title("", include: false), "title: empty")
         XCTAssertEqual(
-            DiagnosticText.title(String(repeating: "中", count: 121), include: true),
-            "title: " + String(repeating: "中", count: 120)
+            DiagnosticText.title(String(repeating: "글", count: 121), include: true),
+            "title: " + String(repeating: "글", count: 120)
         )
     }
 
@@ -252,7 +252,7 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
                 hasSeatOrStrip: app == 0,
                 entries: ["unit=screen position=\(app)"],
                 inventory: (0..<15).map {
-                    "\($0) " + DiagnosticText.title(String(repeating: "中文🙂", count: 120), include: true)
+                    "\($0) " + DiagnosticText.title(String(repeating: "한글🙂", count: 120), include: true)
                 }
             )
         }
@@ -266,7 +266,7 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
     func testAllAppsAtHeadersStillOverBudgetPreferUnseatedOmission() {
         let blocks = (0..<900).map { app in
             DiagnosticApplicationBlock(
-                header: "app=\(app) " + String(repeating: "中", count: 70),
+                header: "app=\(app) " + String(repeating: "글", count: 70),
                 hasSeatOrStrip: app == 0
             )
         }
@@ -298,7 +298,7 @@ final class DiagnosticSnapshotAssemblyTests: XCTestCase {
         input.cgReadFailed = true
         XCTAssertTrue(input.block(includeTitles: false).inventory.contains("CG layer-0 absent from AX: ? (CG unread)"))
         var full = report([input.block(includeTitles: false)])
-        full.stripExtras = (0..<1_000).map { "unit=screen position=\($0) " + String(repeating: "字", count: 30) }
+        full.stripExtras = (0..<1_000).map { "unit=screen position=\($0) " + String(repeating: "글", count: 30) }
         XCTAssertLessThanOrEqual(full.text.utf8.count, DiagnosticText.byteLimit)
     }
 }

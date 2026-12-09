@@ -31,7 +31,7 @@ enum FinderNewWindowOpener {
                 if launched { outcome = sendReopenEvent() }
             }
             logger.info(
-                "访达新窗口 重新打开事件 结果=\(String(describing: outcome), privacy: .public) 先启动访达=\(launched) 耗时ms=\(Int(Date().timeIntervalSince(startedAt) * 1000))"
+                "Finder 새 창 재열기 이벤트 결과=\(String(describing: outcome), privacy: .public) Finder 먼저 실행=\(launched) 소요 시간(ms)=\(Int(Date().timeIntervalSince(startedAt) * 1000))"
             )
             // 시간 초과 뒤에도 Finder가 이벤트를 처리할 수 있어 명시적 실패일 때만 폴더 열기로 전환.
             guard case .failed = outcome else { return }
@@ -95,7 +95,7 @@ enum FinderNewWindowOpener {
         case .folder(let url):
             let answer = directoryProbe.check(url)
             logger.info(
-                "访达新窗口 按偏好开 设置=\(target ?? "无", privacy: .public) 目录检查=\(String(describing: answer), privacy: .public)"
+                "Finder 새 창 위치 설정=\(target ?? "없음", privacy: .public) 폴더 검사 결과=\(String(describing: answer), privacy: .public)"
             )
             if answer == .directory {
                 open(url, fallback: home)
@@ -103,7 +103,7 @@ enum FinderNewWindowOpener {
                 open(home, fallback: nil)
             }
         case .home:
-            logger.info("访达新窗口 按偏好开 设置=\(target ?? "无", privacy: .public) → 主目录")
+            logger.info("Finder 새 창 위치 설정=\(target ?? "없음", privacy: .public) 대상=홈 폴더")
             open(home, fallback: nil)
         }
     }
@@ -118,7 +118,7 @@ enum FinderNewWindowOpener {
             _,
             error in
             guard let error else { return }
-            logger.error("访达新窗口 打开失败 error=\(String(describing: error), privacy: .public)")
+            logger.error("Finder 새 창 열기 실패 error=\(String(describing: error), privacy: .public)")
             if let fallback { open(fallback, fallback: nil) }
         }
     }

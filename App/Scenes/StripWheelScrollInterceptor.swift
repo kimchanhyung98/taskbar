@@ -99,8 +99,8 @@ final class WheelScrollInterceptorView: NSView {
         guard !reportedMissingScrollView else { return }
         reportedMissingScrollView = true
         print(
-            "[stripwheel] 找不到 NSScrollView —— 任务条横向滚动已失效"
-                + "（SwiftUI 的 ScrollView 可能不再由 NSScrollView 承载）"
+            "[stripwheel] NSScrollView를 찾을 수 없어 작업표시줄을 가로로 스크롤할 수 없습니다."
+                + " SwiftUI의 ScrollView가 NSScrollView를 사용하지 않을 수 있습니다."
         )
     }
 

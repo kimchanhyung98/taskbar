@@ -29,7 +29,7 @@ def main() -> int:
     text = REGISTRY.read_text()
     registered = {raw: case for case, raw in CASE.findall(text)}
     if not registered:
-        print(f'❌ 登记表里没解析到任何 case：{REGISTRY}')
+        print(f'❌ {REGISTRY}에서 등록된 디버그 스위치를 찾을 수 없습니다.')
         return 1
     problems = []
 
@@ -39,7 +39,7 @@ def main() -> int:
             continue
         for i, line in enumerate(f.read_text().splitlines(), 1):
             for raw in LITERAL.findall(line):
-                problems.append(f'{f.relative_to(ROOT)}:{i}: 直接用了 "{raw}" —— 改成 DebugSwitch.{registered.get(raw, "<先登记>")}')
+                problems.append(f'{f.relative_to(ROOT)}:{i}: 문자열 "{raw}" 대신 DebugSwitch.{registered.get(raw, "<등록할 스위치명>")} 참조를 사용하세요.')
 
     # 테스트·도구·스크립트가 삭제되거나 미등록된 스위치를 참조하는지 확인.
     for d in AUX_DIRS:
@@ -49,19 +49,19 @@ def main() -> int:
             for i, line in enumerate(f.read_text(errors='ignore').splitlines(), 1):
                 for raw in NAME.findall(line):
                     if raw not in registered:
-                        problems.append(f'{f.relative_to(ROOT)}:{i}: {raw} 未登记（删掉的开关？）')
+                        problems.append(f'{f.relative_to(ROOT)}:{i}: 등록되지 않은 스위치 {raw}를 참조합니다.')
 
     # 등록돼 있지만 제품 코드에서 읽지 않는 스위치 검출.
     src = '\n'.join(f.read_text() for f in swift_files(SRC_DIRS) if f != REGISTRY)
     for raw, case in registered.items():
         if f'DebugSwitch.{case}' not in src:
-            problems.append(f'登记表：{raw}（.{case}）没有任何调用点，删掉它')
+            problems.append(f'등록된 {raw}(.{case})를 사용하는 곳이 없습니다. 등록 항목을 삭제하세요.')
 
-    print(f'登记 {len(registered)} 个开关')
+    print(f'등록된 디버그 스위치 {len(registered)}개')
     if problems:
         print('\n'.join('❌ ' + p for p in problems))
         return 1
-    print('✅ 全部对上')
+    print('✅ 디버그 스위치 등록과 사용 위치가 일치합니다.')
     return 0
 
 

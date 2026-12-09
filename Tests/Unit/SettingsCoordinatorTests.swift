@@ -574,7 +574,7 @@ final class SettingsCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(native.appliedRecommendations, [recommendations])
         XCTAssertTrue(native.appliedDelays.isEmpty)
-        XCTAssertEqual(native.states.count, 2, "一条系统状态都不该被消费")
+        XCTAssertEqual(native.states.count, 2, "최소화 설정만 바꾸면 시스템 자동 숨기기 상태를 조회하지 않아야 합니다.")
         XCTAssertNil(outcome.error)
         XCTAssertEqual(outcome.resolvedDelay, 0.3)
         XCTAssertEqual(store.nativeDockAutoHideDelay, 0.3)
@@ -1014,9 +1014,9 @@ final class SettingsCoordinatorTests: XCTestCase {
             StoredHotKeyShortcut(keyCode: 0, carbonModifiers: 0, glyphs: "A")
         )
 
-        guard case .failure(let error) = result else { return XCTFail("无主修饰键的组合必须被拒") }
+        guard case .failure(let error) = result else { return XCTFail("⌘, ⌃, ⌥가 모두 없는 조합은 거부해야 합니다.") }
         XCTAssertEqual(error, .rejected(.missingPrimaryModifier))
-        XCTAssertEqual(registrarCalls, 0, "纯校验被拒时不许碰真实注册")
+        XCTAssertEqual(registrarCalls, 0, "유효성 검사에서 거부된 단축키는 등록을 시도하지 않아야 합니다.")
         XCTAssertNil(store.edgeToggleShortcut)
     }
 
@@ -1028,9 +1028,9 @@ final class SettingsCoordinatorTests: XCTestCase {
             StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
         )
 
-        guard case .failure(let error) = result else { return XCTFail("注册失败必须上报") }
+        guard case .failure(let error) = result else { return XCTFail("단축키 등록 오류를 반환해야 합니다.") }
         XCTAssertEqual(error, .registrationFailed)
-        XCTAssertNil(store.edgeToggleShortcut, "注册失败不许落盘")
+        XCTAssertNil(store.edgeToggleShortcut, "등록에 실패한 단축키는 저장하지 않아야 합니다.")
     }
 
     func testApplyShortcutSuccessPersistsAndResetRemoves() {
@@ -1045,12 +1045,16 @@ final class SettingsCoordinatorTests: XCTestCase {
         )
 
         let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")
-        if case .failure = coordinator.applyEdgeToggleShortcut(custom) { XCTFail("合法组合应当成功") }
+        if case .failure = coordinator.applyEdgeToggleShortcut(custom) { XCTFail("허용된 키 조합은 등록해야 합니다.") }
         XCTAssertEqual(store.edgeToggleShortcut, custom)
         XCTAssertEqual(registered.last?.keyCode, 40)
-        XCTAssertEqual(registered.last?.signature, GlobalHotKeyShortcut.edgeAutoHideMode.signature, "换键不换身份")
+        XCTAssertEqual(
+            registered.last?.signature,
+            GlobalHotKeyShortcut.edgeAutoHideMode.signature,
+            "키 조합을 바꿔도 단축키의 등록 식별자는 유지해야 합니다."
+        )
 
-        if case .failure = coordinator.applyEdgeToggleShortcut(nil) { XCTFail("恢复默认应当成功") }
+        if case .failure = coordinator.applyEdgeToggleShortcut(nil) { XCTFail("기본 단축키를 복원해야 합니다.") }
         XCTAssertNil(store.edgeToggleShortcut)
         XCTAssertEqual(registered.last, .edgeAutoHideMode)
     }

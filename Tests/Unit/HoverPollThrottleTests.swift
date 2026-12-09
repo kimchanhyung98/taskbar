@@ -10,7 +10,7 @@ final class HoverPollThrottleTests: XCTestCase {
         var t = HoverPollThrottle(minInterval: 0.033)
         _ = t.eventArrived(now: 100)
         guard case .scheduleTrailing(let after) = t.eventArrived(now: 100.010) else {
-            return XCTFail("应挂收尾")
+            return XCTFail("제한 구간 끝에 마지막 이벤트 처리를 예약해야 한다")
         }
         XCTAssertEqual(after, 0.023, accuracy: 0.0001)
         // 마지막 이벤트 처리가 예약됐으면 같은 구간의 후속 이벤트는 생략.

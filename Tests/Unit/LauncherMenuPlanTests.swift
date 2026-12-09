@@ -174,7 +174,7 @@ final class LauncherMenuPlanTests: XCTestCase {
             hasWindows: true,
             hasMembership: false
         )
-        XCTAssertFalse(notRunning.contains(.windowList), "未运行的显示态不该列窗口（显示区判据优先）")
+        XCTAssertFalse(notRunning.contains(.windowList), "실행 중이 아닌 앱의 메뉴에는 창 목록이 없어야 한다")
     }
 
     func testQuitIsAlwaysLastWhenPresent() {

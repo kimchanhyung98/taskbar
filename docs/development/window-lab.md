@@ -195,12 +195,13 @@ MainActor에서 비어 있는 `DockState`와 새 식별·수명·배치·닫기 
 | WeChat | `com.tencent.xinWeChat`; 콘텐츠 제목 필터, 나머지 빈 제목은 `wechat-window` |
 | Feishu | `com.electron.lark`, `com.feishu.app`, `com.bytedance.lark`; 조건에 따라 앱 단위 ID |
 
-Chrome은 ` - 属于“`로 시작하고 `”群组`로 끝나는 부분 제거.[^rules]
-그 사이에는 `”`이 아닌 문자 1개 이상 필요.[^rules]
+Chrome은 제목에서 중국어로 표시된 탭 그룹 소속 문구를 제거한다. 문구의 큰따옴표 안에는 그룹 이름이 한 글자 이상 있어야 한다.[^rules]
 그다음 ` - google chrome canary`, ` - google chrome beta`, ` - google chrome dev`, ` - google chrome` 순으로 첫 일치 접미어 제거.[^rules]
-WeChat 거부 제목은 `收藏`, `favorites`, `朋友圈`, `moments`, `图片和视频`, `images and videos`.[^rules]
+WeChat은 앞뒤 공백 제거와 소문자화 후 제목이 `favorites`, `moments`, `images and videos` 또는 각 중국어 판정값과 일치하면 거부.
+중국어 원문은 [제목 목록](/Core/Identity/Rules/IdentityRuleEngine.swift) 참조.[^rules]
 거부 결과는 `ambiguous`, `filtered-<pid>`, `low`, `filtered-by-rule`이며 기억에 기록하지 않음.[^identity][^rules]
-Feishu는 제목이 없거나 `飞书`이거나, 출처가 accessibility이면서 bounds가 없으면 앱 대체 식별 적용.[^rules]
+Feishu는 제목이 비어 있거나 중국어 앱 이름과 같으면 앱 단위 ID 사용.
+접근성 관측에서 창 프레임이 없으면 제목과 관계없이 앱 단위 ID 사용.[^rules]
 대체 결과는 `app-<bundleIdentifier>`, `medium`, `feishu-app-fallback`이며 정규화 제목은 기존 제목 또는 `feishu-app`.[^rules]
 
 ### CG ID가 있는 관측
@@ -449,7 +450,7 @@ AX 사건 우선순위는 최소화 → 앱 숨김 → 이전 숨김에서 해�
 | replay | `finder-title-tab-replay` | Finder의 동일 CG ID 제목 변경 |
 | replay | `chromium-group-title-replay` | 그룹·브라우저 접미어 정규화 |
 | replay | `wechat-content-filter-replay` | 콘텐츠 창 ambiguous 필터 |
-| replay | `feishu-app-fallback-replay` | 제목 없는 창과 飞书 제목의 앱 대체 ID 일치 |
+| replay | `feishu-app-fallback-replay` | 제목 없는 창과 중국어 앱 이름을 제목으로 쓰는 창의 앱 대체 ID 일치 |
 | replay | `accessibility-streak-replay` | 0·1·2초 AX 입력에서 low → medium → high |
 | replay | `stale-ax-signature-replay` | 0·10초 AX 입력의 별도 ID |
 | replay | `coarse-conflict-replay` | 같은 제목·다른 프레임 분리 후 원래 프레임 재연결 |

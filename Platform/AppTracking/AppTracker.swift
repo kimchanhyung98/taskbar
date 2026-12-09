@@ -781,7 +781,7 @@ final class AppTracker: ObservableObject {
                         return "(cg=\(p.activeCgID) min=\(p.isMinimized) b=[\(b)] hist=\(p.formerCgIDs.sorted()))"
                     }.joined(separator: " ")
                     print(
-                        "[tabfold] 分裂点 pid=\(pid) 为 min 窗口新建座位 cg=\(c) b=[\(cand)] onScreen=\(onScreenCGIDs.contains(c)) shadow=\(shadowPool.contains(c)) pool=\(shadowPool.count) placed=\(placedDesc)"
+                        "[tabfold] 최소화된 창에 별도 좌석 생성 pid=\(pid) cg=\(c) b=[\(cand)] onScreen=\(onScreenCGIDs.contains(c)) shadow=\(shadowPool.contains(c)) pool=\(shadowPool.count) placed=\(placedDesc)"
                     )
                     issueLog.record(
                         IssueEvent.tabFoldSplit(
@@ -915,8 +915,8 @@ final class AppTracker: ObservableObject {
                         )
                     )
                 }
-                let ownerDescription = owner.map { String($0.activeCgID) } ?? "无(歧义)"
-                print("[tabheal] 自愈 pid=\(pid) 释放幽灵座位 cg=\(healed.cgID) 归入=\(ownerDescription)")
+                let ownerDescription = owner.map { String($0.activeCgID) } ?? "확인 불가"
+                print("[tabheal] 유령 좌석 해제 pid=\(pid) cg=\(healed.cgID) 소유자=\(ownerDescription)")
                 issueLog.record(IssueEvent.phantomHealed(didHeal: true), bundleID: app.bundleIdentifier, at: now)
             }
         }

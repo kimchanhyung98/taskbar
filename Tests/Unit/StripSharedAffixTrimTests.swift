@@ -3,8 +3,8 @@ import XCTest
 final class StripSharedAffixTrimTests: XCTestCase {
     func testSharedProfilePrefixIsRemoved() {
         XCTAssertEqual(
-            StripSharedAffixTrim.trimmingSharedAffixes(["个人 — 起始页", "个人 — 哔哩哔哩"]),
-            ["起始页", "哔哩哔哩"]
+            StripSharedAffixTrim.trimmingSharedAffixes(["개인 — 시작 페이지", "개인 — 동영상"]),
+            ["시작 페이지", "동영상"]
         )
     }
 
@@ -18,14 +18,14 @@ final class StripSharedAffixTrimTests: XCTestCase {
 
     func testSharedSuffixIsRemoved() {
         XCTAssertEqual(
-            StripSharedAffixTrim.trimmingSharedAffixes(["文档 - Pages", "简历 - Pages"]),
-            ["文档", "简历"]
+            StripSharedAffixTrim.trimmingSharedAffixes(["문서 - Pages", "이력서 - Pages"]),
+            ["문서", "이력서"]
         )
     }
 
     /// 다른 프로필이 섞이면 접두사가 창 구분에 필요하므로 그룹 전체의 원문 유지.
     func testAPrefixThatNoLongerMatchesEveryCardIsKept() {
-        let titles = ["个人 — 起始页", "个人 — 哔哩哔哩", "工作 — 文档"]
+        let titles = ["개인 — 시작 페이지", "개인 — 동영상", "업무 — 문서"]
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(titles), titles)
     }
 
@@ -36,12 +36,12 @@ final class StripSharedAffixTrimTests: XCTestCase {
 
     /// 하나라도 빈 제목이 되면 일부만 자르지 않고 그룹 전체의 원문 유지.
     func testGroupIsKeptWhenAnyTitleWouldBecomeEmpty() {
-        let titles = ["个人 — 起始页", "个人 — "]
+        let titles = ["개인 — 시작 페이지", "개인 — "]
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(titles), titles)
     }
 
     func testSingleTitleIsUntouched() {
-        XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(["个人 — 起始页"]), ["个人 — 起始页"])
+        XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(["개인 — 시작 페이지"]), ["개인 — 시작 페이지"])
     }
 
     /// 공통 접두사가 구분자 경계로 끝나지 않으면 원문 유지.
@@ -51,7 +51,7 @@ final class StripSharedAffixTrimTests: XCTestCase {
     }
 
     func testTitlesWithNothingInCommonAreUntouched() {
-        let titles = ["起始页", "哔哩哔哩"]
+        let titles = ["시작 페이지", "동영상"]
         XCTAssertEqual(StripSharedAffixTrim.trimmingSharedAffixes(titles), titles)
     }
 
@@ -61,8 +61,8 @@ final class StripSharedAffixTrimTests: XCTestCase {
 
     func testPrefixAndSuffixCanBothGo() {
         XCTAssertEqual(
-            StripSharedAffixTrim.trimmingSharedAffixes(["个人 — 起始页 - Safari", "个人 — 哔哩哔哩 - Safari"]),
-            ["起始页", "哔哩哔哩"]
+            StripSharedAffixTrim.trimmingSharedAffixes(["개인 — 시작 페이지 - Safari", "개인 — 동영상 - Safari"]),
+            ["시작 페이지", "동영상"]
         )
     }
 }

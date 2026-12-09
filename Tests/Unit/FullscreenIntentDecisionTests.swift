@@ -337,7 +337,7 @@ final class FullscreenIntentDecisionTests: XCTestCase {
                     flags: intrinsic.union([.maskControl]).union(extra),
                     isRepeat: false
                 ),
-                "\(extra) 不该放行"
+                "추가 수정 키 \(extra)가 있으면 Space 전환을 허용하지 않는다"
             )
         }
         // 위·아래 방향키는 좌우 Space 전환에서 제외.

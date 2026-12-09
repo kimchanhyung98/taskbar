@@ -1098,8 +1098,8 @@ final class FinderP0Tests: XCTestCase {
             policy.evaluate(
                 candidate(
                     bundleIdentifier: DockWindowEligibilityPolicy.selfBundleIdentifier,
-                    appName: "任务条调试台",
-                    title: "任务条调试台",
+                    appName: "Taskbar 디버그 콘솔",
+                    title: "Taskbar 디버그 콘솔",
                     activationPolicy: .regular,
                     executablePath: "/Applications/Taskbar.app/Contents/MacOS/Taskbar"
                 )
@@ -1881,7 +1881,7 @@ final class FinderP0Tests: XCTestCase {
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
             bundleIdentifier: "com.mitchellh.ghostty",
-            title: "ob 协作",
+            title: "공동 작업",
             bounds: frame,
             status: .inactive,
             cgWindowID: 240522,
@@ -1892,7 +1892,7 @@ final class FinderP0Tests: XCTestCase {
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
             bundleIdentifier: "com.mitchellh.ghostty",
-            title: "程序坞-规划",
+            title: "Dock 기획",
             bounds: frame,
             status: .active,
             cgWindowID: 249469,
@@ -1910,7 +1910,7 @@ final class FinderP0Tests: XCTestCase {
         XCTAssertEqual(chip.id, "tabgrp-30201-s1")
         // 동작과 제목은 현재 선택된 탭을 따름.
         XCTAssertEqual(chip.actionWindowID, "cgw-249469")
-        XCTAssertEqual(chip.title, "程序坞-规划")
+        XCTAssertEqual(chip.title, "Dock 기획")
     }
 
     func testStripItemsBackgroundedTabGroupRepresentsVisibleTab() {
@@ -1921,7 +1921,7 @@ final class FinderP0Tests: XCTestCase {
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
             bundleIdentifier: "com.mitchellh.ghostty",
-            title: "程序坞-规划",
+            title: "Dock 기획",
             bounds: frame,
             status: .minimized,
             cgWindowID: 249469,
@@ -1932,7 +1932,7 @@ final class FinderP0Tests: XCTestCase {
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
             bundleIdentifier: "com.mitchellh.ghostty",
-            title: "发生的",
+            title: "작업 기록",
             bounds: frame,
             status: .inactive,
             cgWindowID: 254022,
@@ -1943,7 +1943,7 @@ final class FinderP0Tests: XCTestCase {
             appID: AppID(rawValue: "com.mitchellh.ghostty"),
             pid: 30201,
             bundleIdentifier: "com.mitchellh.ghostty",
-            title: "阿方索的",
+            title: "회의 메모",
             bounds: frame,
             status: .minimized,
             cgWindowID: 253982,
@@ -1957,7 +1957,7 @@ final class FinderP0Tests: XCTestCase {
         // 탭 그룹의 안정적인 ID를 유지.
         XCTAssertEqual(chip.id, "tabgrp-30201-s1")
         // 제목과 입력 대상은 보이는 탭을 따름.
-        XCTAssertEqual(chip.title, "发生的")
+        XCTAssertEqual(chip.title, "작업 기록")
         XCTAssertEqual(chip.actionWindowID, "cgw-254022")
     }
 

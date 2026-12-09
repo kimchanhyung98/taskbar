@@ -346,8 +346,8 @@ final class PermissionOnboardingTests: XCTestCase {
         var machine = relaunchingMachine()
         guard case let .relaunching(episode) = machine.phase else { return XCTFail("expected relaunching") }
 
-        let effects = machine.handle(.relaunchFailed(episode: episode, message: "找不到应用"))
-        XCTAssertEqual(machine.phase, .relaunchFailed(episode: episode, message: "找不到应用"))
+        let effects = machine.handle(.relaunchFailed(episode: episode, message: "앱을 찾을 수 없습니다"))
+        XCTAssertEqual(machine.phase, .relaunchFailed(episode: episode, message: "앱을 찾을 수 없습니다"))
         XCTAssertEqual(effects, [.registerHotKey, .updateGuide])
         XCTAssertFalse(effects.contains(.terminateSelf))
     }
@@ -356,7 +356,7 @@ final class PermissionOnboardingTests: XCTestCase {
     func testRetryReleasesTheHotKeyAgain() {
         var machine = relaunchingMachine()
         guard case let .relaunching(episode) = machine.phase else { return XCTFail("expected relaunching") }
-        _ = machine.handle(.relaunchFailed(episode: episode, message: "找不到应用"))
+        _ = machine.handle(.relaunchFailed(episode: episode, message: "앱을 찾을 수 없습니다"))
 
         let effects = machine.handle(.retryRequested)
         XCTAssertEqual(machine.phase, .relaunching(episode: episode))
