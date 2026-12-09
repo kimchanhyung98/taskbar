@@ -174,7 +174,8 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 
 ### 시스템 Dock 복원 기록
 
-표시용 delay와 재적용 요청은 별도 저장. 이전 표시값만 있는 설치에서는 Dock을 자동으로 다시 변경하지 않음.
+표시용 delay와 재적용 요청은 별도 저장.
+이전 표시값만 있는 설치에서는 Dock을 자동으로 다시 변경하지 않음.
 시작 때 이전 인스턴스 종료를 기다리고 defaults를 동기화한 후 요청과 저널을 읽음.
 저널의 원래 값은 원시 plist Data로 저장해 Bool·정수·실수·키 부재를 구분.
 앱이 쓴 값과 달라진 키는 복원 소유권을 포기하고 그대로 유지.
@@ -210,7 +211,8 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 
 `drawerBundleIDs`는 시작 메뉴의 고정 ID 배열이며 `drawerDisplayOrder`를 적용해 표시 순서 복원.
 기존 목록과 이전 즐겨찾기를 합칠 때 빈 ID·중복을 제거하고 이전 즐겨찾기 키 제거.
-두 목록이 모두 없을 때만 macOS Dock 앱 목록을 한 번 가져옴. 읽기 실패는 다음 실행에서 재시도하고, 저장한 빈 목록은 유지.
+두 목록이 모두 없을 때만 macOS Dock 앱 목록을 한 번 가져옴.
+읽기 실패는 다음 실행에서 재시도하고, 저장한 빈 목록은 유지.
 상세 이관·추가·제거·이동 계약은 [시작 메뉴](/docs/apps/start-menu.md#고정-목록-저장) 참조.[^memberships]
 
 ## 앱 사용 기록 키
@@ -218,14 +220,16 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 다음 키는 접두사가 없는 앱 사용 기록 저장 키.
 최근 기록은 작업표시줄 런타임 시작부터 권한 상실·앱 종료까지 `recordsAppUsage` 설정에 따라 수집.
 `showRecentApps`는 메뉴 표시만 제어하며, `recentAppLimit`은 표시 개수만 제한.
-Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계하며 기록 수집 설정도 적용. 다른 스타일이나 표시 끄기는 기존 기록을 보존하고 집계를 중지.[^app-usage][^app-settings]
+Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계하며 기록 수집 설정도 적용.
+다른 스타일이나 표시 끄기는 기존 기록을 보존하고 집계를 중지.[^app-usage][^app-settings]
 
 | 키 | 저장 타입 | 보관·복원 규칙 |
 |---|---|---|
 | `startMenuRecentBundleIDs` | `[String]` | 빈 문자열·중복 제외, 최신 순 최대 10개, 표시 제한은 저장 목록을 줄이지 않음 |
 | `startMenuFrequentAppWeeks` | plist `Data` | 주 번호별 번들 ID의 `UInt32` 횟수·마지막 사용 `Date`, 현재 UTC 주와 이전 세 주 유지 |
 
-빈도 데이터의 디코딩 실패는 빈 집계로 시작. 주별 횟수는 `UInt32.max`에서 더 늘리지 않음.
+빈도 데이터의 디코딩 실패는 빈 집계로 시작.
+주별 횟수는 `UInt32.max`에서 더 늘리지 않음.
 집계·순위 조회 때 주 경계가 바뀌었으면 오래된 주와 미래 주를 제거하고 변경으로 표시.
 빈도 집계가 켜져 있을 때 최근·빈도 변경은 최초 변경에서 60초 뒤 함께 저장.
 최근 항목의 개별 제거는 즉시 저장하며, 기록 중지와 `stop()`도 남은 변경분 저장.
@@ -293,7 +297,8 @@ JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동
 
 ## 진단 공유 동의와 대기열
 
-진단 요약은 해당 빌드의 `<번들 ID>.telemetry` 도메인을 사용한다. 작업표시줄 설정을 초기화해도 이 저장소의 동의 선택이나 설치 ID는 유지된다.[^diagnostic-storage]
+진단 요약은 해당 빌드의 `<번들 ID>.telemetry` 도메인을 사용한다.
+작업표시줄 설정을 초기화해도 이 저장소의 동의 선택이나 설치 ID는 유지된다.[^diagnostic-storage]
 
 | 키 | 저장 내용과 수명 |
 |---|---|
@@ -301,7 +306,8 @@ JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동
 | `installID` | 동의 후 첫 요약에 필요한 임의 UUID. 공유를 꺼도 보관하며 다시 켜면 같은 설치 ID 사용 |
 | `pendingDiagnostics.v1` | 동의 기간의 일별 집계, 전송 대기 이벤트와 재시도 상태. 앱을 종료하면 보관하고, 공유를 끄면 삭제 |
 
-로컬 문제 파일은 이 도메인과 별도로 보관한다. 저장 위치·보관 기간·원격 집계 상한은 [진단과 로그](/docs/system/diagnostics.md) 참조.[^diagnostic-storage]
+로컬 문제 파일은 이 도메인과 별도로 보관한다.
+저장 위치·보관 기간·원격 집계 상한은 [진단과 로그](/docs/system/diagnostics.md) 참조.[^diagnostic-storage]
 
 [^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).

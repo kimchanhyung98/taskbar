@@ -195,7 +195,8 @@ MainActor에서 비어 있는 `DockState`와 새 식별·수명·배치·닫기 
 | WeChat | `com.tencent.xinWeChat`; 콘텐츠 제목 필터, 나머지 빈 제목은 `wechat-window` |
 | Feishu | `com.electron.lark`, `com.feishu.app`, `com.bytedance.lark`; 조건에 따라 앱 단위 ID |
 
-Chrome은 제목에서 중국어로 표시된 탭 그룹 소속 문구를 제거한다. 문구의 큰따옴표 안에는 그룹 이름이 한 글자 이상 있어야 한다.[^rules]
+Chrome은 제목에서 중국어로 표시된 탭 그룹 소속 문구를 제거한다.
+문구의 큰따옴표 안에는 그룹 이름이 한 글자 이상 있어야 한다.[^rules]
 그다음 ` - google chrome canary`, ` - google chrome beta`, ` - google chrome dev`, ` - google chrome` 순으로 첫 일치 접미어 제거.[^rules]
 WeChat은 앞뒤 공백 제거와 소문자화 후 제목이 `favorites`, `moments`, `images and videos` 또는 각 중국어 판정값과 일치하면 거부.
 중국어 원문은 [제목 목록](/Core/Identity/Rules/IdentityRuleEngine.swift) 참조.[^rules]

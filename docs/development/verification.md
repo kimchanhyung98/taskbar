@@ -70,21 +70,26 @@ Release 번들 ID는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접�
 4. 창 추적·전환을 확인하려면 macOS의 손쉬운 사용 설정에서 개발 앱의 허용 상태 확인.
 
 개발 앱은 `build/DerivedData/Build/Products/Debug/Taskbar.app`에 생성.
-코드 변경 후 `make run`으로 다시 빌드·실행. 핫 리로드 없음.
-스크립트는 같은 경로의 이전 개발 앱에 정상 종료를 요청하고 최대 5초 대기. 종료되지 않으면 강제 종료하지 않고 빌드 중단.
+코드 변경 후 `make run`으로 다시 빌드·실행.
+핫 리로드 없음.
+스크립트는 같은 경로의 이전 개발 앱에 정상 종료를 요청하고 최대 5초 대기.
+종료되지 않으면 강제 종료하지 않고 빌드 중단.
 설치된 Release 앱의 실행 여부는 빌드 전후에 확인하며 실행 중이면 개발 앱을 열지 않음.[^runner]
 
 `make run`과 Xcode의 Run은 개발 앱에 `--reset-taskbar-settings`를 전달.
 첫 실행 테마 선택이 끝난 앱은 선택한 테마의 기본값을 복원하고 시작 메뉴의 고정 앱과 순서를 macOS Dock에서 다시 읽음.
 최초 테마 선택이 대기 중이면 안내 창에서 선택.
-`~/.config/taskbar/settings.json`이 있으면 이 초기화를 생략하고 [자동 구성 적용 규칙](/docs/system/settings.md#시작-시-구성-파일-자동-적용)을 따름. 파일이 잘못되어도 기존 설정을 지우지 않음.
+`~/.config/taskbar/settings.json`이 있으면 이 초기화를 생략하고 [자동 구성 적용 규칙](/docs/system/settings.md#시작-시-구성-파일-자동-적용)을 따름.
+파일이 잘못되어도 기존 설정을 지우지 않음.
 서명 없는 컴파일 전용 `make build` 산출물은 직접 실행하지 않음.[^runner][^makefile]
 Debug와 Release는 각각 별도 환경설정 도메인 사용.[^xcode]
 
 `make run`은 `TASKBAR_SIGNING_IDENTITY`에 지정한 코드 서명 이름 또는 해시를 우선 사용.
-지정한 값이 없고 유효한 서명 ID가 하나면 해당 ID를 선택. 여러 개면 명시적으로 선택해야 함.
+지정한 값이 없고 유효한 서명 ID가 하나면 해당 ID를 선택.
+여러 개면 명시적으로 선택해야 함.
 유효한 ID가 없으면 경고를 표시하고 ad hoc 서명 사용.
-Debug 번들 ID와 서명을 검증한 뒤 실행. 인증서를 사용한 빌드는 재빌드 뒤에도 유지되는 서명 식별 조건인지 확인.
+Debug 번들 ID와 서명을 검증한 뒤 실행.
+인증서를 사용한 빌드는 재빌드 뒤에도 유지되는 서명 식별 조건인지 확인.
 `--debug`도 같은 빌드·서명 검증을 거친 뒤 LLDB로 실행.[^runner]
 
 ## 진단 경로
@@ -126,7 +131,8 @@ CI는 `main` push와 `main` 대상 PR에서 아래 개별 검사 단계 실행.[
 
 CI의 단위 테스트 단계는 파이프라인 실패를 전달하고 전체 `TEST SUCCEEDED` 표식 확인.[^ci]
 `TEST_RUNNER_CI`로 CI 환경값을 테스트 프로세스에 전달해 기존 화면 갱신 의존 테스트의 제외 조건 적용.[^ci]
-일반 CI에는 서명·공증·배포 단계 없음. 별도 [Release 워크플로](/docs/development/release.md)는 태그 또는 수동 요청으로 실행.[^ci]
+일반 CI에는 서명·공증·배포 단계 없음.
+별도 [Release 워크플로](/docs/development/release.md)는 태그 또는 수동 요청으로 실행.[^ci]
 태그 생성·릴리스는 버전 제안 뒤 오너의 명시적 승인 필요.[^policy]
 
 ## 도메인별 검증 경계

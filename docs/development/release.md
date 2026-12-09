@@ -22,12 +22,17 @@ Taskbar의 공개 배포는 GitHub Releases의 DMG·ZIP과 Sparkle 업데이트 
 ## 배포 흐름
 
 1. 검증한 변경을 `main`에 반영하고 배포할 커밋에 승인한 정식 또는 베타 태그를 만든다.
-2. [Release 워크플로](/.github/workflows/release.yml)가 태그의 형식과 `main` 포함 여부를 검사한다. 수동 실행도 기존 태그만 받는다.
+2. [Release 워크플로](/.github/workflows/release.yml)가 태그의 형식과 `main` 포함 여부를 검사한다.
+   수동 실행도 기존 태그만 받는다.
 3. Swift 포맷, 현지화, 배포 로직, 앱 단위 테스트를 검사한다.
-4. Intel·Apple Silicon 통합 Release 앱을 빌드한다. 태그·파일명·업데이트 표시 버전은 태그에서, 빌드 번호는 기존 업데이트 피드의 최댓값보다 큰 값에서 정한다. 초기 기준은 준비 빌드 62이며 첫 공개 빌드는 63이다.
+4. Intel·Apple Silicon 통합 Release 앱을 빌드한다.
+   태그·파일명·업데이트 표시 버전은 태그에서, 빌드 번호는 기존 업데이트 피드의 최댓값보다 큰 값에서 정한다.
+   초기 기준은 준비 빌드 62이며 첫 공개 빌드는 63이다.
 5. Developer ID 서명 → 앱 공증·티켓 첨부 → ZIP 검증 → DMG 공증·티켓 첨부 → Gatekeeper 검사를 진행한다.
 6. ZIP의 Sparkle 서명을 생성하고 파일 해시·dSYM UUID를 확인한다.
-7. 파일 업로드가 완료된 초안을 GitHub 릴리스로 공개한다. 베타는 Pre-release로 표시하고 Latest로 지정하지 않는다. 이후 `gh-pages`에 피드 이력을 저장하고 GitHub Pages에 게시한다.
+7. 파일 업로드가 완료된 초안을 GitHub 릴리스로 공개한다.
+   베타는 Pre-release로 표시하고 Latest로 지정하지 않는다.
+   이후 `gh-pages`에 피드 이력을 저장하고 GitHub Pages에 게시한다.
 8. 공개 HTTPS 피드가 검증한 파일과 같은지 확인한다.
 
 `main` push만으로는 배포하지 않는다.
@@ -48,45 +53,60 @@ GitHub의 Pre-release 표시와 태그가 다르면 게시를 중단한다.[^wor
 
 ### 1. 계정과 Team ID 확인
 
-[Apple Developer 계정](https://developer.apple.com/account/)에 로그인한 뒤 **Membership details**를 연다. Apple Developer Program 가입 상태, 갱신일, 10자리 **Team ID**를 확인한다. 계정에 새 약관 동의 요청이 있으면 처리한다.
+[Apple Developer 계정](https://developer.apple.com/account/)에 로그인한 뒤 Membership details를 연다.
+Apple Developer Program 가입 상태, 갱신일, 10자리 Team ID를 확인한다.
+계정에 새 약관 동의 요청이 있으면 처리한다.
 
-이미 같은 팀의 Developer ID Application 인증서를 사용 중이면 Taskbar용으로 인증서를 새로 만들 필요가 없다. 인증서와 공증 계정의 Team ID가 같아야 한다. [Apple Team ID 안내](https://developer.apple.com/help/glossary/team-id/)
+이미 같은 팀의 Developer ID Application 인증서를 사용 중이면 Taskbar용으로 인증서를 새로 만들 필요가 없다.
+인증서와 공증 계정의 Team ID가 같아야 한다.
+[Apple Team ID 안내](https://developer.apple.com/help/glossary/team-id/)
 
 ### 2. 기존 인증서를 개인 키와 함께 내보내기
 
-이 작업은 웹사이트가 아니라 Mac의 **키체인 접근**에서 한다.
+Mac의 키체인 접근에서 인증서와 개인 키를 함께 내보내기.
 
-1. 키체인 접근 → **로그인** 키체인 → **나의 인증서**를 선택한다.
-2. **Developer ID Application: 이름 (Team ID)**를 찾는다. 펼쳤을 때 개인 키가 있어야 한다.
-3. 해당 인증서를 선택하고 **파일 → 항목 내보내기**를 누른다.
-4. 파일 형식을 **개인 정보 교환(.p12)**으로 선택한다.
-5. 내보내기 암호를 설정한다. 이 암호는 Apple 계정 암호와 별개다.
+1. 키체인 접근 → 로그인 키체인 → 나의 인증서를 선택한다.
+2. Developer ID Application: 이름 (Team ID)를 찾는다.
+   펼쳤을 때 개인 키가 있어야 한다.
+3. 해당 인증서를 선택하고 파일 → 항목 내보내기를 누른다.
+4. 파일 형식을 개인 정보 교환(.p12)으로 선택한다.
+5. 내보내기 암호를 설정한다.
+   이 암호는 Apple 계정 암호와 별개다.
 
-필요한 결과는 `.p12` 파일과 내보내기 암호다. 개발자 사이트에서 받은 `.cer`만으로는 CI에서 서명할 수 없다. 개인 키는 인증서를 만든 Mac에 있다.
+필요한 결과는 `.p12` 파일과 내보내기 암호다.
+개발자 사이트에서 받은 `.cer`만으로는 CI에서 서명할 수 없다.
+개인 키는 인증서를 만든 Mac에 있다.
 
 기존 인증서가 없거나 개인 키를 복구할 수 없을 때만 다음 순서로 새로 발급한다.
 
-1. 키체인 접근 → **인증서 지원 → 인증 기관에서 인증서 요청**에서 CSR을 디스크에 저장한다.
-2. [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/certificates/list) → **Certificates → + → Developer ID → Developer ID Application**을 선택한다.
+1. 키체인 접근 → 인증서 지원 → 인증 기관에서 인증서 요청에서 CSR을 디스크에 저장한다.
+2. [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/certificates/list) → Certificates → + → Developer ID → Developer ID Application을 선택한다.
 3. 화면 안내에 따라 CSR을 업로드하고 `.cer`를 내려받는다.
 4. CSR을 만든 Mac에서 `.cer`를 열어 키체인에 추가한 뒤 위 절차로 `.p12`를 내보낸다.
 
-인증서 발급 권한은 Apple 계정의 역할에 따라 다르다. 현재 DMG·ZIP 배포에는 Developer ID Installer 인증서가 필요하지 않다. [Apple 인증서 안내](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+인증서 발급 권한은 Apple 계정의 역할에 따라 다르다.
+현재 DMG·ZIP 배포에는 Developer ID Installer 인증서가 필요하지 않다.
+[Apple 인증서 안내](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
 
 ### 3. 공증용 앱 암호 만들기
 
 1. [Apple 계정](https://account.apple.com/)에 로그인한다.
-2. **로그인 및 보안(Sign-In and Security) → 앱 암호(App-Specific Passwords)**를 연다.
-3. **앱 암호 생성**을 선택하고 이름을 `Taskbar notarization`처럼 지정한다.
-4. 생성된 암호를 공증용 비밀 값으로 저장한다. 일반 Apple 계정 암호를 입력하지 않는다.
+2. 로그인 및 보안(Sign-In and Security) → 앱 암호(App-Specific Passwords)를 연다.
+3. 앱 암호 생성을 선택하고 이름을 `Taskbar notarization`처럼 지정한다.
+4. 생성된 암호를 공증용 비밀 값으로 저장한다.
+   일반 Apple 계정 암호를 입력하지 않는다.
 
-필요한 결과는 Apple 계정 이메일과 앱 암호다. 2단계 인증이 필요하며, Apple 계정의 기본 암호를 변경하면 앱 암호가 취소된다. [Apple 앱 암호 안내](https://support.apple.com/102654)
+필요한 결과는 Apple 계정 이메일과 앱 암호다.
+2단계 인증이 필요하며, Apple 계정의 기본 암호를 변경하면 앱 암호가 취소된다.
+[Apple 앱 암호 안내](https://support.apple.com/102654)
 
-현재 앱은 App Store Connect에 앱을 생성하거나 iCloud 프로비저닝 프로필을 발급받지 않고 직접 배포한다. 기능에 필요한 접근성·화면 기록 권한은 사용자의 Mac에서 허용하는 권한이며, 개발자 사이트에서 발급하는 권한이 아니다.
+현재 앱은 App Store Connect에 앱을 생성하거나 iCloud 프로비저닝 프로필을 발급받지 않고 직접 배포한다.
+기능에 필요한 접근성·화면 기록 권한은 사용자의 Mac에서 허용하는 권한이며, 개발자 사이트에서 발급하는 권한이 아니다.
 
 ## GitHub 최초 설정
 
-[저장소 Actions secrets](https://github.com/kimchanhyung98/taskbar/settings/secrets/actions)에 다음 이름으로 등록한다. 비밀 값은 문서·커밋·대화에 넣지 않는다.
+[저장소 Actions secrets](https://github.com/kimchanhyung98/taskbar/settings/secrets/actions)에 다음 이름으로 등록한다.
+비밀 값은 문서·커밋·대화에 넣지 않는다.
 
 | 이름 | 값 |
 |---|---|
@@ -107,11 +127,15 @@ gh secret set APPLE_ID --repo kimchanhyung98/taskbar
 gh secret set APPLE_PASSWORD --repo kimchanhyung98/taskbar
 ```
 
-뒤의 세 명령은 입력창에서 값을 받는다. 이미 등록된 Team ID와 Sparkle 키를 불필요하게 바꾸지 않는다.
+뒤의 세 명령은 입력창에서 값을 받는다.
+이미 등록된 Team ID와 Sparkle 키를 불필요하게 바꾸지 않는다.
 
 ### 업데이트 키
 
-다른 제품의 Sparkle 키를 공유하지 않는다. 이 프로젝트의 키체인 계정 이름은 `taskbar-release`다. 처음 만들 때만 다음 명령을 사용한다. 이미 있으면 같은 키를 사용한다.
+다른 제품의 Sparkle 키를 공유하지 않는다.
+이 프로젝트의 키체인 계정 이름은 `taskbar-release`다.
+처음 만들 때만 다음 명령을 사용한다.
+이미 있으면 같은 키를 사용한다.
 
 ```sh
 xcodebuild -resolvePackageDependencies -project Taskbar.xcodeproj -scheme Taskbar \
@@ -119,31 +143,56 @@ xcodebuild -resolvePackageDependencies -project Taskbar.xcodeproj -scheme Taskba
 build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys --account taskbar-release
 ```
 
-개인 키는 로그인 키체인의 **Private key for signing Sparkle updates**, 계정 `taskbar-release`에 저장된다. 암호 관리자의 보안 저장소에도 복구 가능한 사본을 보관한다. GitHub에는 등록한 비밀 값을 다시 내려받는 기능이 없다. 공개 배포 후 키를 잃거나 바꾸면 기존 설치의 업데이트를 막을 수 있다. [Sparkle 키 관리](https://sparkle-project.org/documentation/)
+개인 키는 로그인 키체인의 Private key for signing Sparkle updates, 계정 `taskbar-release`에 저장된다.
+암호 관리자의 보안 저장소에도 복구 가능한 사본을 보관한다.
+GitHub에는 등록한 비밀 값을 다시 내려받는 기능이 없다.
+공개 배포 후 키를 잃거나 바꾸면 기존 설치의 업데이트를 막을 수 있다.
+[Sparkle 키 관리](https://sparkle-project.org/documentation/)
 
-CI는 별도 임시 파일로 업데이트에 서명한다. 키체인 확인 창이 떠서 작업이 멈추는 것을 방지하며, 조회한 공개 키의 계정과 파일의 개인 키가 같은지도 검사한다. 작업 종료 시 임시 파일을 삭제한다.
+CI는 별도 임시 파일로 업데이트에 서명한다.
+키체인 확인 창이 떠서 작업이 멈추는 것을 방지하며, 조회한 공개 키의 계정과 파일의 개인 키가 같은지도 검사한다.
+작업 종료 시 임시 파일을 삭제한다.
 
 ### Pages
 
-1. [Settings → Pages](https://github.com/kimchanhyung98/taskbar/settings/pages) → **Build and deployment → Source: GitHub Actions**로 설정한다.
-2. Settings → Environments → `github-pages` → Deployment branches and tags에 **태그 `v*`**를 허용한다. 수동 실행을 위해 `main` 브랜치도 허용한다.
-3. 피드는 `https://chanhyung.kim/taskbar/appcast.xml`이다. 계정의 기존 Pages 도메인을 사용하므로 이 프로젝트만을 위한 DNS 변경은 필요하지 않다.
+1. [Settings → Pages](https://github.com/kimchanhyung98/taskbar/settings/pages) → Build and deployment → Source: GitHub Actions로 설정한다.
+2. Settings → Environments → `github-pages` → Deployment branches and tags에 태그 `v*`를 허용한다.
+   수동 실행을 위해 `main` 브랜치도 허용한다.
+3. 피드는 `https://chanhyung.kim/taskbar/appcast.xml`이다.
+   계정의 기존 Pages 도메인을 사용하므로 이 프로젝트만을 위한 DNS 변경은 필요하지 않다.
 
-`github.io` 주소는 계정의 사용자 지정 도메인으로 이동할 수 있다. 앱에는 HTTPS 주소를 직접 넣는다. 워크플로는 HTTPS에서 HTTP로 이동하는 응답을 거부한다. Pages의 **Enforce HTTPS**는 인증서가 준비된 뒤 켤 수 있다. 실제 인증서·외부 응답은 첫 게시 후 다시 확인한다.
+`github.io` 주소는 계정의 사용자 지정 도메인으로 이동할 수 있다.
+앱에는 HTTPS 주소를 직접 넣는다.
+워크플로는 HTTPS에서 HTTP로 이동하는 응답을 거부한다.
+Pages의 Enforce HTTPS는 인증서가 준비된 뒤 켤 수 있다.
+실제 인증서·외부 응답은 첫 게시 후 다시 확인한다.
 
 ## 재시도와 실패 복구
 
-Actions → Release → Run workflow에서 **같은 기존 태그**를 선택한다.
+Actions → Release → Run workflow에서 같은 기존 태그를 선택한다.
 
-- 릴리스 공개 후 피드 게시가 실패했으면 공개된 파일을 내려받아 버전·빌드 번호·해시와 업데이트 서명을 검증한 뒤 이어서 게시한다. 기존 파일을 덮어쓰지 않는다.
-- 파일이 모두 올라간 초안도 재사용한다. ZIP의 업데이트 서명을 검증하고, DMG의 Developer ID·Team ID·타임스탬프·공증 티켓·Gatekeeper 검사를 다시 통과해야 공개한다. 업로드가 중단되어 파일이 빠진 초안은 공개하지 않는다. 해당 미공개 초안을 제거한 뒤 같은 태그를 재실행한다.
-- 피드 게시가 끝나지 않은 릴리스가 있으면 다음 버전의 배포를 막는다. 먼저 실패한 태그를 복구한다.
-- 과거 태그를 재실행해도 더 최신인 피드 항목을 제거하지 않는다. 사이트의 다운로드 링크도 피드에서 가장 높은 빌드의 태그를 유지한다. 같은 표시 버전의 파일·빌드 번호·키 변경도 거부한다.
-- 공증 업로드는 최대 3회 시도. 접수 ID를 출력·저장한 뒤 같은 ID의 결과를 기다리며, 거부 결과는 재제출하지 않는다. 접수·결과 JSON은 `build/ReleaseDD/taskbar-notary-*.json`에 보존한다.
-- Apple 공증이 거부되면 제출 ID로 `notarytool log`를 확인하고 원인을 해결한다. 실패한 파일은 공개하지 않는다.
-- Pages 게시 뒤 외부 HTTPS 피드가 다르면 워크플로가 실패한다. GitHub Actions 성공 여부와 다운로드·업데이트 실제 동작을 함께 확인한다.
+- 릴리스 공개 후 피드 게시가 실패했으면 공개된 파일을 내려받아 버전·빌드 번호·해시와 업데이트 서명을 검증한 뒤 이어서 게시한다.
+  기존 파일을 덮어쓰지 않는다.
+- 파일이 모두 올라간 초안도 재사용한다.
+  ZIP의 업데이트 서명을 검증하고, DMG의 Developer ID·Team ID·타임스탬프·공증 티켓·Gatekeeper 검사를 다시 통과해야 공개한다.
+  업로드가 중단되어 파일이 빠진 초안은 공개하지 않는다.
+  해당 미공개 초안을 제거한 뒤 같은 태그를 재실행한다.
+- 피드 게시가 끝나지 않은 릴리스가 있으면 다음 버전의 배포를 막는다.
+  먼저 실패한 태그를 복구한다.
+- 과거 태그를 재실행해도 더 최신인 피드 항목을 제거하지 않는다.
+  사이트의 다운로드 링크도 피드에서 가장 높은 빌드의 태그를 유지한다.
+  같은 표시 버전의 파일·빌드 번호·키 변경도 거부한다.
+- 공증 업로드는 최대 3회 시도.
+  접수 ID를 출력·저장한 뒤 같은 ID의 결과를 기다리며, 거부 결과는 재제출하지 않는다.
+  접수·결과 JSON은 `build/ReleaseDD/taskbar-notary-*.json`에 보존한다.
+- Apple 공증이 거부되면 제출 ID로 `notarytool log`를 확인하고 원인을 해결한다.
+  실패한 파일은 공개하지 않는다.
+- Pages 게시 뒤 외부 HTTPS 피드가 다르면 워크플로가 실패한다.
+  GitHub Actions 성공 여부와 다운로드·업데이트 실제 동작을 함께 확인한다.
 
-검증 로그는 워크플로의 `release-validation-<실행 ID>` artifact에서 확인한다. GitHub 릴리스에는 ZIP, DMG, dSYM ZIP, SHA-256 목록과 `.release.json`을 첨부한다. `.release.json`은 재시도할 때 원래 버전·빌드·서명을 복원하는 자료이며 개인 키를 포함하지 않는다.
+검증 로그는 워크플로의 `release-validation-<실행 ID>` artifact에서 확인한다.
+GitHub 릴리스에는 ZIP, DMG, dSYM ZIP, SHA-256 목록과 `.release.json`을 첨부한다.
+`.release.json`은 재시도할 때 원래 버전·빌드·서명을 복원하는 자료이며 개인 키를 포함하지 않는다.
 
 ## 첫 배포 확인
 
@@ -153,7 +202,9 @@ Actions → Release → Run workflow에서 **같은 기존 태그**를 선택한
   실행 검사는 Mac의 기본 아키텍처로 진행.
   Apple Silicon에서 `arch -x86_64`를 지정하면 Rosetta가 사용되어 macOS 호환성 알림이 뜰 수 있다.
 - 접근성 허용, 작업표시줄·시작 메뉴, 설정 저장, 선택한 경우 화면 기록 허용과 미리보기를 확인한다.
-- 다음 버전에서 이전 설치가 Sparkle 업데이트를 받아 정상 교체되는지 확인한다. 베타 참여를 켠 경우와 끈 경우의 검색 대상도 확인한다. Debug 앱이나 피드 없는 로컬 패키지는 이 검증을 대신하지 못한다.
+- 다음 버전에서 이전 설치가 Sparkle 업데이트를 받아 정상 교체되는지 확인한다.
+  베타 참여를 켠 경우와 끈 경우의 검색 대상도 확인한다.
+  Debug 앱이나 피드 없는 로컬 패키지는 이 검증을 대신하지 못한다.
 
 [Apple 공증 절차](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow), [GitHub Pages 배포](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages), [Sparkle 배포](https://sparkle-project.org/documentation/publishing/).
 

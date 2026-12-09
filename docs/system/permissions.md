@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift
     title: 전체 화면 전환 의도 관찰
   - id: screen-recording
-    resource: taskbar 저장소의 Platform/AppTracking/WindowPreviewCapture.swift 및 App/Scenes/SettingsWindowView.swift
+    resource: taskbar 저장소의 Platform/AppTracking/WindowPreviewCapture.swift 및 App/Scenes/TaskbarSettingsView.swift
     title: 미리보기 권한 조회와 명시적 요청
   - id: app-entry
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift
@@ -55,18 +55,21 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 
 손쉬운 사용과 Finder 자동화는 서로 다른 확인 경로.[^permission-model][^finder-permission]
 전체 화면 전환 의도는 별도 입력 모니터에서 관찰.[^event-monitors]
-브라우저 새 탭·비공개 창은 손쉬운 사용 권한이 없으면 아무 명령도 보내지 않음. [실행 조건](/docs/windows/accessibility.md#브라우저-메뉴-명령) 참조.
+브라우저 새 탭·비공개 창은 손쉬운 사용 권한이 없으면 아무 명령도 보내지 않음.
+[실행 조건](/docs/windows/accessibility.md#브라우저-메뉴-명령) 참조.
 화면 기록 권한은 손쉬운 사용과 독립이며, 없어도 창 목록·작은 미리보기 카드를 사용할 수 있음.[^screen-recording]
 
 ## 미리보기 화면 기록 권한
 
-설정의 **고급 → 창 미리보기**에서 권한 상태와 시스템 설정 입구 제공.
-화면 진입·앱 활성화에서는 기존 권한만 확인하며 토글·호버에서 권한을 요청하지 않음.
-**화면 기록 허용…** 버튼을 눌렀을 때만 `CGRequestScreenCaptureAccess()` 호출.
-거부 뒤에는 시스템 설정에서 Taskbar를 허용하도록 안내하고, 허용 후에도 썸네일이 없으면 앱 종료·재실행 안내.
-시스템 설정 열기에 실패하면 **개인정보 보호 및 보안 → 화면 기록** 경로를 표시.[^screen-recording]
+- macOS 14 이상에서 설정 → 작업표시줄 → 창 미리보기 표시를 켜면 화면 기록 권한 상태 표시.
+- 화면 진입·앱 활성화에서는 기존 권한만 확인하며 토글·호버에서 권한을 요청하지 않음.
+- 화면 기록 허용 버튼을 눌렀을 때만 `CGRequestScreenCaptureAccess()` 호출.
+- 권한이 없으면 시스템 설정 열기 버튼으로 해당 설정에 접근.
+- 거부 뒤에는 시스템 설정에서 Taskbar를 허용하도록 안내하고, 허용 후에도 썸네일이 없으면 앱 종료·재실행 안내.
+- 시스템 설정 열기에 실패하면 개인정보 보호 및 보안 → 화면 기록 경로 표시.[^screen-recording]
 
-캡처 시작과 단발 캡처 전후에 권한 확인. 라이브 중에는 새 프레임이 없어도 초당 한 번 확인.
+캡처 시작과 단발 캡처 전후에 권한 확인.
+라이브 중에는 새 프레임이 없어도 초당 한 번 확인.
 권한 상실·캡처 중단 시 마지막 이미지도 폐기하고 작은 카드로 전환.
 macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버튼 카드 사용.
 자세한 수명과 검증 경계는 [창 미리보기](/docs/taskbar/panels.md#창-미리보기) 참조.[^screen-recording]
@@ -110,7 +113,8 @@ macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버�
 중지한 모델은 다시 시작하지 않으며 취소 뒤 도착한 응답은 상태·콜백에 반영하지 않음.[^permission-model]
 이 대기 시간은 기존 권한 기록이 손상됐다는 판정이 아님.[^permission-decision]
 최초 권한 부여 성공 시 현재 프로세스에서 바로 작업표시줄 시작.[^permission-recovery]
-지연 안내에서는 실행 중인 앱의 번들 경로를 표시. 시스템 설정의 더하기 버튼으로 해당 사본을 선택하고 권한을 켜도록 안내.[^permission-view]
+지연 안내에서는 실행 중인 앱의 번들 경로를 표시.
+시스템 설정의 더하기 버튼으로 해당 사본을 선택하고 권한을 켜도록 안내.[^permission-view]
 지연 상태에 처음 진입하면 안내 창 크기도 갱신.[^permission-recovery]
 
 ## 실행 중 권한 상실
@@ -119,7 +123,8 @@ macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버�
 연속 두 번 이상 권한 없음이 관측되고 첫 관측 이후 5초 이상이면 상실 확정.[^permission-decision]
 
 1. 첫 실패 관측 시 창 조정용 스냅샷 동결.
-2. 상실 확정 시 패널·스토어 중단, 시스템 Dock 복원 시작과 복구 안내 표시. 시스템 권한 요청은 사용자가 설정 열기를 선택할 때만 실행.
+2. 상실 확정 시 패널·스토어 중단, 시스템 Dock 복원 시작과 복구 안내 표시.
+   시스템 권한 요청은 사용자가 설정 열기를 선택할 때만 실행.
 3. 권한 회복 후 조정했던 창의 복원 시도.
 4. 전역 단축키 해제 후 새 앱 인스턴스 실행.
 5. 새 인스턴스 실행 성공 시 기존 프로세스 종료.[^permission-recovery]
@@ -133,10 +138,13 @@ macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버�
 이전 조회가 진행 중이면 새 요청은 대기열에 넣지 않고 생략.
 따라서 5초마다 결과가 반드시 도착하거나 상실 후 정확히 5초에 중단된다는 보장은 없음.[^app-entry]
 
-창 회피 컨트롤러도 탐색 전 신뢰 상태를 확인. 불확실하면 쓰기·조회 결과 반영을 멈추고 세션과 미완료 복원 기록 보존.
+창 회피 컨트롤러도 탐색 전 신뢰 상태를 확인.
+불확실하면 쓰기·조회 결과 반영을 멈추고 세션과 미완료 복원 기록 보존.
 이 자체 확인은 복구 상태를 `uncertain`으로만 바꾸며 상실 확정의 표본 수나 경과 시간에는 포함하지 않음.
-자체 확인이 동결을 요청하면 진행 중인 감시 표본은 무효화. 이후 새로 시작한 정상 표본만 동결 해제에 사용.
-다음 런타임 감시에서 권한이 정상으로 확인되면 동결 해제. 상실이 확정되면 기존 복구 절차 수행.[^permission-recovery]
+자체 확인이 동결을 요청하면 진행 중인 감시 표본은 무효화.
+이후 새로 시작한 정상 표본만 동결 해제에 사용.
+다음 런타임 감시에서 권한이 정상으로 확인되면 동결 해제.
+상실이 확정되면 기존 복구 절차 수행.[^permission-recovery]
 
 신뢰 판정에는 벽시계 대신 `systemUptime` 사용.
 정상 결과를 받으면 실패 횟수와 최초 실패 시각 모두 초기화.
@@ -224,7 +232,8 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 상실 확정 시 설정 창과 초기 안내 창 닫기.
 배지 문맥과 최근 앱 설정의 구독 해제.
 패널·배지·최근 앱 감시·설치 카탈로그·런타임·실행 앱 스토어 중단.
-창 조정 컨트롤러는 복원용 상태를 남기고 권한 회복까지 대기. 시스템 Dock은 AX 권한과 관계없이 앱이 소유한 설정부터 비동기로 복원하며 종료와 겹치면 같은 복원 작업을 공유.[^app-entry]
+창 조정 컨트롤러는 복원용 상태를 남기고 권한 회복까지 대기.
+시스템 Dock은 AX 권한과 관계없이 앱이 소유한 설정부터 비동기로 복원하며 종료와 겹치면 같은 복원 작업을 공유.[^app-entry]
 
 권한 회복 후 `restoreAndStopForPermissionRecovery()`를 기다린 다음 컨트롤러 제거.
 복원 완료 이벤트에는 창별 성공 여부가 별도 전달되지 않으므로 모든 창의 원래 크기 복원을 뜻하지 않음.
@@ -260,6 +269,6 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 [^permission-view]: [PermissionOnboardingView](/App/Scenes/PermissionOnboardingView.swift).
 [^finder-permission]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [권한 설명](/Resources/InfoPlist.xcstrings).
 [^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
-[^screen-recording]: [WindowPreviewCapture.swift](/Platform/AppTracking/WindowPreviewCapture.swift), [SettingsWindowView.swift](/App/Scenes/SettingsWindowView.swift).
+[^screen-recording]: [창 캡처](/Platform/AppTracking/WindowPreviewCapture.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).

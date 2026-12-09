@@ -14,7 +14,7 @@ sources:
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift
     title: 업데이트 서비스 시작 조건
   - id: settings-flow
-    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift 및 App/Scenes/SettingsWindowView.swift
+    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, App/Scenes/InformationSettingsView.swift 및 App/Entry/StatusMenuController.swift
     title: 업데이트 사용자 흐름
   - id: telemetry
     resource: taskbar 저장소의 App/Composition/PostHogTelemetryTransport.swift, TelemetryRecorder.swift 및 Core/Support/TelemetryEvent.swift
@@ -26,7 +26,8 @@ sources:
 
 # 외부 연동과 업데이트
 
-upstream 라이선스·이메일 구독·피드백 전송 기능을 제거한 상태. 업데이트는 배포 번들의 유효한 피드·공개키가 있을 때만 시작.[^updater][^settings-flow]
+upstream 라이선스·이메일 구독·피드백 전송 기능을 제거한 상태.
+업데이트는 배포 번들의 유효한 피드·공개키가 있을 때만 시작.[^updater][^settings-flow]
 공개 릴리스는 별도 결정 사항.
 진단 요약은 사용자가 명시적으로 공유에 동의했을 때만 PostHog로 전송.[^telemetry]
 아래 내용은 현재 코드의 계약이며 공개 업데이트 서버의 운영 상태를 보장하지 않음.
@@ -36,7 +37,7 @@ upstream 라이선스·이메일 구독·피드백 전송 기능을 제거한 �
 
 | 구성 요소 | 목적지·처리 | 사용자 입구 |
 |---|---|---|
-| `SparkleUpdateService` | 배포 번들의 유효한 HTTPS 피드·32바이트 공개키가 있을 때만 시작 | About, 메뉴 막대의 대기 업데이트 |
+| `SparkleUpdateService` | 배포 번들의 유효한 HTTPS 피드·32바이트 공개키가 있을 때만 시작 | 설정의 정보 영역, 메뉴 막대 아이콘의 업데이트 표시 점 |
 
 `SettingsCoordinator`는 각 서비스를 주입받아 메뉴와 설정 창에 결과 제공.[^settings-flow]
 
@@ -67,20 +68,24 @@ Debug 또는 버전에 `dev`가 포함된 개발 빌드는 `TASKBAR_POSTHOG_TEST
 사용자의 이후 선택은 Sparkle에서 보관하며 `AppSettingsStore`에 중복 저장하지 않음.[^updater]
 자동 확인을 끄면 설정 창의 자동 다운로드 항목 비활성화.
 이때 저장된 자동 다운로드 선택 자체를 지우거나 이미 준비된 설치를 취소하는 별도 코드는 없음.
-수동 확인은 정보 영역의 동일한 업데이트 서비스를 사용하며, 앱에 반영된 `canCheckForUpdates`가 `false`면 요청을 전달하지 않음.[^settings-flow]
+- 설정 → 정보 → 업데이트 확인을 선택하면 Sparkle의 수동 확인 화면 표시.
+- 설치 준비가 끝나면 같은 버튼이 재시작하여 업데이트로 변경.
+- `canCheckForUpdates`가 `false`이면 버튼 비활성화.[^settings-flow]
 상태를 비동기로 반영하기 전의 연속 요청은 Sparkle까지 전달될 수 있음.
 실제 중복 업데이트 세션의 시작은 Sparkle이 차단.[^updater]
 
-정보 영역의 **베타 업데이트 받기**는 기본 끄기.
+정보 영역의 베타 업데이트 받기는 기본 끄기.
 켜면 새 업데이트 확인에서 정식과 `beta` 채널을 함께 허용하고, 끄면 정식 채널만 허용.
 선택은 앱 재실행 뒤에도 복원하며 테마 변경·일반 구성 가져오기·설정 초기화로 바꾸지 않음.
 변경할 때 자동 확인이 켜져 있으면 다음 확인을 다시 예약.
 이미 찾거나 다운로드한 업데이트의 진행·설치는 취소하지 않으므로 설정 화면에도 적용 범위를 안내.[^updater][^settings-flow]
 
 Release는 `SUFeedURL`의 HTTPS 주소와 `SUPublicEDKey`의 Base64 32바이트 Ed25519 키를 함께 검증.
-기본 `Info.plist`에는 두 값이 없으므로 업데이터 시작·수동 확인 모두 비활성화. Debug는 배포 설정 유무와 관계없이 비활성화.
+기본 `Info.plist`에는 두 값이 없으므로 업데이터 시작·수동 확인 모두 비활성화.
+Debug는 배포 설정 유무와 관계없이 비활성화.
 앱 실행 시 환경변수로 피드를 덮어쓰는 기능은 제거.[^updater]
-공개 패키징은 서명 전에 번들에 피드와 공개키를 넣음. 입력·검증 조건은 [배포](/docs/development/release.md) 참조.
+공개 패키징은 서명 전에 번들에 피드와 공개키를 넣음.
+입력·검증 조건은 [배포](/docs/development/release.md) 참조.
 
 ### 상태와 전이
 
@@ -134,7 +139,7 @@ Release는 `SUFeedURL`의 HTTPS 주소와 `SUPublicEDKey`의 Base64 32바이트 
 [^project-rules]: 오너가 지정한 taskbar 프로젝트 방침.
 [^updater]: [Info.plist](/Resources/Info.plist), [SparkleUpdateService](/App/Composition/SparkleUpdateService.swift), [ScheduledUpdatePresentation](/Core/Support/ScheduledUpdatePresentation.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
-[^settings-flow]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [SettingsWindowView](/App/Scenes/SettingsWindowView.swift).
+[^settings-flow]: [업데이트 상태와 명령](/App/Composition/SettingsCoordinator.swift), [정보 설정](/App/Scenes/InformationSettingsView.swift), [메뉴 막대 표시](/App/Entry/StatusMenuController.swift).
 [^integration-tests]: [ScheduledUpdatePresentationTests](/Tests/Unit/ScheduledUpdatePresentationTests.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift).
 [^telemetry]: [PostHogTelemetryTransport](/App/Composition/PostHogTelemetryTransport.swift), [TelemetryRecorder](/App/Composition/TelemetryRecorder.swift), [TelemetryEvent](/Core/Support/TelemetryEvent.swift).
 [^telemetry-tests]: [PostHogTelemetryTransportTests](/Tests/Unit/PostHogTelemetryTransportTests.swift), [TelemetryRecorderTests](/Tests/Unit/TelemetryRecorderTests.swift).
