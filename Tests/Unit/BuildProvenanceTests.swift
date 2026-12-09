@@ -10,6 +10,9 @@ final class BuildProvenanceTests: XCTestCase {
                 bundlePath: "/Applications/Taskbar.app"
             )
         )
+        XCTAssertNil(
+            BuildProvenance.suffix(isDebugBuild: false, bundlePath: NSHomeDirectory() + "/Applications/Taskbar.app")
+        )
     }
 
     func testDebugBuildIsMarkedRegardlessOfLocation() {
@@ -59,6 +62,14 @@ final class BuildProvenanceTests: XCTestCase {
                 isDebugBuild: false,
                 bundlePath: "/ApplicationsOld/Taskbar.app"
             ),
+            String(localized: "Not Installed")
+        )
+        XCTAssertEqual(
+            BuildProvenance.suffix(isDebugBuild: false, bundlePath: NSHomeDirectory() + "/ApplicationsOld/Taskbar.app"),
+            String(localized: "Not Installed")
+        )
+        XCTAssertEqual(
+            BuildProvenance.suffix(isDebugBuild: false, bundlePath: "/Applications/../Downloads/Taskbar.app"),
             String(localized: "Not Installed")
         )
     }
