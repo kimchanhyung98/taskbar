@@ -77,7 +77,7 @@ final class ManualPanelHostTests: XCTestCase {
             else {
                 return XCTFail("슬라이더를 누른 이벤트를 큐에서 가져와야 한다.")
             }
-            NSApp.sendEvent(down)
+            slider.mouseDown(with: down)
         }
         let initialValue = slider.doubleValue
         gesture(from: start, dragThrough: [CGPoint(x: start.x + 25, y: start.y), finish], to: finish)
