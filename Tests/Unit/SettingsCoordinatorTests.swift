@@ -93,6 +93,27 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(next.events, ["restore"])
     }
 
+    func testThemeOnlyWelcomeDoesNotChangeAnAlreadyHiddenDockOnNextLaunch() async {
+        let suite = "test.welcome.alreadyHiddenDock.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSettingsStore(defaults: defaults)
+        store.prepareThemeForFreshInstall(lineage: .pristine)
+        store.prepareNativeDockForFreshInstall(lineage: .pristine)
+        let decision = WelcomeGuideDecision.evaluate(
+            hasSeenWelcome: store.hasSeenWelcome,
+            canWriteDockPreferences: true,
+            dockAutohideEnabled: true
+        )
+        store.finishWelcomeGuide(theme: nil, dockGuide: decision)
+
+        let restarted = AppSettingsStore(defaults: defaults)
+        let dock = NativeDockServiceStub()
+        let error = await makeCoordinator(store: restarted, native: dock).startNativeDockSession()
+        XCTAssertNil(error)
+        XCTAssertEqual(dock.events, ["restore"])
+    }
+
     func testSettingsResetShortcutConflictDoesNotPartiallyResetOtherSettings() {
         let store = makeStore()
         let custom = StoredHotKeyShortcut(keyCode: 40, carbonModifiers: UInt32(cmdKey | controlKey), glyphs: "⌃⌘K")

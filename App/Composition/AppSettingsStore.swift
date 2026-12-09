@@ -745,10 +745,15 @@ final class AppSettingsStore: ObservableObject {
     /// 테마 선택을 마쳐도 일시적으로 읽지 못한 Dock 설정은 다음 실행에서 다시 확인한다.
     func finishWelcomeGuide(theme: TaskbarTheme?, dockGuide: WelcomeGuideDecision.Outcome, hidesDock: Bool = false) {
         finishFirstRunTheme(theme)
-        if dockGuide == .present && !hidesDock {
+        finishWelcomeDockGuide(dockGuide, hidesDock: hidesDock)
+    }
+
+    func finishWelcomeDockGuide(_ dockGuide: WelcomeGuideDecision.Outcome, hidesDock: Bool = false) {
+        guard dockGuide != .skipWithoutMarking else { return }
+        if !hidesDock {
             defaults.removeObject(forKey: Keys.firstRunNativeDockHidePending)
         }
-        if dockGuide != .skipWithoutMarking { setHasSeenWelcome(true) }
+        setHasSeenWelcome(true)
     }
 
     func prepareNativeDockForFreshInstall(lineage: InstallLineage) {

@@ -375,12 +375,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 canWriteDockPreferences: canWrite,
                 dockAutohideEnabled: state?.enabled
             )
+            if dockGuide == .skipAndMarkSeen {
+                self.settingsStore.finishWelcomeDockGuide(dockGuide)
+            }
             if self.settingsStore.isFirstRunThemePending {
                 self.showWelcomeWindow(initialTheme: self.settingsStore.theme, dockGuide: dockGuide)
             } else if dockGuide == .present {
                 self.showWelcomeWindow()
-            } else if dockGuide == .skipAndMarkSeen {
-                self.settingsStore.setHasSeenWelcome(true)
             }
         }
     }
