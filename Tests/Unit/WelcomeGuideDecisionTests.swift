@@ -45,11 +45,15 @@ final class WelcomeGuideDecisionTests: XCTestCase {
             defer { defaults.removePersistentDomain(forName: suite) }
             let store = AppSettingsStore(defaults: defaults)
             store.prepareThemeForFreshInstall(lineage: .pristine)
+            store.prepareNativeDockForFreshInstall(lineage: .pristine)
             let decision = WelcomeGuideDecision.evaluate(
                 hasSeenWelcome: false,
                 canWriteDockPreferences: canWrite,
                 dockAutohideEnabled: canWrite ? true : nil
             )
+            store.finishWelcomeDockGuide(decision)
+            XCTAssertNil(store.nativeDockRequestedDelay)
+            XCTAssertTrue(store.isFirstRunThemePending)
             store.finishWelcomeGuide(theme: nil, dockGuide: decision)
 
             let restarted = AppSettingsStore(defaults: defaults)
