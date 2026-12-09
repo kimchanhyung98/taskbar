@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import Vision
 import XCTest
@@ -29,7 +30,7 @@ final class StartMenuInteractionTests: XCTestCase {
         XCTAssertFalse(text.contains("recent files"), "\(text)")
     }
 
-    func testFileFallbackRecentAppCanBeSelectedWithKeyboard() throws {
+    func testFileFallbackRecentAppCanBeSelectedWithKeyboard() async throws {
         let query = StartMenuFileQueryStub()
         query.canStart = false
         let files = StartMenuFileStore(metadata: query, readDownloads: { _, _ in [] })
@@ -42,6 +43,7 @@ final class StartMenuInteractionTests: XCTestCase {
             onOpen: { opened = $0.bundleID }
         )
         defer { window.close() }
+        await waitForDownloadsFallback(files)
         let text = try renderedText(host)
         XCTAssertTrue(text.contains("recent apps"), "\(text)")
         XCTAssertTrue(text.contains { $0.split(whereSeparator: \.isWhitespace).contains("finder") }, "\(text)")
@@ -58,12 +60,13 @@ final class StartMenuInteractionTests: XCTestCase {
         XCTAssertEqual(opened, "com.apple.finder")
     }
 
-    func testEmptyFileAndAppHistoryCollapsesTheRecentPane() throws {
+    func testEmptyFileAndAppHistoryCollapsesTheRecentPane() async throws {
         let query = StartMenuFileQueryStub()
         query.canStart = false
         let files = StartMenuFileStore(metadata: query, readDownloads: { _, _ in [] })
         let (window, host) = makeMenuHost(theme: .windows11, source: .files, fileStore: files)
         defer { window.close() }
+        await waitForDownloadsFallback(files)
         let text = try renderedText(host)
         XCTAssertFalse(files.isLoading)
         XCTAssertTrue(text.contains("pinned apps"), "\(text)")
@@ -91,6 +94,15 @@ final class StartMenuInteractionTests: XCTestCase {
             XCTAssertEqual(text.contains("back"), shouldShowCatalog, "\(text)")
             XCTAssertFalse(text.contains("recent apps"), "기록이 없으면 최근 영역은 접힌 상태 유지: \(text)")
         }
+    }
+
+    private func waitForDownloadsFallback(_ files: StartMenuFileStore) async {
+        let completed = expectation(description: "다운로드 대체 조회 완료")
+        let observer = files.$state.first { $0.source == .downloads && !$0.isLoading }.sink { _ in
+            completed.fulfill()
+        }
+        defer { observer.cancel() }
+        await fulfillment(of: [completed], timeout: 2)
     }
 
     private func renderedText(_ host: NSView) throws -> [String] {
