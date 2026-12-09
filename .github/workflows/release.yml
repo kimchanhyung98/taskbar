@@ -219,13 +219,14 @@ jobs:
 
       - name: Verify public HTTPS feed
         run: |
-          for attempt in {1..12}; do
+          # Pages CDN의 10분 캐시와 배포 전파 시간을 고려해 90회 재시도.
+          for attempt in {1..90}; do
             if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
                 --max-time 20 "$TASKBAR_SPARKLE_FEED_URL" -o build/public-appcast.xml \
                 && cmp -s build/release-site/appcast.xml build/public-appcast.xml; then
               exit 0
             fi
-            echo "Waiting for published feed ($attempt/12)"
+            echo "Waiting for published feed ($attempt/90)"
             sleep 10
           done
           echo '::error::Public HTTPS feed does not match the verified release feed.'
