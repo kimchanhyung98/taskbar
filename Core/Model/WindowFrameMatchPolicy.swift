@@ -18,12 +18,11 @@ struct WindowFrameMatchPolicy {
 
     /// 후보 간 위치·크기 차이의 합으로 가까운 창부터 정렬.
     static func score(_ lhs: CGRect, _ rhs: CGRect) -> Int {
-        Int(
-            abs(lhs.origin.x - rhs.origin.x)
-                + abs(lhs.origin.y - rhs.origin.y)
-                + abs(lhs.width - rhs.width)
-                + abs(lhs.height - rhs.height)
-        )
+        let xDifference = abs(lhs.origin.x - rhs.origin.x)
+        let yDifference = abs(lhs.origin.y - rhs.origin.y)
+        let widthDifference = abs(lhs.width - rhs.width)
+        let heightDifference = abs(lhs.height - rhs.height)
+        return Int(xDifference + yDifference + widthDifference + heightDifference)
     }
 
     /// 좌표와 크기를 정수 단위로 반올림해 창 매칭용 문자열 생성.
