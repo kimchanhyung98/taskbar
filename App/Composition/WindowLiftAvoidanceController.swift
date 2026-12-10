@@ -196,12 +196,15 @@ final class WindowLiftAvoidanceController {
         }
     }
 
-    /// 권한 복구 후 프로세스 재시작 전에 이전 쓰기와 복원 작업의 완료까지 대기.
+    /// 권한 복구와 종료가 겹쳐도 이전 쓰기와 복원 작업의 완료까지 대기.
     func restoreAndStopForPermissionRecovery() async {
         freezeGeneration &+= 1
-        let drains = pendingDrains
-        pendingDrains.removeAll()
-        for task in drains { await task.value }
+        // 재진입한 호출과 대기 목록을 공유하고, 대기 중 추가된 작업도 다음 순회에서 처리.
+        while !pendingDrains.isEmpty {
+            let drains = pendingDrains
+            for task in drains { await task.value }
+            pendingDrains.removeAll { drains.contains($0) }
+        }
 
         isPermissionFrozen = false
         stop()

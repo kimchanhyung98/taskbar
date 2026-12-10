@@ -344,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             await self.settingsCoordinator.waitForActivationChange()
             async let dockError = self.settingsCoordinator.finishNativeDockSession()
-            if let controller = self.windowLiftAvoidanceController, self.cachedAccessibilityTrusted,
+            if let controller = self.windowLiftAvoidanceController,
                 await self.permissionService.queryTrust()
             {
                 await controller.stopAndRestore()

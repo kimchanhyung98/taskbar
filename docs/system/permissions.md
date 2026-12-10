@@ -237,6 +237,7 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 시스템 Dock은 AX 권한과 관계없이 앱이 소유한 설정부터 비동기로 복원하며 종료와 겹치면 같은 복원 작업을 공유.[^app-entry]
 
 권한 회복 후 `restoreAndStopForPermissionRecovery()`를 기다린 다음 컨트롤러 제거.
+권한 복구와 종료가 겹치면 두 경로 모두 같은 미완료 창 쓰기를 기다린 뒤 복원 단계로 이동.[^lift-controller]
 복원 완료 이벤트에는 창별 성공 여부가 별도 전달되지 않으므로 모든 창의 원래 크기 복원을 뜻하지 않음.
 새 실행은 같은 `Bundle.main.bundleURL`, `createsNewApplicationInstance=true`, `activates=true` 사용.
 실패 시 런타임 재개 대신 실패 안내에 머물며 사용자 재시도 대기.[^app-entry][^permission-recovery]
@@ -272,4 +273,5 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 [^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^screen-recording]: [창 캡처](/Platform/AppTracking/WindowPreviewCapture.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
+[^lift-controller]: [WindowLiftAvoidanceController](/App/Composition/WindowLiftAvoidanceController.swift).
 [^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).
