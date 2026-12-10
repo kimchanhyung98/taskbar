@@ -59,7 +59,7 @@ final class HotKeyGlyphsTests: XCTestCase {
             XCTAssertEqual($0.carbonModifiers, UInt32(cmdKey | controlKey))
             events.append("record")
         }
-        XCTAssertTrue(window.makeFirstResponder(recorder))
+        recorder.mouseDown(with: clickEvent())
 
         XCTAssertTrue(
             recorder.performKeyEquivalent(
@@ -79,11 +79,11 @@ final class HotKeyGlyphsTests: XCTestCase {
         var recording: [Bool] = []
         recorder.onRecordingChange = { recording.append($0) }
         recorder.onRecord = { _ in XCTFail("cancel must not save a shortcut") }
-        XCTAssertTrue(window.makeFirstResponder(recorder))
+        recorder.mouseDown(with: clickEvent())
         recorder.keyDown(with: keyEvent(code: kVK_Escape, characters: "\u{1b}"))
         XCTAssertEqual(recording, [true, false])
 
-        XCTAssertTrue(window.makeFirstResponder(recorder))
+        recorder.mouseDown(with: clickEvent())
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
         XCTAssertEqual(recording, [true, false, true, false])
     }
@@ -95,10 +95,125 @@ final class HotKeyGlyphsTests: XCTestCase {
         var recording: [Bool] = []
         recorder.onRecordingChange = { recording.append($0) }
         recorder.onRecord = { _ in XCTFail("removing the recorder must cancel") }
-        XCTAssertTrue(window.makeFirstResponder(recorder))
+        recorder.mouseDown(with: clickEvent())
 
         window.contentView = nil
 
+        XCTAssertEqual(recording, [true, false])
+    }
+
+    @MainActor
+    func testRecorderAcceptsTabFocusWithoutStartingInput() {
+        let (window, recorder) = makeRecorderWindow()
+        defer { window.close() }
+        var recording: [Bool] = []
+        recorder.onRecordingChange = { recording.append($0) }
+        let container = NSView(frame: window.contentView!.bounds)
+        let previous = NSTextField(frame: NSRect(x: 0, y: 30, width: 100, height: 24))
+        window.contentView = container
+        container.addSubview(previous)
+        container.addSubview(recorder)
+        previous.nextKeyView = recorder
+
+        XCTAssertTrue(recorder.canBecomeKeyView)
+        XCTAssertTrue(window.makeFirstResponder(previous))
+        // 공유 편집기가 Tab을 처리해 원래 텍스트 필드의 다음 키 뷰로 이동하도록 전달.
+        window.firstResponder?.keyDown(
+            with: keyEvent(code: kVK_Tab, characters: "\t", windowNumber: window.windowNumber)
+        )
+
+        XCTAssertTrue(window.firstResponder === recorder)
+        XCTAssertTrue(recording.isEmpty)
+    }
+
+    @MainActor
+    func testRecorderSpaceAndEnterStartInputOnlyWhenFocused() {
+        for (code, characters) in [(kVK_Space, " "), (kVK_Return, "\r"), (kVK_ANSI_KeypadEnter, "\u{3}")] {
+            let (window, recorder) = makeRecorderWindow()
+            defer { window.close() }
+            var recording: [Bool] = []
+            recorder.onRecordingChange = { recording.append($0) }
+            recorder.onRecord = { _ in XCTFail("입력 시작 키를 단축키로 저장하면 안 된다") }
+            let modifiers: NSEvent.ModifierFlags = code == kVK_ANSI_KeypadEnter ? [.numericPad] : []
+            let event = keyEvent(code: code, characters: characters, modifiers: modifiers)
+            _ = recorder.performKeyEquivalent(with: event)
+            XCTAssertTrue(recording.isEmpty)
+            XCTAssertTrue(window.makeFirstResponder(recorder))
+            XCTAssertTrue(recording.isEmpty)
+            _ = recorder.performKeyEquivalent(with: keyEvent(code: code, characters: characters, modifiers: [.command]))
+            XCTAssertTrue(recording.isEmpty)
+
+            XCTAssertTrue(recorder.performKeyEquivalent(with: event))
+            XCTAssertEqual(recording, [true])
+            recorder.keyDown(with: keyEvent(code: code, characters: characters, modifiers: modifiers, isARepeat: true))
+            XCTAssertTrue(
+                recorder.performKeyEquivalent(
+                    with: keyEvent(code: code, characters: characters, modifiers: modifiers, isARepeat: true)
+                )
+            )
+            XCTAssertEqual(recording, [true])
+            recorder.keyDown(with: keyEvent(code: kVK_Escape, characters: "\u{1b}"))
+            XCTAssertEqual(recording, [true, false])
+        }
+    }
+
+    @MainActor
+    func testRecorderKeyDownStartsInputAndFocusLossCancelsIt() {
+        let (window, recorder) = makeRecorderWindow()
+        defer { window.close() }
+        var recording: [Bool] = []
+        recorder.onRecordingChange = { recording.append($0) }
+        recorder.onRecord = { _ in XCTFail("포커스 상실은 단축키를 저장하면 안 된다") }
+        XCTAssertTrue(window.makeFirstResponder(recorder))
+        recorder.keyDown(with: keyEvent(code: kVK_Space, characters: " "))
+        XCTAssertEqual(recording, [true])
+
+        XCTAssertTrue(window.makeFirstResponder(nil))
+
+        XCTAssertEqual(recording, [true, false])
+    }
+
+    @MainActor
+    func testRecorderClickStartsFromKeyboardFocusAndSecondClickCancels() {
+        let (window, recorder) = makeRecorderWindow()
+        defer { window.close() }
+        var recording: [Bool] = []
+        recorder.onRecordingChange = { recording.append($0) }
+        recorder.onRecord = { _ in XCTFail("재클릭은 단축키를 저장하면 안 된다") }
+        XCTAssertTrue(window.makeFirstResponder(recorder))
+        XCTAssertTrue(recording.isEmpty)
+
+        recorder.mouseDown(with: clickEvent())
+        XCTAssertEqual(recording, [true])
+        recorder.mouseDown(with: clickEvent())
+
+        XCTAssertEqual(recording, [true, false])
+    }
+
+    @MainActor
+    func testRecorderAccessibilityPressStartsAndCancelsInputWithCurrentValue() {
+        let (window, recorder) = makeRecorderWindow()
+        defer { window.close() }
+        var recording: [Bool] = []
+        recorder.idleGlyphs = "⌃⌘K"
+        recorder.onRecordingChange = { recording.append($0) }
+        recorder.onRecord = { _ in XCTFail("접근성 실행은 단축키를 저장하면 안 된다") }
+
+        XCTAssertTrue(recorder.isAccessibilityElement())
+        XCTAssertEqual(recorder.accessibilityRole(), .button)
+        XCTAssertEqual(recorder.accessibilityLabel(), String(localized: "Press new shortcut…"))
+        XCTAssertEqual(recorder.accessibilityValue() as? String, "⌃⌘K")
+        XCTAssertTrue(recorder.accessibilityPerformPress())
+        XCTAssertTrue(window.firstResponder === recorder)
+        XCTAssertEqual(recording, [true])
+        XCTAssertEqual(recorder.accessibilityValue() as? String, String(localized: "Press new shortcut…"))
+
+        XCTAssertTrue(recorder.accessibilityPerformPress())
+
+        XCTAssertEqual(recording, [true, false])
+        XCTAssertEqual(recorder.accessibilityValue() as? String, "⌃⌘K")
+        window.contentView = nil
+        XCTAssertFalse(recorder.accessibilityPerformPress())
         XCTAssertEqual(recording, [true, false])
     }
 
@@ -120,19 +235,35 @@ final class HotKeyGlyphsTests: XCTestCase {
     private func keyEvent(
         code: Int,
         characters: String,
-        modifiers: NSEvent.ModifierFlags = []
+        modifiers: NSEvent.ModifierFlags = [],
+        isARepeat: Bool = false,
+        windowNumber: Int = 0
     ) -> NSEvent {
         NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
             modifierFlags: modifiers,
             timestamp: 0,
-            windowNumber: 0,
+            windowNumber: windowNumber,
             context: nil,
             characters: characters,
             charactersIgnoringModifiers: characters,
-            isARepeat: false,
+            isARepeat: isARepeat,
             keyCode: UInt16(code)
+        )!
+    }
+
+    private func clickEvent() -> NSEvent {
+        NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
         )!
     }
 }

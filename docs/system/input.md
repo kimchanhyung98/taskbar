@@ -9,7 +9,7 @@ sources:
     title: Carbon 전역 단축키 등록과 이벤트 세대
   - id: hotkey-input
     resource: taskbar 저장소의 App/Composition/HotKeyShortcutValidation.swift, HotKeyGlyphs.swift 및 App/Scenes/HotKeyRecorderView.swift
-    title: 녹화 입력·조합 검사·표시 문자열
+    title: 단축키 기록·조합 검사·표시 문자열
   - id: settings-apply
     resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift 및 AppSettingsStore.swift
     title: 검증·등록·저장 순서
@@ -54,26 +54,27 @@ Carbon 단축키 등록은 AX 권한 부여를 기다리지 않음.
 저장된 조합이 있을 때만 시작 시 등록.
 같은 조합을 다시 누르면 메뉴를 닫으며, 해제하면 모니터와 저장 키 제거.[^settings-apply][^input-lifecycle]
 
-## 단축키 녹화
+## 단축키 기록
 
-1. 작업표시줄 또는 시작 메뉴 영역의 단축키 기록 영역을 클릭해 first responder 획득.
-   두 전역 단축키 임시 해제.
+1. 작업표시줄 또는 시작 메뉴 영역의 단축키 기록 영역을 클릭하거나, Tab으로 포커스를 옮긴 뒤 Space·Return·키패드 Enter로 기록 시작.
+   접근성 누르기 동작으로도 시작 가능.
+   기록 중에는 두 전역 단축키 임시 해제.
 2. modifiers를 누르면 현재 modifier 문자열 표시.
 3. 주 키를 누르면 표시 문자열 생성.
-4. 녹화 종료 후 기존 조합을 복원하고 새 조합 검증·등록 요청.
+4. 기록 종료 후 기존 조합을 복원하고 새 조합 검증·등록 요청.
 5. 등록 성공 시 사용자 조합 저장.[^hotkey-input][^settings-apply]
 
-녹화 영역은 키보드 tab 이동의 기본 후보가 아님.
-다시 클릭·Esc·first responder 상실·설정 창 비활성화·컨트롤 제거 시 취소.
-권한 복구나 앱 종료로 단축키를 해제한 상태에서는 녹화 종료가 재등록하지 않음.
-녹화 중 key equivalent도 처리하여 `⌘Q`·`⌘W`가 먼저 앱 명령으로 실행되지 않도록 소비.
-녹화 외의 일반 키 입력을 전역으로 수집하는 방식은 아님.[^hotkey-input][^input-lifecycle]
+Tab으로 포커스만 옮기면 기록을 시작하지 않음.
+기록 중 다시 클릭·접근성 누르기·Esc·포커스 상실·설정 창 비활성화·영역 전환·컨트롤 제거 시 저장 없이 취소.
+권한 복구나 앱 종료로 단축키를 해제한 상태에서는 기록 종료가 재등록하지 않음.
+기록 중 key equivalent도 처리하여 `⌘Q`·`⌘W`가 먼저 앱 명령으로 실행되지 않도록 소비.
+기록 외의 일반 키 입력을 전역으로 수집하는 방식은 아님.[^hotkey-input][^input-lifecycle]
 
 표시 modifier 순서는 `⌃⌥⇧⌘`.
 특수 키는 방향키·Space·Return·Keypad Enter·Tab·Home·End·Page Up·Page Down·F1–F12 표 사용.
 그 외는 `charactersIgnoringModifiers`의 첫 Unicode scalar가 제어 문자가 아니고 U+F700 미만일 때 전체 문자열을 대문자로 사용.
-표현할 수 없는 키는 녹화 종료 후 거부 안내.
-표시 glyph는 녹화 시 저장하며 이후 키보드 배열 변경 시 다시 계산하지 않음.[^hotkey-input]
+표현할 수 없는 키는 기록 종료 후 거부 안내.
+표시 glyph는 기록 시 저장하며 이후 키보드 배열 변경 시 다시 계산하지 않음.[^hotkey-input]
 
 ### 조합 거부 순서
 
