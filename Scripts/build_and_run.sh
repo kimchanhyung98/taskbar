@@ -69,11 +69,23 @@ run_cli() {
   "$DERIVED_DATA_DIR/Build/Products/Debug/$CLI_NAME" "$@"
 }
 
-# comm 필드는 실행 파일 경로만 포함. 공백이 포함된 경로도 전체 문자열로 비교.
+# 상대경로로 실행했어도 실제 실행 파일의 정규 경로로 비교.
 pids_for_executable() {
-  /bin/ps -axww -o pid=,comm= | /usr/bin/awk -v executable="$1" '
-    { pid = $1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0 == executable) print pid }
-  '
+  python3 - "$1" <<'PY'
+import ctypes
+import os
+import subprocess
+import sys
+
+library = ctypes.CDLL('/usr/lib/libproc.dylib')
+library.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+library.proc_pidpath.restype = ctypes.c_int
+target = os.path.realpath(sys.argv[1])
+for pid in subprocess.check_output(['/bin/ps', '-axo', 'pid=']).split():
+    path = ctypes.create_string_buffer(4096)
+    if library.proc_pidpath(int(pid), path, len(path)) > 0 and os.path.realpath(os.fsdecode(path.value)) == target:
+        print(int(pid))
+PY
 }
 
 # 설치된 Release 앱이 실행 중이면 개발 앱과의 동시 실행 중단.

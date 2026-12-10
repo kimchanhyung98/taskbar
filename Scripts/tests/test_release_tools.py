@@ -291,6 +291,39 @@ sign_release_app "$2" 'Developer ID Application: Test (TEAM)' "$3" || exit 1
         result = subprocess.run([str(binary), str(framework / "Sparkle")], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS 실행 파일 경로 조회 필요")
+    def test_development_process_lookup_finds_relative_launch_but_not_other_copy(self):
+        script = (SCRIPTS / "build_and_run.sh").read_text()
+        function = "pids_for_executable() {" + script.split("pids_for_executable() {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        directory = self.root.resolve() / "development app"
+        directory.mkdir()
+        source = self.root / "wait.c"
+        source.write_text('#include <stdio.h>\n#include <unistd.h>\n'
+                          'int main(void) { puts("ready"); fflush(stdout); sleep(60); return 0; }\n')
+        binary = directory / "Taskbar"
+        subprocess.run(["xcrun", "clang", str(source), "-o", str(binary)], check=True, capture_output=True)
+        other = self.root / "other"
+        other.mkdir()
+        shutil.copy2(binary, other / "Taskbar")
+        linked = self.root / "linked app"
+        linked.symlink_to(directory, target_is_directory=True)
+        for executable, cwd, expected in ((str(binary), directory, True), ("./Taskbar", directory, True),
+                                           ("./Taskbar", other, False)):
+            with self.subTest(executable=executable, cwd=cwd):
+                process = subprocess.Popen([executable], cwd=cwd, stdout=subprocess.PIPE, text=True)
+                try:
+                    self.assertEqual(process.stdout.readline().strip(), "ready")
+                    for target in (binary, linked / "Taskbar"):
+                        with self.subTest(target=target):
+                            result = subprocess.run(["bash", "-e", "-c", function + '\npids_for_executable "$1"',
+                                                     "test", str(target)], env=self.env, text=True, capture_output=True)
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            self.assertEqual(result.stdout.split(), [str(process.pid)] if expected else [])
+                finally:
+                    process.terminate()
+                    process.wait()
+                    process.stdout.close()
+
     def test_install_rejects_other_app_and_symlink_before_build_and_preserves_destination(self):
         project = self.root / "project"
         scripts = project / "Scripts"
