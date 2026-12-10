@@ -34,7 +34,7 @@ sources:
 
 - 앱 최소 실행 대상은 macOS 12.0.[^xcode]
 - CI 빌드 환경은 Intel 기반 macOS 15 러너(`macos-15-intel`)와 Xcode 26.[^ci]
-- macOS 26 SDK API를 포함하므로 최소 실행 OS와 빌드 SDK 구분 필요.[^ci]
+- 빌드 SDK와 최소 실행 OS는 별도 기준이며, CI에서 macOS 버전 호환성 경고 검사.[^ci][^xcode]
 - Xcode 프로젝트는 `Taskbar.xcodeproj`.[^makefile]
 - 앱·검사 스킴은 `Taskbar`.[^makefile]
 - `npm` 의존성은 개발용 Git 훅 관리에 사용.[^makefile]

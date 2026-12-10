@@ -1005,8 +1005,9 @@ private enum Keys {
     static let badgeAttentionEnabled = "io.github.kimchanhyung98.taskbar.badgeAttentionEnabled"
     /// 고정 화면 사전: uuid / name. 포인터 따라가기로 바꿔도 마지막 고정 화면 유지.
     static let taskbarScreenPinned = "io.github.kimchanhyung98.taskbar.taskbarScreen.pinned"
-    /// 새 설치에서 여러 화면을 처음 감지할 때까지 true로 유지.
-    /// 키가 없으면 기존 설치이며, false이면 초기 배치가 더 이상 대기 중이 아님.
+    /// 이전 버전에서 남긴 다중 화면 초기 배치 예약.
+    /// 현재 새 설치에서는 생성하지 않음.
+    /// true인 예약을 소비하면 false로 저장하며, 키가 없으면 예약 없음.
     static let taskbarScreenPerDisplaySeedPending =
         "io.github.kimchanhyung98.taskbar.taskbarScreen.perDisplaySeedPending"
     /// 저장 키가 바뀌면 기존 사용자에게 안내가 다시 표시되므로 유지.

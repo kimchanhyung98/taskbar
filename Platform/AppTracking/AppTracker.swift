@@ -124,7 +124,7 @@ final class AppTracker: ObservableObject {
     private let onScreenWindowIDsProvider: @Sendable () -> Set<CGWindowID>?
     private let eventAXAsyncEnabled: Bool
     /// 5초 주기 대조의 AX 제한 시간. 기본 100ms의 백그라운드 일괄 조회.
-    /// DOCK_RECONCILE_AX_TIMEOUT_MS=0 또는 DOCK_EVENT_AX_ASYNC=0이면 기존 메인 스레드 무제한 조회 사용.
+    /// DOCK_RECONCILE_AX_TIMEOUT_MS=0 또는 DOCK_EVENT_AX_ASYNC=0이면 메인 스레드에서 시스템 기본 AX 제한 시간으로 조회.
     private let periodicReconcileTimeout: TimeInterval?
     /// 일괄 조회에만 적용하는 주기 대조 생략 설정. DOCK_RECONCILE_SKIP=0이면 비활성화.
     private let reconcileSkipEnabled: Bool
@@ -2391,7 +2391,7 @@ final class AppTracker: ObservableObject {
             }
             schedulePeriodicBatchRead(cgSnapshot: cgSnapshot, timeout: timeout)
         } else {
-            // DOCK_RECONCILE_AX_TIMEOUT_MS=0 또는 DOCK_EVENT_AX_ASYNC=0이면 기존 메인 스레드 무제한 조회.
+            // DOCK_RECONCILE_AX_TIMEOUT_MS=0 또는 DOCK_EVENT_AX_ASYNC=0이면 메인 스레드에서 시스템 기본 AX 제한 시간으로 조회.
             for pid in appOrder {
                 if readAndReconcileSynchronously(pid: pid, cgSnapshot: cgSnapshot, now: now, source: .periodicReconcile)
                 {
