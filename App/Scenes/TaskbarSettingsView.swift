@@ -86,7 +86,15 @@ struct TaskbarSettingsPane: View {
                     HStack(spacing: 10) {
                         WindowLabelWidthSlider(width: store.windowLabelWidth, coordinator: coordinator)
                             .frame(width: 136)
-                        SettingsValueText(text: "\(Int(store.windowLabelWidth.points)) pt")
+                        SettingsValueText(
+                            title: String(localized: "Task width"),
+                            text: "\(Int(store.windowLabelWidth.points)) pt",
+                            input: .init(
+                                value: Double(store.windowLabelWidth.points),
+                                bounds: Double(WindowLabelWidth.minimum)...Double(WindowLabelWidth.maximum),
+                                set: { coordinator.setWindowLabelWidth(WindowLabelWidth(clamping: $0)) }
+                            )
+                        )
                     }
                 }
                 .disabled(store.taskbarCombineMode == .always || !store.showsTaskTitles)
@@ -303,7 +311,13 @@ struct WakeDelayRow: View {
                     set: { set(AppSettingsStore.delayFromSliderIndex(Int($0.rounded()))) }
                 ),
                 bounds: 0...Double(AppSettingsStore.sliderIndexMax),
-                valueText: AutoHideToggleMenuModel.delayDisplayName(sliderIndex: index)
+                valueText: AutoHideToggleMenuModel.delayDisplayName(sliderIndex: index),
+                valueInput: .init(
+                    value: delay,
+                    bounds: AppSettingsStore.finiteDelayMin...AppSettingsStore.finiteDelayMax,
+                    step: AppSettingsStore.delayStep,
+                    set: set
+                )
             )
         }
     }
