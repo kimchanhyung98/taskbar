@@ -117,7 +117,7 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | `taskbarScreen.perDisplaySeedPending` | Bool | 없음=기존 사용자, `false`=소비 완료 | 새 설치에서만 키가 없을 때 `true` 기록 |
 | `hasSeenWelcome` | Bool | `false` | 초기 안내 확인 여부 |
 | `autoHide.nativeDock.delay` | Double | 1.0초 | 시스템 상태 표시용, 등록 기본값과 보정값 재저장 |
-| `autoHide.nativeDock.requestedDelay` | Double, 선택 | 없음 | 성공한 명시적 적용 요청만 저장, 외부 변경 보존 시 제거 |
+| `autoHide.nativeDock.requestedDelay` | Double, 선택 | 없음=숨김 켜기 | `-1`은 끄기, 나머지 유효한 지연은 `999` 숨김으로 해석. 외부 변경 보존 시 `-1` 저장 |
 | `autoHide.nativeDock.restoreJournal` | Data, plist | 없음 | 원래 값·적용값·진행 중 목표·복원 상태·재시작 필요 여부 |
 | `autoHide.nativeDock.lastEnabledDelay` | Double | 현재 값 또는 1.0초 | 현재 항상 표시 여부에 따라 복원, 보정값 재저장 |
 | `autoHide.edge.delay` | Double | `-1.0`=항상 표시 | 등록 기본값, 잘못된 저장 타입은 0.1초로 재저장 |
@@ -176,11 +176,12 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 ### 시스템 Dock 복원 기록
 
 표시용 delay와 재적용 요청은 별도 저장.
-이전 표시값만 있는 설치에서는 Dock을 자동으로 다시 변경하지 않음.
-시작 때 이전 인스턴스 종료를 기다리고 defaults를 동기화한 후 요청과 저널을 읽음.
+숨김 선택이 없는 설치에서는 기본으로 Dock 숨김 적용.
+끄기 선택은 `-1`로 저장해 다음 실행에도 유지하며, 이전 표시값만으로 숨김 선택을 추정하지 않음.
+시작 때 이전 인스턴스 종료를 기다리고 defaults를 동기화한 후 두 알려진 빌드의 복원 저널과 현재 빌드의 요청을 읽음.
 저널의 원래 값은 원시 plist Data로 저장해 Bool·정수·실수·키 부재를 구분.
 앱이 쓴 값과 달라진 키는 복원 소유권을 포기하고 그대로 유지.
-외부 변경을 보존할 때 재적용 요청 제거·동기화를 먼저 끝낸 뒤 저널 제거.
+외부 변경을 보존할 때 숨김 끄기 저장·동기화를 먼저 끝낸 뒤 저널 제거.
 손상된 저널은 덮어쓰지 않고 오류 반환하며, 복원·Dock 재시작 실패 시 저널 유지.[^native-dock]
 
 ## 앱 소속 키

@@ -55,6 +55,25 @@ final class SettingsCoordinator: ObservableObject {
     private var isNativeDockSessionEnding = false
     private var canUseNativeDockPreferences = true
 
+    @Published private(set) var dockPosition: NativeDockPosition?
+
+    func refreshDockPosition() async {
+        dockPosition = await nativeDockPreferencesService.currentPosition()
+    }
+
+    func applyDockPosition(_ position: NativeDockPosition) async -> Error? {
+        guard !store.hidesNativeDock else { return CancellationError() }
+        var choices = NativeDockRecommendations(
+            autoHideDelay: nil,
+            minimizeEffectScale: false,
+            minimizeIntoAppIcon: false
+        )
+        choices.position = position
+        let outcome = await applyNativeDock(recommendations: choices)
+        await refreshDockPosition()
+        return outcome.error
+    }
+
     @Published private(set) var dockMinimizePreferences: DockMinimizePreferences?
 
     func refreshDockMinimizePreferences() async {
@@ -464,6 +483,18 @@ final class SettingsCoordinator: ObservableObject {
         return await termination.value
     }
 
+    func setNativeDockHidden(_ hidden: Bool) async -> NativeDockApplyOutcome {
+        if hidden { return await applyNativeDock(target: AppSettingsStore.neverWakeDelay) }
+        return await applyNativeDock(
+            recommendations: .init(
+                autoHideDelay: nil,
+                minimizeEffectScale: false,
+                minimizeIntoAppIcon: false
+            ),
+            restoresVisibility: true
+        )
+    }
+
     func applyNativeDock(target: Double) async -> NativeDockApplyOutcome {
         await applyNativeDock(
             recommendations: NativeDockRecommendations(
@@ -475,7 +506,10 @@ final class SettingsCoordinator: ObservableObject {
     }
 
     /// 동시 적용 요청을 직렬화하고 최신 요청만 진행 중 작업 참조를 해제.
-    func applyNativeDock(recommendations: NativeDockRecommendations) async -> NativeDockApplyOutcome {
+    func applyNativeDock(
+        recommendations: NativeDockRecommendations,
+        restoresVisibility: Bool = false
+    ) async -> NativeDockApplyOutcome {
         guard store.isEnabled, !isChangingActivation, !isNativeDockSessionEnding else {
             return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: CancellationError())
         }
@@ -494,6 +528,18 @@ final class SettingsCoordinator: ObservableObject {
             _ = await previousWrite?.value
             guard canUseNativeDockPreferences else {
                 return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: CancellationError())
+            }
+            if restoresVisibility {
+                do {
+                    _ = try await nativeDockPreferencesService.restoreAutohidePreferences()
+                    store.setNativeDockRequestedDelay(nil)
+                    let state = await nativeDockPreferencesService.currentAutohideState()
+                    let resolved = reconcileNativeDockMirror(using: state)
+                    return NativeDockApplyOutcome(resolvedDelay: resolved, error: nil)
+                } catch {
+                    if !(error is CancellationError) { TaskbarDiagnostics.record(.nativeDockRestoreFailed) }
+                    return NativeDockApplyOutcome(resolvedDelay: store.nativeDockAutoHideDelay, error: error)
+                }
             }
             return await writeNativeDock(recommendations)
         }

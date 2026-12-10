@@ -144,10 +144,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startMainLoopStallProbeIfTracing()
 
         let isFreshInstall = installLineage == .pristine
-        // 새 설치에만 테마·Dock·고정 앱 초기값 적용. 기존 사용자의 설정은 변경하지 않음.
+        // 새 설치에만 테마·고정 앱 초기값 적용. 기존 사용자의 설정은 변경하지 않음.
         if isFreshInstall {
             settingsStore.prepareThemeForFreshInstall(lineage: installLineage)
-            settingsStore.prepareNativeDockForFreshInstall(lineage: installLineage)
             keptAppStore.seedSystemAppLauncherForFreshInstall(lineage: installLineage) {
                 NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
             }

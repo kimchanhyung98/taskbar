@@ -45,7 +45,6 @@ final class WelcomeGuideDecisionTests: XCTestCase {
             defer { defaults.removePersistentDomain(forName: suite) }
             let store = AppSettingsStore(defaults: defaults)
             store.prepareThemeForFreshInstall(lineage: .pristine)
-            store.prepareNativeDockForFreshInstall(lineage: .pristine)
             let decision = WelcomeGuideDecision.evaluate(
                 hasSeenWelcome: false,
                 canWriteDockPreferences: canWrite,
@@ -76,14 +75,12 @@ final class WelcomeGuideDecisionTests: XCTestCase {
     }
 
     @MainActor
-    func testDecliningOnlyConsumesTheUnappliedFirstRunDockRequest() {
+    func testDecliningOnlyConsumesTheUnappliedDefaultDockRequest() {
         let suite = "test.welcome.dockRequest.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = AppSettingsStore(defaults: defaults)
-        store.prepareNativeDockForFreshInstall(lineage: .priorUse)
-        XCTAssertNil(store.nativeDockRequestedDelay)
-        store.prepareNativeDockForFreshInstall(lineage: .pristine)
+        XCTAssertEqual(store.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
         store.finishWelcomeGuide(theme: nil, dockGuide: .skipWithoutMarking)
         XCTAssertEqual(store.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
         store.finishWelcomeGuide(theme: nil, dockGuide: .present, hidesDock: true)
@@ -93,7 +90,10 @@ final class WelcomeGuideDecisionTests: XCTestCase {
             store.setNativeDockRequestedDelay(explicit)
             let restarted = AppSettingsStore(defaults: defaults)
             restarted.finishWelcomeGuide(theme: nil, dockGuide: .present, hidesDock: false)
-            XCTAssertEqual(AppSettingsStore(defaults: defaults).nativeDockRequestedDelay, explicit)
+            XCTAssertEqual(
+                AppSettingsStore(defaults: defaults).nativeDockRequestedDelay,
+                AppSettingsStore.neverWakeDelay
+            )
         }
     }
 

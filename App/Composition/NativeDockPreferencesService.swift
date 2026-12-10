@@ -24,10 +24,12 @@ protocol NativeDockPreferencesServicing {
     /// 쓰기 권한과 관계없이 시스템 설정의 Dock 페이지 열기.
     func openSystemSettings() -> Bool
     func currentMinimizePreferences() async -> DockMinimizePreferences?
+    func currentPosition() async -> NativeDockPosition?
 }
 
 extension NativeDockPreferencesServicing {
     func currentMinimizePreferences() async -> DockMinimizePreferences? { nil }
+    func currentPosition() async -> NativeDockPosition? { nil }
 }
 
 struct SandboxEnvironment {
@@ -52,7 +54,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     private let sandbox: SandboxEnvironment
     private let transaction: NativeDockTransaction
     private let autohideReader: @Sendable () -> NativeDockAutohideState?
-    private let minimizeReader: @Sendable (String) throws -> Any?
+    private let preferenceReader: @Sendable (String) throws -> Any?
     private let urlOpener: URLOpener
     private static let ioQueue = DispatchQueue(
         label: "\(TaskbarIdentity.bundleID).native-dock-io",
@@ -74,7 +76,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
             try NativeDockPreferencesService.restoreDockValue($0, $1)
         }
     ) {
-        self.minimizeReader = readDockValue
+        self.preferenceReader = readDockValue
         self.sandbox = sandbox
         self.transaction = NativeDockTransaction(
             defaults: defaults,
@@ -102,7 +104,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     /// 시스템 설정이 바뀔 수 있으므로 화면 진입 때 실제 최소화 옵션 조회.
     func currentMinimizePreferences() async -> DockMinimizePreferences? {
         guard isAvailable else { return nil }
-        let read = minimizeReader
+        let read = preferenceReader
         return await withCheckedContinuation { continuation in
             Self.ioQueue.async {
                 do {
@@ -114,6 +116,21 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
                             intoApplication: into
                         )
                     )
+                } catch { continuation.resume(returning: nil) }
+            }
+        }
+    }
+
+    func currentPosition() async -> NativeDockPosition? {
+        guard isAvailable else { return nil }
+        let read = preferenceReader
+        return await withCheckedContinuation { continuation in
+            Self.ioQueue.async {
+                do {
+                    let rawValue = try read("orientation")
+                    let position =
+                        rawValue == nil ? .bottom : (rawValue as? String).flatMap(NativeDockPosition.init(rawValue:))
+                    continuation.resume(returning: position)
                 } catch { continuation.resume(returning: nil) }
             }
         }
@@ -241,6 +258,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
         let executable: String
         let arguments: [String]
         fileprivate var ownedWrite: (String, any Sendable)?
+        fileprivate var persistentKey: String?
     }
 
     nonisolated static let restartDockCommand = Command(executable: "/usr/bin/killall", arguments: ["Dock"])
@@ -253,12 +271,19 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     static func commands(for recommendations: NativeDockRecommendations) -> [Command] {
         guard !recommendations.isEmpty else { return [] }
         var commands: [Command] = []
-        func append(_ key: String, _ type: String, _ literal: String, ownedValue: (any Sendable)? = nil) {
+        func append(
+            _ key: String,
+            _ type: String,
+            _ literal: String,
+            ownedValue: (any Sendable)? = nil,
+            persists: Bool = false
+        ) {
             commands.append(
                 Command(
                     executable: "/usr/bin/defaults",
                     arguments: ["write", "com.apple.dock", key, type, literal],
-                    ownedWrite: ownedValue.map { (key, $0) }
+                    ownedWrite: ownedValue.map { (key, $0) },
+                    persistentKey: persists ? key : nil
                 )
             )
         }
@@ -286,6 +311,9 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
             append("orientation", "-string", "bottom", ownedValue: "bottom")
             append("tilesize", "-int", "1", ownedValue: 1)
             append("magnification", "-bool", "false", ownedValue: false)
+        }
+        if let position = recommendations.position {
+            append("orientation", "-string", position.rawValue, persists: true)
         }
         if let effect = recommendations.minimizeEffect {
             append("mineffect", "-string", effect.rawValue)
@@ -374,13 +402,20 @@ private struct NativeDockTransaction: @unchecked Sendable {
 
     /// 자동 숨김 쓰기 전후에 복원 저널을 저장하고 요청 묶음마다 Dock을 한 번 재시작.
     func apply(_ commands: [NativeDockPreferencesService.Command], delay: Double?) throws {
-        var journal = delay != nil ? try loadJournal() : Journal()
+        var journal =
+            delay != nil || commands.contains(where: { $0.persistentKey != nil }) ? try loadJournal() : Journal()
         let leavesCompactMode = delay.map { $0 < AppSettingsStore.neverWakeDelay } ?? false
         if leavesCompactMode {
             // 유한 지연이나 상시 표시로 바꾸면 숨김 전의 위치·크기·확대를 즉시 복원.
             _ = try restore(keys: Self.compactDockKeys, journal: &journal)
         }
         for command in commands {
+            if let key = command.persistentKey, journal.entries[key] != nil {
+                // 이전 숨김의 위치만 먼저 복원해 실패 전후에도 영구 선택을 되돌리지 않음.
+                _ = try restore(keys: [key], journal: &journal)
+                journal.entries.removeValue(forKey: key)
+                try save(journal)
+            }
             if let (key, target) = command.ownedWrite {
                 let current = try Self.encodeValue(readDockValue(key))
                 var entry = journal.entries[key] ?? Entry(original: current)

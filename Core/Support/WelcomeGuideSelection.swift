@@ -23,10 +23,11 @@ struct NativeDockRecommendations: Equatable {
 
     var minimizeEffect: DockMinimizeEffect? = nil
     var minimizeIntoApplication: Bool? = nil
+    var position: NativeDockPosition? = nil
 
     var isEmpty: Bool {
         autoHideDelay == nil && !minimizeEffectScale && !minimizeIntoAppIcon
-            && minimizeEffect == nil && minimizeIntoApplication == nil
+            && minimizeEffect == nil && minimizeIntoApplication == nil && position == nil
     }
 }
 
@@ -47,6 +48,18 @@ extension WelcomeGuideSelection {
             minimizeEffectScale: usesScaleMinimizeEffect,
             minimizeIntoAppIcon: minimizesIntoAppIcon
         )
+    }
+}
+
+enum NativeDockPosition: String, CaseIterable {
+    case left, bottom, right
+
+    var displayName: String {
+        switch self {
+        case .left: return String(localized: "Dock on left")
+        case .bottom: return String(localized: "Dock at bottom")
+        case .right: return String(localized: "Dock on right")
+        }
     }
 }
 

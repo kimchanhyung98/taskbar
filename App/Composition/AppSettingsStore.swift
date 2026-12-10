@@ -121,10 +121,11 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var nativeDockAutoHideDelay: Double
     var nativeDockRequestedDelay: Double? {
         if let requested = Self.storedNumericValue(defaults.object(forKey: Keys.nativeDockRequestedDelay)) {
-            return Self.snapDelay(requested)
+            return Self.snapDelay(requested) == Self.neverHideDelay ? nil : Self.neverWakeDelay
         }
-        return defaults.bool(forKey: Keys.firstRunNativeDockHidePending) ? Self.neverWakeDelay : nil
+        return Self.neverWakeDelay
     }
+    var hidesNativeDock: Bool { nativeDockRequestedDelay != nil }
     @Published private(set) var edgeAutoHideDelay: Double
     private(set) var lastEnabledEdgeAutoHideDelay: Double
     private(set) var lastEnabledNativeDockAutoHideDelay: Double
@@ -760,15 +761,10 @@ final class AppSettingsStore: ObservableObject {
 
     func finishWelcomeDockGuide(_ dockGuide: WelcomeGuideDecision.Outcome, hidesDock: Bool = false) {
         guard dockGuide != .skipWithoutMarking else { return }
-        if !hidesDock {
-            defaults.removeObject(forKey: Keys.firstRunNativeDockHidePending)
+        if !hidesDock, defaults.object(forKey: Keys.nativeDockRequestedDelay) == nil {
+            setNativeDockRequestedDelay(nil)
         }
         setHasSeenWelcome(true)
-    }
-
-    func prepareNativeDockForFreshInstall(lineage: InstallLineage) {
-        guard lineage == .pristine, nativeDockRequestedDelay == nil else { return }
-        defaults.set(true, forKey: Keys.firstRunNativeDockHidePending)
     }
 
     func setHasSeenWelcome(_ value: Bool) {
@@ -791,6 +787,7 @@ final class AppSettingsStore: ObservableObject {
 
     func setNativeDockRequestedDelay(_ value: Double?) {
         guard value?.isFinite != false else { return }
+        objectWillChange.send()
         if let value {
             defaults.set(Self.snapDelay(value), forKey: Keys.nativeDockRequestedDelay)
             defaults.removeObject(forKey: Keys.firstRunNativeDockHidePending)
@@ -800,12 +797,13 @@ final class AppSettingsStore: ObservableObject {
     }
 
     nonisolated static func clearNativeDockRequests(in defaults: UserDefaults) {
-        defaults.removeObject(forKey: Keys.nativeDockRequestedDelay)
+        defaults.set(neverHideDelay, forKey: Keys.nativeDockRequestedDelay)
         defaults.removeObject(forKey: Keys.firstRunNativeDockHidePending)
     }
 
     func refreshNativeDockRequestedDelay() throws {
         guard defaults.synchronize() else { throw CocoaError(.fileReadUnknown) }
+        objectWillChange.send()
     }
 
     /// 유한한 지연값만 단계에 맞춰 저장하고 자동 숨김으로 돌아갈 마지막 활성값 보존.

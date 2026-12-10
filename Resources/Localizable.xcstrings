@@ -93,29 +93,6 @@
         }
       }
     },
-    "Adjust the macOS Dock’s wake delay and minimize behavior.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adjust the macOS Dock’s wake delay and minimize behavior."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS Dockの呼び出し時間と最小化の動作を調整します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS Dock의 표시 지연과 최소화 방식을 조정합니다."
-          }
-        }
-      }
-    },
     "Appearance and Visibility": {
       "extractionState": "manual",
       "localizations": {
@@ -1274,28 +1251,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "샌드박스 환경에서는 Dock 설정을 직접 변경할 수 없습니다."
-          }
-        }
-      }
-    },
-    "Dock wake delay": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dock reveal delay"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dockの呼び出し時間"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "표시 지연"
           }
         }
       }
@@ -7185,29 +7140,6 @@
         }
       }
     },
-    "Dock visibility settings are restored when Taskbar is paused or quits. Changes made outside Taskbar are preserved.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Dock visibility settings are restored when Taskbar is paused or quits. Changes made outside Taskbar are preserved."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Taskbarを一時停止または終了すると、Dockの表示設定を元に戻します。Taskbar以外で変更した設定は保持します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비활성화하거나 종료하면 Dock 표시 설정을 복원합니다. 다른 곳에서 직접 바꾼 설정은 유지합니다."
-          }
-        }
-      }
-    },
     "Export Snapshot": {
       "extractionState": "manual",
       "localizations": {
@@ -8678,6 +8610,204 @@
           "stringUnit": {
             "state": "translated",
             "value": "추적 시작까지 %d밀리초"
+          }
+        }
+      }
+    },
+    "Dock at bottom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下"
+          }
+        }
+      }
+    },
+    "Dock on left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼쪽"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左"
+          }
+        }
+      }
+    },
+    "Dock on right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오른쪽"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右"
+          }
+        }
+      }
+    },
+    "Dock position": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock position"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock 위치"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dockの位置"
+          }
+        }
+      }
+    },
+    "Hide macOS Dock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide macOS Dock"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dock 숨기기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dockを隠す"
+          }
+        }
+      }
+    },
+    "Hide or position the macOS Dock and adjust window minimization.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide or position the macOS Dock and adjust window minimization."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dock 숨김·위치와 창 최소화 방식을 조정합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dockの表示・位置とウインドウの最小化方法を調整します。"
+          }
+        }
+      }
+    },
+    "Saves the Dock’s current settings before hiding it. Turning this off, pausing, or quitting Taskbar restores them. Changes made outside Taskbar are preserved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves the Dock’s current settings before hiding it. Turning this off, pausing, or quitting Taskbar restores them. Changes made outside Taskbar are preserved."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock을 숨기기 전에 현재 설정을 저장합니다. 이 옵션을 끄거나 Taskbar를 일시 정지·종료하면 원래 설정으로 복원합니다. 다른 곳에서 직접 바꾼 설정은 유지합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dockを隠す前に現在の設定を保存します。この設定をオフにするか、Taskbarを一時停止・終了すると元に戻します。Taskbar以外で変更した設定は保持します."
+          }
+        }
+      }
+    },
+    "Turn off Dock hiding to change its position.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off Dock hiding to change its position."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock 숨기기를 끄면 위치를 변경할 수 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dockを隠す設定をオフにすると位置を変更できます。"
+          }
+        }
+      }
+    },
+    "Use the Dock alongside Taskbar. This position is kept when Taskbar quits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the Dock alongside Taskbar. This position is kept when Taskbar quits."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar와 Dock을 함께 사용합니다. Taskbar를 종료해도 선택한 위치를 유지합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TaskbarとDockを一緒に使えます。Taskbarを終了しても選んだ位置を保持します。"
           }
         }
       }
