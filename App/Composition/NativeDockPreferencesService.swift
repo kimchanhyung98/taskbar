@@ -24,10 +24,12 @@ protocol NativeDockPreferencesServicing {
     /// 쓰기 권한과 관계없이 시스템 설정의 Dock 페이지 열기.
     func openSystemSettings() -> Bool
     func currentMinimizePreferences() async -> DockMinimizePreferences?
+    func currentPosition() async -> NativeDockPosition?
 }
 
 extension NativeDockPreferencesServicing {
     func currentMinimizePreferences() async -> DockMinimizePreferences? { nil }
+    func currentPosition() async -> NativeDockPosition? { nil }
 }
 
 struct SandboxEnvironment {
@@ -52,7 +54,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     private let sandbox: SandboxEnvironment
     private let transaction: NativeDockTransaction
     private let autohideReader: @Sendable () -> NativeDockAutohideState?
-    private let minimizeReader: @Sendable (String) throws -> Any?
+    private let preferenceReader: @Sendable (String) throws -> Any?
     private let urlOpener: URLOpener
     private static let ioQueue = DispatchQueue(
         label: "\(TaskbarIdentity.bundleID).native-dock-io",
@@ -74,7 +76,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
             try NativeDockPreferencesService.restoreDockValue($0, $1)
         }
     ) {
-        self.minimizeReader = readDockValue
+        self.preferenceReader = readDockValue
         self.sandbox = sandbox
         self.transaction = NativeDockTransaction(
             defaults: defaults,
@@ -102,7 +104,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     /// 시스템 설정이 바뀔 수 있으므로 화면 진입 때 실제 최소화 옵션 조회.
     func currentMinimizePreferences() async -> DockMinimizePreferences? {
         guard isAvailable else { return nil }
-        let read = minimizeReader
+        let read = preferenceReader
         return await withCheckedContinuation { continuation in
             Self.ioQueue.async {
                 do {
@@ -114,6 +116,21 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
                             intoApplication: into
                         )
                     )
+                } catch { continuation.resume(returning: nil) }
+            }
+        }
+    }
+
+    func currentPosition() async -> NativeDockPosition? {
+        guard isAvailable else { return nil }
+        let read = preferenceReader
+        return await withCheckedContinuation { continuation in
+            Self.ioQueue.async {
+                do {
+                    let rawValue = try read("orientation")
+                    let position =
+                        rawValue == nil ? .bottom : (rawValue as? String).flatMap(NativeDockPosition.init(rawValue:))
+                    continuation.resume(returning: position)
                 } catch { continuation.resume(returning: nil) }
             }
         }
@@ -286,6 +303,9 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
             append("orientation", "-string", "bottom", ownedValue: "bottom")
             append("tilesize", "-int", "1", ownedValue: 1)
             append("magnification", "-bool", "false", ownedValue: false)
+        }
+        if let position = recommendations.position {
+            append("orientation", "-string", position.rawValue)
         }
         if let effect = recommendations.minimizeEffect {
             append("mineffect", "-string", effect.rawValue)

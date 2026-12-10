@@ -37,7 +37,7 @@ enum SettingsTab: String, CaseIterable {
                 localized:
                     "Choose where the taskbar and window buttons appear, which windows to list, and how windows avoid the taskbar."
             )
-        case .dock: return String(localized: "Adjust the macOS Dock’s wake delay and minimize behavior.")
+        case .dock: return String(localized: "Hide or position the macOS Dock and adjust window minimization.")
         case .information:
             return String(
                 localized: "Check the version and updates, view diagnostics and the event log, and reset settings."
@@ -63,11 +63,9 @@ enum SettingsTab: String, CaseIterable {
 @MainActor
 final class SettingsTabState: ObservableObject {
     @Published var selected: SettingsTab = .general
-    @Published var dockDelayDraft: Double?
     @Published var pendingTheme: TaskbarTheme?
 
     func discardDrafts() {
-        dockDelayDraft = nil
         pendingTheme = nil
     }
 }

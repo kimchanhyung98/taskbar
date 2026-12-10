@@ -179,7 +179,7 @@ struct SettingsWindowView: View {
         case .taskbar: TaskbarSettingsPane(store: store, coordinator: coordinator)
         case .startMenu: StartMenuSettingsPane(store: store, coordinator: coordinator)
         case .display: DisplaySettingsPane(store: store)
-        case .dock: DockSettingsPane(store: store, coordinator: coordinator, session: tabState)
+        case .dock: DockSettingsPane(store: store, coordinator: coordinator)
         case .information:
             InformationSettingsPane(
                 store: store,

@@ -4,45 +4,46 @@ import SwiftUI
 struct DockSettingsPane: View {
     @ObservedObject var store: AppSettingsStore
     @ObservedObject var coordinator: SettingsCoordinator
-    @ObservedObject var session: SettingsTabState
     @State private var applying = false
     @State private var presentedAlert: SettingsAlert?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             SettingsSection(title: String(localized: "Dock Visibility")) {
-                SettingsRow(
-                    title: String(localized: "Dock wake delay"),
+                SettingsToggle(
+                    title: String(localized: "Hide macOS Dock"),
                     detail: String(
                         localized:
-                            "Dock visibility settings are restored when Taskbar is paused or quits. Changes made outside Taskbar are preserved."
+                            "Saves the Dock’s current settings before hiding it. Turning this off, pausing, or quitting Taskbar restores them. Changes made outside Taskbar are preserved."
+                    ),
+                    isOn: Binding(
+                        get: { store.hidesNativeDock },
+                        set: { setDockHidden($0) }
                     )
+                )
+                SettingsDivider()
+                SettingsRow(
+                    title: String(localized: "Dock position"),
+                    detail: store.hidesNativeDock
+                        ? String(localized: "Turn off Dock hiding to change its position.")
+                        : String(localized: "Use the Dock alongside Taskbar. This position is kept when Taskbar quits.")
                 ) {
-                    SettingsSlider(
-                        title: String(localized: "Dock wake delay"),
-                        value: Binding(
-                            get: {
-                                Double(
-                                    AppSettingsStore.sliderIndexFromDelay(
-                                        session.dockDelayDraft ?? store.nativeDockAutoHideDelay
-                                    )
-                                )
-                            },
-                            set: { index in
-                                let delay = AppSettingsStore.delayFromSliderIndex(Int(index.rounded()))
-                                session.dockDelayDraft = delay == store.nativeDockAutoHideDelay ? nil : delay
-                            }
-                        ),
-                        bounds: 0...Double(AppSettingsStore.sliderIndexMax),
-                        valueText: AutoHideToggleMenuModel.delayDisplayName(
-                            sliderIndex: AppSettingsStore.sliderIndexFromDelay(
-                                session.dockDelayDraft ?? store.nativeDockAutoHideDelay
+                    if let position = coordinator.dockPosition {
+                        Picker(
+                            String(localized: "Dock position"),
+                            selection: Binding(
+                                get: { position },
+                                set: { applyPosition($0) }
                             )
-                        )
-                    )
-                    Button("Apply") { applyDelay() }
-                        .buttonStyle(SettingsButtonStyle(kind: .primary, small: true))
-                        .disabled(session.dockDelayDraft == nil)
+                        ) {
+                            ForEach(NativeDockPosition.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                        .disabled(store.hidesNativeDock)
+                    } else {
+                        Text("Couldn’t read Dock settings.")
+                            .font(.system(size: 11)).foregroundColor(SettingsPalette.ink3)
+                    }
                 }
             }
             .disabled(!store.isEnabled)
@@ -99,18 +100,17 @@ struct DockSettingsPane: View {
             }
         }
         .disabled(applying || coordinator.isChangingActivation)
-        .onChange(of: store.nativeDockAutoHideDelay) { delay in
-            if session.dockDelayDraft == delay { session.dockDelayDraft = nil }
-        }
         .task(id: coordinator.isChangingActivation) {
             guard !coordinator.isChangingActivation else { return }
             _ = await coordinator.reconcileNativeDockMirror()
             await coordinator.refreshDockMinimizePreferences()
+            await coordinator.refreshDockPosition()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task {
                 _ = await coordinator.reconcileNativeDockMirror()
                 await coordinator.refreshDockMinimizePreferences()
+                await coordinator.refreshDockPosition()
             }
         }
         .alert(item: $presentedAlert) {
@@ -118,18 +118,21 @@ struct DockSettingsPane: View {
         }
     }
 
-    /// 적용에 성공한 초안만 해제. 실패하면 사용자가 같은 값으로 재시도 가능.
-    private func applyDelay() {
-        guard let delay = session.dockDelayDraft else { return }
+    private func setDockHidden(_ hidden: Bool) {
         applying = true
         Task { @MainActor in
-            let outcome = await coordinator.applyNativeDock(target: delay)
+            let outcome = await coordinator.setNativeDockHidden(hidden)
+            await coordinator.refreshDockPosition()
             applying = false
-            if let error = outcome.error {
-                showError(error)
-            } else if session.dockDelayDraft == delay {
-                session.dockDelayDraft = nil
-            }
+            if let error = outcome.error { showError(error) }
+        }
+    }
+    private func applyPosition(_ position: NativeDockPosition) {
+        applying = true
+        Task { @MainActor in
+            let error = await coordinator.applyDockPosition(position)
+            applying = false
+            if let error { showError(error) }
         }
     }
     private func applyMinimize(effect: DockMinimizeEffect? = nil, into: Bool? = nil) {
