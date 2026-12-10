@@ -181,15 +181,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let error = await self.settingsCoordinator.startNativeDockSession(
-                    reapplyRequestedDelay: trusted && self.settingsStore.isEnabled
-                ) {
-                    let deadline = ProcessInfo.processInfo.systemUptime + 5
-                    // 이전 인스턴스가 Dock 복원을 마친 뒤 현재 세션의 기준값을 읽도록 대기.
-                    while previousInstances.contains(where: { !$0.isTerminated }) {
-                        guard ProcessInfo.processInfo.systemUptime < deadline else { throw CancellationError() }
-                        try await Task.sleep(nanoseconds: 100_000_000)
+                    reapplyRequestedDelay: trusted && self.settingsStore.isEnabled,
+                    recovering: {
+                        try Set(previousInstances.compactMap(\.bundleIdentifier))
+                            .filter { $0 != Bundle.main.bundleIdentifier && TaskbarIdentity.isAppBundleID($0) }
+                            .map { identifier in
+                                guard let defaults = UserDefaults(suiteName: identifier), defaults.synchronize() else {
+                                    throw CocoaError(.fileReadUnknown)
+                                }
+                                return NativeDockPreferencesService(defaults: defaults)
+                            }
+                    },
+                    after: {
+                        let deadline = ProcessInfo.processInfo.systemUptime + 5
+                        // 이전 인스턴스가 Dock 복원을 마친 뒤 현재 세션의 기준값을 읽도록 대기.
+                        while previousInstances.contains(where: { !$0.isTerminated }) {
+                            guard ProcessInfo.processInfo.systemUptime < deadline else { throw CancellationError() }
+                            try await Task.sleep(nanoseconds: 100_000_000)
+                        }
                     }
-                }
+                )
                 if let error {
                     Logger(subsystem: TaskbarIdentity.bundleID, category: "native-dock")
                         .error("Dock 시작 설정 복구 실패: \(error.localizedDescription, privacy: .public)")

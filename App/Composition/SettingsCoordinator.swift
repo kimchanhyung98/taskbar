@@ -390,6 +390,7 @@ final class SettingsCoordinator: ObservableObject {
     /// 이전 인스턴스 종료 후 복원 저널을 처리하고 저장된 자동 숨김 요청을 재적용.
     func startNativeDockSession(
         reapplyRequestedDelay: Bool = true,
+        recovering previousServices: @escaping @MainActor () throws -> [any NativeDockPreferencesServicing] = { [] },
         after waitForPreviousInstances: @escaping @MainActor () async throws -> Void = {}
     ) async -> Error? {
         if let nativeDockStartup { return await nativeDockStartup.value.error }
@@ -405,9 +406,16 @@ final class SettingsCoordinator: ObservableObject {
             _ = await previousWrite?.value
             do {
                 try await waitForPreviousInstances()
+                var preservedExternalChanges = false
+                for service in try previousServices() {
+                    if try await service.restoreAutohidePreferences() { preservedExternalChanges = true }
+                }
                 try store.refreshNativeDockRequestedDelay()
                 canUseNativeDockPreferences = true
                 if try await nativeDockPreferencesService.restoreAutohidePreferences() {
+                    preservedExternalChanges = true
+                }
+                if preservedExternalChanges {
                     store.setNativeDockRequestedDelay(nil)
                 }
             } catch {

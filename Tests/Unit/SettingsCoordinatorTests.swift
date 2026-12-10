@@ -705,6 +705,52 @@ final class SettingsCoordinatorTests: XCTestCase {
         }
     }
 
+    func testPreviousVariantRecoveryRunsAfterTerminationAndPreservesExternalChanges() async {
+        let previous = NativeDockServiceStub()
+        previous.restoreFoundExternalChanges = true
+        let current = NativeDockServiceStub()
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(999)
+        let coordinator = makeCoordinator(store: store, native: current)
+        var terminated = false
+
+        let error = await coordinator.startNativeDockSession(
+            recovering: {
+                XCTAssertTrue(terminated)
+                XCTAssertTrue(current.events.isEmpty)
+                return [previous]
+            },
+            after: {
+                XCTAssertTrue(previous.events.isEmpty)
+                terminated = true
+            }
+        )
+
+        XCTAssertNil(error)
+        XCTAssertEqual(previous.events, ["restore"])
+        XCTAssertEqual(current.events, ["restore"])
+        XCTAssertNil(store.nativeDockRequestedDelay)
+    }
+
+    func testPreviousVariantRecoveryFailureBlocksNewDockWrites() async {
+        let previous = NativeDockServiceStub()
+        previous.restoreError = TestError.failed
+        let current = NativeDockServiceStub()
+        let store = makeStore()
+        store.setNativeDockRequestedDelay(999)
+        let coordinator = makeCoordinator(store: store, native: current)
+
+        let error = await coordinator.startNativeDockSession(recovering: { [previous] })
+        let write = await coordinator.applyNativeDock(target: 0.4)
+        let terminationError = await coordinator.finishNativeDockSession()
+
+        XCTAssertNotNil(error)
+        XCTAssertNotNil(write.error)
+        XCTAssertNil(terminationError)
+        XCTAssertEqual(previous.events, ["restore"])
+        XCTAssertTrue(current.events.isEmpty)
+    }
+
     func testNativeDockExternalChangesClearSavedChoiceAtStartupAndTermination() async {
         for restoresAtStartup in [true, false] {
             let native = NativeDockServiceStub()
@@ -1829,6 +1875,36 @@ private enum TestError: Error {
 
 @MainActor
 final class NativeDockRestoreTests: XCTestCase {
+    func testVariantHandoffRecoversOriginalDockBeforeRecordingNewBaseline() async throws {
+        let original: [String: Any] = ["orientation": "left", "tilesize": 52, "autohide-delay": 0.5]
+        let dock = DockDomain(original)
+        let previous = dock.service()
+        try await previous.apply(delay: AppSettingsStore.neverWakeDelay)
+        let suite = "NativeDockVariantTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let current = dock.service(defaults: defaults)
+        let store = AppSettingsStore(defaults: defaults)
+        store.setNativeDockRequestedDelay(AppSettingsStore.neverWakeDelay)
+        let coordinator = SettingsCoordinator(
+            store: store,
+            drawerStore: DrawerStore(defaults: defaults, readDockTiles: { nil }),
+            launchAtLoginService: LaunchServiceStub(state: .off),
+            nativeDockPreferencesService: current,
+            updateService: UpdateControlStub(),
+            hotKeyRegistrar: { _ in .registered }
+        )
+
+        let startupError = await coordinator.startNativeDockSession(recovering: { [previous] })
+        XCTAssertNil(startupError)
+        XCTAssertEqual(dock.values["autohide-delay"] as? Double, AppSettingsStore.neverWakeDelay)
+        let terminationError = await coordinator.finishNativeDockSession()
+        XCTAssertNil(terminationError)
+        XCTAssertEqual(dock.values as NSDictionary, original as NSDictionary)
+        let remainingExternalChanges = try await previous.restoreAutohidePreferences()
+        XCTAssertFalse(remainingExternalChanges)
+    }
+
     func testMinimizeReaderUsesCurrentValuesAndDefaultsWithoutWriting() async {
         let dock = DockDomain()
         let service = dock.service()
