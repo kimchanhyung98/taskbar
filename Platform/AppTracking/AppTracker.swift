@@ -541,7 +541,9 @@ final class AppTracker: ObservableObject {
                 let moveHeld = seat.displayUUIDHoldUntil.map { $0 == .distantFuture || $0 > now } ?? false
                 if let seatKey, fk(snapX.bounds) != seatKey, !moveHeld,
                     let Y = eligible.first(where: { s in
-                        guard let c = s.cgWindowID, c != X, !usedEligible.contains(c) else { return false }
+                        guard let c = s.cgWindowID, c != X, !usedEligible.contains(c), app.windowsByID[c] == nil else {
+                            return false
+                        }
                         return fk(s.bounds) == seatKey
                     }), let yc = Y.cgWindowID
                 {

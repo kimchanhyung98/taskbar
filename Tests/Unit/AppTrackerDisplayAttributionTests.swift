@@ -333,6 +333,110 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertNil(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUIDHoldUntil)
     }
 
+    func testMovingOverlappingTrackedWindowPreservesBothSeatsInEitherOrder() throws {
+        let other: CGWindowID = 92
+        let movedToken = "tabgrp-\(pid)-s9"
+        let otherToken = "tabgrp-\(pid)-s10"
+        for (order, eligibleOrder) in [
+            ([cgWindow, other], [cgWindow, other]),
+            ([cgWindow, other], [other, cgWindow]),
+            ([other, cgWindow], [cgWindow, other]),
+            ([other, cgWindow], [other, cgWindow]),
+        ] {
+            let tracker = makeTracker()
+            var original = makeApp(displayUUID: "A", token: movedToken)
+            original.windowsByID[other] = WindowEntry(
+                cgWindowID: other,
+                token: otherToken,
+                title: "Other",
+                bounds: frameOnA,
+                isMinimized: false,
+                isFocused: false,
+                everSeenVisible: true,
+                displayUUID: "A"
+            )
+            original.windowOrder = order
+            tracker.installFixtureForTesting(original)
+            let cg = AppTrackerCGWindowSnapshot(
+                allWindowIDs: [cgWindow, other],
+                onScreenWindowIDs: [cgWindow, other],
+                windowIDsByPID: [pid: [cgWindow, other]],
+                alphaByWindowID: [:],
+                boundsByWindowID: [cgWindow: frameOnB, other: frameOnA]
+            )
+
+            for _ in 0..<2 {
+                _ = tracker.reconcileFixtureForTesting(
+                    pid: pid,
+                    cgSnapshot: cg,
+                    now: Date(),
+                    eligible: eligibleOrder.map {
+                        makeSnapshot(
+                            bounds: $0 == cgWindow ? frameOnB : frameOnA,
+                            isMinimized: false,
+                            cgWindowID: $0
+                        )
+                    },
+                    readOutcome: .success(count: 2)
+                )
+                let app = try XCTUnwrap(tracker.fixtureAppForTesting(pid: pid))
+                XCTAssertEqual(app.windowOrder, order)
+                XCTAssertEqual(app.windowsByID.count, 2)
+                XCTAssertEqual(app.windowsByID[cgWindow]?.token, movedToken)
+                XCTAssertEqual(app.windowsByID[other]?.token, otherToken)
+                XCTAssertEqual(app.windowsByID[cgWindow]?.displayUUID, "B")
+                XCTAssertEqual(app.windowsByID[other]?.displayUUID, "A")
+                tracker.rebuildSnapshotForTesting(onScreenCGIDs: [cgWindow, other])
+                XCTAssertEqual(
+                    StripItem.items(from: tracker.snapshot).map(\.memberWindowIDs),
+                    order.map { ["cgw-\($0)"] }
+                )
+            }
+        }
+    }
+
+    func testTearingOutTabKeepsOriginalSeatForNewlyObservedTab() throws {
+        let originalToken = "tabgrp-\(pid)-s9"
+        let newTab: CGWindowID = 92
+        let cg = AppTrackerCGWindowSnapshot(
+            allWindowIDs: [cgWindow, newTab],
+            onScreenWindowIDs: [cgWindow, newTab],
+            windowIDsByPID: [pid: [cgWindow, newTab]],
+            alphaByWindowID: [:],
+            boundsByWindowID: [cgWindow: frameOnB, newTab: frameOnA]
+        )
+
+        for order in [[cgWindow, newTab], [newTab, cgWindow]] {
+            let tracker = makeTracker()
+            var original = makeApp(displayUUID: "A", token: originalToken)
+            original.windowsByID[cgWindow]?.formerCgIDs = [newTab]
+            original.shadowTabCgIDs = [newTab]
+            tracker.installFixtureForTesting(original)
+
+            _ = tracker.reconcileFixtureForTesting(
+                pid: pid,
+                cgSnapshot: cg,
+                now: Date(),
+                eligible: order.map {
+                    makeSnapshot(
+                        bounds: $0 == cgWindow ? frameOnB : frameOnA,
+                        isMinimized: false,
+                        cgWindowID: $0
+                    )
+                },
+                readOutcome: .success(count: 2)
+            )
+            let app = try XCTUnwrap(tracker.fixtureAppForTesting(pid: pid))
+            let movedSeat = try XCTUnwrap(app.windowsByID[cgWindow])
+            XCTAssertEqual(app.windowOrder, [newTab, cgWindow])
+            XCTAssertEqual(app.windowsByID.count, 2)
+            XCTAssertEqual(app.windowsByID[newTab]?.token, originalToken)
+            XCTAssertNotEqual(movedSeat.token, originalToken)
+            XCTAssertEqual(movedSeat.displayUUID, "B")
+            XCTAssertEqual(app.windowsByID[newTab]?.displayUUID, "A")
+        }
+    }
+
     /// 화면 이동 보호 기간에는 기존 작업 식별자가 이동한 창을 계속 추적.
     /// 이전 위치에 남은 다른 탭이 식별자와 대상 화면을 가로채 작업이 중복되는 현상 방지.
     func testMoveHoldKeepsTheSeatOnTheMovedWindowInsteadOfTearingItOut() {
