@@ -276,12 +276,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// 같은 번들 ID의 기존 인스턴스에 먼저 정상 종료를 요청해 창 복원 시간을 보장.
+    /// 기존 Debug·Release 인스턴스에 먼저 정상 종료를 요청해 창 복원 시간을 보장.
     /// 3초 뒤에도 실행 중인 인스턴스만 강제 종료.
     private func terminateOtherInstances() -> [NSRunningApplication] {
         guard let bundleID = Bundle.main.bundleIdentifier else { return [] }
         let myPID = ProcessInfo.processInfo.processIdentifier
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        let identifiers =
+            TaskbarIdentity.isAppBundleID(bundleID)
+            ? [TaskbarIdentity.releaseID, TaskbarIdentity.debugID] : [bundleID]
+        let others = identifiers.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
             .filter { $0.processIdentifier != myPID && !$0.isTerminated }
         guard !others.isEmpty else { return [] }
 

@@ -186,6 +186,7 @@ Debug 설정 창에서 여는 개발 콘솔(`App/Scenes/ContentView.swift`)의 U
 명령별 세부 조건은 [개발과 검증](/docs/development/verification.md) 참조.
 
 Debug와 Release는 별도 번들 ID 사용.
+설치된 앱을 새로 실행하면 실행 중인 Debug·Release Taskbar를 정상 종료하고 Dock 설정과 단축키를 인계한다.
 앱 실행·설치는 컴파일 검사와 구분하며, 실행 중인 설치본과 사용자의 설정·권한을 보호해야 함.[^policy]
 
 ## 패키징 스크립트의 계약
