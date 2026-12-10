@@ -985,6 +985,125 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.nativeDockRequestedDelay, AppSettingsStore.neverWakeDelay)
     }
 
+    func testInitialPermissionGrantAppliesDeferredDockHidingOnlyOnce() async {
+        for initiallyTrusted in [false, true] {
+            let store = makeStore()
+            let native = NativeDockServiceStub()
+            let coordinator = makeCoordinator(store: store, native: native)
+            let startup = await coordinator.startNativeDockSession(reapplyRequestedDelay: initiallyTrusted)
+            XCTAssertNil(startup)
+            XCTAssertEqual(native.appliedDelays.count, initiallyTrusted ? 1 : 0)
+
+            let activation = await coordinator.activateNativeDockAfterPermissionGrant()
+            let repeated = await coordinator.activateNativeDockAfterPermissionGrant()
+
+            XCTAssertNil(activation)
+            XCTAssertNil(repeated)
+            XCTAssertEqual(native.events, ["restore", "apply"])
+            XCTAssertEqual(native.appliedDelays, [AppSettingsStore.neverWakeDelay])
+            XCTAssertTrue(store.hidesNativeDock)
+        }
+    }
+
+    func testInitialPermissionGrantWaitsForPreviousInstanceRecovery() async {
+        let gate = NativeDockStartupGate()
+        let previous = NativeDockServiceStub()
+        let native = NativeDockServiceStub()
+        let coordinator = makeCoordinator(native: native)
+        let startup = Task {
+            await coordinator.startNativeDockSession(
+                reapplyRequestedDelay: false,
+                recovering: { [previous] },
+                after: { await gate.wait() }
+            )
+        }
+        await gate.waitUntilStarted()
+        let activation = Task { await coordinator.activateNativeDockAfterPermissionGrant() }
+        await Task.yield()
+        XCTAssertTrue(previous.events.isEmpty)
+        XCTAssertTrue(native.events.isEmpty)
+
+        await gate.resume()
+        let startupError = await startup.value
+        let activationError = await activation.value
+
+        XCTAssertNil(startupError)
+        XCTAssertNil(activationError)
+        XCTAssertEqual(previous.events, ["restore"])
+        XCTAssertEqual(native.events, ["restore", "apply"])
+        XCTAssertEqual(native.appliedDelays, [AppSettingsStore.neverWakeDelay])
+    }
+
+    func testInitialPermissionGrantKeepsDockOffChoicesAndExternalChanges() async {
+        for externalChange in [false, true] {
+            let gate = NativeDockStartupGate()
+            let store = makeStore()
+            let native = NativeDockServiceStub()
+            native.restoreFoundExternalChanges = externalChange
+            let coordinator = makeCoordinator(store: store, native: native)
+            let startup = Task {
+                await coordinator.startNativeDockSession(reapplyRequestedDelay: false, after: { await gate.wait() })
+            }
+            await gate.waitUntilStarted()
+            let activation = Task { await coordinator.activateNativeDockAfterPermissionGrant() }
+            if !externalChange { store.setNativeDockRequestedDelay(nil) }
+            await gate.resume()
+            let startupError = await startup.value
+            let activationError = await activation.value
+
+            XCTAssertNil(startupError)
+            XCTAssertNil(activationError)
+            XCTAssertEqual(native.events, ["restore"])
+            XCTAssertTrue(native.appliedDelays.isEmpty)
+            XCTAssertFalse(store.hidesNativeDock)
+        }
+    }
+
+    func testInitialPermissionGrantCannotHideDockAfterDisableOrTermination() async {
+        for terminating in [false, true] {
+            let gate = NativeDockStartupGate()
+            let store = makeStore()
+            let native = NativeDockServiceStub()
+            let coordinator = makeCoordinator(store: store, native: native)
+            let startup = Task {
+                await coordinator.startNativeDockSession(reapplyRequestedDelay: false, after: { await gate.wait() })
+            }
+            await gate.waitUntilStarted()
+            let activation = Task { await coordinator.activateNativeDockAfterPermissionGrant() }
+            let finish: Task<Error?, Never>?
+            if terminating {
+                finish = Task { await coordinator.finishNativeDockSession() }
+            } else {
+                store.setEnabled(false)
+                finish = nil
+            }
+            await Task.yield()
+            await gate.resume()
+            let startupError = await startup.value
+            let activationError = await activation.value
+            let finishError = await finish?.value
+
+            XCTAssertNil(startupError)
+            XCTAssertNil(activationError)
+            XCTAssertNil(finishError)
+            XCTAssertTrue(native.appliedDelays.isEmpty)
+            XCTAssertTrue(store.hidesNativeDock)
+        }
+    }
+
+    func testInitialPermissionGrantDoesNotApplyAfterFailedRecovery() async {
+        let native = NativeDockServiceStub()
+        native.restoreError = TestError.failed
+        let coordinator = makeCoordinator(native: native)
+        let startup = await coordinator.startNativeDockSession(reapplyRequestedDelay: false)
+        let activation = await coordinator.activateNativeDockAfterPermissionGrant()
+
+        XCTAssertNotNil(startup)
+        XCTAssertNotNil(activation)
+        XCTAssertEqual(native.events, ["restore"])
+        XCTAssertTrue(native.appliedDelays.isEmpty)
+    }
+
     func testOverlappingDockWritesReadBackInSubmissionOrder() async {
         let reader = ControlledNativeDockStateReader()
         let native = ControlledNativeDockService(reader: reader)

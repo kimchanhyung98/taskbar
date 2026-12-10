@@ -50,6 +50,7 @@ final class SettingsCoordinator: ObservableObject {
     private var nativeDockRefreshGeneration: UInt64 = 0
     private var pendingNativeDockWrite: Task<NativeDockApplyOutcome, Never>?
     private var nativeDockStartup: Task<NativeDockApplyOutcome, Never>?
+    private var needsNativeDockPermissionActivation = false
     private var previousNativeDockServices: (@MainActor () throws -> [any NativeDockPreferencesServicing])?
     private var nativeDockTermination: Task<Error?, Never>?
     private var isNativeDockSessionEnding = false
@@ -417,6 +418,7 @@ final class SettingsCoordinator: ObservableObject {
         guard !isNativeDockSessionEnding else { return CancellationError() }
         guard nativeDockPreferencesService.isAvailable else { return nil }
         if let previousServices { previousNativeDockServices = previousServices }
+        needsNativeDockPermissionActivation = !reapplyRequestedDelay
 
         nativeDockRefreshGeneration &+= 1
         let generation = nativeDockRefreshGeneration
@@ -456,6 +458,17 @@ final class SettingsCoordinator: ObservableObject {
         let result = await startup.value
         if nativeDockRefreshGeneration == generation { pendingNativeDockWrite = nil }
         return result.error
+    }
+
+    /// 최초 권한 안내 중 보류한 숨김 요청은 복구 완료 후 한 번만 적용.
+    func activateNativeDockAfterPermissionGrant() async -> Error? {
+        guard let nativeDockStartup else { return nil }
+        let result = await nativeDockStartup.value
+        guard result.error == nil else { return result.error }
+        guard needsNativeDockPermissionActivation, store.isEnabled, !isNativeDockSessionEnding else { return nil }
+        needsNativeDockPermissionActivation = false
+        guard let delay = store.nativeDockRequestedDelay else { return nil }
+        return await applyNativeDock(target: delay).error
     }
 
     /// 새 쓰기를 차단하고 마지막 쓰기 완료 후 소유 중인 Dock 설정만 원래 값으로 복원.
