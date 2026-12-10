@@ -195,6 +195,14 @@ struct AccessibilityWindowActionExecutor {
         let pid: Int32
         let title: String?
         let bounds: CGRect?
+        let requiredCGWindowID: CGWindowID?
+
+        init(pid: Int32, title: String?, bounds: CGRect?, requiredCGWindowID: CGWindowID? = nil) {
+            self.pid = pid
+            self.title = title
+            self.bounds = bounds
+            self.requiredCGWindowID = requiredCGWindowID
+        }
     }
 
     struct WindowHandle {
@@ -400,7 +408,12 @@ struct AccessibilityWindowActionExecutor {
     ) -> WindowHandle? {
         guard
             let handle = reader.captureHandle(
-                for: AXWindowTarget(pid: target.pid, title: target.title, bounds: target.bounds),
+                for: AXWindowTarget(
+                    pid: target.pid,
+                    title: target.title,
+                    bounds: target.bounds,
+                    requiredCGWindowID: target.requiredCGWindowID
+                ),
                 attempts: attempts,
                 retryIntervalMicroseconds: retryIntervalMicroseconds,
                 messagingTimeout: 0.5
@@ -1200,7 +1213,8 @@ struct PlatformActionExecutor {
         let target = AccessibilityWindowActionExecutor.WindowTarget(
             pid: record.pid,
             title: record.title,
-            bounds: record.bounds
+            bounds: record.bounds,
+            requiredCGWindowID: request.kind == .closeWindow ? record.cgWindowID : nil
         )
         // 숨김 해제 직후에는 AX 요소가 전환 중일 수 있어 캐시·창 ID 경로를 건너뛰고 재시도 가능한 탐색 사용.
         var captureTier = "none"

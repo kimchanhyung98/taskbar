@@ -41,7 +41,7 @@ sources:
 | 구성 요소 | 입력 | 출력 |
 |---|---|---|
 | `AXWindowReader` | PID, AX 요소, 선택적 timeout | 창 목록·속성·핸들·프레임 쓰기 결과 |
-| `AXWindowMatchPolicy` | 대상 제목·프레임과 후보 목록 | 유일한 최저 점수 후보 또는 없음 |
+| `AXWindowMatchPolicy` | 대상 제목·프레임, 선택적 CG ID 일치 조건과 후보 목록 | 조건을 만족하는 유일한 최저 점수 후보 또는 없음 |
 | `AXElementCache` | PID와 CG 창 ID | 이전 수집에서 얻은 AX 요소 |
 | `AccessibilityWindowActionExecutor` | 구체적인 창 핸들 | 명령 성공 여부와 최소화 확인값 |
 | `PlatformActionExecutor` | 명령, 해당 시점 스냅샷, 직전 최소화 선행 정보 | 실행 성공 여부 |
@@ -127,6 +127,9 @@ Finder 창 명령과 일반 창 활성화는 숨긴 앱을 먼저 숨김 해제�
 Finder 또는 방금 숨김 해제한 앱의 3단계는 최대 3회 시도하며 재시도 간격은 150ms.
 그 밖의 일반 앱은 1회 시도.
 빠른 경로로 얻은 핸들에도 스냅샷의 제목·프레임을 채워 후속 재탐색에 사용.[^executor][^tests]
+닫기 요청에 대상 CG ID가 있으면 3단계와 숨김 해제 후 재시도에서도 같은 ID가 확인된 후보만 허용.
+후보의 ID를 읽지 못하거나 다른 ID이면 제목·프레임이 같아도 제외.
+활성화·최소화 요청의 제목·프레임 재탐색에는 이 추가 조건을 적용하지 않음.[^executor][^match]
 
 ## 제목·프레임 매칭
 
