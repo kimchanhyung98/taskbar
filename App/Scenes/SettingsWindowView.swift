@@ -387,6 +387,7 @@ struct SettingsValueText: View {
                 TextField(title, text: $draft, prompt: Text(text))
                     .labelsHidden().textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
+                    .frame(width: 58)
                     .focused($isFocused)
                     .task {
                         await Task.yield()
@@ -399,7 +400,7 @@ struct SettingsValueText: View {
                     }
             } else {
                 Text(text).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .frame(minWidth: 58, alignment: .trailing)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2, perform: beginEditing)
                     .accessibilityLabel(Text(title)).accessibilityValue(Text(text))
@@ -408,7 +409,7 @@ struct SettingsValueText: View {
         }
         .font(.system(size: 11.5, weight: .medium)).monospacedDigit()
         .foregroundColor(SettingsPalette.ink2)
-        .frame(width: 58, height: 22, alignment: .trailing)
+        .frame(height: 22, alignment: .trailing)
         .onChange(of: isEnabled) { enabled in
             if !enabled { finishEditing(commit: false) }
         }
