@@ -593,10 +593,11 @@ final class SettingsCoordinator: ObservableObject {
         let isDebugBuild = false
         #endif
         return BuildProvenance.versionTitle(
-            version: info?["CFBundleShortVersionString"] as? String,
+            version: info?["TaskbarReleaseVersion"] as? String ?? info?["CFBundleShortVersionString"] as? String,
             build: info?["CFBundleVersion"] as? String,
             isDebugBuild: isDebugBuild,
-            bundlePath: Bundle.main.bundleURL.path
+            bundlePath: Bundle.main.bundleURL.path,
+            releaseChannel: info?["TaskbarReleaseChannel"] as? String
         )
     }
 

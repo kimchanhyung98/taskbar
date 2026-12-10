@@ -45,7 +45,9 @@ Taskbar의 공개 배포는 GitHub Releases의 DMG 하나와 Sparkle 업데이�
 자세한 적용 범위는 [업데이트 설정](/docs/system/integrations.md#업데이트-시작과-선택) 참조.
 
 앱 번들의 `CFBundleShortVersionString`은 숫자 버전 `1.0.0`을 사용한다.
-베타 접미사는 릴리스 태그·파일명·appcast 표시에 유지하며, 업데이트 순서는 증가하는 빌드 번호로 판단한다.
+전체 버전은 `TaskbarReleaseVersion`에 저장하고 앱의 버전 표시에도 사용한다.
+이 값이 없는 기존 베타 빌드는 `TaskbarReleaseChannel`을 확인해 숫자 버전 뒤에 `-beta`를 표시한다.
+베타 접미사는 릴리스 태그·파일명·appcast 표시에도 유지하며, 업데이트 순서는 증가하는 빌드 번호로 판단한다.
 같은 버전의 순서는 `1.0.0-beta.1` → `1.0.0-beta.2` → `1.0.0`이다.
 모든 신규 릴리스는 기존 피드보다 표시 버전과 빌드 번호가 모두 높아야 한다.
 GitHub의 Pre-release 표시와 태그가 다르면 게시를 중단한다.[^workflow]
