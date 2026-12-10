@@ -222,6 +222,34 @@ final class StripProjectionTests: XCTestCase {
         XCTAssertEqual(project([item("real", app: id)], pins: []).tasks.map(\.id), ["real"])
     }
 
+    func testPinnedFinderWithoutWindowsKeepsOnlyItsLauncher() {
+        let id = FinderTaskbarPolicy.bundleID
+        let projection = project([item("app-" + id, app: id)], pins: [id])
+
+        XCTAssertEqual(projection.pinnedBundleIDs, [id])
+        XCTAssertTrue(projection.tasks.isEmpty)
+        XCTAssertTrue(projection.liveOrderIDs.isEmpty)
+        for mode in [TaskbarCombineMode.never, .always, .whenFull] {
+            let buttons = StripButtons(projection: projection, mode: mode, taskAreaWidth: 0, taskSlot: 48)
+            XCTAssertTrue(buttons.tasks.isEmpty)
+            XCTAssertNil(buttons.membersByApp[id])
+        }
+    }
+
+    func testPinnedFinderKeepsRealWindowsAndOtherWindowlessApps() {
+        let id = FinderTaskbarPolicy.bundleID
+        let projection = project(
+            [
+                item("app-" + id, app: id), item("documents", app: id), item("downloads", app: id),
+                item("app-music", app: "music"),
+            ],
+            pins: [id]
+        )
+
+        XCTAssertEqual(projection.pinnedBundleIDs, [id])
+        XCTAssertEqual(projection.tasks.map(\.id), ["documents", "downloads", "app-music"])
+    }
+
     func testAppGroupingKeepsEveryWindowAndPreservesInventoryAndPinnedOrder() {
         let items = [
             item("a1", app: "editor"), item("b1", app: "browser"),

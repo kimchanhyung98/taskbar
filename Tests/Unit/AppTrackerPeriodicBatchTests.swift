@@ -56,14 +56,50 @@ final class AppTrackerPeriodicBatchTests: XCTestCase {
         tracker.stop()
     }
 
-    func testFinderTerminationKeepsEmptyEntryWithoutReadState() {
+    func testFinderTerminationRemovesEntryAndReadState() {
         let tracker = AppTracker(onScreenWindowIDsProvider: { [] })
         let finder = makeApp(pid: pidA, cgWindowID: cgWindowA, bundleID: "com.apple.finder")
         tracker.installFixtureForTesting(finder)
+        tracker.rebuildSnapshotForTesting()
+        XCTAssertFalse(tracker.snapshot.windows.isEmpty)
         tracker.terminateForTesting(pid: pidA)
+        XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA))
+        XCTAssertTrue(tracker.eventReadStatePIDsForTesting.isEmpty)
+        XCTAssertTrue(tracker.snapshot.windows.isEmpty)
+        XCTAssertTrue(tracker.snapshot.orderedWindowIDs.isEmpty)
+    }
+
+    func testPeriodicCleanupRemovesTerminatedFinderWithoutTerminationNotification() {
+        let tracker = AppTracker(
+            processProvider: BatchFixedProcessProvider(deadPIDs: [pidA]),
+            onScreenWindowIDsProvider: { [] }
+        )
+        tracker.installFixtureForTesting(
+            makeApp(pid: pidA, cgWindowID: cgWindowA, bundleID: FinderTaskbarPolicy.bundleID)
+        )
+        tracker.installFixtureForTesting(makeApp(pid: pidB, cgWindowID: cgWindowB))
+        tracker.rebuildSnapshotForTesting()
+        XCTAssertEqual(Set(tracker.snapshot.windows.values.map(\.pid)), [pidA, pidB])
+
+        XCTAssertTrue(tracker.removeTerminatedAppsForTesting())
+        XCTAssertNil(tracker.fixtureAppForTesting(pid: pidA))
+        XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pidB))
+        XCTAssertEqual(tracker.eventReadStatePIDsForTesting, [pidB])
+        tracker.rebuildSnapshotForTesting()
+        XCTAssertEqual(Set(tracker.snapshot.windows.values.map(\.pid)), [pidB])
+        XCTAssertFalse(tracker.removeTerminatedAppsForTesting())
+    }
+
+    func testPeriodicCleanupPreservesRunningFinderWithoutWindows() {
+        let tracker = AppTracker(processProvider: BatchFixedProcessProvider())
+        var finder = makeApp(pid: pidA, cgWindowID: cgWindowA, bundleID: FinderTaskbarPolicy.bundleID)
+        finder.windowsByID = [:]
+        finder.windowOrder = []
+        tracker.installFixtureForTesting(finder)
+
+        XCTAssertFalse(tracker.removeTerminatedAppsForTesting())
         XCTAssertNotNil(tracker.fixtureAppForTesting(pid: pidA))
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pidA)?.windowOrder, [])
-        XCTAssertTrue(tracker.eventReadStatePIDsForTesting.isEmpty)
     }
 
     func testBatchReadsEachTrackedPidOnceAndAppliesResult() async {
@@ -931,7 +967,9 @@ private final class UptimeBox: @unchecked Sendable {
 }
 
 private struct BatchFixedProcessProvider: AppTrackerProcessProviding {
-    func isAlive(pid: pid_t) -> Bool { true }
+    var deadPIDs: Set<pid_t> = []
+
+    func isAlive(pid: pid_t) -> Bool { !deadPIDs.contains(pid) }
 
     func identity(pid: pid_t, bundleID: String?) -> ScanAdmissionDecision.ProcessIdentity {
         ScanAdmissionDecision.ProcessIdentity(pid: pid, startTimeSec: 1, startTimeUsec: 2, bundleID: bundleID)
