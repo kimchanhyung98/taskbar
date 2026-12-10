@@ -330,6 +330,7 @@ struct SettingsSlider: View {
     let bounds: ClosedRange<Double>
     let valueText: String
     var onEditingChanged: (Bool) -> Void = { _ in }
+    var valueInput: SettingsValueText.Input? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -346,18 +347,95 @@ struct SettingsSlider: View {
             )
             .controlSize(.small).frame(width: 136)
             .accessibilityLabel(Text(title)).accessibilityValue(Text(valueText))
-            SettingsValueText(text: valueText)
+            SettingsValueText(
+                title: title,
+                text: valueText,
+                input: valueInput
+                    ?? .init(
+                        value: value,
+                        bounds: bounds,
+                        set: { entered in
+                            onEditingChanged(true)
+                            value = entered
+                            onEditingChanged(false)
+                        }
+                    )
+            )
         }
     }
 }
 
 struct SettingsValueText: View {
+    struct Input {
+        let value: Double
+        let bounds: ClosedRange<Double>
+        var step: Double = 1
+        let set: (Double) -> Void
+    }
+
+    let title: String
     let text: String
+    let input: Input
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isEditing = false
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        Text(text).font(.system(size: 11.5, weight: .medium)).monospacedDigit()
-            .foregroundColor(SettingsPalette.ink2).lineLimit(1)
-            .frame(minWidth: 58, alignment: .trailing)
+        Group {
+            if isEditing {
+                TextField(title, text: $draft, prompt: Text(text))
+                    .labelsHidden().textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .focused($isFocused)
+                    .task {
+                        await Task.yield()
+                        if isEditing { isFocused = true }
+                    }
+                    .onSubmit { finishEditing(commit: true) }
+                    .onExitCommand { finishEditing(commit: false) }
+                    .onChange(of: isFocused) { focused in
+                        if !focused { finishEditing(commit: true) }
+                    }
+            } else {
+                Text(text).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2, perform: beginEditing)
+                    .accessibilityLabel(Text(title)).accessibilityValue(Text(text))
+                    .accessibilityAction { beginEditing() }
+            }
+        }
+        .font(.system(size: 11.5, weight: .medium)).monospacedDigit()
+        .foregroundColor(SettingsPalette.ink2)
+        .frame(width: 58, height: 22, alignment: .trailing)
+        .onChange(of: isEnabled) { enabled in
+            if !enabled { finishEditing(commit: false) }
+        }
+        .onDisappear { finishEditing(commit: true) }
+    }
+
+    private func beginEditing() {
+        guard isEnabled else { return }
+        draft =
+            input.bounds.contains(input.value)
+            ? input.value.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) : ""
+        isEditing = true
+    }
+
+    private func finishEditing(commit: Bool) {
+        guard isEditing else { return }
+        isEditing = false
+        isFocused = false
+        guard commit, isEnabled else { return }
+        let number = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: Locale.current.decimalSeparator ?? ".", with: ".")
+        guard let value = Double(number), value.isFinite else { return }
+        let clamped = min(max(value, input.bounds.lowerBound), input.bounds.upperBound)
+        let snapped =
+            input.bounds.lowerBound
+            + ((clamped - input.bounds.lowerBound) / input.step).rounded() * input.step
+        input.set(min(max(snapped, input.bounds.lowerBound), input.bounds.upperBound))
     }
 }
 
