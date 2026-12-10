@@ -245,7 +245,7 @@ final class WindowPreviewSessionTests: XCTestCase {
         XCTAssertEqual(fixture.capturer.maximumActive, 1)
     }
 
-    func testDueSelectedStageTakesPriorityAfterSlowSiblingSettles() async {
+    func testDueSelectedStageTakesPriorityBeforeRemainingSiblingAndLiveCapture() async {
         let fixture = fixture()
         let request = fixture.groupRequest(["a", "b", "c"])
         fixture.session.enter(request, surfaceID: "left", scale: 1)
@@ -257,9 +257,59 @@ final class WindowPreviewSessionTests: XCTestCase {
 
         await fixture.complete(1, image: makeImage())
 
+        XCTAssertEqual(fixture.capturer.sources[0].liveStarts, 0)
+        XCTAssertEqual(fixture.capturer.requests.last?.tooltip.previewTarget, request.previewTarget)
+        await fixture.complete(2, image: makeImage())
+        XCTAssertEqual(fixture.capturer.requests.last?.tooltip.previewTarget, request.groupMembers[2].target)
+        let last = makeImage()
+        await fixture.complete(3, image: last)
+        XCTAssertTrue(fixture.session.groupImages[request.groupMembers[2].target] === last)
         XCTAssertEqual(fixture.capturer.sources[0].liveStarts, 1)
-        XCTAssertEqual(fixture.capturer.requests.count, 2)
         XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
+    func testNewVisibleMemberIsCapturedEvenWhenSelectedRecaptureMissesLiveDeadline() async throws {
+        let fixture = fixture()
+        let original = try await fixture.showLive("a", image: makeImage())
+        let updated = fixture.groupRequest(["a", "b"])
+        fixture.session.refreshMetadata(updated, surfaceID: "left")
+        await fixture.settle()
+        XCTAssertEqual(original.closeCalls, 1)
+        await fixture.advance(2)
+        await fixture.complete(2, image: makeImage())
+        XCTAssertEqual(fixture.capturer.requests.last?.tooltip.previewTarget, updated.previewTarget)
+        await fixture.complete(3, image: makeImage())
+        XCTAssertEqual(fixture.capturer.requests.last?.tooltip.previewTarget, updated.groupMembers[1].target)
+        let added = makeImage()
+        await fixture.complete(4, image: added)
+        XCTAssertTrue(fixture.session.groupImages[updated.groupMembers[1].target] === added)
+        XCTAssertEqual(fixture.presentations.last?.request.tooltip.previewTarget, updated.previewTarget)
+        XCTAssertEqual(fixture.capturer.sources[1].liveStarts, 1)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
+    func testPermissionLossClearsVisibleImagesWhileAnotherSiblingCaptureIsPending() async {
+        for firstSucceeds in [false, true] {
+            let fixture = fixture()
+            let request = fixture.groupRequest(["a", "b", "c"])
+            fixture.session.enter(request, surfaceID: "left", scale: 1)
+            await fixture.advance(0.4)
+            await fixture.complete(0, image: firstSucceeds ? makeImage() : nil)
+            let sibling = makeImage()
+            await fixture.complete(1, image: sibling)
+            XCTAssertTrue(fixture.session.groupImages[request.groupMembers[1].target] === sibling)
+            XCTAssertEqual(fixture.capturer.requests.count, 3)
+
+            fixture.permitted = false
+            await fixture.advance(1)
+
+            XCTAssertTrue(fixture.session.groupImages.isEmpty)
+            XCTAssertNil(fixture.presentations.last?.image)
+            await fixture.complete(2, image: makeImage())
+            XCTAssertTrue(fixture.session.groupImages.isEmpty)
+            XCTAssertEqual(fixture.capturer.requests.count, 3)
+            XCTAssertEqual(fixture.capturer.maximumActive, 1)
+        }
     }
 
     func testFailedSelectedSnapshotStillCapturesSiblingsAndClearsThemOnPermissionLoss() async {

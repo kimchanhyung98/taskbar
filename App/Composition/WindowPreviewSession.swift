@@ -350,14 +350,22 @@ final class WindowPreviewSession {
                 return
             }
             self?.pending = nil
-            // 첫 장 로딩이나 포인터 재진입으로 단발 갱신 시기를 놓쳤으면 바로 라이브를 시작.
-            let stage: Stage = pending == .refresh && now() >= liveDeadline ? .live : pending
+            let hasPendingGroupImages =
+                self?.groupTargets(latest).contains {
+                    $0 != latest.tooltip.previewTarget && self?.groupImages[$0] == nil
+                        && self?.attemptedGroupTargets.contains($0) == false
+                } == true
+            // 남은 보조 창은 선택한 창을 한 번 갱신한 뒤 캡처하고 라이브로 전환.
+            let stage: Stage =
+                pending == .refresh && now() >= liveDeadline && !hasPendingGroupImages ? .live : pending
             if stage == .first { self?.source = self?.makeSource(latest) }
             guard let source = self?.source else {
                 self?.presentFallback(latest)
                 return
             }
             if stage == .live {
+                self?.groupPermissionTask?.cancel()
+                self?.groupPermissionTask = nil
                 for await frame in source.liveFrames() {
                     // 종료 통지와 함께 도착한 마지막 버퍼도 표시 전에 폐기.
                     guard source.canPresentLiveFrame else { break }
@@ -386,7 +394,6 @@ final class WindowPreviewSession {
                         if let target = current.tooltip.previewTarget { self.groupImages[target] = nil }
                         self.onPresent(current, nil, .required)
                         await self.captureGroupImages(version: version)
-                        self.watchGroupPermission(version: version)
                         return
                     }
                     guard let current = self.validRequest(version) else { return }
@@ -401,9 +408,13 @@ final class WindowPreviewSession {
                 if let target = request.tooltip.previewTarget { self.groupImages[target] = frame }
                 self.onPresent(request, frame, .required)
                 guard self.generation == version else { return }
+                self.watchGroupPermission(version: version)
                 let nextStage: Stage = stage == .first ? .refresh : .live
                 self.schedule(nextStage, version: version)
-                await self.captureGroupImages(version: version, before: self.enteredAt + nextStage.rawValue)
+                await self.captureGroupImages(
+                    version: version,
+                    before: stage == .first ? self.enteredAt + nextStage.rawValue : nil
+                )
             }
         }
     }
@@ -431,12 +442,15 @@ final class WindowPreviewSession {
             if let frame, isMemberCurrent(target), groupTargets(current).contains(target) {
                 groupImages[target] = frame
                 onPresent(current, image, .required)
+                watchGroupPermission(version: version)
             }
         }
     }
 
     private func watchGroupPermission(version: UInt64) {
-        guard generation == version, !groupImages.isEmpty else { return }
+        guard generation == version, groupPermissionTask == nil, !groupImages.isEmpty,
+            let request = current, groupTargets(request).count > 1
+        else { return }
         let sleep = sleep
         groupPermissionTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
