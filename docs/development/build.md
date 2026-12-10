@@ -199,9 +199,9 @@ Debug와 Release는 별도 번들 ID 사용.
 
 | 스크립트 | 입력·출력·영향 |
 |---|---|
-| `package_release.sh [--notarize] [출력 디렉터리]` | 기본은 ad hoc 로컬 ZIP·DMG·dSYM ZIP·SHA-256 생성. `--notarize`는 명시한 Developer ID·공증 프로필 필요 |
+| `package_release.sh [--notarize] [출력 디렉터리]` | 기본은 ad hoc 로컬 DMG·dSYM ZIP·SHA-256 생성. `--notarize`는 명시한 Developer ID·공증 프로필 필요 |
 | `install_local_release.sh [설치 디렉터리]` | 기본 `/Applications`에 Release 앱 설치. 다른 앱·심볼릭 링크·실행 중인 대상 앱이면 중단 |
-| `verify_release_hashes.sh VERSION [디렉터리]` | 지정한 버전의 로컬 ZIP·DMG·dSYM 세 파일을 해시 목록과 비교. 네트워크 요청 없음 |
+| `verify_release_hashes.sh VERSION [디렉터리]` | 지정한 버전의 로컬 DMG·dSYM 두 파일을 해시 목록과 비교. 네트워크 요청 없음 |
 | `lib/release_binary.sh` | 바이너리 strip, 두 아키텍처·coverage·심볼, Sparkle 내부부터 앱까지 서명·권한 검사 |
 
 패키징 단계:
@@ -216,15 +216,17 @@ Debug와 Release는 별도 번들 ID 사용.
    인증서 서명에는 hardened runtime 필수.
 6. 두 아키텍처·coverage 계측 부재·심볼·버전·번들 식별자·dSYM UUID 확인.
    앱 리소스의 `LICENSE`·`TRADEMARK.md`는 저장소 원본과, `Sparkle-LICENSE.txt`는 빌드에 사용한 Sparkle 라이선스와 비교.
-7. `--notarize`일 때 앱 공증·staple 후 ZIP 검증, DMG 공증·staple·Gatekeeper 검사.
+7. `--notarize`일 때 앱 공증·staple 후 DMG 공증·staple·Gatekeeper 검사.
 8. 최종 DMG를 읽기 전용으로 마운트해 `verify_app`으로 앱 번들을 검사.
-   마운트 해제 후 ZIP·DMG·dSYM ZIP의 해시 목록을 만들고 결과를 출력 디렉터리에 추가.[^packaging]
+   공증 패키지는 내부 앱의 공증 티켓과 Gatekeeper 검사도 수행.
+   DMG에는 앱과 Applications 바로가기만 두고 라이선스 문서는 앱 리소스에 보존.
+   마운트 해제 후 DMG·dSYM ZIP의 해시 목록을 만들고 결과를 출력 디렉터리에 추가.[^packaging]
 
 `TASKBAR_SIGNING_IDENTITY`가 없으면 ad hoc 서명 사용.
 ad hoc 서명은 자체 framework 로드를 위해 hardened runtime을 끄며, 인증서 서명은 기존 보호 유지.
 공증에는 Developer ID Application 이름과 `TASKBAR_NOTARY_PROFILE`이 필요하며 기본 인증서·공증 프로필을 가정하지 않음.
 Sparkle 배포 패키지는 `--notarize`, 기존 키체인 계정 `TASKBAR_SPARKLE_ACCOUNT`, HTTPS 주소 `TASKBAR_SPARKLE_FEED_URL`을 함께 지정.
-서명 전에 번들에 피드와 공개키를 넣고, 최종 ZIP의 업데이트 서명과 `.release.json`을 생성.
+서명 전에 번들에 피드와 공개키를 넣고, 최종 DMG의 업데이트 서명과 `.release.json`을 생성.
 선택적인 `TASKBAR_SPARKLE_PRIVATE_KEY_FILE`은 지정한 계정과 같은 키인지 검사.[^packaging]
 
 기존 산출물은 덮어쓰지 않으며 같은 버전 파일이 있으면 다른 출력 디렉터리가 필요.

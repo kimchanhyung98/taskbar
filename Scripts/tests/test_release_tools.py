@@ -28,7 +28,7 @@ class ReleaseToolTests(unittest.TestCase):
 
     def write_archives(self, version):
         lines = []
-        for suffix in ("zip", "dmg", "app.dSYM.zip"):
+        for suffix in ("dmg", "app.dSYM.zip"):
             path = self.root / f"Taskbar-{version}.{suffix}"
             path.write_bytes(suffix.encode())
             lines.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n")
@@ -42,13 +42,13 @@ class ReleaseToolTests(unittest.TestCase):
                 self.write_archives(version)
                 result = self.run_script("verify_release_hashes.sh", version, self.root)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                (self.root / f"Taskbar-{version}.zip").write_bytes(b"changed")
+                (self.root / f"Taskbar-{version}.dmg").write_bytes(b"changed")
                 self.assertNotEqual(self.run_script("verify_release_hashes.sh", version, self.root).returncode, 0)
 
     def test_hash_manifest_cannot_substitute_other_paths(self):
         manifest = self.write_archives("1.0.0-beta.1")
         before = manifest.read_text()
-        manifest.write_text(before.replace("Taskbar-1.0.0-beta.1.zip", "../different.zip"))
+        manifest.write_text(before.replace("Taskbar-1.0.0-beta.1.dmg", "../different.dmg"))
         result = self.run_script("verify_release_hashes.sh", "1.0.0-beta.1", self.root)
         self.assertNotEqual(result.returncode, 0)
 
@@ -97,11 +97,6 @@ gh() {
         workflow = (SCRIPTS.parent / ".github/workflows/release.yml").read_text()
         section = workflow.split("      - name: Reuse uploaded release files\n", 1)[1].split("      - name:", 1)[0]
         step = "\n".join(line[10:] for line in section.split("        run: |\n", 1)[1].splitlines())
-        scripts = self.root / "Scripts"
-        scripts.mkdir()
-        hashes = scripts / "verify_release_hashes.sh"
-        hashes.write_text("#!/bin/bash\nexit 0\n")
-        hashes.chmod(0o755)
         stub = r'''
 gh() { return 0; }
 codesign() {
@@ -117,9 +112,49 @@ spctl() { [[ "$CASE" != gatekeeper ]]; }
             with self.subTest(case=case):
                 result = subprocess.run(["bash", "-e", "-c", stub + step], cwd=self.root,
                                         env={**self.env, "CASE": case, "APPLE_TEAM_ID": "TEAM123456",
-                                             "RELEASE_TAG": "v1.0.0-beta.1", "TASKBAR_RELEASE_VERSION": "1.0.0-beta.1"},
+                                             "RELEASE_TAG": "v1.0.0-beta.1", "TASKBAR_RELEASE_VERSION": "1.0.0-beta.1",
+                                             "TASKBAR_RELEASE_ARCHIVE_FORMAT": "dmg"},
                                         text=True, capture_output=True)
                 self.assertEqual(result.returncode == 0, case == "valid", result.stderr)
+
+    def test_reused_app_must_match_release_and_detaches_on_failure(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/release.yml").read_text()
+        section = workflow.split("      - name: Verify update signature and prepare feed\n", 1)[1]
+        verification = section.split("        run: |\n", 1)[1].split("          signature=", 1)[0]
+        step = "\n".join(line[10:] for line in verification.splitlines())
+        plist = self.root / "taskbar-release-app/Taskbar.app/Contents/Info.plist"
+        plist.parent.mkdir(parents=True)
+        metadata = {"CFBundleShortVersionString": "1.0.0", "CFBundleVersion": "65",
+                    "SUPublicEDKey": "test-public-key", "TaskbarReleaseChannel": "beta",
+                    "LSMinimumSystemVersion": "12.0"}
+        mismatches = {"version": "CFBundleShortVersionString", "build": "CFBundleVersion",
+                      "key": "SUPublicEDKey", "channel": "TaskbarReleaseChannel"}
+        stub = r'''
+hdiutil() { echo "$1" >> "$CALL_LOG"; }
+codesign() {
+  [[ "$*" == *'certificate leaf[subject.OU] = "TEAM123456"'* ]] || return 1
+  [[ "$*" == *'identifier "io.github.kimchanhyung98.taskbar"'* ]] || return 1
+  [[ "$CASE" != signature ]]
+}
+xcrun() { [[ "$CASE" != notarization ]]; }
+spctl() { [[ "$CASE" != gatekeeper ]]; }
+'''
+        for case in ("valid", "signature", "notarization", "gatekeeper", *mismatches):
+            with self.subTest(case=case):
+                values = dict(metadata)
+                if case in mismatches:
+                    values[mismatches[case]] = "mismatch"
+                plist.write_bytes(plistlib.dumps(values))
+                log = self.root / f"{case}.log"
+                result = subprocess.run(["bash", "-e", "-c", stub + step], cwd=self.root,
+                                        env={**self.env, "CASE": case, "CALL_LOG": str(log),
+                                             "RUNNER_TEMP": str(self.root), "APPLE_TEAM_ID": "TEAM123456",
+                                             "TASKBAR_RELEASE_VERSION": "1.0.0-beta.3", "TASKBAR_RELEASE_BUILD": "65",
+                                             "TASKBAR_RELEASE_PRERELEASE": "true", "TASKBAR_RELEASE_ARCHIVE_FORMAT": "dmg",
+                                             "TASKBAR_SPARKLE_PUBLIC_KEY": "test-public-key"},
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, case == "valid", result.stderr)
+                self.assertEqual(log.read_text().splitlines(), ["attach", "detach"])
 
     def test_notarization_retries_upload_only_and_preserves_submission_id(self):
         source = (SCRIPTS / "package_release.sh").read_text()

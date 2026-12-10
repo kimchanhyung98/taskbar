@@ -33,7 +33,10 @@ def key_bytes(value, length):
 
 
 def validate_metadata(data):
+    data = {**data, "archiveFormat": data.get("archiveFormat", "zip")}
     version_parts(data["version"])
+    if data["archiveFormat"] not in ("dmg", "zip"):
+        raise ValueError("업데이트 파일은 DMG 또는 기존 ZIP이어야 합니다.")
     if type(data["build"]) is not int or data["build"] <= 0:
         raise ValueError("빌드 번호는 양의 정수여야 합니다.")
     if type(data["length"]) is not int or data["length"] <= 0:
@@ -48,7 +51,7 @@ def validate_metadata(data):
 
 
 def archive_hash(path):
-    # 큰 ZIP을 메모리에 한 번에 올리지 않고 순차적으로 검증.
+    # 큰 업데이트 파일을 메모리에 한 번에 올리지 않고 순차적으로 검증.
     digest = hashlib.sha256()
     with path.open("rb") as source:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
@@ -56,8 +59,8 @@ def archive_hash(path):
     return digest.hexdigest()
 
 
-def archive_url(version):
-    return f"{RELEASES}/download/v{version}/Taskbar-{version}.zip"
+def archive_url(version, archive_format="dmg"):
+    return f"{RELEASES}/download/v{version}/Taskbar-{version}.{archive_format}"
 
 
 def read_feed(path):
@@ -85,8 +88,11 @@ def read_feed(path):
             "signature": enclosure.get(f"{{{SPARKLE}}}edSignature"),
             "length": int(enclosure.get("length")),
         })
-        if enclosure.get("url") != archive_url(data["version"]):
+        archive_format = next((kind for kind in ("dmg", "zip")
+                               if enclosure.get("url") == archive_url(data["version"], kind)), None)
+        if archive_format is None:
             raise ValueError("다른 제품의 업데이트 파일을 사용할 수 없습니다.")
+        data["archiveFormat"] = archive_format
         channels = [entry.text for entry in item.findall(f"{{{SPARKLE}}}channel")]
         expected_channels = ["beta"] if version_parts(data["version"])[3] == 0 else []
         if channels != expected_channels:
@@ -119,15 +125,17 @@ def plan(items, releases, tag, floor, public_key):
     if existing is not None and existing["prerelease"] != prerelease:
         raise ValueError("태그와 GitHub 릴리스의 시험판 표시가 일치하지 않습니다.")
     return {"version": version, "build": current["build"] if current else max([floor] + [item["build"] for item in items]) + 1,
-            "reuse": existing is not None, "prerelease": prerelease}
+            "reuse": existing is not None, "prerelease": prerelease,
+            "archiveFormat": current["archiveFormat"] if current else "dmg"}
 
 
 def publish(source, metadata, archive, output, public_key):
     data = validate_metadata(metadata)
     if data["publicKey"] != public_key:
         raise ValueError("배포 키와 파일의 공개 키가 다릅니다.")
-    if archive.stat().st_size != data["length"] or archive_hash(archive) != data["sha256"]:
-        raise ValueError("업데이트 ZIP이 서명 당시의 파일과 다릅니다.")
+    if (archive.suffix != f".{data['archiveFormat']}" or archive.stat().st_size != data["length"]
+            or archive_hash(archive) != data["sha256"]):
+        raise ValueError("업데이트 파일이 서명 당시의 파일과 다릅니다.")
     root, items = read_feed(source)
     channel = root.find("channel")
     link = channel.find("link")
@@ -154,7 +162,7 @@ def publish(source, metadata, archive, output, public_key):
             ET.SubElement(item, f"{{{SPARKLE}}}{field}").text = str(value)
         for field in ("publicKey", "sha256"):
             ET.SubElement(item, f"{{{TASKBAR}}}{field}").text = data[field]
-        ET.SubElement(item, "enclosure", url=archive_url(data["version"]), length=str(data["length"]),
+        ET.SubElement(item, "enclosure", url=archive_url(data["version"], data["archiveFormat"]), length=str(data["length"]),
                       type="application/octet-stream", **{f"{{{SPARKLE}}}edSignature": data["signature"]})
         channel.append(item)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -182,6 +190,7 @@ def main():
     elif args.command == "manifest":
         archive = Path(args.archive)
         data = validate_metadata({"version": args.version, "build": int(args.build),
+                                  "archiveFormat": archive.suffix.removeprefix("."),
                                   "length": archive.stat().st_size, "sha256": archive_hash(archive),
                                   "minimumSystemVersion": args.minimum_system_version,
                                   "publicKey": args.public_key, "signature": args.signature})

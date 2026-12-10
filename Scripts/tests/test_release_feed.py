@@ -22,10 +22,11 @@ class ReleaseFeedTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.feed = self.root / "appcast.xml"
-        self.archive = self.root / "Taskbar.zip"
+        self.archive = self.root / "Taskbar.dmg"
         self.archive.write_bytes(b"verified package")
         self.metadata = {
             "version": "1.0.0", "build": 61, "minimumSystemVersion": "12.0",
+            "archiveFormat": "dmg",
             "publicKey": KEY, "signature": base64.b64encode(bytes(range(64))).decode(),
             "length": self.archive.stat().st_size,
             "sha256": hashlib.sha256(self.archive.read_bytes()).hexdigest(),
@@ -42,7 +43,8 @@ class ReleaseFeedTests(unittest.TestCase):
         return {"tag_name": f"v{version}", "draft": draft, "prerelease": prerelease}
 
     def test_first_release_advances_project_build(self):
-        self.assertEqual(self.plan(), {"version": "1.0.0", "build": 61, "reuse": False, "prerelease": False})
+        self.assertEqual(self.plan(), {"version": "1.0.0", "build": 61, "reuse": False,
+                                      "prerelease": False, "archiveFormat": "dmg"})
 
     def test_round_trip_and_retry_preserve_existing_entry(self):
         self.publish()
@@ -98,7 +100,7 @@ class ReleaseFeedTests(unittest.TestCase):
         self.publish()
         before = self.feed.read_bytes()
         self.archive.write_bytes(b"different bytes!")
-        with self.assertRaisesRegex(ValueError, "ZIP"):
+        with self.assertRaisesRegex(ValueError, "업데이트 파일"):
             self.publish()
         self.assertEqual(self.feed.read_bytes(), before)
 
@@ -143,7 +145,8 @@ class ReleaseFeedTests(unittest.TestCase):
 
     def test_metadata_validation_rejects_invalid_numbers_and_keys(self):
         for field, value in (("build", True), ("build", 0), ("length", -1), ("publicKey", "bad"),
-                             ("signature", KEY), ("sha256", "bad"), ("minimumSystemVersion", "unknown")):
+                             ("signature", KEY), ("sha256", "bad"), ("minimumSystemVersion", "unknown"),
+                             ("archiveFormat", "pkg")):
             data = copy.deepcopy(self.metadata)
             data[field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -152,7 +155,41 @@ class ReleaseFeedTests(unittest.TestCase):
     def test_first_beta_exceeds_local_preparation_build(self):
         result = release.plan([], [], "v1.0.0-beta.1", 62, KEY)
         self.assertEqual(result, {"version": "1.0.0-beta.1", "build": 63,
-                                  "reuse": False, "prerelease": True})
+                                  "reuse": False, "prerelease": True, "archiveFormat": "dmg"})
+
+    def test_dmg_release_preserves_legacy_zip_and_retry_uses_original_format(self):
+        legacy = {**self.metadata, "version": "1.0.0-beta.1", "build": 63, "archiveFormat": "zip"}
+        self.archive = self.archive.with_suffix(".zip")
+        self.archive.write_bytes(b"verified package")
+        self.publish(legacy)
+        original = ET.parse(self.feed).find("channel/item")
+        original.tail = None
+        before = ET.tostring(original)
+        planned = self.plan("1.0.0-beta.1", [self.record("1.0.0-beta.1", prerelease=True)])
+        self.assertEqual((planned["build"], planned["archiveFormat"], planned["reuse"]), (63, "zip", True))
+        self.archive = self.archive.with_suffix(".dmg")
+        self.publish({**self.metadata, "version": "1.0.0-beta.2", "build": 64})
+        root, items = release.read_feed(self.feed)
+        preserved = root.find("channel/item")
+        preserved.tail = None
+        self.assertEqual(ET.tostring(preserved), before)
+        self.assertEqual([item["archiveFormat"] for item in items], ["zip", "dmg"])
+        self.assertTrue(root.findall("channel/item/enclosure")[1].get("url").endswith(".dmg"))
+        self.archive = self.archive.with_suffix(".zip")
+        before_retry = self.feed.read_bytes()
+        self.publish(legacy)
+        self.assertEqual(self.feed.read_bytes(), before_retry)
+
+    def test_archive_format_cannot_change_for_a_published_version(self):
+        self.publish()
+        self.archive = self.archive.with_suffix(".zip")
+        self.archive.write_bytes(b"verified package")
+        with self.assertRaisesRegex(ValueError, "이미 공개"):
+            self.publish({**self.metadata, "archiveFormat": "zip"})
+
+    def test_legacy_manifest_without_format_still_means_zip(self):
+        legacy = {key: value for key, value in self.metadata.items() if key != "archiveFormat"}
+        self.assertEqual(release.validate_metadata(legacy)["archiveFormat"], "zip")
 
     def test_beta_sequence_then_stable_preserves_channels_and_history(self):
         versions = ["1.0.0-beta.1", "1.0.0-beta.2", "1.0.0-beta.10", "1.0.0", "1.0.1-beta.1"]
