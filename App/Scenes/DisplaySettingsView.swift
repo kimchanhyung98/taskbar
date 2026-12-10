@@ -9,7 +9,10 @@ struct DisplaySettingsPane: View {
             SettingsSection(title: String(localized: "Displays")) {
                 displayPicker
                 SettingsDivider()
-                SettingsRow(title: String(localized: "Windows to show")) {
+                SettingsRow(
+                    title: String(localized: "Windows to show"),
+                    detail: String(localized: "Choose whether to include windows from other virtual desktops.")
+                ) {
                     Picker(
                         String(localized: "Windows to show"),
                         selection: Binding(get: { store.taskbarDesktopScope }, set: store.setTaskbarDesktopScope)
@@ -78,7 +81,10 @@ struct DisplaySettingsPane: View {
         }
         if store.taskbarScreenPlacement.showsOnEveryDisplay {
             SettingsDivider()
-            SettingsRow(title: String(localized: "Show taskbar buttons on")) {
+            SettingsRow(
+                title: String(localized: "Show taskbar buttons on"),
+                detail: String(localized: "Choose which displays’ taskbars show each window’s button.")
+            ) {
                 Picker(
                     String(localized: "Show taskbar buttons on"),
                     selection: Binding(get: { store.displayButtonScope }, set: store.setDisplayButtonScope)

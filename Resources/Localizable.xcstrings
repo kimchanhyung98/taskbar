@@ -4722,6 +4722,29 @@
         }
       }
     },
+    "Choose whether to include windows from other virtual desktops.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose whether to include windows from other virtual desktops."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の仮想デスクトップにあるウインドウも表示するか選びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 가상 데스크톱에 있는 창도 표시할지 정합니다."
+          }
+        }
+      }
+    },
     "Windows to show": {
       "extractionState": "manual",
       "localizations": {
@@ -7412,6 +7435,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "설정"
+          }
+        }
+      }
+    },
+    "Choose which displays’ taskbars show each window’s button.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which displays’ taskbars show each window’s button."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モニターごとに、ウインドウのボタンの表示先を選びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "각 창의 버튼을 어느 모니터의 작업표시줄에 표시할지 정합니다."
           }
         }
       }
