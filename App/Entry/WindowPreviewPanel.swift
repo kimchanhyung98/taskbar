@@ -293,7 +293,7 @@ final class WindowPreviewContent: NSVisualEffectView {
             if (artwork.image == nil) != (image == nil) { needsLayout = true }
             artwork.image = image
         }
-        artwork.icon = icon
+        if artwork.icon !== icon { artwork.icon = icon }
         if artwork.title != title {
             artwork.title = title
             openButton.setAccessibilityLabel(String(localized: "Open") + " · " + title)
@@ -388,9 +388,12 @@ final class WindowPreviewGroupContent: NSView {
         onClose: @escaping (WindowPreviewTarget) -> Void,
         onHover: @escaping (Bool) -> Void
     ) {
+        let targets = visible.map(\.target)
+        let layoutChanged = self.targets != targets || self.pageSize != pageSize
+        let hadPager = pager != nil
         self.onHover = onHover
         self.pageSize = pageSize
-        targets = visible.map(\.target)
+        self.targets = targets
         for target in Array(cards.keys) where !targets.contains(target) {
             cards.removeValue(forKey: target)?.removeFromSuperview()
         }
@@ -439,7 +442,7 @@ final class WindowPreviewGroupContent: NSView {
             pager = nil
         }
         setSurface(theme: theme, glass: glass)
-        needsLayout = true
+        if layoutChanged || hadPager != (pager != nil) { needsLayout = true }
     }
 
     override func updateTrackingAreas() {
@@ -554,7 +557,9 @@ private final class WindowPreviewArtwork: NSView {
         didSet { if oldValue != footerHeight { needsDisplay = true } }
     }
     var image: NSImage? { didSet { needsDisplay = true } }
-    var icon: NSImage? { didSet { needsDisplay = true } }
+    var icon: NSImage? {
+        didSet { if image == nil || bounds.height - footerHeight <= 36 { needsDisplay = true } }
+    }
     var title: String { didSet { needsDisplay = true } }
     let canClose: Bool
     override var isFlipped: Bool { true }
