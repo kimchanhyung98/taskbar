@@ -2,8 +2,9 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// 클릭으로 녹음을 시작하고 입력한 단축키를 즉시 전달하는 고정 크기 컨트롤.
-/// Esc·재클릭·포커스 상실·설정 창 비활성화 시 취소. 녹음 중에도 높이 유지.
+/// 클릭·키보드·접근성 실행으로 입력을 시작하고 단축키를 즉시 전달하는 고정 크기 컨트롤.
+/// Esc·재클릭·포커스 상실·설정 창 비활성화 시 취소.
+/// 입력 대기 중에도 높이 유지.
 /// 첫 응답자로 자신의 입력만 수신하며 performKeyEquivalent에서 ⌘Q·⌘W의 창 명령 실행 차단.
 struct HotKeyRecorder: NSViewRepresentable {
     let currentGlyphs: String
@@ -39,6 +40,7 @@ final class HotKeyRecorderNSView: NSView {
 
     private let label = NSTextField(labelWithString: "")
     private var isRecording = false
+    private var hasKeyboardFocus = false
     private var windowObserver: NSObjectProtocol?
 
     override init(frame frameRect: NSRect) {
@@ -50,12 +52,16 @@ final class HotKeyRecorderNSView: NSView {
         label.font = .systemFont(ofSize: 11.5, weight: .semibold)
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
+        label.setAccessibilityElement(false)
         addSubview(label)
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: centerXAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 6),
         ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(String(localized: "Press new shortcut…"))
         refreshChrome()
     }
 
@@ -64,18 +70,38 @@ final class HotKeyRecorderNSView: NSView {
 
     override var intrinsicContentSize: NSSize { NSSize(width: 132, height: 28) }
     override var acceptsFirstResponder: Bool { true }
-    /// 창을 열자마자 녹음되는 상황을 막도록 키 뷰 순회에서 제외. 클릭으로만 시작.
-    override var canBecomeKeyView: Bool { false }
+    override var canBecomeKeyView: Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        if isRecording {
-            window?.makeFirstResponder(nil)
-        } else {
-            window?.makeFirstResponder(self)
-        }
+        _ = toggleRecording()
     }
 
+    /// Tab으로 포커스만 이동했을 때는 전역 단축키를 해제하거나 입력을 시작하지 않음.
     override func becomeFirstResponder() -> Bool {
+        hasKeyboardFocus = true
+        refreshChrome()
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        hasKeyboardFocus = false
+        endRecording()
+        refreshChrome()
+        return true
+    }
+
+    override func accessibilityValue() -> Any? { label.stringValue }
+
+    override func accessibilityPerformPress() -> Bool { toggleRecording() }
+
+    private func toggleRecording() -> Bool {
+        if isRecording { return window?.makeFirstResponder(nil) ?? false }
+        return beginRecording()
+    }
+
+    /// 실제로 포커스를 확보한 뒤에만 입력 대기를 시작.
+    private func beginRecording() -> Bool {
+        guard let window, window.makeFirstResponder(self) else { return false }
         guard !isRecording else { return true }
         isRecording = true
         onRecordingChange?(true)
@@ -84,14 +110,12 @@ final class HotKeyRecorderNSView: NSView {
         return true
     }
 
-    override func resignFirstResponder() -> Bool {
-        endRecording()
-        return true
-    }
-
     /// 설정 탭 전환·창 닫기 때도 임시 해제한 전역 단축키 복원.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow !== window { endRecording() }
+        if newWindow !== window {
+            hasKeyboardFocus = false
+            endRecording()
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -126,23 +150,29 @@ final class HotKeyRecorderNSView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        guard isRecording else {
-            super.keyDown(with: event)
-            return
-        }
-        handleRecordingKey(event)
+        if !handleKeyEvent(event) { super.keyDown(with: event) }
     }
 
-    /// 녹음 중에는 메뉴 단축키로 전달되기 전에 입력 소비.
+    /// 입력 대기 중에는 메뉴 단축키보다 먼저 소비하고, 포커스가 있으면 Enter의 기본 버튼 실행도 차단.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard isRecording, event.type == .keyDown else {
-            return super.performKeyEquivalent(with: event)
-        }
-        handleRecordingKey(event)
-        return true
+        handleKeyEvent(event) || super.performKeyEquivalent(with: event)
     }
 
-    /// 취소·표시 불가 키·유효한 조합을 구분하고 녹음 종료 후 결과 전달.
+    private func handleKeyEvent(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown else { return false }
+        if isRecording {
+            // 입력 시작 키를 길게 눌러도 반복 이벤트를 새 단축키로 저장하지 않음.
+            if !event.isARepeat { handleRecordingKey(event) }
+            return true
+        }
+        guard window?.firstResponder === self,
+            Self.carbonModifiers(from: event.modifierFlags) == 0,
+            [kVK_Space, kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode))
+        else { return false }
+        return event.isARepeat || beginRecording()
+    }
+
+    /// 취소·표시 불가 키·유효한 조합을 구분하고 입력 대기를 끝낸 뒤 결과 전달.
     private func handleRecordingKey(_ event: NSEvent) {
         if Int(event.keyCode) == kVK_Escape {
             window?.makeFirstResponder(nil)
@@ -169,7 +199,7 @@ final class HotKeyRecorderNSView: NSView {
         onRecord?(stored)
     }
 
-    /// 저장된 단축키 표시로 복귀하고 녹음 강조 해제.
+    /// 저장된 단축키 표시로 복귀하고 입력 대기 강조 해제.
     private func endRecording() {
         guard isRecording else { return }
         isRecording = false
@@ -189,7 +219,7 @@ final class HotKeyRecorderNSView: NSView {
             let accent = NSColor(srgbRed: 59 / 255, green: 130 / 255, blue: 246 / 255, alpha: 1)
             let border = NSColor(white: dark ? 0.255 : 0.867, alpha: 1)
             let control = NSColor(white: dark ? 0.209 : 0.949, alpha: 1)
-            layer?.borderColor = (isRecording ? accent : border).cgColor
+            layer?.borderColor = (isRecording || hasKeyboardFocus ? accent : border).cgColor
             layer?.backgroundColor = (isRecording ? accent.withAlphaComponent(0.1) : control).cgColor
             label.textColor = isRecording ? accent : NSColor(white: dark ? 0.941 : 0.133, alpha: 1)
         }

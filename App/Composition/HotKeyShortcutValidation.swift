@@ -9,7 +9,7 @@ enum HotKeyShortcutRejection: Equatable {
     case unreliableModifiers
     /// Command 없는 Control+Option은 VoiceOver용, 정확히 Option+Command+D는 시스템 Dock용으로 예약.
     case reservedBySystem
-    /// 입력 취소에 사용하는 Escape·Delete·Forward Delete는 주 키로 사용 금지.
+    /// Escape·Delete·Forward Delete는 단축키의 주 키로 허용하지 않음.
     case forbiddenKey
 }
 
