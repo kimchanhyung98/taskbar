@@ -94,7 +94,7 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | `showMenuBarIcon` | Bool | `true` | 등록 기본값 |
 | `showsBadges` | Bool | `true` | 등록 기본값 |
 | `badgeAttentionEnabled` | Bool | `false` | 미저장 값을 새로 기록하지 않음, 배지 표시와 독립 |
-| `firstRunThemePending` | Bool | 없음=`false` | 초기화에서는 기록하지 않음, 새 설치의 테마 준비 시 `true`, 선택 완료 시 키 제거 |
+| `firstRunThemePending` | Bool | 없음=`false` | 초기화에서는 기록하지 않음, 새 설치의 테마 준비 시 `true`, 테마 선택 안내 종료·명시적 테마 적용·구성 가져오기 시 키 제거 |
 | `startMenuStyle` | String | `recommended`, `windows10`, `windows11` | 누락·알 수 없는 값은 `windows11`로 사용, 새 설치에서는 추천 테마 적용 |
 | `startMenuScale` | Int | 100%, 70–150% | 유한 숫자를 반올림해 범위 제한, 잘못된 타입은 100, 재저장 없음 |
 | `startMenuFontSize` | Int | 13pt, 10–18pt | 유한 숫자를 반올림해 범위 제한, 잘못된 타입은 13, 재저장 없음 |
