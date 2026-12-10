@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 기본 실행은 로컬 패키지 생성. --notarize는 앱과 DMG를 Apple에 제출해 공증.
 # TASKBAR_SPARKLE_ACCOUNT와 TASKBAR_SPARKLE_FEED_URL을 함께 지정하면
-# 공개 패키지에 해당 계정의 공개 키를 넣고 최종 ZIP의 업데이트 서명을 출력.
+# 공개 패키지에 해당 계정의 공개 키를 넣고 최종 DMG의 업데이트 서명을 출력.
 set -euo pipefail
 # 호출 환경의 umask와 무관하게 다른 계정에서도 앱·설치 파일을 읽고 실행하도록 생성.
 umask 022
@@ -142,7 +142,7 @@ if [[ "$VERSION" == *-beta.* ]]; then release_channel=beta; fi
 [[ -d "$DSYM" ]] || die "missing debug symbols: $DSYM"
 
 stem="Taskbar-$VERSION"
-files=("$stem.zip" "$stem.dmg" "$stem.app.dSYM.zip" "$stem.sha256")
+files=("$stem.dmg" "$stem.app.dSYM.zip" "$stem.sha256")
 if [[ -n "$sparkle_account" ]]; then files+=("$stem.release.json"); fi
 for name in "${files[@]}"; do
   if [[ -e "$DIST/$name" || -L "$DIST/$name" ]]; then
@@ -170,7 +170,7 @@ trap 'exit 1' HUP INT TERM
 
 app="$work/stage/Taskbar.app"
 sparkle_artifact="$ROOT/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle"
-mkdir -p "$work/stage" "$work/dmg-stage" "$work/check-zip" "$work/check-dmg"
+mkdir -p "$work/stage" "$work/dmg-stage" "$work/check-dmg"
 ditto "$BUILT_APP" "$app"
 plutil -replace TaskbarReleaseChannel -string "$release_channel" "$app/Contents/Info.plist"
 install -m 644 "$sparkle_artifact/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
@@ -238,16 +238,7 @@ if [[ "$notarize" == true ]]; then
   xcrun stapler staple "$app"
 fi
 
-ditto -c -k --keepParent "$app" "$work/$stem.zip"
-ditto -x -k "$work/$stem.zip" "$work/check-zip"
-verify_app "$work/check-zip/Taskbar.app"
-if [[ "$notarize" == true ]]; then
-  xcrun stapler validate "$work/check-zip/Taskbar.app"
-  spctl --assess --type execute --verbose=4 "$work/check-zip/Taskbar.app"
-fi
-
 ditto "$app" "$work/dmg-stage/Taskbar.app"
-cp "$ROOT/LICENSE" "$ROOT/TRADEMARK.md" "$work/dmg-stage/"
 ln -s /Applications "$work/dmg-stage/Applications"
 hdiutil create -volname Taskbar -srcfolder "$work/dmg-stage" -format UDZO "$work/$stem.dmg" >/dev/null
 codesign --force --sign "$IDENTITY" "$timestamp" "$work/$stem.dmg"
@@ -263,19 +254,23 @@ hdiutil verify "$work/$stem.dmg"
 hdiutil attach -readonly -nobrowse -mountpoint "$work/check-dmg" "$work/$stem.dmg" >/dev/null
 dmg_mounted=true
 verify_app "$work/check-dmg/Taskbar.app"
+if [[ "$notarize" == true ]]; then
+  xcrun stapler validate "$work/check-dmg/Taskbar.app"
+  spctl --assess --type execute --verbose=4 "$work/check-dmg/Taskbar.app"
+fi
 hdiutil detach "$work/check-dmg" >/dev/null
 dmg_mounted=false
 
 ditto -c -k --sequesterRsrc --keepParent "$DSYM" "$work/$stem.app.dSYM.zip"
-(cd "$work" && shasum -a 256 "$stem.zip" "$stem.dmg" "$stem.app.dSYM.zip" >"$stem.sha256")
+(cd "$work" && shasum -a 256 "$stem.dmg" "$stem.app.dSYM.zip" >"$stem.sha256")
 "$ROOT/Scripts/verify_release_hashes.sh" "$VERSION" "$work"
 
 if [[ -n "$sparkle_account" ]]; then
-  signature="$("$sparkle_bin/sign_update" "${sparkle_sign_args[@]}" -p "$work/$stem.zip")"
-  "$sparkle_bin/sign_update" "${sparkle_sign_args[@]}" --verify "$work/$stem.zip" "$signature"
-  printf 'sparkle:edSignature="%s" length="%s"\n' "$signature" "$(stat -f %z "$work/$stem.zip")"
+  signature="$("$sparkle_bin/sign_update" "${sparkle_sign_args[@]}" -p "$work/$stem.dmg")"
+  "$sparkle_bin/sign_update" "${sparkle_sign_args[@]}" --verify "$work/$stem.dmg" "$signature"
+  printf 'sparkle:edSignature="%s" length="%s"\n' "$signature" "$(stat -f %z "$work/$stem.dmg")"
   python3 "$ROOT/Scripts/release_feed.py" manifest --version "$VERSION" --build "$BUILD" \
-    --archive "$work/$stem.zip" --minimum-system-version "$(plist_value "$app/Contents/Info.plist" LSMinimumSystemVersion)" \
+    --archive "$work/$stem.dmg" --minimum-system-version "$(plist_value "$app/Contents/Info.plist" LSMinimumSystemVersion)" \
     --public-key "$public_key" --signature "$signature" --output "$work/$stem.release.json"
 fi
 

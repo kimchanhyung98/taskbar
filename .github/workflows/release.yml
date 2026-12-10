@@ -51,6 +51,8 @@ jobs:
           git fetch --no-tags origin main
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
           git merge-base --is-ancestor HEAD origin/main
+          # 과거 태그 재배포에도 현재 워크플로의 피드 형식과 검증 규칙 적용.
+          git show "$GITHUB_SHA:Scripts/release_feed.py" > "$RUNNER_TEMP/release_feed.py"
           mkdir -p build/release-site
           # 서버 조회 실패는 최초 배포로 처리하지 않음.
           if git ls-remote --exit-code origin refs/heads/gh-pages > build/pages-ref; then
@@ -61,7 +63,7 @@ jobs:
             test "$status" = 2
           fi
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq 'add' > build/releases.json
-          python3 Scripts/release_feed.py plan --feed build/previous-appcast.xml \
+          python3 "$RUNNER_TEMP/release_feed.py" plan --feed build/previous-appcast.xml \
             --releases build/releases.json --tag "$RELEASE_TAG" --floor 62 \
             --public-key "$TASKBAR_SPARKLE_PUBLIC_KEY" > build/release-plan.json
           {
@@ -69,6 +71,7 @@ jobs:
             echo "TASKBAR_RELEASE_BUILD=$(jq -r .build build/release-plan.json)"
             echo "TASKBAR_RELEASE_PRERELEASE=$(jq -r .prerelease build/release-plan.json)"
             echo "TASKBAR_RELEASE_LATEST=$(jq -r '.prerelease | not' build/release-plan.json)"
+            echo "TASKBAR_RELEASE_ARCHIVE_FORMAT=$(jq -r .archiveFormat build/release-plan.json)"
           } >> "$GITHUB_ENV"
           echo "reuse=$(jq -r .reuse build/release-plan.json)" >> "$GITHUB_OUTPUT"
         id: plan
@@ -140,8 +143,10 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
-          gh release download "$RELEASE_TAG" --dir dist --pattern "Taskbar-$TASKBAR_RELEASE_VERSION.*"
-          Scripts/verify_release_hashes.sh "$TASKBAR_RELEASE_VERSION" dist
+          gh release download "$RELEASE_TAG" --dir dist --pattern "Taskbar-$TASKBAR_RELEASE_VERSION.dmg"
+          if [[ "$TASKBAR_RELEASE_ARCHIVE_FORMAT" == zip ]]; then
+            gh release download "$RELEASE_TAG" --dir dist --pattern "Taskbar-$TASKBAR_RELEASE_VERSION.zip"
+          fi
           dmg="dist/Taskbar-$TASKBAR_RELEASE_VERSION.dmg"
           codesign --verify --strict "$dmg"
           details="$(codesign -dvvv "$dmg" 2>&1)"
@@ -152,21 +157,46 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
 
       - name: Verify update signature and prepare feed
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           stem="dist/Taskbar-$TASKBAR_RELEASE_VERSION"
-          signature="$(jq -r .signature "$stem.release.json")"
-          test "$(jq -r .version "$stem.release.json")" = "$TASKBAR_RELEASE_VERSION"
-          test "$(jq -r .build "$stem.release.json")" = "$TASKBAR_RELEASE_BUILD"
+          archive="$stem.$TASKBAR_RELEASE_ARCHIVE_FORMAT"
+          mount="$RUNNER_TEMP/taskbar-release-app"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$stem.dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Taskbar.app"
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          requirement="anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\" and identifier \"io.github.kimchanhyung98.taskbar\""
+          codesign --verify --deep --strict -R="$requirement" "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          plist="$app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "${TASKBAR_RELEASE_VERSION%%-*}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = "$TASKBAR_RELEASE_BUILD"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$plist")" = "$TASKBAR_SPARKLE_PUBLIC_KEY"
+          channel=stable
+          if [[ "$TASKBAR_RELEASE_PRERELEASE" == true ]]; then channel=beta; fi
+          test "$(/usr/libexec/PlistBuddy -c 'Print :TaskbarReleaseChannel' "$plist")" = "$channel"
+          minimum_system_version="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")"
+          signature="$(build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update \
+            --ed-key-file "$TASKBAR_SPARKLE_PRIVATE_KEY_FILE" -p "$archive")"
           build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update \
-            --ed-key-file "$TASKBAR_SPARKLE_PRIVATE_KEY_FILE" --verify "$stem.zip" "$signature"
-          python3 Scripts/release_feed.py publish --feed build/previous-appcast.xml \
-            --manifest "$stem.release.json" --archive "$stem.zip" \
+            --ed-key-file "$TASKBAR_SPARKLE_PRIVATE_KEY_FILE" --verify "$archive" "$signature"
+          python3 "$RUNNER_TEMP/release_feed.py" manifest --version "$TASKBAR_RELEASE_VERSION" \
+            --build "$TASKBAR_RELEASE_BUILD" --archive "$archive" --minimum-system-version "$minimum_system_version" \
+            --public-key "$TASKBAR_SPARKLE_PUBLIC_KEY" --signature "$signature" --output "$stem.release.json"
+          python3 "$RUNNER_TEMP/release_feed.py" publish --feed build/previous-appcast.xml \
+            --manifest "$stem.release.json" --archive "$archive" \
             --public-key "$TASKBAR_SPARKLE_PUBLIC_KEY" --output build/release-site/appcast.xml
+          hdiutil detach "$mount"
+          trap - EXIT
           touch build/release-site/.nojekyll
           python3 - <<'PY'
-          import sys
+          import os, sys
           from pathlib import Path
-          sys.path.insert(0, 'Scripts')
+          sys.path.insert(0, os.environ['RUNNER_TEMP'])
           from release_feed import RELEASES, read_feed
           _, items = read_feed(Path('build/release-site/appcast.xml'))
           latest = max(items, key=lambda item: item['build'])['version']
@@ -179,7 +209,7 @@ jobs:
         if: steps.plan.outputs.reuse != 'true'
         run: |
           # 업로드 중단 시 미완성 공개 릴리스를 만들지 않도록 초안으로 생성.
-          gh release create "$RELEASE_TAG" dist/Taskbar-* --verify-tag --draft \
+          gh release create "$RELEASE_TAG" "dist/Taskbar-$TASKBAR_RELEASE_VERSION.dmg" --verify-tag --draft \
             --title "Taskbar $TASKBAR_RELEASE_VERSION" --generate-notes \
             --prerelease="$TASKBAR_RELEASE_PRERELEASE"
 
@@ -241,8 +271,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-validation-${{ github.run_id }}
+          retention-days: 90
           path: |
             build/ReleaseDD/taskbar-package-*.log
             build/ReleaseDD/taskbar-notary-*.json
             build/release-plan.json
+            dist/Taskbar-*.app.dSYM.zip
+            dist/Taskbar-*.sha256
+            dist/Taskbar-*.release.json
           if-no-files-found: ignore

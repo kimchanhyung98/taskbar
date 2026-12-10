@@ -14,7 +14,8 @@ sources:
 
 # 배포
 
-Taskbar의 공개 배포는 GitHub Releases의 DMG·ZIP과 Sparkle 업데이트 피드를 사용하도록 구성한다.
+Taskbar의 공개 배포는 GitHub Releases의 DMG 하나와 Sparkle 업데이트 피드를 사용한다.
+같은 DMG를 수동 설치와 자동 업데이트에 사용한다.
 앱과 DMG에 Developer ID 서명과 Apple 공증을 적용한다.
 자동화는 정식 태그 `vX.Y.Z`와 베타 태그 `vX.Y.Z-beta.N`을 지원하며, `N`은 1 이상의 정수다.
 소스에 배포 도구가 있다는 사실은 공개 배포·다운로드·업데이트 설치의 성공을 의미하지 않는다.[^workflow][^packaging]
@@ -28,8 +29,8 @@ Taskbar의 공개 배포는 GitHub Releases의 DMG·ZIP과 Sparkle 업데이트 
 4. Intel·Apple Silicon 통합 Release 앱을 빌드한다.
    태그·파일명·업데이트 표시 버전은 태그에서, 빌드 번호는 기존 업데이트 피드의 최댓값보다 큰 값에서 정한다.
    초기 기준은 준비 빌드 62이며 첫 공개 빌드는 63이다.
-5. Developer ID 서명 → 앱 공증·티켓 첨부 → ZIP 검증 → DMG 공증·티켓 첨부 → Gatekeeper 검사를 진행한다.
-6. ZIP의 Sparkle 서명을 생성하고 파일 해시·dSYM UUID를 확인한다.
+5. Developer ID 서명 → 앱 공증·티켓 첨부 → DMG 공증·티켓 첨부 → Gatekeeper 검사를 진행한다.
+6. DMG의 Sparkle 서명을 생성하고 파일 해시·dSYM UUID를 확인한다.
 7. 파일 업로드가 완료된 초안을 GitHub 릴리스로 공개한다.
    베타는 Pre-release로 표시하고 Latest로 지정하지 않는다.
    이후 `gh-pages`에 피드 이력을 저장하고 GitHub Pages에 게시한다.
@@ -85,7 +86,7 @@ Mac의 키체인 접근에서 인증서와 개인 키를 함께 내보내기.
 4. CSR을 만든 Mac에서 `.cer`를 열어 키체인에 추가한 뒤 위 절차로 `.p12`를 내보낸다.
 
 인증서 발급 권한은 Apple 계정의 역할에 따라 다르다.
-현재 DMG·ZIP 배포에는 Developer ID Installer 인증서가 필요하지 않다.
+현재 DMG 배포에는 Developer ID Installer 인증서가 필요하지 않다.
 [Apple 인증서 안내](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
 
 ### 3. 공증용 앱 암호 만들기
@@ -177,7 +178,8 @@ Actions → Release → Run workflow에서 같은 기존 태그를 선택한다.
   기존 파일을 덮어쓰지 않는다.
   파일 재사용 시 소스 검사·빌드를 반복하지 않으며, 아래 산출물 검증은 다시 수행한다.
 - 파일이 모두 올라간 초안도 재사용한다.
-  ZIP의 업데이트 서명을 검증하고, DMG의 Developer ID·Team ID·타임스탬프·공증 티켓·Gatekeeper 검사를 다시 통과해야 공개한다.
+  DMG와 내부 앱의 서명·공증·버전·빌드 번호·공개 키를 검사하고 Sparkle 서명을 검증한다.
+  재배포 정보는 DMG 안의 앱과 기존 피드에서 복원하므로 별도의 공개 JSON·해시 목록·dSYM은 필요하지 않다.
   업로드가 중단되어 파일이 빠진 초안은 공개하지 않는다.
   해당 미공개 초안을 제거한 뒤 같은 태그를 재실행한다.
 - 피드 게시가 끝나지 않은 릴리스가 있으면 다음 버전의 배포를 막는다.
@@ -193,9 +195,13 @@ Actions → Release → Run workflow에서 같은 기존 태그를 선택한다.
 - Pages 게시 뒤 외부 HTTPS 피드가 다르면 워크플로가 실패한다.
   GitHub Actions 성공 여부와 다운로드·업데이트 실제 동작을 함께 확인한다.
 
-검증 로그는 워크플로의 `release-validation-<실행 ID>` artifact에서 확인한다.
-GitHub 릴리스에는 ZIP, DMG, dSYM ZIP, SHA-256 목록과 `.release.json`을 첨부한다.
-`.release.json`은 재시도할 때 원래 버전·빌드·서명을 복원하는 자료이며 개인 키를 포함하지 않는다.
+GitHub 릴리스에는 DMG만 첨부한다.
+GitHub가 자동으로 제공하는 소스 ZIP·tar.gz는 별도로 표시된다.
+검증 로그, dSYM ZIP, 로컬 해시 목록과 `.release.json`은 `release-validation-<실행 ID>` Actions artifact에 90일간 보관한다.
+크래시 분석에 더 오래 필요한 dSYM은 만료 전에 내려받아 보관한다.
+`.release.json`에는 해당 실행에서 검증한 버전·빌드·업데이트 파일 정보와 서명이 있으며 개인 키는 포함하지 않는다.
+기존 ZIP 기반 피드 항목과 다운로드 파일은 유지한다.
+해당 버전을 재배포할 때만 기존 ZIP도 내려받아 원래 서명·해시·URL이 바뀌지 않았는지 검증한다.
 
 ## 첫 배포 확인
 
