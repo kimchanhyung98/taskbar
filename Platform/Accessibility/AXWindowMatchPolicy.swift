@@ -5,6 +5,13 @@ struct AXWindowMatchPolicy {
     struct Candidate: Equatable {
         let title: String?
         let bounds: CGRect?
+        let cgWindowID: CGWindowID?
+
+        init(title: String?, bounds: CGRect?, cgWindowID: CGWindowID? = nil) {
+            self.title = title
+            self.bounds = bounds
+            self.cgWindowID = cgWindowID
+        }
     }
 
     /// 알려진 제목·프레임을 모두 만족하는 후보에 점수 부여. 부분 제목 일치는 정확한 일치보다 후순위.
@@ -48,10 +55,12 @@ struct AXWindowMatchPolicy {
     static func uniqueBestMatchIndex(
         targetTitle: String?,
         targetBounds: CGRect?,
+        requiredCGWindowID: CGWindowID? = nil,
         candidates: [Candidate]
     ) -> Int? {
         let scored = candidates.enumerated().compactMap { index, candidate -> (Int, Int)? in
-            matchScore(
+            if let requiredCGWindowID, candidate.cgWindowID != requiredCGWindowID { return nil }
+            return matchScore(
                 targetTitle: targetTitle,
                 targetBounds: targetBounds,
                 candidateTitle: candidate.title,

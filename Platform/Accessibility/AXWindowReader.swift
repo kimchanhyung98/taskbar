@@ -82,6 +82,14 @@ struct AXWindowTarget {
     let pid: Int32
     let title: String?
     let bounds: CGRect?
+    let requiredCGWindowID: CGWindowID?
+
+    init(pid: Int32, title: String?, bounds: CGRect?, requiredCGWindowID: CGWindowID? = nil) {
+        self.pid = pid
+        self.title = title
+        self.bounds = bounds
+        self.requiredCGWindowID = requiredCGWindowID
+    }
 }
 
 struct AXWindowHandle {
@@ -866,12 +874,13 @@ struct AXWindowReader: AppTrackerWindowReading, Sendable {
         from snapshots: [AXWindowSnapshot]
     ) -> AXWindowSnapshot? {
         let candidates = snapshots.map {
-            AXWindowMatchPolicy.Candidate(title: $0.title, bounds: $0.bounds)
+            AXWindowMatchPolicy.Candidate(title: $0.title, bounds: $0.bounds, cgWindowID: $0.cgWindowID)
         }
         guard
             let index = AXWindowMatchPolicy.uniqueBestMatchIndex(
                 targetTitle: target.title,
                 targetBounds: target.bounds,
+                requiredCGWindowID: target.requiredCGWindowID,
                 candidates: candidates
             )
         else { return nil }

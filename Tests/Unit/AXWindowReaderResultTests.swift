@@ -106,6 +106,52 @@ final class ActionExecutionSwitchesTests: XCTestCase {
         )
     }
 
+    func testRequiredCGWindowIDRejectsMatchingMetadataFromAnotherOrUnreadWindow() {
+        let bounds = CGRect(x: 10, y: 20, width: 900, height: 700)
+        let candidateIDs: [CGWindowID?] = [8, nil]
+        for candidateID in candidateIDs {
+            let candidates = [
+                AXWindowMatchPolicy.Candidate(title: "Project Window", bounds: bounds, cgWindowID: candidateID)
+            ]
+
+            XCTAssertEqual(
+                AXWindowMatchPolicy.uniqueBestMatchIndex(
+                    targetTitle: "Project Window",
+                    targetBounds: bounds,
+                    candidates: candidates
+                ),
+                0
+            )
+            XCTAssertNil(
+                AXWindowMatchPolicy.uniqueBestMatchIndex(
+                    targetTitle: "Project Window",
+                    targetBounds: bounds,
+                    requiredCGWindowID: 7,
+                    candidates: candidates
+                )
+            )
+        }
+    }
+
+    func testRequiredCGWindowIDSelectsOnlyOriginalWindowAmongIdenticalMetadata() {
+        let bounds = CGRect(x: 10, y: 20, width: 900, height: 700)
+        let candidates = [
+            AXWindowMatchPolicy.Candidate(title: "Project Window", bounds: bounds, cgWindowID: 8),
+            AXWindowMatchPolicy.Candidate(title: "Project Window", bounds: bounds, cgWindowID: 7),
+            AXWindowMatchPolicy.Candidate(title: "Project Window", bounds: bounds, cgWindowID: nil),
+        ]
+
+        XCTAssertEqual(
+            AXWindowMatchPolicy.uniqueBestMatchIndex(
+                targetTitle: "Project Window",
+                targetBounds: bounds,
+                requiredCGWindowID: 7,
+                candidates: candidates
+            ),
+            1
+        )
+    }
+
     func testDefaultsUseFastHandleAndDisableDiagnosticsAndMinimizeFallback() {
         let switches = ActionExecutionSwitches(environment: [:])
 
