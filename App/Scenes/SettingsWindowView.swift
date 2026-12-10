@@ -430,6 +430,7 @@ struct SettingsValueText: View {
         guard commit, isEnabled else { return }
         let number = draft.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: Locale.current.decimalSeparator ?? ".", with: ".")
+            .map { $0.wholeNumberValue.map(String.init) ?? String($0) }.joined()
         guard let value = Double(number), value.isFinite else { return }
         let clamped = min(max(value, input.bounds.lowerBound), input.bounds.upperBound)
         let snapped =
