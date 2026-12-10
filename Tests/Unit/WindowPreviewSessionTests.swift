@@ -312,6 +312,30 @@ final class WindowPreviewSessionTests: XCTestCase {
         }
     }
 
+    func testRetainedImagesAreClearedWhileNewMemberRecaptureIsPending() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(0.4)
+        await fixture.complete(0, image: makeImage())
+        await fixture.complete(1, image: makeImage())
+        let updated = fixture.groupRequest(["a", "b", "c"])
+        fixture.session.refreshMetadata(updated, surfaceID: "left")
+        await fixture.settle()
+        XCTAssertEqual(fixture.session.groupImages.count, 2)
+        XCTAssertEqual(fixture.capturer.requests.count, 3)
+
+        fixture.permitted = false
+        await fixture.advance(1)
+
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        XCTAssertNil(fixture.presentations.last?.image)
+        await fixture.complete(2, image: makeImage())
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        XCTAssertEqual(fixture.capturer.requests.count, 3)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
     func testFailedSelectedSnapshotStillCapturesSiblingsAndClearsThemOnPermissionLoss() async {
         let fixture = fixture()
         let request = fixture.groupRequest(["a", "b"])

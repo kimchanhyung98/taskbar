@@ -291,6 +291,7 @@ final class WindowPreviewSession {
 
     /// 카드 진입 시각을 기준으로 권한 확인과 직전 캡처에 걸린 시간을 대기에서 제외.
     private func schedule(_ stage: Stage, version: UInt64) {
+        if stage == .first { watchGroupPermission(version: version) }
         let deadline = enteredAt + (stage == .first && warm ? 0 : stage.rawValue)
         let now = now
         let sleep = sleep
