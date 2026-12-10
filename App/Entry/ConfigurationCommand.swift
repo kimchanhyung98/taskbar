@@ -1,6 +1,7 @@
 import AppKit
 
-/// UI 초기화 전 처리하는 구성 명령. JSON만 stdout에 출력해 파이프·chezmoi에서 사용 가능.
+/// UI 초기화 전 처리하는 구성 명령.
+/// 구성을 표준 출력으로 내보낼 때 JSON만 출력해 파이프·chezmoi에서 사용 가능.
 @MainActor
 enum ConfigurationCommand {
     static let usage = """

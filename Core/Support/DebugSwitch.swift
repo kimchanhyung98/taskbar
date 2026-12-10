@@ -100,7 +100,8 @@ enum DebugSwitch: String, CaseIterable, Sendable {
 
     /// 주기적 AX 조회 제한 시간(ms). 0이면 기존 동기 조회.
     case reconcileAxTimeoutMs = "DOCK_RECONCILE_AX_TIMEOUT_MS"
-    /// 초기 AX 조회 제한 시간(ms). 0이면 시간 제한 없음.
+    /// 초기 AX 조회 제한 시간(ms).
+    /// 0이면 앱에서 제한 시간을 지정하지 않고 시스템 기본값 사용.
     case seedAxTimeoutMs = "DOCK_SEED_AX_TIMEOUT_MS"
     /// 1 또는 0으로 창 목록 진단 로그 설정 재정의.
     case inventoryLog = "DOCK_INVENTORY_LOG"

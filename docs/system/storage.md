@@ -5,7 +5,7 @@ description: 설정, 앱 소속과 표시 순서의 저장 범위 및 복원 조
 tags: [storage, settings, persistence]
 sources:
   - id: app-settings
-    resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift, PanelGeometry.swift 및 Core/Support/InstallLineage.swift, DefaultsValueParsing.swift
+    resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift, PanelGeometry.swift 및 Core/Support/InstallLineage.swift, DefaultsValueParsing.swift, StartMenuPreferences.swift
     title: 앱 설정과 새 설치 판정
   - id: language
     resource: taskbar 저장소의 Core/Support/AppLanguageOption.swift 및 App/Entry/TaskbarApp.swift
@@ -85,12 +85,24 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 아래 키는 모두 `io.github.kimchanhyung98.taskbar.` 접두사 사용.
 표의 키에 이 접두사를 붙인 문자열이 실제 `UserDefaults` 키.
 등록 기본값은 영구 도메인에 실제 값을 쓴 것과 구분.[^app-settings]
+표의 미저장 상태는 저장소 초기화 기준이며, 새 설치에는 이후 추천 테마 적용.
 
 | 키 접미사 | 저장 타입 | 미저장 상태·허용값 | 초기화 시 처리 |
 |---|---|---|---|
 | `launchAtLogin` | Bool | `false` | 등록 기본값, 시스템 상태의 최초 화면용 캐시 |
+| `isEnabled` | Bool | `true` | 등록 기본값, 저장한 일시 정지 선택 유지 |
+| `showMenuBarIcon` | Bool | `true` | 등록 기본값 |
 | `showsBadges` | Bool | `true` | 등록 기본값 |
 | `badgeAttentionEnabled` | Bool | `false` | 미저장 값을 새로 기록하지 않음, 배지 표시와 독립 |
+| `firstRunThemePending` | Bool | 없음=`false` | 초기화에서는 기록하지 않음, 새 설치의 테마 준비 시 `true`, 선택 완료 시 키 제거 |
+| `startMenuStyle` | String | `recommended`, `windows10`, `windows11` | 누락·알 수 없는 값은 `windows11`로 사용, 새 설치에서는 추천 테마 적용 |
+| `startMenuScale` | Int | 100%, 70–150% | 유한 숫자를 반올림해 범위 제한, 잘못된 타입은 100, 재저장 없음 |
+| `startMenuFontSize` | Int | 13pt, 10–18pt | 유한 숫자를 반올림해 범위 제한, 잘못된 타입은 13, 재저장 없음 |
+| `startMenuColumns` | Int | 5열, 3–6열 | 유한 숫자를 반올림해 범위 제한, 잘못된 타입은 5, 재저장 없음 |
+| `startMenuPreferences` | Data, JSON | `StartMenuPreferences`의 기본값 | 디코딩 실패 시 전체 기본값 사용, 읽은 비율은 보정하되 재저장 없음 |
+| `startIcon` | String | `default` | 문자열이 없으면 기본값 사용, 알 수 없는 문자열도 저장값은 유지 |
+| `startIconPNG` | Data, 선택 | 없음 | 저장된 데이터를 읽으며 PNG 검증·축소는 파일 선택·구성 가져오기 단계에서 수행 |
+| `showFrequentApps` | Bool | Windows 10에서는 기존 최근 앱 표시값, 그 밖에는 `false` | 저장값을 Bool로 읽지 못하면 초기값을 한 번 기록 |
 | `recentAppLimit` | Int | `5` | 유한 숫자를 반올림해 1–10으로 제한, 잘못된 타입은 기본값 |
 | `showRecentApps` | Bool | `true` | 최근 목록 표시만 제어, 기록 수집과 독립 |
 | `recordsAppUsage` | Bool | `true` | 끄면 새 기록 수집 중지, 기존 기록 유지 |
@@ -101,23 +113,27 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | `taskbarCombineMode` | String | `always`, `whenFull`, `never` | 미저장·알 수 없는 값은 `never` |
 | `taskbarAlignment` | String | `left`, `center` | 미저장·알 수 없는 값은 저장된 테마의 정렬. 테마도 없으면 Windows 11의 가운데 |
 | `taskbarOverflowMode` | String | `scroll`, `menu` | 미저장·알 수 없는 값은 `scroll` |
+| `taskbarDesktopScope` | String | `allDesktops`, `currentDesktop` | 미저장·알 수 없는 값은 `allDesktops`, 재저장 없음 |
 | `usesGlassBackground` | Bool | `true` | 등록 기본값 |
 | `groupTasksByApp` | Bool | `false` | 일반·묶음 순서는 별도 저장 |
 | `showsTaskTitles` | Bool | `true` | 결합한 버튼에는 제목을 표시하지 않음 |
 | `marksWindowState` | Bool | `true` | 최소화·숨김 상태의 제목 표시 |
 | `appearance` | String | `system`, `light`, `dark` | 누락·알 수 없는 값은 `system`으로 사용, 재저장 없음 |
-| `windowLiftEnabled` | Bool | 기존 사용자는 `false` | `pristine`이며 키가 없을 때만 `true` 기록 |
+| `windowLiftEnabled` | Bool | `false` | 초기화에서는 저장값 조회, 새 설치의 추천 테마 적용 시 켜기 |
 | `generalWindowLiftEnabled` | Bool | `false` | `bool(forKey:)` 조회, 최대화 옵션과 독립 |
+| `windowPreviewsEnabled` | Bool | `false` | `bool(forKey:)` 조회, 화면 기록 권한과 독립 |
 | `windowPreviewLayout` | String | `horizontal` | `horizontal`·`single`, 누락·알 수 없는 값은 `horizontal` |
 | `fullscreenIntentEnabled` | Bool | `true` | 등록 기본값 |
 | `hotKey.edgeAutoHideMode` | Dictionary | 없음=`⌥⇧⌘D` | `keyCode`, `modifiers`, `glyphs` 판독, 초기화에서 재저장 없음 |
+| `hotKey.startMenu` | Dictionary | 없음=미설정 | 같은 단축키 사전 형식으로 판독, 잘못된 형식은 미설정으로 사용하고 원래 값 유지 |
 | `taskbarScreen.mode` | String | `followMouse`, `mainDisplay`, `pinned`, `allScreens` | 누락은 `followMouse`, 이전 `allScreensPerDisplay`는 아래 규칙으로 이전 |
 | `taskbarScreen.buttonScope` | String | `allDisplays`, `mainAndOwningDisplay`, `owningDisplay` | 누락·알 수 없는 값은 `allDisplays`로 사용, 기존 문자열은 보존 |
 | `taskbarScreen.pinned` | Dictionary | 없음 | `uuid: String`, `name: String` |
-| `taskbarScreen.perDisplaySeedPending` | Bool | 없음=기존 사용자, `false`=소비 완료 | 새 설치에서만 키가 없을 때 `true` 기록 |
+| `taskbarScreen.perDisplaySeedPending` | Bool, 이전 예약 | 없음·`false`=예약 없음, `true`=대기 | 현재 새 설치에서는 생성하지 않음, 이전 예약 소비 시 `false` 기록 |
 | `hasSeenWelcome` | Bool | `false` | 초기 안내 확인 여부 |
 | `autoHide.nativeDock.delay` | Double | 1.0초 | 시스템 상태 표시용, 등록 기본값과 보정값 재저장 |
 | `autoHide.nativeDock.requestedDelay` | Double, 선택 | 없음=숨김 켜기 | `-1`은 끄기, 나머지 유효한 지연은 `999` 숨김으로 해석. 외부 변경 보존 시 `-1` 저장 |
+| `autoHide.nativeDock.firstRunHidePending` | 타입 미해석, 이전 키 | 현재 값 사용하지 않음 | 초기화에서는 읽거나 쓰지 않음, Dock 숨김 요청 저장·해제 시 키 제거 |
 | `autoHide.nativeDock.restoreJournal` | Data, plist | 없음 | 원래 값·적용값·진행 중 목표·복원 상태·재시작 필요 여부 |
 | `autoHide.nativeDock.lastEnabledDelay` | Double | 현재 값 또는 1.0초 | 현재 항상 표시 여부에 따라 복원, 보정값 재저장 |
 | `autoHide.edge.delay` | Double | `-1.0`=항상 표시 | 등록 기본값, 잘못된 저장 타입은 0.1초로 재저장 |
@@ -130,6 +146,18 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 일반 Bool 키는 `UserDefaults.bool(forKey:)` 사용이며 엄격한 Bool 전용 검증과 다름.
 숫자형 크기·지연은 `NSNumber` 중 `CFBoolean`·문자열·NaN·무한대를 제외.
 높이·제목 폭은 가장 가까운 정수 pt로 반올림한 뒤 범위 제한.[^app-settings]
+
+`startMenuPreferences`는 다음 필드를 가진 JSON 데이터를 저장.
+필수 필드 누락·알 수 없는 열거값 등으로 디코딩하지 못하면 아래 기본값 전체 사용.[^app-settings]
+
+| 필드 | 타입 | 기본값·보정 |
+|---|---|---|
+| `locked` | Bool | `false` |
+| `showsPins`, `showsAllApps` | Bool | 각각 `true` |
+| `listFraction` | Double | `0.4`, 0.25–0.7로 제한, 비유한 값은 0.4 |
+| `pinsFraction` | Double | `0.65`, 0.2–0.85로 제한, 비유한 값은 0.65 |
+| `recentSource` | String | `appsAndFiles`, 허용값은 `appsAndFiles`·`apps`·`files`·`downloads` |
+| `catalogView` | String | `categories`, 허용값은 `categories`·`grid`·`list` |
 
 | 세부 상태 | 저장·복원 규칙 |
 |---|---|
@@ -244,7 +272,8 @@ Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계�
 `stripLiveOrder`는 `[String]` 카드 ID 순서, `stripLiveOrderBootTime`은 부팅 시각의 Int 초.
 부팅 시각은 `kern.boottime` 조회이며 실패 시 0 사용.
 동일 여부 비교는 0을 별도로 배제하지 않으므로 0으로 저장된 기록도 현재 값이 0이면 일치 가능.
-실시간 저장 대상은 비어 있지 않은 `tabgrp-*`와 `app-*`. 창 없는 앱도 고정 여부와 무관하게 포함하고 임시 `cgw-*`는 제외.
+실시간 저장 대상은 비어 있지 않은 `tabgrp-*`와 `app-*`.
+Finder를 제외한 창 없는 앱도 고정 여부와 무관하게 포함하고 임시 `cgw-*`는 제외.
 부팅 시각이 일치하지 않으면 저장된 카드 ID 순서를 사용하지 않음.[^ordering]
 `stripKeptAppOrderV1`은 `[String]` 고정 앱 번들 ID 순위.
 실제 대상은 stableKeptOrderProvider가 제공하며 현재 화면에서 보이지 않는 고정 앱도 포함 가능.
@@ -311,7 +340,7 @@ JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동
 로컬 문제 파일은 이 도메인과 별도로 보관한다.
 저장 위치·보관 기간·원격 집계 상한은 [진단과 로그](/docs/system/diagnostics.md) 참조.[^diagnostic-storage]
 
-[^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift).
+[^app-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [PanelGeometry](/App/Composition/PanelGeometry.swift), [InstallLineage](/Core/Support/InstallLineage.swift), [DefaultsValueParsing](/Core/Support/DefaultsValueParsing.swift), [시작 메뉴 설정](/Core/Support/StartMenuPreferences.swift).
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).

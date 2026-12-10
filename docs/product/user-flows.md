@@ -263,7 +263,7 @@ Dock 설정 적용에는 Dock 재시작 포함.[^settings]
 창 겹침 방지 컨트롤러가 있고 비동기 재확인에서 손쉬운 사용 권한도 유효하면 창 복원 완료 뒤 종료.[^startup]
 권한이 없으면 AX 창 복원은 생략.
 정상 설치본은 진행 중인 Dock 쓰기 완료와 소유 중인 Dock 설정 복원 결과를 기다린 뒤 종료.[^startup]
-종료 단계에서 문제 로그 기록 마무리, 문서 기록 감시·창 추적 중단.[^startup]
+종료 단계에서 문제 로그 기록 마무리, 최근 앱 감시·설치 앱 카탈로그·창 추적 중단.[^startup]
 설정·앱 소속·파일 참조의 재실행 보존 범위는 [로컬 저장](/docs/system/storage.md) 참조.
 
 ## 테스트가 확인하는 흐름
@@ -274,7 +274,7 @@ Dock 설정 적용에는 Dock 재시작 포함.[^settings]
 | `LaunchGateDecisionTests` | 실행 대기 해제 우선순위, 중복 시작과 오래된 콜백 거부 |
 | `StartMenuInteractionTests` | 시작 메뉴 클릭·키보드·IME·배치 |
 | `StripDisplayFilterTests` | 화면 귀속, 연결 해제, 기본 화면 부재 |
-| `SettingsCoordinatorTests` | 로그인·단축키 실패 시 저장 방지, Dock 설정 결과 회독 |
+| `SettingsCoordinatorTests` | 로그인·단축키 실패 시 저장 방지, Dock 설정 결과 재조회 |
 
 테스트의 범위는 주입한 입력과 상태 전이 계약.[^tests]
 실제 OS 권한·앱별 창 생성·외부 서버 응답의 확인과 구분.

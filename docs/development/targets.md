@@ -23,7 +23,7 @@ sources:
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 앱 | 92 | 61 | 39 | 1 | 0 | 0 | 193 |
-| 검사 | 53 | 59 | 33 | 1 | 98 | 2 | 246 |
+| 검사 | 54 | 59 | 33 | 1 | 98 | 2 | 247 |
 | WindowLab | 0 | 20 | 11 | 0 | 0 | 4 | 35 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
@@ -84,7 +84,6 @@ App/Scenes/DockStripView+Projection.swift
 App/Scenes/DockStripView.swift
 App/Scenes/GeneralSettingsView.swift
 App/Scenes/InformationSettingsView.swift
-App/Scenes/LauncherChip.swift
 App/Scenes/PermissionOnboardingView.swift
 App/Scenes/SettingsWindowView.swift
 App/Scenes/StartButtonIcon.swift
