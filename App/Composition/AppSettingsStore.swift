@@ -109,6 +109,7 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var windowLiftEnabled: Bool
     @Published private(set) var generalWindowLiftEnabled: Bool
     @Published private(set) var windowPreviewsEnabled: Bool
+    @Published private(set) var windowPreviewLayout: WindowPreviewLayout
     @Published private(set) var fullscreenIntentEnabled: Bool
     @Published private(set) var edgeToggleShortcut: StoredHotKeyShortcut?
     @Published private(set) var startMenuShortcut: StoredHotKeyShortcut?
@@ -226,6 +227,8 @@ final class AppSettingsStore: ObservableObject {
         windowLiftEnabled = defaults.bool(forKey: Keys.windowLiftEnabled)
         generalWindowLiftEnabled = defaults.bool(forKey: Keys.generalWindowLiftEnabled)
         windowPreviewsEnabled = defaults.bool(forKey: Keys.windowPreviewsEnabled)
+        windowPreviewLayout =
+            WindowPreviewLayout(rawValue: defaults.string(forKey: Keys.windowPreviewLayout) ?? "") ?? .horizontal
         // 등록 기본값 없이, 키가 없으면 아직 안내를 보지 않은 상태.
         hasSeenWelcome = defaults.bool(forKey: Keys.hasSeenWelcome)
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
@@ -619,6 +622,12 @@ final class AppSettingsStore: ObservableObject {
         )
     }
 
+    func setWindowPreviewLayout(_ value: WindowPreviewLayout) {
+        guard windowPreviewLayout != value else { return }
+        windowPreviewLayout = value
+        defaults.set(value.rawValue, forKey: Keys.windowPreviewLayout)
+    }
+
     func setWindowPreviewsEnabled(_ value: Bool) {
         guard windowPreviewsEnabled != value else { return }
         windowPreviewsEnabled = value
@@ -707,6 +716,7 @@ final class AppSettingsStore: ObservableObject {
         setStartIcon(preset.startIcon)
         setGeneralWindowLiftEnabled(preset.generalLift)
         setWindowPreviewsEnabled(preset.previews)
+        setWindowPreviewLayout(preset.previewLayout ?? .horizontal)
         setWindowLabelWidth(preset.labelWidth)
         setTitleFontSize(preset.titleFontSize)
         setTaskbarTransparency(preset.transparency)
@@ -983,6 +993,7 @@ private enum Keys {
     /// 이전 디자인에서 선택한 모양은 새 설정으로 가져오지 않음.
     static let appearance = "io.github.kimchanhyung98.taskbar.appearance"
     static let windowLiftEnabled = "io.github.kimchanhyung98.taskbar.windowLiftEnabled"
+    static let windowPreviewLayout = "io.github.kimchanhyung98.taskbar.windowPreviewLayout"
     static let windowPreviewsEnabled = "io.github.kimchanhyung98.taskbar.windowPreviewsEnabled"
     static let generalWindowLiftEnabled = "io.github.kimchanhyung98.taskbar.generalWindowLiftEnabled"
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"

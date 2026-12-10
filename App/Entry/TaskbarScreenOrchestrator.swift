@@ -28,12 +28,25 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
     private let recentAppStore: RecentAppStore
     private let settingsStore: AppSettingsStore
     private lazy var previewPanel = WindowPreviewPanel()
-    private lazy var previewSession = WindowPreviewSession(
+    private lazy var previewSession: WindowPreviewSession = WindowPreviewSession(
         isEnabled: { [weak self] in self?.settingsStore.windowPreviewsEnabled == true },
         isPermitted: { await WindowPreviewCapture.hasPermission() },
         isCurrent: { [weak self] request in
             self?.previewUnit(request.surfaceID)?.isWindowPreviewCurrent(request.tooltip) == true
         },
+        groupTargets: { [weak self] request in
+            guard let self, self.settingsStore.windowPreviewLayout == .horizontal,
+                let target = request.tooltip.previewTarget,
+                let screen = self.previewUnit(request.surfaceID)?.currentScreen
+            else { return [] }
+            return WindowPreviewPanel.visibleMembers(
+                request.tooltip.groupMembers,
+                selected: target,
+                layout: .horizontal,
+                width: screen.visibleFrame.width
+            ).map(\.target)
+        },
+        isMemberCurrent: { [weak self] target in self?.runtime.isPreviewTargetCurrent(target) == true },
         makeSource: { request in
             guard let target = request.tooltip.previewTarget, let windowID = target.cgWindowID else { return nil }
             return WindowPreviewCapture.Source(
@@ -47,6 +60,7 @@ final class TaskbarScreenOrchestrator: NSObject, WindowLiftAvoidanceHost {
             unit.presentWindowPreview(
                 request.tooltip,
                 image: image,
+                groupImages: self.previewSession.groupImages,
                 panel: self.previewPanel,
                 validation: validation
             )

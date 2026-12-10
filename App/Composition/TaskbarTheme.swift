@@ -11,6 +11,18 @@ enum TaskbarAlignment: String, CaseIterable, Codable {
     case center
 }
 
+enum WindowPreviewLayout: String, CaseIterable, Codable {
+    case horizontal
+    case single
+
+    var displayName: String {
+        switch self {
+        case .horizontal: return String(localized: "Horizontal cards")
+        case .single: return String(localized: "Single card")
+        }
+    }
+}
+
 enum TaskbarTheme: String, CaseIterable, Identifiable, Codable {
     case recommended
     case windows10
@@ -56,6 +68,7 @@ struct TaskbarThemePreferences: Equatable, Codable {
     let startIcon: String
     let generalLift: Bool
     let previews: Bool
+    let previewLayout: WindowPreviewLayout?
     let labelWidth: WindowLabelWidth
     let titleFontSize: Int
     let transparency: Int
@@ -93,6 +106,7 @@ struct TaskbarThemePreferences: Equatable, Codable {
         }
         generalLift = false
         previews = theme != .recommended
+        previewLayout = .horizontal
         labelWidth = .default
         titleFontSize = 12
         transparency = 50
@@ -127,6 +141,7 @@ struct TaskbarThemePreferences: Equatable, Codable {
         startIcon = store.startIcon
         generalLift = store.generalWindowLiftEnabled
         previews = store.windowPreviewsEnabled
+        previewLayout = store.windowPreviewLayout
         labelWidth = store.windowLabelWidth
         titleFontSize = store.titleFontSize
         transparency = store.taskbarTransparency

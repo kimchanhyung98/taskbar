@@ -108,6 +108,7 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | `appearance` | String | `system`, `light`, `dark` | 누락·알 수 없는 값은 `system`으로 사용, 재저장 없음 |
 | `windowLiftEnabled` | Bool | 기존 사용자는 `false` | `pristine`이며 키가 없을 때만 `true` 기록 |
 | `generalWindowLiftEnabled` | Bool | `false` | `bool(forKey:)` 조회, 최대화 옵션과 독립 |
+| `windowPreviewLayout` | String | `horizontal` | `horizontal`·`single`, 누락·알 수 없는 값은 `horizontal` |
 | `fullscreenIntentEnabled` | Bool | `true` | 등록 기본값 |
 | `hotKey.edgeAutoHideMode` | Dictionary | 없음=`⌥⇧⌘D` | `keyCode`, `modifiers`, `glyphs` 판독, 초기화에서 재저장 없음 |
 | `taskbarScreen.mode` | String | `followMouse`, `mainDisplay`, `pinned`, `allScreens` | 누락은 `followMouse`, 이전 `allScreensPerDisplay`는 아래 규칙으로 이전 |
