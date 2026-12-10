@@ -1626,7 +1626,7 @@ final class AppTracker: ObservableObject {
         rebuildSnapshot()
     }
 
-    /// 종료된 PID의 조회·구독·좌석을 정리하되 Finder의 빈 항목은 유지.
+    /// 종료된 PID의 조회·구독·좌석을 정리.
     private func handleAppTerminated(pid: pid_t) {
         cgSnapshotCache.invalidate()
         discardEventReads(pid: pid)
@@ -1640,15 +1640,6 @@ final class AppTracker: ObservableObject {
         scanDirtyPIDs.remove(pid)
         scanCandidateCache = nil
         nonRegularEvictionTasks.removeValue(forKey: pid)?.cancel()
-
-        // Finder는 launchd가 재시작하므로 빈 앱 항목을 유지하여 중간에 카드가 사라지지 않도록 처리.
-        // 시작 알림에서 새 PID의 항목으로 교체.
-        if FinderWindowRules.isFinder(bundleIdentifier: apps[pid]?.bundleIdentifier) {
-            apps[pid]?.windowsByID = [:]
-            apps[pid]?.windowOrder = []
-            rebuildSnapshot()
-            return
-        }
 
         apps.removeValue(forKey: pid)
         appOrder.removeAll { $0 == pid }
@@ -2343,20 +2334,14 @@ final class AppTracker: ObservableObject {
         if changed { rebuildSnapshot(after: cgSnapshot) }
     }
 
-    /// 종료된 앱과 화면 귀속을 정리하고 주기 창 조회·후보 검색 실행.
-    private func reconcile() {
-        guard AXIsProcessTrusted() else { return }
-        purgeStaleTombstones()
-        refreshFrontmostCache()
-        let now = Date()
+    /// 종료 알림을 놓친 PID의 조회·구독·좌석을 정리.
+    private func removeTerminatedApps() -> Bool {
         var changed = false
 
         // 호스트와 창 소유 PID가 다른 앱의 종료 알림 누락에 대비해 사라진 프로세스 정리.
         var deadPIDs: [pid_t] = []
         for pid in appOrder {
             if !processProvider.isAlive(pid: pid) {
-                // Finder는 종료·재시작 사이에도 빈 앱 항목 유지.
-                if FinderWindowRules.isFinder(bundleIdentifier: apps[pid]?.bundleIdentifier) { continue }
                 deadPIDs.append(pid)
                 logger.info("reconcile: pid=\(pid) no longer exists (POSIX kill(0) == ESRCH), removing stale entry")
             }
@@ -2376,6 +2361,16 @@ final class AppTracker: ObservableObject {
             elementCache.removeAll(pid: pid)
             changed = true
         }
+        return changed
+    }
+
+    /// 종료된 앱과 화면 귀속을 정리하고 주기 창 조회·후보 검색 실행.
+    private func reconcile() {
+        guard AXIsProcessTrusted() else { return }
+        purgeStaleTombstones()
+        refreshFrontmostCache()
+        let now = Date()
+        var changed = removeTerminatedApps()
 
         // 전체 대조 회차가 같은 CG 창 스냅샷을 공유.
         let cgSnapshot = cgSnapshotProvider()
@@ -2923,6 +2918,10 @@ final class AppTracker: ObservableObject {
 
     func terminateForTesting(pid: pid_t) {
         handleAppTerminated(pid: pid)
+    }
+
+    func removeTerminatedAppsForTesting() -> Bool {
+        removeTerminatedApps()
     }
 
     var eventReadStatePIDsForTesting: Set<pid_t> {

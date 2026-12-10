@@ -6,6 +6,45 @@ import XCTest
 final class LauncherMenuPlanTests: XCTestCase {
 
     @MainActor
+    func testFinderLauncherKeepsFolderCommandsWithoutQuitItems() {
+        for isRunning in [false, true] {
+            let launcher = LauncherChip(
+                bundleID: FinderTaskbarPolicy.bundleID,
+                isRunning: isRunning,
+                isHidden: false,
+                isLaunching: false,
+                scale: 1,
+                windowEntriesProvider: { [] },
+                onActivateWindow: { _ in },
+                membershipItems: [],
+                onOpen: { _ in }
+            )
+
+            let titles = launcher.buildLauncherMenu().items.map(\.title)
+            XCTAssertEqual(titles.contains(String(localized: "Go to Folder…")), isRunning)
+            XCTAssertEqual(titles.contains(String(localized: "Connect to Server…")), isRunning)
+            XCTAssertEqual(titles.contains(String(localized: "Open")), !isRunning)
+            XCTAssertFalse(titles.contains(String(localized: "Quit App")))
+            XCTAssertFalse(titles.contains(String(localized: "Force Quit")))
+        }
+    }
+
+    @MainActor
+    func testFinderHasNoQuitOrForceQuitMenuItems() {
+        for pid: pid_t? in [nil, 123] {
+            let menu = NSMenu()
+            AppMenuBuilder.appendQuitItems(
+                to: menu,
+                bundleID: FinderTaskbarPolicy.bundleID,
+                pid: pid,
+                onForceQuit: {},
+                onQuit: {}
+            )
+            XCTAssertTrue(menu.items.isEmpty)
+        }
+    }
+
+    @MainActor
     func testForceQuitRequiresTheSelectedProcessToMatchTheApp() {
         let menu = NSMenu()
         AppMenuBuilder.appendQuitItems(

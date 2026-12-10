@@ -9,9 +9,4 @@ final class FinderTaskbarPolicyTests: XCTestCase {
         XCTAssertFalse(FinderTaskbarPolicy.isFinder(""))
     }
 
-    func testAppLevelEntryFollowsKept() {
-        XCTAssertTrue(FinderTaskbarPolicy.showsAppLevelEntry(isKept: true))
-        XCTAssertFalse(FinderTaskbarPolicy.showsAppLevelEntry(isKept: false))
-    }
-
 }

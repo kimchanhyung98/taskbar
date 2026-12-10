@@ -130,6 +130,7 @@ enum AppMenuBuilder {
         processStartTime: @escaping (pid_t) -> timeval? = ProcessLiveness.startTime(pid:),
         onQuit: @escaping () -> Void
     ) {
+        guard !FinderTaskbarPolicy.isFinder(bundleID) else { return }
         let quit = ClosureMenuItem(String(localized: "Quit App"), handler: onQuit)
         quit.keyEquivalentModifierMask = []
         menu.addItem(quit)

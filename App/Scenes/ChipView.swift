@@ -159,7 +159,7 @@ struct ChipView: View {
             if isFinderChip { AppMenuBuilder.appendFinderItems(to: menu) }
             AppMenuBuilder.appendBrowserItems(to: menu, bundleID: bid, pid: item.pid)
             appendMembershipItems(to: menu)
-            if Set(groupMembers.map(\.pid)).count == 1 {
+            if !isFinderChip, Set(groupMembers.map(\.pid)).count == 1 {
                 menu.addItem(.separator())
                 AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid, pid: item.pid) {
                     runtime.quit(windowID: item.actionWindowID)
@@ -190,9 +190,11 @@ struct ChipView: View {
                 menu.addItem(ClosureMenuItem(String(localized: "Hide")) { runtime.hide(windowID: item.actionWindowID) })
             }
             appendMembershipItems(to: menu)
-            menu.addItem(.separator())
-            AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid, pid: item.pid) {
-                runtime.quit(windowID: item.actionWindowID)
+            if !isFinderChip {
+                menu.addItem(.separator())
+                AppMenuBuilder.appendQuitItems(to: menu, bundleID: bid, pid: item.pid) {
+                    runtime.quit(windowID: item.actionWindowID)
+                }
             }
         } else {
             if isFinderChip { AppMenuBuilder.appendFinderItems(to: menu) }

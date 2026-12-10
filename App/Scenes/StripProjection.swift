@@ -122,7 +122,6 @@ struct StripProjection {
         let live = snapshotItems.filter { item in
             guard seen.insert(item.id).inserted else { return false }
             return !item.isAppLevelFallback || !FinderTaskbarPolicy.isFinder(item.bundleIdentifier)
-                || FinderTaskbarPolicy.showsAppLevelEntry(isKept: pinned.contains(FinderTaskbarPolicy.bundleID))
         }
         liveOrderIDs = live.map(\.id)
         appKeyByChipID = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0.bundleIdentifier ?? $0.appID) })

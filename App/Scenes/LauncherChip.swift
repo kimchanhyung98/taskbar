@@ -60,12 +60,13 @@ struct LauncherChip: View {
     }
 
     /// 메뉴를 여는 시점의 창·프로세스·고정 상태로 사용 가능한 동작 구성.
-    private func buildLauncherMenu() -> NSMenu {
+    func buildLauncherMenu() -> NSMenu {
         let menu = NSMenu()
         let windows = isRunning ? windowEntriesProvider() : []
         let apps = runningApps
+        if isRunning, FinderTaskbarPolicy.isFinder(bundleID) { AppMenuBuilder.appendFinderItems(to: menu) }
         AppMenuBuilder.appendBrowserItems(to: menu, bundleID: bundleID)
-        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
         let kinds = LauncherMenuPlan.itemKinds(
             isRunning: isRunning,
             isHidden: isHidden,
@@ -92,7 +93,7 @@ struct LauncherChip: View {
                 if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
                 for item in membershipItems { menu.addItem(AppMenuBuilder.membershipItem(item)) }
             case .quit:
-                guard !apps.isEmpty else { continue }
+                guard !FinderTaskbarPolicy.isFinder(bundleID), !apps.isEmpty else { continue }
                 if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
                 AppMenuBuilder.appendQuitItems(
                     to: menu,
