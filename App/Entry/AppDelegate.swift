@@ -209,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         .error("Dock 시작 설정 복구 실패: \(error.localizedDescription, privacy: .public)")
                 }
                 self.isNativeDockSessionReady = true
-                self.presentWelcomeGuideIfNeeded()
+                self.finishNativeDockStartupAfterPermission()
             }
 
             // 상태 메뉴가 단축키 등록 결과를 읽으므로 메뉴 생성 전에 등록.
@@ -376,6 +376,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - 첫 실행 안내
 
     /// 런타임 시작과 Dock 세션 준비가 모두 끝나면 최초 권장 설정 안내를 판정.
+    private func finishNativeDockStartupAfterPermission() {
+        guard hasStartedApp, isNativeDockSessionReady else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.cachedAccessibilityTrusted, self.settingsStore.isEnabled,
+                self.terminationTask == nil
+            else { return }
+            if let error = await self.settingsCoordinator.activateNativeDockAfterPermissionGrant() {
+                Logger(subsystem: TaskbarIdentity.bundleID, category: "native-dock")
+                    .error("권한 승인 후 Dock 설정 적용 실패: \(error.localizedDescription, privacy: .public)")
+            }
+            self.presentWelcomeGuideIfNeeded()
+        }
+    }
+
     private func presentWelcomeGuideIfNeeded() {
         guard hasStartedApp, settingsStore.isEnabled, isNativeDockSessionReady, welcomeWindow == nil,
             terminationTask == nil,
@@ -803,7 +817,7 @@ extension AppDelegate: PermissionEffectHandler {
             try await self.changeActivation(enabled)
         }
         if settingsStore.isEnabled { startTaskbarRuntime() } else { releaseHotKey() }
-        presentWelcomeGuideIfNeeded()
+        finishNativeDockStartupAfterPermission()
     }
 
     func setActivationPolicy(_ policy: PermissionActivationPolicy) {
