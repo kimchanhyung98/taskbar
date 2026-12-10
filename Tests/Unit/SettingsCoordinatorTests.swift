@@ -2197,6 +2197,74 @@ final class NativeDockRestoreTests: XCTestCase {
         XCTAssertEqual(dock.restarts, 3)
     }
 
+    func testPositionAfterFailedHidePersistsWhileOtherDockPreferencesRestore() async {
+        let original: [String: Any] = [
+            "autohide": false, "autohide-delay": 0.7, "orientation": "left",
+            "tilesize": 48, "magnification": true,
+        ]
+        let dock = DockDomain(original)
+        let defaults = UserDefaults(suiteName: dock.suite)!
+        let store = AppSettingsStore(defaults: defaults)
+        store.setNativeDockRequestedDelay(nil)
+        let coordinator = SettingsCoordinator(
+            store: store,
+            drawerStore: DrawerStore(defaults: defaults, readDockTiles: { nil }),
+            launchAtLoginService: LaunchServiceStub(state: .off),
+            nativeDockPreferencesService: dock.service(defaults: defaults),
+            updateService: UpdateControlStub(),
+            hotKeyRegistrar: { _ in .registered }
+        )
+        dock.failBefore = "restart"
+        let hidden = await coordinator.setNativeDockHidden(true)
+        XCTAssertNotNil(hidden.error)
+        XCTAssertFalse(store.hidesNativeDock)
+        dock.failBefore = nil
+        for position in [NativeDockPosition.right, .bottom] {
+            let error = await coordinator.applyDockPosition(position)
+            XCTAssertNil(error)
+            XCTAssertEqual(coordinator.dockPosition, position)
+        }
+        let error = await coordinator.finishNativeDockSession()
+        XCTAssertNil(error)
+        var expected = original
+        expected["orientation"] = "bottom"
+        XCTAssertEqual(dock.values as NSDictionary, expected as NSDictionary)
+    }
+
+    func testPositionFailureKeepsRecoverablePreferencesBeforeAndAfterItsWrite() async throws {
+        for failure in ["restore", "beforeWrite", "afterWrite"] {
+            let original: [String: Any] = [
+                "autohide": false, "autohide-delay": 0.7, "orientation": "left",
+                "tilesize": 48, "magnification": true,
+            ]
+            let dock = DockDomain(original)
+            dock.failBefore = "restart"
+            try await assertDockFailure { try await dock.service().apply(delay: AppSettingsStore.neverWakeDelay) }
+            dock.failBefore = failure == "beforeWrite" ? "orientation" : nil
+            dock.failAfter = failure == "afterWrite" ? "orientation" : nil
+            dock.failsRestoration = failure == "restore"
+            var position = NativeDockRecommendations(
+                autoHideDelay: nil,
+                minimizeEffectScale: false,
+                minimizeIntoAppIcon: false
+            )
+            position.position = .right
+            try await assertDockFailure { try await dock.service().apply(recommendations: position) }
+            XCTAssertEqual(
+                dock.values["orientation"] as? String,
+                failure == "restore" ? "bottom" : failure == "beforeWrite" ? "left" : "right"
+            )
+            dock.failBefore = nil
+            dock.failAfter = nil
+            dock.failsRestoration = false
+            if failure == "restore" { try await dock.service().apply(recommendations: position) }
+            _ = try await dock.service().restoreAutohidePreferences()
+            var expected = original
+            if failure != "beforeWrite" { expected["orientation"] = "right" }
+            XCTAssertEqual(dock.values as NSDictionary, expected as NSDictionary)
+        }
+    }
+
     func testPositionReaderHandlesMissingInvalidAndUnreadablePreferences() async {
         let dock = DockDomain()
         let service = dock.service()

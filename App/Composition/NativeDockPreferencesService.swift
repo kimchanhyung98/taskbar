@@ -258,6 +258,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
         let executable: String
         let arguments: [String]
         fileprivate var ownedWrite: (String, any Sendable)?
+        fileprivate var persistentKey: String?
     }
 
     nonisolated static let restartDockCommand = Command(executable: "/usr/bin/killall", arguments: ["Dock"])
@@ -270,12 +271,19 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
     static func commands(for recommendations: NativeDockRecommendations) -> [Command] {
         guard !recommendations.isEmpty else { return [] }
         var commands: [Command] = []
-        func append(_ key: String, _ type: String, _ literal: String, ownedValue: (any Sendable)? = nil) {
+        func append(
+            _ key: String,
+            _ type: String,
+            _ literal: String,
+            ownedValue: (any Sendable)? = nil,
+            persists: Bool = false
+        ) {
             commands.append(
                 Command(
                     executable: "/usr/bin/defaults",
                     arguments: ["write", "com.apple.dock", key, type, literal],
-                    ownedWrite: ownedValue.map { (key, $0) }
+                    ownedWrite: ownedValue.map { (key, $0) },
+                    persistentKey: persists ? key : nil
                 )
             )
         }
@@ -305,7 +313,7 @@ final class NativeDockPreferencesService: NativeDockPreferencesServicing {
             append("magnification", "-bool", "false", ownedValue: false)
         }
         if let position = recommendations.position {
-            append("orientation", "-string", position.rawValue)
+            append("orientation", "-string", position.rawValue, persists: true)
         }
         if let effect = recommendations.minimizeEffect {
             append("mineffect", "-string", effect.rawValue)
@@ -394,13 +402,20 @@ private struct NativeDockTransaction: @unchecked Sendable {
 
     /// 자동 숨김 쓰기 전후에 복원 저널을 저장하고 요청 묶음마다 Dock을 한 번 재시작.
     func apply(_ commands: [NativeDockPreferencesService.Command], delay: Double?) throws {
-        var journal = delay != nil ? try loadJournal() : Journal()
+        var journal =
+            delay != nil || commands.contains(where: { $0.persistentKey != nil }) ? try loadJournal() : Journal()
         let leavesCompactMode = delay.map { $0 < AppSettingsStore.neverWakeDelay } ?? false
         if leavesCompactMode {
             // 유한 지연이나 상시 표시로 바꾸면 숨김 전의 위치·크기·확대를 즉시 복원.
             _ = try restore(keys: Self.compactDockKeys, journal: &journal)
         }
         for command in commands {
+            if let key = command.persistentKey, journal.entries[key] != nil {
+                // 이전 숨김의 위치만 먼저 복원해 실패 전후에도 영구 선택을 되돌리지 않음.
+                _ = try restore(keys: [key], journal: &journal)
+                journal.entries.removeValue(forKey: key)
+                try save(journal)
+            }
             if let (key, target) = command.ownedWrite {
                 let current = try Self.encodeValue(readDockValue(key))
                 var entry = journal.entries[key] ?? Entry(original: current)
