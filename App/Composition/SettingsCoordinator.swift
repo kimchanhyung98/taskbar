@@ -50,6 +50,7 @@ final class SettingsCoordinator: ObservableObject {
     private var nativeDockRefreshGeneration: UInt64 = 0
     private var pendingNativeDockWrite: Task<NativeDockApplyOutcome, Never>?
     private var nativeDockStartup: Task<NativeDockApplyOutcome, Never>?
+    private var previousNativeDockServices: (@MainActor () throws -> [any NativeDockPreferencesServicing])?
     private var nativeDockTermination: Task<Error?, Never>?
     private var isNativeDockSessionEnding = false
     private var canUseNativeDockPreferences = true
@@ -390,12 +391,13 @@ final class SettingsCoordinator: ObservableObject {
     /// 이전 인스턴스 종료 후 복원 저널을 처리하고 저장된 자동 숨김 요청을 재적용.
     func startNativeDockSession(
         reapplyRequestedDelay: Bool = true,
-        recovering previousServices: @escaping @MainActor () throws -> [any NativeDockPreferencesServicing] = { [] },
+        recovering previousServices: (@MainActor () throws -> [any NativeDockPreferencesServicing])? = nil,
         after waitForPreviousInstances: @escaping @MainActor () async throws -> Void = {}
     ) async -> Error? {
         if let nativeDockStartup { return await nativeDockStartup.value.error }
         guard !isNativeDockSessionEnding else { return CancellationError() }
         guard nativeDockPreferencesService.isAvailable else { return nil }
+        if let previousServices { previousNativeDockServices = previousServices }
 
         nativeDockRefreshGeneration &+= 1
         let generation = nativeDockRefreshGeneration
@@ -407,7 +409,7 @@ final class SettingsCoordinator: ObservableObject {
             do {
                 try await waitForPreviousInstances()
                 var preservedExternalChanges = false
-                for service in try previousServices() {
+                for service in try previousNativeDockServices?() ?? [] {
                     if try await service.restoreAutohidePreferences() { preservedExternalChanges = true }
                 }
                 try store.refreshNativeDockRequestedDelay()

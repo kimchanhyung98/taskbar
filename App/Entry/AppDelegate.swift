@@ -183,8 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let error = await self.settingsCoordinator.startNativeDockSession(
                     reapplyRequestedDelay: trusted && self.settingsStore.isEnabled,
                     recovering: {
-                        try Set(previousInstances.compactMap(\.bundleIdentifier))
-                            .filter { $0 != Bundle.main.bundleIdentifier && TaskbarIdentity.isAppBundleID($0) }
+                        guard let currentID = Bundle.main.bundleIdentifier, TaskbarIdentity.isAppBundleID(currentID)
+                        else {
+                            return []
+                        }
+                        return try [TaskbarIdentity.releaseID, TaskbarIdentity.debugID]
+                            .filter { $0 != currentID }
                             .map { identifier in
                                 guard let defaults = UserDefaults(suiteName: identifier), defaults.synchronize() else {
                                     throw CocoaError(.fileReadUnknown)
