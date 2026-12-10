@@ -33,7 +33,10 @@ final class WindowPreviewSession {
     private let groupTargets: (Request) -> [WindowPreviewTarget]
     private let isMemberCurrent: (WindowPreviewTarget) -> Bool
     private(set) var groupImages: [WindowPreviewTarget: CGImage] = [:]
+    private var visibleGroupTargets: [WindowPreviewTarget] = []
+    private var attemptedGroupTargets: Set<WindowPreviewTarget> = []
     private var groupSource: (any WindowPreviewSource)?
+    private var groupPermissionTask: Task<Void, Never>?
     private let makeSource: (Request) -> (any WindowPreviewSource)?
     private let onPresent: (Request, CGImage?, TargetValidation) -> Void
     private let onDismiss: (String) -> Void
@@ -90,6 +93,7 @@ final class WindowPreviewSession {
         exitTask?.cancel()
         captureTask?.cancel()
         firstImageTask?.cancel()
+        groupPermissionTask?.cancel()
     }
 
     /// 같은 대상의 제목·좌표 변경은 대기 시간을 유지하고 이미 받은 이미지만 재배치.
@@ -107,7 +111,9 @@ final class WindowPreviewSession {
         pointerInPanel = switchingMember
         if let previous = current, sameTarget(previous, request) {
             current = request
+            let hasNewMembers = reconcileGroupImages(for: request)
             if presented, previous != request { onPresent(request, image, .required) }
+            if current == request, presented, hasNewMembers { restartForNewGroupMembers() }
             captureIfReady()
             return
         }
@@ -116,8 +122,7 @@ final class WindowPreviewSession {
         let wasPresented = presented
         invalidatePending()
         if !switchingMember { groupImages.removeAll() }
-        let visibleTargets = groupTargets(request)
-        groupImages = groupImages.filter { visibleTargets.contains($0.key) }
+        _ = reconcileGroupImages(for: request)
         current = request
         enteredAt = entryTime
         presented = false
@@ -141,7 +146,7 @@ final class WindowPreviewSession {
         schedule(.first, version: version)
     }
 
-    /// 포인터 이동·대기 상태는 보존하고 현재 카드의 제목·좌표만 전달. 대표 창 교체는 즉시 폐기.
+    /// 제목·좌표 변경은 대기를 보존하고 새로 보이는 창만 캡처를 갱신. 대표 창 교체는 즉시 폐기.
     func refreshMetadata(_ tooltip: WindowTitleTooltipRequest, surfaceID: String) {
         guard let previous = current, previous.surfaceID == surfaceID,
             previous.tooltip.chipID == tooltip.chipID
@@ -153,7 +158,23 @@ final class WindowPreviewSession {
         let request = Request(tooltip: tooltip, surfaceID: surfaceID, scale: previous.scale)
         guard previous != request else { return }
         current = request
+        let hasNewMembers = reconcileGroupImages(for: request)
         if presented { onPresent(request, image, .required) }
+        if current == request, presented, hasNewMembers { restartForNewGroupMembers() }
+    }
+
+    private func reconcileGroupImages(for request: Request) -> Bool {
+        let targets = groupTargets(request)
+        let hasNewMembers = targets.contains { !visibleGroupTargets.contains($0) }
+        visibleGroupTargets = targets
+        groupImages = groupImages.filter { targets.contains($0.key) }
+        return hasNewMembers
+    }
+
+    private func restartForNewGroupMembers() {
+        invalidatePending()
+        enteredAt = now()
+        schedule(.first, version: generation)
     }
 
     /// 이전 화면이나 카드에서 늦게 도착한 이탈은 현재 세션에 적용하지 않음.
@@ -209,6 +230,7 @@ final class WindowPreviewSession {
         cancelExit()
         current = nil
         groupImages.removeAll()
+        visibleGroupTargets.removeAll()
         warm = false
         pending = nil
         presented = false
@@ -237,6 +259,9 @@ final class WindowPreviewSession {
         source = nil
         groupSource?.close()
         groupSource = nil
+        groupPermissionTask?.cancel()
+        groupPermissionTask = nil
+        attemptedGroupTargets.removeAll()
         captureTask?.cancel()
     }
 
@@ -347,7 +372,25 @@ final class WindowPreviewSession {
                 let frame = await source.image()
                 guard let self, let request = self.validRequest(version) else { return }
                 guard let frame else {
-                    self.presentFallback(request)
+                    if stage == .first,
+                        self.groupTargets(request).contains(where: { $0 != request.tooltip.previewTarget }),
+                        await self.isPermitted(), let current = self.validRequest(version)
+                    {
+                        self.firstImageTask?.cancel()
+                        self.firstImageTask = nil
+                        self.source?.close()
+                        self.source = nil
+                        self.presented = true
+                        self.warm = true
+                        self.image = nil
+                        if let target = current.tooltip.previewTarget { self.groupImages[target] = nil }
+                        self.onPresent(current, nil, .required)
+                        await self.captureGroupImages(version: version)
+                        self.watchGroupPermission(version: version)
+                        return
+                    }
+                    guard let current = self.validRequest(version) else { return }
+                    self.presentFallback(current)
                     return
                 }
                 self.firstImageTask?.cancel()
@@ -357,21 +400,26 @@ final class WindowPreviewSession {
                 self.image = frame
                 if let target = request.tooltip.previewTarget { self.groupImages[target] = frame }
                 self.onPresent(request, frame, .required)
-                if stage == .first { await self.captureGroupImages(version: version) }
-                if self.generation == version {
-                    self.schedule(stage == .first ? .refresh : .live, version: version)
-                }
+                guard self.generation == version else { return }
+                let nextStage: Stage = stage == .first ? .refresh : .live
+                self.schedule(nextStage, version: version)
+                await self.captureGroupImages(version: version, before: self.enteredAt + nextStage.rawValue)
             }
         }
     }
 
-    private func captureGroupImages(version: UInt64) async {
+    private func captureGroupImages(version: UInt64, before deadline: TimeInterval? = nil) async {
         guard let request = validRequest(version) else { return }
         let targets = groupTargets(request)
-        for target in targets where target != request.tooltip.previewTarget && groupImages[target] == nil {
+        for target in targets
+        where target != request.tooltip.previewTarget && groupImages[target] == nil
+            && !attemptedGroupTargets.contains(target)
+        {
+            if let deadline, now() >= deadline { return }
             guard let latest = validRequest(version), isMemberCurrent(target),
                 groupTargets(latest).contains(target), let tooltip = latest.tooltip.selecting(target)
             else { continue }
+            attemptedGroupTargets.insert(target)
             let memberRequest = Request(tooltip: tooltip, surfaceID: latest.surfaceID, scale: latest.scale)
             guard let capture = makeSource(memberRequest) else { continue }
             groupSource = capture
@@ -383,6 +431,23 @@ final class WindowPreviewSession {
             if let frame, isMemberCurrent(target), groupTargets(current).contains(target) {
                 groupImages[target] = frame
                 onPresent(current, image, .required)
+            }
+        }
+    }
+
+    private func watchGroupPermission(version: UInt64) {
+        guard generation == version, !groupImages.isEmpty else { return }
+        let sleep = sleep
+        groupPermissionTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await sleep(1) } catch { return }
+                guard let self, self.validRequest(version) != nil, !self.groupImages.isEmpty else { return }
+                let permitted = await self.isPermitted()
+                guard let request = self.validRequest(version) else { return }
+                if !permitted {
+                    self.presentFallback(request)
+                    return
+                }
             }
         }
     }

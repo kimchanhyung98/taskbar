@@ -459,11 +459,9 @@ final class WindowPreviewGroupContent: NSView {
     override func mouseExited(with event: NSEvent) { onHover(false) }
 
     func setSurface(theme: TaskbarTheme, glass: Bool) {
+        let glass = glass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         for card in cards.values {
-            card.setSurface(
-                theme: theme,
-                glass: glass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            )
+            card.setSurface(theme: theme, glass: glass)
         }
         pager?.setSurface(theme: theme, glass: glass)
     }

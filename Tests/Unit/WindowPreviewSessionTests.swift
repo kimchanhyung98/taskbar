@@ -196,6 +196,123 @@ final class WindowPreviewSessionTests: XCTestCase {
         XCTAssertEqual(fixture.capturer.requests.count, 2)
     }
 
+    func testMetadataRemovalReleasesOnlyImagesNoLongerVisible() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(0.4)
+        let first = makeImage()
+        await fixture.complete(0, image: first)
+        await fixture.complete(1, image: makeImage())
+
+        let updated = fixture.groupRequest(["a"])
+        fixture.session.refreshMetadata(updated, surfaceID: "left")
+
+        XCTAssertEqual(fixture.session.groupImages.count, 1)
+        XCTAssertTrue(fixture.session.groupImages[updated.previewTarget!] === first)
+        XCTAssertEqual(fixture.capturer.requests.count, 2)
+    }
+
+    func testNewVisibleMemberGetsAnImageWithoutChangingSelectionOrRestartingForTitles() async throws {
+        let fixture = fixture()
+        var request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(0.4)
+        await fixture.complete(0, image: makeImage())
+        await fixture.complete(1, image: makeImage())
+        await fixture.advance(0.4)
+        await fixture.complete(2, image: makeImage())
+        await fixture.advance(0.6)
+        let original = fixture.capturer.sources[0]
+        XCTAssertEqual(original.liveStarts, 1)
+        request.previewTitle = "Renamed"
+        fixture.session.refreshMetadata(request, surfaceID: "left")
+        await fixture.settle()
+        XCTAssertEqual(original.closeCalls, 0)
+        XCTAssertEqual(fixture.capturer.requests.count, 3)
+
+        let updated = fixture.groupRequest(["a", "b", "c"])
+        fixture.session.refreshMetadata(updated, surfaceID: "left")
+        await fixture.settle()
+        XCTAssertEqual(original.closeCalls, 1)
+        await fixture.complete(3, image: makeImage())
+        let added = makeImage()
+        await fixture.complete(4, image: added)
+        XCTAssertTrue(fixture.session.groupImages[updated.groupMembers[2].target] === added)
+        XCTAssertEqual(fixture.presentations.last?.request.tooltip.previewTarget, updated.previewTarget)
+        await fixture.advance(1.4)
+        XCTAssertEqual(fixture.capturer.sources[2].liveStarts, 1)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
+    func testDueSelectedStageTakesPriorityAfterSlowSiblingSettles() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b", "c"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(0.4)
+        await fixture.complete(0, image: makeImage())
+        await fixture.advance(1)
+        XCTAssertEqual(fixture.capturer.requests.map(\.tooltip.previewTarget), Array(fixture.groupTargets.prefix(2)))
+        XCTAssertEqual(fixture.capturer.sources[0].liveStarts, 0)
+
+        await fixture.complete(1, image: makeImage())
+
+        XCTAssertEqual(fixture.capturer.sources[0].liveStarts, 1)
+        XCTAssertEqual(fixture.capturer.requests.count, 2)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
+    func testFailedSelectedSnapshotStillCapturesSiblingsAndClearsThemOnPermissionLoss() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(0.4)
+        await fixture.complete(0, image: nil)
+        let sibling = makeImage()
+        await fixture.complete(1, image: sibling)
+        XCTAssertNil(fixture.presentations.last?.image)
+        XCTAssertTrue(fixture.session.groupImages[request.groupMembers[1].target] === sibling)
+        await fixture.advance(2)
+        XCTAssertEqual(fixture.capturer.requests.count, 2)
+
+        fixture.permitted = false
+        await fixture.advance(1)
+
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        XCTAssertNil(fixture.presentations.last?.image)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
+    func testPermissionLossAfterFirstFailureDoesNotCaptureSiblingWindows() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(0.4)
+        fixture.permitted = false
+        await fixture.complete(0, image: nil)
+        await fixture.advance(2)
+
+        XCTAssertEqual(fixture.capturer.requests.count, 1)
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        XCTAssertNil(fixture.presentations.last?.image)
+    }
+
+    func testFailedSiblingSnapshotIsNotRetriedDuringSelectedRefresh() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(0.4)
+        await fixture.complete(0, image: makeImage())
+        await fixture.complete(1, image: nil)
+        await fixture.advance(0.4)
+        await fixture.complete(2, image: makeImage())
+        await fixture.advance(0.6)
+
+        XCTAssertEqual(fixture.capturer.requests.count, 3)
+        XCTAssertEqual(fixture.capturer.sources[0].liveStarts, 1)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
     func testReturningToSameTargetDoesNotAcceptAnEarlierGeneration() async {
         let fixture = fixture()
         fixture.enter("a")
@@ -1145,6 +1262,19 @@ final class WindowPreviewSessionTests: XCTestCase {
             await settle()
             clock.advance(interval)
             await settle()
+        }
+
+        func groupRequest(_ ids: [String]) -> WindowTitleTooltipRequest {
+            groupTargets = ids.map {
+                WindowPreviewTarget(slotID: $0, actionWindowID: $0, cgWindowID: UInt32($0.utf8.first!), pid: 100)
+            }
+            return WindowTitleTooltipRequest(
+                chipID: ids[0],
+                title: ids[0],
+                anchorVisibleRect: CGRect(x: 0, y: 10, width: 100, height: 30),
+                previewTarget: groupTargets[0],
+                groupMembers: zip(ids, groupTargets).map { .init(target: $1, title: $0) }
+            )
         }
 
         func complete(_ index: Int, image: CGImage?) async {

@@ -349,10 +349,11 @@ final class WindowPreviewPanelTests: XCTestCase {
 
     func testHorizontalCardsKeepSizeAcrossLoadingAndPagesAndRouteEveryWindowAction() throws {
         let screen = try XCTUnwrap(NSScreen.screens.first)
+        let capacity = WindowPreviewPanel.capacity(layout: .horizontal, width: screen.visibleFrame.width)
         let panel = WindowPreviewPanel()
         panel.alphaValue = 0
         defer { panel.dismiss() }
-        let members = (1...5).map { i in
+        let members = (1...(capacity + max(1, capacity - 1))).map { i in
             WindowPreviewMember(
                 target: WindowPreviewTarget(slotID: "w\(i)", actionWindowID: "w\(i)", cgWindowID: UInt32(i), pid: 10),
                 title: "Window \(i)"
@@ -386,7 +387,7 @@ final class WindowPreviewPanelTests: XCTestCase {
         let frame = panel.frame
         let content = try XCTUnwrap(panel.contentView as? WindowPreviewGroupContent)
         let cards = content.subviews.compactMap { $0 as? WindowPreviewContent }.sorted { $0.frame.minX < $1.frame.minX }
-        XCTAssertEqual(cards.count, 3)
+        XCTAssertEqual(cards.count, capacity)
         XCTAssertTrue(cards.allSatisfy { $0.maskImage == nil && $0.frame.height == 192 })
         for (index, card) in cards.enumerated() {
             let buttons = card.subviews.compactMap { $0 as? NSButton }
@@ -399,13 +400,13 @@ final class WindowPreviewPanelTests: XCTestCase {
         let next = try XCTUnwrap(pager.subviews.compactMap { $0 as? NSButton }.last)
         XCTAssertEqual(next.layer?.cornerRadius, 0)
         XCTAssertTrue(next.accessibilityPerformPress())
-        XCTAssertEqual(selected, [members[3].target])
-        show(members[3].target)
+        XCTAssertEqual(selected, [members[capacity].target])
+        show(members[capacity].target)
         XCTAssertEqual(panel.frame, frame)
         XCTAssertFalse(
             try XCTUnwrap(cards[0].subviews.compactMap { $0 as? NSButton }.first).accessibilityPerformPress()
         )
-        XCTAssertEqual(content.subviews.compactMap { $0 as? WindowPreviewContent }.count, 2)
+        XCTAssertEqual(content.subviews.compactMap { $0 as? WindowPreviewContent }.count, members.count - capacity)
         panel.updateSurface(theme: .windows11, usesGlass: false)
         XCTAssertTrue(content.subviews.compactMap { $0 as? WindowPreviewContent }.allSatisfy { $0.maskImage != nil })
         XCTAssertEqual(next.layer?.cornerRadius, 4)
