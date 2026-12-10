@@ -20,10 +20,14 @@ enum BuildProvenance {
         version: String?,
         build: String?,
         isDebugBuild: Bool,
-        bundlePath: String
+        bundlePath: String,
+        releaseChannel: String? = nil
     ) -> String? {
+        let displayVersion = version.map {
+            releaseChannel == "beta" && !$0.contains("-") ? "\($0)-beta" : $0
+        }
         let base: String
-        switch (version, build) {
+        switch (displayVersion, build) {
         case let (version?, build?): base = String(format: String(localized: "Version %@ (%@)"), version, build)
         case let (version?, nil): base = String(format: String(localized: "Version %@"), version)
         case let (nil, build?): base = String(format: String(localized: "Version (%@)"), build)
