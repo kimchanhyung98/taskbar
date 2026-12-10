@@ -26,6 +26,7 @@ extension PanelCoordinator {
     func presentWindowPreview(
         _ request: WindowTitleTooltipRequest,
         image: CGImage?,
+        groupImages: [WindowPreviewTarget: CGImage] = [:],
         panel: WindowPreviewPanel?,
         validation: WindowPreviewSession.TargetValidation
     ) {
@@ -49,7 +50,7 @@ extension PanelCoordinator {
         panel.present(
             target: target,
             image: image,
-            icon: image == nil ? NSRunningApplication(processIdentifier: target.pid)?.icon : nil,
+            icon: NSRunningApplication(processIdentifier: target.pid)?.icon,
             title: request.previewTitle ?? request.title,
             anchorVisibleRect: request.anchorVisibleRect,
             on: screen,
@@ -57,6 +58,10 @@ extension PanelCoordinator {
             theme: settingsStore.theme,
             usesGlass: settingsStore.usesGlassBackground,
             groupMembers: request.groupMembers,
+            layout: settingsStore.windowPreviewLayout,
+            groupImages: groupImages,
+            onOpenMember: { [weak self] in self?.performWindowPreviewAction(.activate, target: $0) },
+            onCloseMember: { [weak self] in self?.performWindowPreviewAction(.close, target: $0) },
             onSelectMember: { [weak self] member in
                 guard let self, let current = self.windowTitleTooltipRequest, current.previewTarget == target,
                     let selected = current.selecting(member), self.runtime.isPreviewTargetCurrent(member)
@@ -95,7 +100,9 @@ extension PanelCoordinator {
     }
 
     private func performWindowPreviewAction(_ action: WindowPreviewAction, target: WindowPreviewTarget) {
-        guard windowTitleTooltipRequest?.previewTarget == target, windowPreviewPanel?.isVisible == true,
+        guard let request = windowTitleTooltipRequest,
+            request.previewTarget == target || request.groupMembers.contains(where: { $0.target == target }),
+            windowPreviewPanel?.isVisible == true,
             allowsWindowHover, settingsStore.windowPreviewsEnabled,
             runtime.isPreviewTargetCurrent(target)
         else { return }

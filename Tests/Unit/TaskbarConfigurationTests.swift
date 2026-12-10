@@ -15,6 +15,7 @@ final class TaskbarConfigurationTests: XCTestCase {
         try withStore { store, defaults in
             store.applyThemeDefaults(.windows10)
             store.setDockPanelHeight(DockPanelHeight(clamping: 35))
+            store.setWindowPreviewLayout(.single)
             store.setStartIcon("apple")
             store.setRecordsAppUsage(false)
             store.setStartMenuPreferences(StartMenuPreferences(locked: true, listFraction: 0.6))
@@ -37,6 +38,22 @@ final class TaskbarConfigurationTests: XCTestCase {
             let restored = AppSettingsStore(defaults: defaults)
             XCTAssertEqual(TaskbarThemePreferences(store: restored), config.preferences)
             XCTAssertFalse(restored.recordsAppUsage)
+        }
+    }
+
+    func testOlderConfigurationDefaultsToHorizontalPreviewsAndRejectsUnknownLayouts() throws {
+        try withStore { store, _ in
+            let config = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: config.encoded()) as? [String: Any])
+            var preferences = try XCTUnwrap(json["preferences"] as? [String: Any])
+            preferences.removeValue(forKey: "previewLayout")
+            json["preferences"] = preferences
+            store.setWindowPreviewLayout(.single)
+            store.applyConfiguration(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
+            XCTAssertEqual(store.windowPreviewLayout, .horizontal)
+            preferences["previewLayout"] = "unknown"
+            json["preferences"] = preferences
+            XCTAssertThrowsError(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
         }
     }
 

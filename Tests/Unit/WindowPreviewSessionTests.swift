@@ -139,6 +139,63 @@ final class WindowPreviewSessionTests: XCTestCase {
         XCTAssertEqual(fixture.capturer.maximumActive, 1)
     }
 
+    func testGroupSnapshotsAreSerialAndOnlyTheSelectedWindowStartsLiveCapture() async throws {
+        let fixture = fixture()
+        fixture.enter("a")
+        let a = WindowPreviewTarget(slotID: "a", actionWindowID: "a", cgWindowID: 97, pid: 100)
+        let b = WindowPreviewTarget(slotID: "b", actionWindowID: "b", cgWindowID: 98, pid: 100)
+        let request = WindowTitleTooltipRequest(
+            chipID: "a",
+            title: "A",
+            anchorVisibleRect: CGRect(x: 0, y: 10, width: 100, height: 30),
+            previewTarget: a,
+            groupMembers: [.init(target: a, title: "A"), .init(target: b, title: "B")]
+        )
+        fixture.groupTargets = [a, b]
+        fixture.session.refreshMetadata(request, surfaceID: "left")
+        await fixture.advance(0.4)
+        let first = makeImage()
+        await fixture.complete(0, image: first)
+        XCTAssertEqual(fixture.capturer.requests.map(\.tooltip.previewTarget), [a, b])
+        let second = makeImage()
+        await fixture.complete(1, image: second)
+        XCTAssertTrue(fixture.session.groupImages[a] === first)
+        XCTAssertTrue(fixture.session.groupImages[b] === second)
+        XCTAssertEqual(fixture.capturer.sources[1].closeCalls, 1)
+        await fixture.advance(0.4)
+        await fixture.complete(2, image: first)
+        await fixture.advance(0.6)
+        XCTAssertEqual(fixture.capturer.sources.map(\.liveStarts), [1, 0])
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+        fixture.session.dismiss()
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+    }
+
+    func testDismissDuringGroupCaptureDiscardsLateImageAndDoesNotStartAnotherCapture() async throws {
+        let fixture = fixture()
+        fixture.enter("a")
+        let a = WindowPreviewTarget(slotID: "a", actionWindowID: "a", cgWindowID: 97, pid: 100)
+        let b = WindowPreviewTarget(slotID: "b", actionWindowID: "b", cgWindowID: 98, pid: 100)
+        let request = WindowTitleTooltipRequest(
+            chipID: "a",
+            title: "A",
+            anchorVisibleRect: CGRect(x: 0, y: 10, width: 100, height: 30),
+            previewTarget: a,
+            groupMembers: [.init(target: a, title: "A"), .init(target: b, title: "B")]
+        )
+        fixture.groupTargets = [a, b]
+        fixture.session.refreshMetadata(request, surfaceID: "left")
+        await fixture.advance(0.4)
+        await fixture.complete(0, image: makeImage())
+        let count = fixture.presentations.count
+        fixture.session.dismiss()
+        await fixture.complete(1, image: makeImage())
+        XCTAssertEqual(fixture.presentations.count, count)
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+        XCTAssertEqual(fixture.capturer.requests.count, 2)
+    }
+
     func testReturningToSameTargetDoesNotAcceptAnEarlierGeneration() async {
         let fixture = fixture()
         fixture.enter("a")
@@ -1023,6 +1080,8 @@ final class WindowPreviewSessionTests: XCTestCase {
         var holds: [Hold] = []
         var onPresentation: (() -> Void)?
         var onHold: ((Bool) -> Void)?
+        var groupTargets: [WindowPreviewTarget] = []
+        var memberValid = true
         var currentPredicate: ((WindowPreviewSession.Request) -> Bool)?
 
         lazy var session = WindowPreviewSession(
@@ -1035,6 +1094,8 @@ final class WindowPreviewSessionTests: XCTestCase {
             isCurrent: { [weak self] request in
                 self?.valid == true && (self?.currentPredicate?(request) ?? true)
             },
+            groupTargets: { [weak self] _ in self?.groupTargets ?? [] },
+            isMemberCurrent: { [weak self] _ in self?.memberValid == true },
             makeSource: { [capturer] request in capturer.makeSource(request) },
             onPresent: { [weak self] request, image, validation in
                 self?.presentations.append(Presentation(request: request, image: image, validation: validation))

@@ -183,6 +183,16 @@ private struct WindowPreviewSettingsRow: View {
                 detail: previewDetail,
                 isOn: Binding(get: { store.windowPreviewsEnabled }, set: store.setWindowPreviewsEnabled)
             )
+            SettingsDivider()
+            SettingsRow(title: String(localized: "Preview layout")) {
+                Picker(
+                    String(localized: "Preview layout"),
+                    selection: Binding(get: { store.windowPreviewLayout }, set: store.setWindowPreviewLayout)
+                ) {
+                    ForEach(WindowPreviewLayout.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }.disabled(!store.windowPreviewsEnabled)
             if #available(macOS 14.0, *), store.windowPreviewsEnabled {
                 SettingsDivider()
                 SettingsBanner {

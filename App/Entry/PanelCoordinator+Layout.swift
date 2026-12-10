@@ -26,6 +26,10 @@ extension PanelCoordinator {
                 guard let self, !enabled, self.previewSession.isActive(surfaceID: self.stripSurfaceID) else { return }
                 self.dismissWindowTitleTooltip()
             }.store(in: &subscriptions)
+        settingsStore.$windowPreviewLayout.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.dismissWindowTitleTooltip() }
+            .store(in: &subscriptions)
         settingsStore.$edgeAutoHideDelay.removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in

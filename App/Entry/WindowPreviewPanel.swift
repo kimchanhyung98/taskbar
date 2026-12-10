@@ -36,76 +36,106 @@ final class WindowPreviewPanel: NonConstrainingPanel {
         theme: TaskbarTheme = .default,
         usesGlass: Bool = true,
         groupMembers: [WindowPreviewMember] = [],
+        layout: WindowPreviewLayout = .single,
+        groupImages: [WindowPreviewTarget: CGImage] = [:],
+        onOpenMember: @escaping (WindowPreviewTarget) -> Void = { _ in },
+        onCloseMember: @escaping (WindowPreviewTarget) -> Void = { _ in },
         onSelectMember: @escaping (WindowPreviewTarget) -> Void = { _ in },
         onOpen: @escaping () -> Void,
         onClose: @escaping () -> Void,
         onHover: @escaping (Bool) -> Void
     ) {
-        let imageSize = image.map { CGSize(width: $0.width, height: $0.height) }
         let geometry = PanelScreenGeometry(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTop: screen.safeAreaInsets.top
         )
+        let selectedIndex = groupMembers.count > 1 ? groupMembers.firstIndex { $0.target == target } : nil
+        let visible = Self.visibleMembers(
+            groupMembers,
+            selected: target,
+            layout: layout,
+            width: screen.visibleFrame.width
+        )
+        let pageSize = min(max(1, groupMembers.count), Self.capacity(layout: layout, width: screen.visibleFrame.width))
+        let hasPager = selectedIndex != nil && (layout == .single || visible.count < groupMembers.count)
         let targetFrame =
-            imageSize.map { Self.targetFrame(imageSize: $0, anchorVisibleRect: anchorVisibleRect, on: geometry) }
-            ?? Self.compactFrame(
+            target.cgWindowID != nil || selectedIndex != nil
+            ? Self.cardFrame(
+                count: pageSize,
+                hasPager: hasPager,
+                anchor: anchorVisibleRect,
+                on: geometry
+            )
+            : Self.compactFrame(
                 title: title,
                 canClose: target.closeAction != nil,
                 anchor: anchorVisibleRect,
                 on: geometry
             )
-        guard var frame = targetFrame
-        else {
+        guard let frame = targetFrame else {
             dismiss()
             return
-        }
-        let selectedIndex = groupMembers.count > 1 ? groupMembers.firstIndex { $0.target == target } : nil
-        if selectedIndex != nil {
-            let bounds = geometry.visibleFrame.insetBy(dx: PanelGeometry.windowTitleTooltipScreenMargin, dy: 0)
-            frame.size.width = min(bounds.width, 264)
-            frame.origin.x = min(max(anchorVisibleRect.midX - frame.width / 2, bounds.minX), bounds.maxX - frame.width)
-            frame.size.height = min(frame.height + Self.pagerHeight, geometry.topUsableY - frame.minY)
-            guard frame.height >= Self.pagerHeight + Self.headerHeight, frame.width >= 100 else {
-                dismiss()
-                return
-            }
         }
         let frameChanged = self.frame != frame
         let targetLevel = max(.floating, level)
         if self.level != targetLevel { self.level = targetLevel }
         if frameChanged { setFrame(frame, display: false) }
         if self.title != title { self.title = title }
-        if presentedTarget == target, let view = contentView as? WindowPreviewContent {
-            view.update(
-                image: presentedImage === image ? nil : image.map { NSImage(cgImage: $0, size: .zero) },
-                replacesImage: presentedImage !== image,
+        if layout == .horizontal, selectedIndex != nil {
+            let group: WindowPreviewGroupContent
+            if let existing = contentView as? WindowPreviewGroupContent {
+                group = existing
+            } else {
+                group = WindowPreviewGroupContent(frame: CGRect(origin: .zero, size: frame.size))
+                contentView = group
+            }
+            var images = groupImages
+            images[target] = image
+            group.configure(
+                members: groupMembers,
+                visible: visible,
+                selected: target,
+                pageSize: pageSize,
+                images: images,
                 icon: icon,
-                title: title,
-                onOpen: onOpen,
-                onClose: onClose,
+                theme: theme,
+                glass: usesGlass,
+                onSelect: onSelectMember,
+                onOpen: onOpenMember,
+                onClose: onCloseMember,
                 onHover: onHover
             )
         } else {
-            contentView = WindowPreviewContent(
-                frame: CGRect(origin: .zero, size: frame.size),
-                image: image.map { NSImage(cgImage: $0, size: .zero) },
-                icon: icon,
-                title: title,
-                closeAction: target.closeAction,
-                onOpen: onOpen,
-                onClose: onClose,
-                onHover: onHover
+            if presentedTarget == target, let view = contentView as? WindowPreviewContent {
+                view.update(
+                    image: presentedImage === image ? nil : image.map { NSImage(cgImage: $0, size: .zero) },
+                    replacesImage: presentedImage !== image,
+                    icon: icon,
+                    title: title,
+                    onOpen: onOpen,
+                    onClose: onClose,
+                    onHover: onHover
+                )
+            } else {
+                contentView = WindowPreviewContent(
+                    frame: CGRect(origin: .zero, size: frame.size),
+                    image: image.map { NSImage(cgImage: $0, size: .zero) },
+                    icon: icon,
+                    title: title,
+                    closeAction: target.closeAction,
+                    onOpen: onOpen,
+                    onClose: onClose,
+                    onHover: onHover
+                )
+            }
+            (contentView as? WindowPreviewContent)?.setGroupMembers(
+                groupMembers,
+                index: selectedIndex,
+                select: onSelectMember
             )
         }
-        (contentView as? WindowPreviewContent)?.setGroupMembers(
-            groupMembers,
-            index: selectedIndex,
-            select: onSelectMember
-        )
-        if presentedTarget != target {
-            updateSurface(theme: theme, usesGlass: usesGlass)
-        }
+        updateSurface(theme: theme, usesGlass: usesGlass)
         presentedTarget = target
         presentedImage = image
         if !isVisible { orderFrontRegardless() }
@@ -113,26 +143,39 @@ final class WindowPreviewPanel: NonConstrainingPanel {
     }
 
     func updateSurface(theme: TaskbarTheme, usesGlass: Bool) {
+        (contentView as? WindowPreviewGroupContent)?.setSurface(theme: theme, glass: usesGlass)
         (contentView as? WindowPreviewContent)?.setSurface(
             theme: theme,
             glass: usesGlass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         )
     }
 
-    /// 카드의 보이는 부분을 기준으로 메뉴 막대와 Dock을 피하면서 한 장의 비율을 유지.
-    static func targetFrame(imageSize: CGSize, anchorVisibleRect: CGRect, on screen: PanelScreenGeometry) -> CGRect? {
-        let anchor = anchorVisibleRect.intersection(screen.frame)
-        let margin = PanelGeometry.windowTitleTooltipScreenMargin
-        let bounds = screen.visibleFrame.insetBy(dx: margin, dy: 0)
+    static func visibleMembers(
+        _ members: [WindowPreviewMember],
+        selected: WindowPreviewTarget,
+        layout: WindowPreviewLayout,
+        width: CGFloat
+    ) -> [WindowPreviewMember] {
+        guard let index = members.firstIndex(where: { $0.target == selected }) else { return [] }
+        let capacity = capacity(layout: layout, width: width)
+        let start = index / capacity * capacity
+        return Array(members[start..<min(start + capacity, members.count)])
+    }
+
+    static func capacity(layout: WindowPreviewLayout, width: CGFloat) -> Int {
+        layout == .single
+            ? 1 : min(3, max(1, Int((width - 2 * PanelGeometry.windowTitleTooltipScreenMargin + 4) / 268)))
+    }
+
+    static func cardFrame(count: Int, hasPager: Bool, anchor: CGRect, on screen: PanelScreenGeometry) -> CGRect? {
+        let bounds = screen.visibleFrame.insetBy(dx: PanelGeometry.windowTitleTooltipScreenMargin, dy: 0)
+        let anchor = anchor.intersection(screen.frame)
         let bottom = max(anchor.maxY + 4, bounds.minY)
-        let widthLimit = min(256, bounds.width - 2 * padding)
-        let heightLimit = min(160, screen.topUsableY - bottom - headerHeight - padding)
-        guard !anchor.isEmpty, widthLimit > 0, heightLimit > 0, imageSize.width > 0, imageSize.height > 0 else {
+        let width = min(bounds.width, CGFloat(count) * 264 + CGFloat(count - 1) * 4)
+        let height = min(192 + (hasPager ? pagerHeight : 0), screen.topUsableY - bottom)
+        guard !anchor.isEmpty, width >= 100, height >= headerHeight + 36 + (hasPager ? pagerHeight : 0) else {
             return nil
         }
-        let scale = min(widthLimit / imageSize.width, heightLimit / imageSize.height)
-        let width = min(bounds.width, max(120, ceil(imageSize.width * scale) + 2 * padding))
-        let height = min(screen.topUsableY - bottom, ceil(imageSize.height * scale) + headerHeight + padding)
         let left = min(max(anchor.midX - width / 2, bounds.minX), bounds.maxX - width)
         return CGRect(x: left, y: bottom, width: width, height: height)
     }
@@ -233,6 +276,7 @@ final class WindowPreviewContent: NSVisualEffectView {
         artwork.cornerRadius = theme == .windows10 ? 0 : Self.cornerRadius
         artwork.drawsSolidBackground = !glass
         artwork.needsDisplay = true
+        pager?.setSurface(theme: theme, glass: glass)
         window?.invalidateShadow()
     }
 
@@ -273,7 +317,7 @@ final class WindowPreviewContent: NSVisualEffectView {
         artwork.frame = bounds
         artwork.footerHeight = footer
         openButton.frame = body
-        closeButton.frame = WindowPreviewArtwork.closeFrame(in: body, compact: artwork.image == nil)
+        closeButton.frame = WindowPreviewArtwork.closeFrame(in: body, compact: body.height <= 36)
         pager?.frame = CGRect(x: 2, y: body.maxY, width: max(0, bounds.width - 4), height: footer)
     }
 
@@ -294,6 +338,7 @@ final class WindowPreviewContent: NSVisualEffectView {
             needsLayout = true
         }
         control.configure(members: members, index: index, select: select)
+        control.setSurface(theme: surfaceTheme, glass: glass)
     }
 
     override func updateTrackingAreas() {
@@ -310,51 +355,196 @@ final class WindowPreviewContent: NSVisualEffectView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        if window?.contentView === self { onHover(true) }
+        if window != nil { onHover(true) }
     }
 
     override func mouseExited(with event: NSEvent) {
-        if window?.contentView === self { onHover(false) }
+        if window != nil { onHover(false) }
     }
 }
 
 @MainActor
-private final class WindowPreviewPager: NSSegmentedControl {
-    private var members: [WindowPreviewMember] = []
-    private var index = 0
-    private var select: ((WindowPreviewTarget) -> Void)?
+final class WindowPreviewGroupContent: NSView {
+    private var cards: [WindowPreviewTarget: WindowPreviewContent] = [:]
+    private var targets: [WindowPreviewTarget] = []
+    private var pageSize = 1
+    private var images: [WindowPreviewTarget: CGImage] = [:]
+    private var pager: WindowPreviewPager?
+    private var onHover: (Bool) -> Void = { _ in }
+    private var hoverArea: NSTrackingArea?
+    override var isFlipped: Bool { true }
 
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override var needsPanelToBecomeKey: Bool { false }
-
-    func configure(members: [WindowPreviewMember], index: Int, select: @escaping (WindowPreviewTarget) -> Void) {
-        self.select = select
-        guard self.index != index || self.members != members else { return }
-        self.members = members
-        self.index = index
-        if segmentCount != 3 {
-            segmentCount = 3
-            trackingMode = .momentary
-            segmentStyle = .rounded
-            controlSize = .small
-            setEnabled(false, forSegment: 1)
-            target = self
-            action = #selector(navigate)
+    func configure(
+        members: [WindowPreviewMember],
+        visible: [WindowPreviewMember],
+        selected: WindowPreviewTarget,
+        pageSize: Int,
+        images: [WindowPreviewTarget: CGImage],
+        icon: NSImage?,
+        theme: TaskbarTheme,
+        glass: Bool,
+        onSelect: @escaping (WindowPreviewTarget) -> Void,
+        onOpen: @escaping (WindowPreviewTarget) -> Void,
+        onClose: @escaping (WindowPreviewTarget) -> Void,
+        onHover: @escaping (Bool) -> Void
+    ) {
+        self.onHover = onHover
+        self.pageSize = pageSize
+        targets = visible.map(\.target)
+        for target in Array(cards.keys) where !targets.contains(target) {
+            cards.removeValue(forKey: target)?.removeFromSuperview()
         }
-        setLabel("\(index + 1) / \(members.count)", forSegment: 1)
-        for (segment, step, symbol) in [(0, -1, "chevron.left"), (2, 1, "chevron.right")] {
-            let next = wrappedIndex(step)
-            let label = "\(next + 1) / \(members.count) · \(members[next].title)"
-            setImage(NSImage(systemSymbolName: symbol, accessibilityDescription: label), forSegment: segment)
-            setToolTip(members[next].title, forSegment: segment)
+        for member in visible {
+            let target = member.target
+            let hover: (Bool) -> Void = { inside in
+                if inside { onHover(true) }
+                if inside, target != selected { onSelect(target) }
+            }
+            let frame = images[target]
+            if let card = cards[target] {
+                card.update(
+                    image: self.images[target] === frame ? nil : frame.map { NSImage(cgImage: $0, size: .zero) },
+                    replacesImage: self.images[target] !== frame,
+                    icon: icon,
+                    title: member.title,
+                    onOpen: { onOpen(target) },
+                    onClose: { onClose(target) },
+                    onHover: hover
+                )
+            } else {
+                let card = WindowPreviewContent(
+                    frame: .zero,
+                    image: frame.map { NSImage(cgImage: $0, size: .zero) },
+                    icon: icon,
+                    title: member.title,
+                    closeAction: target.closeAction,
+                    onOpen: { onOpen(target) },
+                    onClose: { onClose(target) },
+                    onHover: hover
+                )
+                cards[target] = card
+                addSubview(card)
+            }
+        }
+        self.images = images.filter { targets.contains($0.key) }
+        if visible.count < members.count, let index = members.firstIndex(where: { $0.target == selected }) {
+            let control = pager ?? WindowPreviewPager()
+            if pager == nil {
+                pager = control
+                addSubview(control)
+            }
+            control.configure(members: members, index: index, pageSize: pageSize, select: onSelect)
+        } else {
+            pager?.removeFromSuperview()
+            pager = nil
+        }
+        setSurface(theme: theme, glass: glass)
+        needsLayout = true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { onHover(true) }
+    override func mouseExited(with event: NSEvent) { onHover(false) }
+
+    func setSurface(theme: TaskbarTheme, glass: Bool) {
+        for card in cards.values {
+            card.setSurface(
+                theme: theme,
+                glass: glass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            )
+        }
+        pager?.setSurface(theme: theme, glass: glass)
+    }
+
+    override func layout() {
+        super.layout()
+        guard !targets.isEmpty else { return }
+        let footer = pager == nil ? 0 : WindowPreviewPanel.pagerHeight
+        let width = (bounds.width - CGFloat(pageSize - 1) * 4) / CGFloat(pageSize)
+        let left = (bounds.width - CGFloat(targets.count) * width - CGFloat(targets.count - 1) * 4) / 2
+        for (index, target) in targets.enumerated() {
+            cards[target]?.frame = CGRect(
+                x: left + CGFloat(index) * (width + 4),
+                y: 0,
+                width: width,
+                height: bounds.height - footer
+            )
+        }
+        pager?.frame = CGRect(x: 0, y: bounds.height - footer, width: bounds.width, height: footer)
+    }
+}
+
+@MainActor
+final class WindowPreviewPager: NSVisualEffectView {
+    private let previous = WindowPreviewButton(label: "", onPress: {})
+    private let next = WindowPreviewButton(label: "", onPress: {})
+    private let position = NSTextField(labelWithString: "")
+    override var isFlipped: Bool { true }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        material = .popover
+        state = .active
+        wantsLayer = true
+        layer?.masksToBounds = true
+        position.alignment = .center
+        position.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        position.textColor = .labelColor
+        for (button, symbol) in [(previous, "chevron.left"), (next, "chevron.right")] {
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            button.contentTintColor = .labelColor
+            button.wantsLayer = true
+            button.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            addSubview(button)
+        }
+        addSubview(position)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func configure(
+        members: [WindowPreviewMember],
+        index: Int,
+        pageSize: Int = 1,
+        select: @escaping (WindowPreviewTarget) -> Void
+    ) {
+        let start = index / pageSize * pageSize
+        let end = min(start + pageSize, members.count)
+        position.stringValue =
+            pageSize == 1 ? "\(index + 1) / \(members.count)" : "\(start + 1)–\(end) / \(members.count)"
+        let before = start == 0 ? (members.count - 1) / pageSize * pageSize : start - pageSize
+        let after = end == members.count ? 0 : end
+        for (button, destination) in [(previous, before), (next, after)] {
+            let member = members[destination]
+            button.setAccessibilityLabel("\(destination + 1) / \(members.count) · \(member.title)")
+            button.toolTip = member.title
+            button.onPress = { select(member.target) }
         }
     }
 
-    private func wrappedIndex(_ step: Int) -> Int { (index + step + members.count) % members.count }
+    func setSurface(theme: TaskbarTheme, glass: Bool) {
+        blendingMode = glass ? .behindWindow : .withinWindow
+        state = glass ? .active : .inactive
+        layer?.cornerRadius = theme == .windows10 ? 0 : 4
+        for button in [previous, next] { button.layer?.cornerRadius = theme == .windows10 ? 0 : 4 }
+    }
 
-    @objc private func navigate() {
-        guard window?.isVisible == true, selectedSegment == 0 || selectedSegment == 2 else { return }
-        select?(members[wrappedIndex(selectedSegment == 0 ? -1 : 1)].target)
+    override func layout() {
+        super.layout()
+        previous.frame = CGRect(x: bounds.midX - 76, y: 2, width: 28, height: 24)
+        next.frame = CGRect(x: bounds.midX + 48, y: 2, width: 28, height: 24)
+        position.frame = CGRect(x: bounds.midX - 46, y: 6, width: 92, height: 16)
     }
 }
 
@@ -397,8 +587,8 @@ private final class WindowPreviewArtwork: NSView {
 
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
-        let compact = image == nil
         let body = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - footerHeight)
+        let compact = body.height <= 36
         let closeFrame = Self.closeFrame(in: body, compact: compact)
         let titleX: CGFloat = compact ? 34 : 9
         let titleRight = canClose ? closeFrame.minX - 3 : bounds.maxX - 9
@@ -427,7 +617,20 @@ private final class WindowPreviewArtwork: NSView {
             NSBezierPath(ovalIn: dot).fill()
         }
 
-        guard let image else { return }
+        guard let image else {
+            if !compact {
+                let placeholder = icon ?? NSImage(named: NSImage.applicationIconName)
+                placeholder?.draw(
+                    in: CGRect(x: body.midX - 24, y: body.midY - 10, width: 48, height: 48),
+                    from: .zero,
+                    operation: .sourceOver,
+                    fraction: 0.6,
+                    respectFlipped: true,
+                    hints: nil
+                )
+            }
+            return
+        }
         let padding = WindowPreviewPanel.padding
         let header = WindowPreviewPanel.headerHeight
         let scale = min(
@@ -435,7 +638,12 @@ private final class WindowPreviewArtwork: NSView {
             (body.height - header - padding) / image.size.height
         )
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let rect = CGRect(x: bounds.midX - size.width / 2, y: header, width: size.width, height: size.height)
+        let rect = CGRect(
+            x: bounds.midX - size.width / 2,
+            y: header + (body.height - header - padding - size.height) / 2,
+            width: size.width,
+            height: size.height
+        )
         NSGraphicsContext.saveGraphicsState()
         let imageRadius = min(5, radius)
         NSBezierPath(roundedRect: rect, xRadius: imageRadius, yRadius: imageRadius).addClip()
@@ -498,7 +706,9 @@ private final class WindowPreviewButton: NSButton {
     }
 
     override func accessibilityPerformPress() -> Bool {
-        guard isEnabled, !isHidden, let window, window.isVisible, superview === window.contentView else { return false }
+        guard isEnabled, !isHiddenOrHasHiddenAncestor, let window, window.isVisible,
+            let content = window.contentView, isDescendant(of: content)
+        else { return false }
         onPress()
         return true
     }

@@ -30,6 +30,10 @@ final class WindowPreviewSession {
     private let isEnabled: () -> Bool
     private let isPermitted: @MainActor () async -> Bool
     private let isCurrent: (Request) -> Bool
+    private let groupTargets: (Request) -> [WindowPreviewTarget]
+    private let isMemberCurrent: (WindowPreviewTarget) -> Bool
+    private(set) var groupImages: [WindowPreviewTarget: CGImage] = [:]
+    private var groupSource: (any WindowPreviewSource)?
     private let makeSource: (Request) -> (any WindowPreviewSource)?
     private let onPresent: (Request, CGImage?, TargetValidation) -> Void
     private let onDismiss: (String) -> Void
@@ -57,6 +61,8 @@ final class WindowPreviewSession {
         isEnabled: @escaping () -> Bool,
         isPermitted: @escaping @MainActor () async -> Bool = { true },
         isCurrent: @escaping (Request) -> Bool,
+        groupTargets: @escaping (Request) -> [WindowPreviewTarget] = { _ in [] },
+        isMemberCurrent: @escaping (WindowPreviewTarget) -> Bool = { _ in true },
         makeSource: @escaping (Request) -> (any WindowPreviewSource)?,
         onPresent: @escaping (Request, CGImage?, TargetValidation) -> Void,
         onDismiss: @escaping (String) -> Void,
@@ -70,6 +76,8 @@ final class WindowPreviewSession {
         self.isPermitted = isPermitted
         self.isCurrent = isCurrent
         self.makeSource = makeSource
+        self.groupTargets = groupTargets
+        self.isMemberCurrent = isMemberCurrent
         self.onPresent = onPresent
         self.onDismiss = onDismiss
         self.onHoldChanged = onHoldChanged
@@ -107,15 +115,18 @@ final class WindowPreviewSession {
         let previous = current
         let wasPresented = presented
         invalidatePending()
+        if !switchingMember { groupImages.removeAll() }
+        let visibleTargets = groupTargets(request)
+        groupImages = groupImages.filter { visibleTargets.contains($0.key) }
         current = request
         enteredAt = entryTime
         presented = false
         image = nil
         let version = generation
         if switchingMember {
-            // 그룹 내 창 전환 시 새 이미지가 도착할 때까지 선택한 창의 작은 카드 표시.
             presented = true
-            onPresent(request, nil, .required)
+            image = request.tooltip.previewTarget.flatMap { groupImages[$0] }
+            onPresent(request, image, .required)
         } else if let previous, wasPresented || previous.surfaceID != surfaceID {
             onDismiss(previous.surfaceID)
         }
@@ -169,7 +180,7 @@ final class WindowPreviewSession {
     /// 유닛별 감시·정리에서 현재 세션 소유 여부만 조회.
     func isActive(surfaceID: String) -> Bool { current?.surfaceID == surfaceID }
 
-    /// 썸네일을 배치할 공간이 부족하면 캡처를 끝내고 작은 카드 표시 시도.
+    /// 썸네일을 배치할 공간이 부족하면 캡처를 끝내고 이미지 없는 카드 표시 시도.
     func fallbackIfCurrent(surfaceID: String, target: WindowPreviewTarget) {
         guard let request = current, request.surfaceID == surfaceID, request.tooltip.previewTarget == target,
             image != nil
@@ -197,6 +208,7 @@ final class WindowPreviewSession {
         invalidatePending()
         cancelExit()
         current = nil
+        groupImages.removeAll()
         warm = false
         pending = nil
         presented = false
@@ -223,6 +235,8 @@ final class WindowPreviewSession {
         pending = nil
         source?.close()
         source = nil
+        groupSource?.close()
+        groupSource = nil
         captureTask?.cancel()
     }
 
@@ -280,7 +294,7 @@ final class WindowPreviewSession {
         }
     }
 
-    /// 시스템 호출이 늦어져도 진입 2초 뒤 작은 카드를 표시하며 실행 중 캡처 슬롯은 유지.
+    /// 시스템 호출이 늦어져도 진입 2초 뒤 이미지 없는 카드를 표시하며 실행 중 캡처 슬롯은 유지.
     private func scheduleFirstImageFallback(version: UInt64) {
         let remaining = max(0, enteredAt + 2 - now())
         let sleep = sleep
@@ -324,6 +338,7 @@ final class WindowPreviewSession {
                     guard source.canPresentLiveFrame else { break }
                     guard let request = self?.validRequest(version) else { return }
                     self?.image = frame
+                    if let target = request.tooltip.previewTarget { self?.groupImages[target] = frame }
                     self?.onPresent(request, frame, .verified)
                 }
                 // 서비스가 권한 철회나 캡처 중단을 알리면 마지막 이미지도 제거.
@@ -340,10 +355,34 @@ final class WindowPreviewSession {
                 self.presented = true
                 self.warm = true
                 self.image = frame
+                if let target = request.tooltip.previewTarget { self.groupImages[target] = frame }
                 self.onPresent(request, frame, .required)
+                if stage == .first { await self.captureGroupImages(version: version) }
                 if self.generation == version {
                     self.schedule(stage == .first ? .refresh : .live, version: version)
                 }
+            }
+        }
+    }
+
+    private func captureGroupImages(version: UInt64) async {
+        guard let request = validRequest(version) else { return }
+        let targets = groupTargets(request)
+        for target in targets where target != request.tooltip.previewTarget && groupImages[target] == nil {
+            guard let latest = validRequest(version), isMemberCurrent(target),
+                groupTargets(latest).contains(target), let tooltip = latest.tooltip.selecting(target)
+            else { continue }
+            let memberRequest = Request(tooltip: tooltip, surfaceID: latest.surfaceID, scale: latest.scale)
+            guard let capture = makeSource(memberRequest) else { continue }
+            groupSource = capture
+            let frame = await capture.image()
+            capture.close()
+            guard generation == version else { return }
+            groupSource = nil
+            guard let current = validRequest(version) else { return }
+            if let frame, isMemberCurrent(target), groupTargets(current).contains(target) {
+                groupImages[target] = frame
+                onPresent(current, image, .required)
             }
         }
     }
@@ -367,6 +406,7 @@ final class WindowPreviewSession {
         presented = true
         warm = isEnabled() && request.tooltip.previewTarget != nil
         image = nil
+        groupImages.removeAll()
         onPresent(request, nil, .required)
     }
 

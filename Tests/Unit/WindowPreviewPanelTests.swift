@@ -114,7 +114,7 @@ final class WindowPreviewPanelTests: XCTestCase {
         XCTAssertFalse(close.accessibilityPerformPress())
     }
 
-    func testImagePresenceMovesTheCloseHitAreaWithoutResizingTheCard() throws {
+    func testImagePresenceKeepsTheCloseHitAreaInTheHeader() throws {
         let content = WindowPreviewContent(
             frame: CGRect(x: 0, y: 0, width: 264, height: 36),
             image: nil,
@@ -134,7 +134,7 @@ final class WindowPreviewPanelTests: XCTestCase {
             onHover: { _ in }
         )
         content.layoutSubtreeIfNeeded()
-        XCTAssertNotEqual(close.frame, compactFrame)
+        XCTAssertEqual(close.frame, compactFrame)
         content.update(image: nil, title: "A", onOpen: {}, onClose: {}, onHover: { _ in })
         content.layoutSubtreeIfNeeded()
         XCTAssertEqual(close.frame, compactFrame)
@@ -179,7 +179,7 @@ final class WindowPreviewPanelTests: XCTestCase {
         let oldButtons = content.subviews.compactMap { $0 as? NSButton }
         show(window, nil)
         XCTAssertTrue(content === panel.contentView)
-        XCTAssertEqual(panel.frame.height, 36)
+        XCTAssertEqual(panel.frame.height, 192)
         XCTAssertTrue(try XCTUnwrap(oldButtons.first).accessibilityPerformPress())
         XCTAssertTrue(try XCTUnwrap(oldButtons.last).accessibilityPerformPress())
         XCTAssertEqual(opens, 1)
@@ -330,7 +330,7 @@ final class WindowPreviewPanelTests: XCTestCase {
         let previousSize = panel.frame.size
         let narrowImage = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: 0, width: 50, height: 100)))
         present(second, title: "B", image: narrowImage)
-        XCTAssertNotEqual(panel.frame.size, previousSize)
+        XCTAssertEqual(panel.frame.size, previousSize)
         XCTAssertTrue(panel.contentView === currentContent)
         XCTAssertEqual(currentBody.frame, currentContent.bounds)
         XCTAssertTrue(currentContent.bounds.contains(currentClose.frame))
@@ -345,6 +345,95 @@ final class WindowPreviewPanelTests: XCTestCase {
         XCTAssertNil(panel.contentView)
         XCTAssertTrue(panel.title.isEmpty)
         XCTAssertFalse(currentBody.accessibilityPerformPress())
+    }
+
+    func testHorizontalCardsKeepSizeAcrossLoadingAndPagesAndRouteEveryWindowAction() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let panel = WindowPreviewPanel()
+        panel.alphaValue = 0
+        defer { panel.dismiss() }
+        let members = (1...5).map { i in
+            WindowPreviewMember(
+                target: WindowPreviewTarget(slotID: "w\(i)", actionWindowID: "w\(i)", cgWindowID: UInt32(i), pid: 10),
+                title: "Window \(i)"
+            )
+        }
+        var opened: [WindowPreviewTarget] = []
+        var closed: [WindowPreviewTarget] = []
+        var selected: [WindowPreviewTarget] = []
+        func show(_ target: WindowPreviewTarget) {
+            panel.present(
+                target: target,
+                image: nil,
+                title: target.slotID,
+                anchorVisibleRect: CGRect(x: screen.frame.midX, y: screen.visibleFrame.minY, width: 40, height: 30),
+                on: screen,
+                level: .floating,
+                theme: .windows10,
+                usesGlass: false,
+                groupMembers: members,
+                layout: .horizontal,
+                onOpenMember: { opened.append($0) },
+                onCloseMember: { closed.append($0) },
+                onSelectMember: { selected.append($0) },
+                onOpen: {},
+                onClose: {},
+                onHover: { _ in }
+            )
+            panel.contentView?.layoutSubtreeIfNeeded()
+        }
+        show(members[0].target)
+        let frame = panel.frame
+        let content = try XCTUnwrap(panel.contentView as? WindowPreviewGroupContent)
+        let cards = content.subviews.compactMap { $0 as? WindowPreviewContent }.sorted { $0.frame.minX < $1.frame.minX }
+        XCTAssertEqual(cards.count, 3)
+        XCTAssertTrue(cards.allSatisfy { $0.maskImage == nil && $0.frame.height == 192 })
+        for (index, card) in cards.enumerated() {
+            let buttons = card.subviews.compactMap { $0 as? NSButton }
+            XCTAssertTrue(try XCTUnwrap(buttons.first).accessibilityPerformPress())
+            XCTAssertTrue(try XCTUnwrap(buttons.last).accessibilityPerformPress())
+            XCTAssertEqual(opened.last, members[index].target)
+            XCTAssertEqual(closed.last, members[index].target)
+        }
+        let pager = try XCTUnwrap(content.subviews.compactMap { $0 as? WindowPreviewPager }.first)
+        let next = try XCTUnwrap(pager.subviews.compactMap { $0 as? NSButton }.last)
+        XCTAssertEqual(next.layer?.cornerRadius, 0)
+        XCTAssertTrue(next.accessibilityPerformPress())
+        XCTAssertEqual(selected, [members[3].target])
+        show(members[3].target)
+        XCTAssertEqual(panel.frame, frame)
+        XCTAssertFalse(
+            try XCTUnwrap(cards[0].subviews.compactMap { $0 as? NSButton }.first).accessibilityPerformPress()
+        )
+        XCTAssertEqual(content.subviews.compactMap { $0 as? WindowPreviewContent }.count, 2)
+        panel.updateSurface(theme: .windows11, usesGlass: false)
+        XCTAssertTrue(content.subviews.compactMap { $0 as? WindowPreviewContent }.allSatisfy { $0.maskImage != nil })
+        XCTAssertEqual(next.layer?.cornerRadius, 4)
+        XCTAssertTrue(next.accessibilityPerformPress())
+        XCTAssertEqual(selected.last, members[0].target)
+    }
+
+    func testHorizontalCardsLimitThePageToAvailableWidth() {
+        let members = (1...7).map { i in
+            WindowPreviewMember(
+                target: WindowPreviewTarget(slotID: "w\(i)", actionWindowID: "w\(i)", cgWindowID: UInt32(i), pid: 10),
+                title: "Window \(i)"
+            )
+        }
+        for (width, expected) in [(CGFloat(400), 1), (600, 2), (1200, 3)] {
+            let visible = WindowPreviewPanel.visibleMembers(
+                members,
+                selected: members[4].target,
+                layout: .horizontal,
+                width: width
+            )
+            XCTAssertLessThanOrEqual(visible.count, expected)
+            XCTAssertTrue(visible.contains(members[4]))
+        }
+        XCTAssertEqual(
+            WindowPreviewPanel.visibleMembers(members, selected: members[4].target, layout: .single, width: 1200),
+            [members[4]]
+        )
     }
 
     func testGroupNavigatorSelectsVisibleMembersAndKeepsTheFooterAtTheAnchor() throws {
@@ -367,7 +456,7 @@ final class WindowPreviewPanelTests: XCTestCase {
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             )?.makeImage()
         )
-        func present(_ target: WindowPreviewTarget, image: CGImage?) throws -> NSSegmentedControl {
+        func present(_ target: WindowPreviewTarget, image: CGImage?) throws -> WindowPreviewPager {
             panel.present(
                 target: target,
                 image: image,
@@ -382,23 +471,23 @@ final class WindowPreviewPanelTests: XCTestCase {
                 onHover: { _ in }
             )
             panel.contentView?.layoutSubtreeIfNeeded()
-            return try XCTUnwrap(panel.contentView?.subviews.compactMap { $0 as? NSSegmentedControl }.first)
+            return try XCTUnwrap(panel.contentView?.subviews.compactMap { $0 as? WindowPreviewPager }.first)
         }
-        func screenPoint(_ pager: NSSegmentedControl) -> CGPoint {
+        func screenPoint(_ pager: WindowPreviewPager) -> CGPoint {
             panel.convertPoint(toScreen: pager.convert(CGPoint(x: pager.bounds.midX, y: pager.bounds.midY), to: nil))
         }
-        func pressSegment(_ label: String, on pager: NSSegmentedControl) throws {
-            let cell = try XCTUnwrap(pager.cell as? NSSegmentedCell)
-            let controls = cell.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityProtocol }
-            let segment = try XCTUnwrap(controls?.first { $0.accessibilityLabel() == label })
-            _ = segment.accessibilityPerformPress()
+        func pressSegment(_ label: String, on pager: WindowPreviewPager) throws {
+            let button = try XCTUnwrap(
+                pager.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == label }
+            )
+            XCTAssertTrue(button.accessibilityPerformPress())
         }
         let first = try present(a, image: image)
         let position = screenPoint(first)
         try pressSegment("2 / 2 · B", on: first)
         XCTAssertEqual(selected, [b])
         let second = try present(b, image: nil)
-        XCTAssertEqual(second.label(forSegment: 1), "2 / 2")
+        XCTAssertEqual(second.subviews.compactMap { $0 as? NSTextField }.first?.stringValue, "2 / 2")
         XCTAssertEqual(screenPoint(second), position)
         try pressSegment("1 / 2 · A", on: second)
         XCTAssertEqual(selected, [b, a])
