@@ -13,12 +13,15 @@ sources:
   - id: drag
     resource: taskbar 저장소의 App/Composition/DragController.swift 및 App/Scenes/DockStripView.swift
     title: 내부 드래그와 화면 이동
+  - id: chip-input
+    resource: taskbar 저장소의 App/Scenes/ChipView.swift, ChipPressFeedback.swift 및 LauncherChip.swift
+    title: 카드 드래그 시작과 눌림 피드백
   - id: landing
     resource: taskbar 저장소의 Core/Support/StripBlockLanding.swift
     title: 삽입 위치 계산
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/TaskOrderReconciliationTests.swift 및 TaskbarPinOrderTests.swift 및 DragControllerTests.swift
-    title: 순서·이관·드래그 검사
+    resource: taskbar 저장소의 Tests/Unit/TaskOrderReconciliationTests.swift, TaskbarPinOrderTests.swift, DragControllerTests.swift 및 ChipPressFeedbackTests.swift
+    title: 순서·이관·드래그 정책과 네이티브 입력 검사
 ---
 
 # 작업 순서와 드래그
@@ -33,6 +36,17 @@ sources:
 앱 키가 없으면 같은 앱 순위는 적용하지 않음.
 표시할 화면과 데스크톱을 거르기 전에 모든 작업의 순서를 계산하므로 화면별 바가 같은 전역 순서를 공유.
 다른 데스크톱의 창을 숨겨도 저장 순서와 앱 연결은 유지.[^ordering]
+
+## 드래그 시작과 눌림 피드백
+
+작업 카드와 고정 영역의 `ChipView`는 같은 드래그 시작 경로 사용.
+네이티브 `.onDrag`는 클릭 처리 뒤, 눌림 제스처보다 먼저 적용.
+이 순서를 유지해야 눌림 제스처가 있는 카드에서도 네이티브 드래그를 시작할 수 있음.[^chip-input]
+`DockStripView`는 원본 영역·ID·앱·화면 정보를 담은 시작 콜백을 전달.
+콜백이 호출되면 `DragController.begin`에 payload를 등록하고 드롭용 provider 반환.
+눌림 제스처가 없는 `LauncherChip`은 바깥 `.onDrag`에서 고정 앱 payload 생성.[^drag][^chip-input]
+
+누르는 동안의 축소 표시, 짧은 클릭의 최소 유지 시간과 종료 이벤트 누락에 대비한 해제 타이머 유지.[^chip-input]
 
 ## 작업 영역 안의 재정렬
 
@@ -103,12 +117,18 @@ Finder를 제외한 창 없는 앱은 고정 여부와 관계없이 작업 순�
 | `TaskbarPinOrderTests` | 고정 순서·멤버십 보존과 일회 이전 |
 | `StripBlockLandingTests` | 카드·묶음의 삽입 경계 |
 | `DragControllerTests` | 영역 분리, 빈 화면 드롭, 결합 항목 이동 거절, 취소 |
+| `ChipPressFeedbackTests` | 눌림 최소 유지 시간 계산·배율·해제 시간 상한의 관계 |
+| `ChipPressGestureTests` | 앱 내부 `NSEvent`로 클릭·네이티브 드래그 시작·눌림 해제 |
 
-단위 테스트는 계산과 상태 전이의 계약을 확인.
-물리 드래그·화면 이동은 별도 실행 검증 대상.[^tests]
+정책 단위 테스트는 계산과 상태 전이의 계약을 확인.
+`ChipPressGestureTests`는 제품의 `chipPressGesture`를 `NSHostingView`에 적용하고 앱 내부 `NSEvent`로 제스처 실행 경로 검사.
+클릭은 활성화 1회·드래그 시작 0회, 드래그는 시작 1회·클릭 활성화 0회이며 두 경우 모두 눌림 해제를 확인.[^tests][^chip-input]
+이 검사의 provider는 검사 전용이며 제품 payload·드롭·순서 저장·화면 이동은 확인하지 않음.
+물리 포인터로 제품 UI를 조작할 때의 시작·드롭·순서 저장·취소 후 payload 해제·화면 이동은 별도 실행 검증 대상.[^tests][^drag]
 
 [^ordering]: [StripOrdering](/UI/ReadModel/StripItem.swift).
 [^order-store]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [KeptAppStore](/App/Composition/KeptAppStore.swift).
 [^drag]: [DragController](/App/Composition/DragController.swift), [DockStripView](/App/Scenes/DockStripView.swift).
+[^chip-input]: [ChipView](/App/Scenes/ChipView.swift), [ChipPressFeedback](/App/Scenes/ChipPressFeedback.swift), [LauncherChip](/App/Scenes/LauncherChip.swift).
 [^landing]: [StripBlockLanding](/Core/Support/StripBlockLanding.swift).
-[^tests]: [TaskOrderReconciliationTests](/Tests/Unit/TaskOrderReconciliationTests.swift), [TaskbarPinOrderTests](/Tests/Unit/TaskbarPinOrderTests.swift), [DragControllerTests](/Tests/Unit/DragControllerTests.swift).
+[^tests]: [TaskOrderReconciliationTests](/Tests/Unit/TaskOrderReconciliationTests.swift), [TaskbarPinOrderTests](/Tests/Unit/TaskbarPinOrderTests.swift), [DragControllerTests](/Tests/Unit/DragControllerTests.swift), [ChipPressFeedbackTests·ChipPressGestureTests](/Tests/Unit/ChipPressFeedbackTests.swift).

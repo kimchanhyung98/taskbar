@@ -1,4 +1,6 @@
+import AppKit
 import CoreGraphics
+import SwiftUI
 import XCTest
 
 /// 누르는 즉시 시작하는 피드백의 최소 유지 시간과 해제 조건 검증.
@@ -46,7 +48,7 @@ final class ChipPressFeedbackTests: XCTestCase {
 
     // MARK: - 버튼 눌림 시간과 축소 비율
 
-    /// 제스처 취소로 onEnded가 누락된 경우에만 최대 유지 시간으로 강제 해제.
+    /// 제스처 취소로 onEnded가 누락되어도 최대 유지 시간으로 강제 해제.
     /// 정상적인 길게 누르기를 방해하지 않도록 최소 유지 시간보다 충분히 길게 설정.
     func testWatchdogIsWellAboveMinimumHold() {
         XCTAssertGreaterThan(ChipPressDecision.maximumHold, ChipPressDecision.minimumHold * 5)
@@ -60,5 +62,117 @@ final class ChipPressFeedbackTests: XCTestCase {
     /// 최소 눌림 시간 90ms 유지.
     func testMinimumHoldMatchesPreviousTimer() {
         XCTAssertEqual(ChipPressDecision.minimumHold, 0.09, accuracy: 1e-9)
+    }
+}
+
+@MainActor
+final class ChipPressGestureTests: XCTestCase {
+    private final class GestureState: ObservableObject {
+        @Published var isPressed = false
+        var activations = 0
+        var dragStarts = 0
+    }
+
+    private struct GestureProbe: View {
+        @ObservedObject var state: GestureState
+
+        var body: some View {
+            Rectangle().fill(Color.blue)
+                .frame(width: 200, height: 60)
+                .contentShape(Rectangle())
+                .onTapGesture { state.activations += 1 }
+                .chipPressGesture(isPressed: $state.isPressed) {
+                    state.dragStarts += 1
+                    return NSItemProvider(object: "chip" as NSString)
+                }
+        }
+    }
+
+    func testClickActivatesOnceWithoutStartingDrag() throws {
+        let state = GestureState()
+        let window = makeWindow(state: state)
+        defer { window.close() }
+        let point = NSPoint(x: 150, y: 50)
+
+        send(try mouseEvent(.leftMouseDown, at: point, in: window))
+        XCTAssertTrue(state.isPressed)
+        XCTAssertEqual(state.activations, 0)
+        send(try mouseEvent(.leftMouseUp, at: point, in: window))
+
+        XCTAssertEqual(state.activations, 1)
+        XCTAssertEqual(state.dragStarts, 0)
+        assertPressReleased(state)
+    }
+
+    func testDragStartsWithoutActivatingAndReleasesPress() throws {
+        let state = GestureState()
+        let window = makeWindow(state: state)
+        defer { window.close() }
+        let app = NSApplication.shared
+        let start = NSPoint(x: 150, y: 50)
+        let end = NSPoint(x: 190, y: 50)
+        send(try mouseEvent(.leftMouseDown, at: start, in: window))
+        XCTAssertTrue(state.isPressed)
+
+        // 네이티브 드래그 추적 루프가 기다릴 마우스 업을 앱 내부 큐에 미리 넣습니다.
+        let release = try mouseEvent(.leftMouseUp, at: end, in: window)
+        app.postEvent(release, atStart: true)
+        send(try mouseEvent(.leftMouseDragged, at: end, in: window))
+        // 드래그가 시작하지 않은 실패 경로에서도 입력이 다음 테스트에 남지 않게 합니다.
+        if let pending = app.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true) {
+            send(pending)
+        }
+
+        XCTAssertEqual(state.dragStarts, 1)
+        XCTAssertEqual(state.activations, 0)
+        assertPressReleased(state)
+    }
+
+    private func makeWindow(state: GestureState) -> NSWindow {
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 100),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        let host = NSHostingView(rootView: GestureProbe(state: state))
+        window.contentView = host
+        window.orderBack(nil)
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        return window
+    }
+
+    private func mouseEvent(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) throws -> NSEvent {
+        try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            )
+        )
+    }
+
+    private func send(_ event: NSEvent) {
+        NSApplication.shared.sendEvent(event)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+    }
+
+    private func assertPressReleased(_ state: GestureState, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date(timeIntervalSinceNow: ChipPressDecision.maximumHold + 0.5)
+        while state.isPressed && Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        XCTAssertFalse(state.isPressed, file: file, line: line)
     }
 }

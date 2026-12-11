@@ -203,6 +203,17 @@ struct DockStripView: View {
                                 isFrontWindow: members.contains { projection.frontWindowChipIDs.contains($0.id) },
                                 tooltipAnchor: visibleScreenRect(frame: pinnedFrames[bid], viewport: pinnedViewport),
                                 onWindowTitleTooltipEvent: onWindowTitleTooltipEvent,
+                                onDrag: {
+                                    dragController.begin(
+                                        DragPayload(
+                                            area: .pinned,
+                                            id: bid,
+                                            bundleID: bid,
+                                            item: nil,
+                                            surface: stripSurfaceID
+                                        )
+                                    )
+                                },
                                 badgeText: settingsStore.showsBadges ? badgeStore.badgesByBundleID[bid] : nil,
                                 groupMembers: members,
                                 isPinnedSlot: true
@@ -226,14 +237,20 @@ struct DockStripView: View {
                                 badgeText: settingsStore.showsBadges ? badgeStore.badgesByBundleID[bid] : nil,
                                 onOpen: { runtime.openApplication(bid, toggleFrontWindow: $0) }
                             )
+                            .onDrag {
+                                dragController.begin(
+                                    DragPayload(
+                                        area: .pinned,
+                                        id: bid,
+                                        bundleID: bid,
+                                        item: nil,
+                                        surface: stripSurfaceID
+                                    )
+                                )
+                            }
                         }
                     }
                     .background { ChipAttentionBackground(phase: badgeStore.attentionByBundleID[bid]) }
-                    .onDrag {
-                        dragController.begin(
-                            DragPayload(area: .pinned, id: bid, bundleID: bid, item: nil, surface: stripSurfaceID)
-                        )
-                    }
                     .background(frameReader(id: bid, area: .pinned))
                 }
             }
@@ -339,23 +356,23 @@ struct DockStripView: View {
                         || members.contains { projection.frontWindowChipIDs.contains($0.id) },
                     tooltipAnchor: visibleScreenRect(frame: taskFrames[item.id], viewport: taskViewport),
                     onWindowTitleTooltipEvent: onWindowTitleTooltipEvent,
+                    onDrag: {
+                        dragController.begin(
+                            DragPayload(
+                                area: .tasks,
+                                id: item.id,
+                                bundleID: item.bundleIdentifier ?? "",
+                                item: item,
+                                surface: stripSurfaceID,
+                                allowsDisplayMove: members.count <= 1
+                            )
+                        )
+                    },
                     badgeText: settingsStore.showsBadges ? badgeOwner.flatMap { badgeStore.badgesByBundleID[$0] } : nil,
                     groupMembers: members
                 )
                 .background {
                     ChipAttentionBackground(phase: badgeOwner.flatMap { badgeStore.attentionByBundleID[$0] })
-                }
-                .onDrag {
-                    dragController.begin(
-                        DragPayload(
-                            area: .tasks,
-                            id: item.id,
-                            bundleID: item.bundleIdentifier ?? "",
-                            item: item,
-                            surface: stripSurfaceID,
-                            allowsDisplayMove: members.count <= 1
-                        )
-                    )
                 }
                 .background(frameReader(id: item.id, area: .tasks))
             }

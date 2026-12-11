@@ -31,8 +31,10 @@ extension View {
             .animation(isPressed ? ChipPressAnimation.down : ChipPressAnimation.up, value: isPressed)
     }
 
-    func chipPressGesture(isPressed: Binding<Bool>) -> some View {
-        modifier(ChipPressGestureModifier(isPressed: isPressed))
+    func chipPressGesture(isPressed: Binding<Bool>, onDrag: @escaping () -> NSItemProvider) -> some View {
+        // 눌림 제스처보다 안쪽에 연결해야 네이티브 드래그가 시작됩니다.
+        self.onDrag(onDrag)
+            .modifier(ChipPressGestureModifier(isPressed: isPressed))
     }
 }
 
