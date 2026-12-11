@@ -114,10 +114,12 @@ final class ChipPressGestureTests: XCTestCase {
         send(try mouseEvent(.leftMouseDown, at: start, in: window))
         XCTAssertTrue(state.isPressed)
 
-        // 네이티브 드래그 추적 루프가 기다릴 마우스 업을 앱 내부 큐에 미리 넣습니다.
+        // 처리 순서대로 생성하고, 추적 루프가 기다릴 마우스 업만 앱 내부 큐에 미리 넣습니다.
+        let drag = try mouseEvent(.leftMouseDragged, at: end, in: window)
         let release = try mouseEvent(.leftMouseUp, at: end, in: window)
+        XCTAssertLessThanOrEqual(drag.timestamp, release.timestamp)
         app.postEvent(release, atStart: true)
-        send(try mouseEvent(.leftMouseDragged, at: end, in: window))
+        send(drag)
         // 드래그가 시작하지 않은 실패 경로에서도 입력이 다음 테스트에 남지 않게 합니다.
         if let pending = app.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true) {
             send(pending)
