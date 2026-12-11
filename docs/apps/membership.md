@@ -29,11 +29,11 @@ sources:
     resource: taskbar 저장소의 App/Composition/StartMenuCatalog.swift 및 Core/Support/DirectoryWatcher.swift 및 Tests/Unit/StartMenuCatalogTests.swift
     title: 설치 앱 목록·검색·폴더 변경 감시
   - id: running-tests
-    resource: taskbar 저장소의 Tests/Unit/KeptAppStoreTests.swift 및 TaskbarPinOrderTests.swift
-    title: 고정 목록과 순서 검사
+    resource: taskbar 저장소의 Tests/Unit/RunningStateSweepDecisionTests.swift
+    title: 실행 프로세스 재조정 검사
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/KeptAppStoreTests.swift 및 AppMembershipProjectionTests.swift 및 AppMembershipInvariantTests.swift 및 LauncherMenuPlanTests.swift
-    title: 소속 전환·표시·저장·메뉴 회귀 테스트
+    resource: taskbar 저장소의 Tests/Unit/KeptAppStoreTests.swift, TaskbarPinOrderTests.swift 및 LauncherMenuPlanTests.swift
+    title: 고정 목록·순서·저장·메뉴 회귀 테스트
   - id: badge-scope
     resource: taskbar 저장소의 App/Scenes/DockStripView.swift 및 App/Entry/TaskbarScreenOrchestrator.swift 및 App/Entry/AppDelegate.swift
     title: 화면별 조회 대상과 표시 위치
@@ -264,12 +264,10 @@ Finder 등록은 완료 표시를 먼저 저장하고, 아직 없는 Finder만 �
 
 | 구성 요소 | 책임 | 관련 테스트가 확인하는 조건 |
 |---|---|---|
-| `KeptAppStore` | 고정 목록과 표시 순서 | 고정·해제·재정렬 및 일회 이전 |
-| `AppMembershipProjection` | 이전 서랍 표시 helper, 새 메뉴에서는 미사용 | 기존 순수 helper의 집합·중복 제거 |
-| `KeptAppStore` | 보존 저장과 초기 등록 | 빈 현재 키의 우선순위, 이전 키 보존, Finder 재등록 방지 |
+| `KeptAppStore` | 고정 목록·표시 순서·초기 등록 | 고정·해제·재정렬, 빈 현재 키의 우선순위, 이전 키 보존, Finder 재등록 방지 |
 | `LauncherMenuPlan` | 실행 아이콘 메뉴 순서 | 창 목록·열기·숨기기 분기와 종료의 마지막 배치 |
 
-공개 상태 변경 뒤 소속 중복 방지, 이전 저장 키 보존 조건은 `AppMembershipInvariantTests`에서 함께 확인.[^tests]
+`KeptAppStoreTests`는 고정·해제와 저장 형식 이전을, `TaskbarPinOrderTests`는 고정 순서 변경·재실행 복원과 작업 순서의 독립 보존을 확인.[^tests]
 이 표는 테스트의 검증 범위이며 실제 앱 클릭·OS 동작의 실행 결과는 [검증 기준](/docs/development/verification.md)에서 구분.
 
 ## 앱 배지와 알림 강조
@@ -367,7 +365,7 @@ AX 통신 제한 시간은 0.25초이다.
 [^running-state]: [RunningApplicationStore.swift](/App/Composition/RunningApplicationStore.swift), [RunningStateSweepDecision.swift](/Core/Support/RunningStateSweepDecision.swift).
 [^catalog]: [StartMenuCatalog.swift](/App/Composition/StartMenuCatalog.swift), [DirectoryWatcher.swift](/Core/Support/DirectoryWatcher.swift), [StartMenuCatalogTests.swift](/Tests/Unit/StartMenuCatalogTests.swift).
 [^running-tests]: [RunningStateSweepDecisionTests.swift](/Tests/Unit/RunningStateSweepDecisionTests.swift).
-[^tests]: [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [TaskbarPinOrderTests](/Tests/Unit/TaskbarPinOrderTests.swift).
+[^tests]: [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [TaskbarPinOrderTests](/Tests/Unit/TaskbarPinOrderTests.swift), [LauncherMenuPlanTests](/Tests/Unit/LauncherMenuPlanTests.swift).
 
 [^badge-scope]: [DockStripView](/App/Scenes/DockStripView.swift), [TaskbarScreenOrchestrator](/App/Entry/TaskbarScreenOrchestrator.swift), [AppDelegate](/App/Entry/AppDelegate.swift).
 [^badge-reader]: [BadgeStore](/App/Composition/BadgeStore.swift), [BadgeReadPlan](/Core/Support/BadgeReadPlan.swift), [DockBadgeReader](/Platform/Accessibility/DockBadgeReader.swift).

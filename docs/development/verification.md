@@ -130,7 +130,9 @@ CI는 `main` push와 `main` 대상 PR에서 아래 개별 검사 단계 실행.[
 | Cross-version conformance check | `python3 Scripts/check_availability_warnings.py build/xcodebuild-test.log` |
 
 CI의 단위 테스트 단계는 파이프라인 실패를 전달하고 전체 `TEST SUCCEEDED` 표식 확인.[^ci]
-`TEST_RUNNER_CI`로 CI 환경값을 테스트 프로세스에 전달해 기존 화면 갱신 의존 테스트의 제외 조건 적용.[^ci]
+CI 여부만으로 테스트를 제외하지 않음.
+WindowServer의 클릭 대상 검사는 화면 없음·잠금·디스플레이 절전·비콘솔 세션에서만 건너뜀.
+세부 조건은 아래 도메인별 검증 경계의 `ManualPanelHostTests` 참조.
 일반 CI에는 서명·공증·배포 단계 없음.
 별도 [Release 워크플로](/docs/development/release.md)는 태그 또는 수동 요청으로 실행.[^ci]
 태그 생성·릴리스는 버전 제안 뒤 오너의 명시적 승인 필요.[^policy]
@@ -140,7 +142,7 @@ CI의 단위 테스트 단계는 파이프라인 실패를 전달하고 전체 `
 | 변경 영역 | 관련 테스트 예 | 단위 테스트가 확인하는 범위 | 실제 환경에서 별도 확인할 내용 |
 |---|---|---|---|
 | 창 목록 수집 | `AppTrackerPeriodicBatchTests` | PID별 수집, 오래된 결과 제외, 읽기 실패 시 기존 상태 유지 | 대상 앱의 실제 AX 응답과 창 수명 |
-| 앱 보존·배치 | `TaskbarPinOrderTests` | 공개 명령 조합 뒤 소속·저장 불변 조건 | 실제 드래그 위치와 메뉴 선택 |
+| 앱 보존·배치 | `KeptAppStoreTests`, `TaskbarPinOrderTests` | 고정·해제·재정렬, 저장 형식 이전, 고정·작업 순서의 독립 복원 | 실제 드래그 위치와 메뉴 선택 |
 | 작업표시줄 모서리 | [ManualPanelHostTests](/Tests/Unit/ManualPanelHostTests.swift) | 투명도 설정 100에서 실제 배경을 오프스크린으로 그려 중앙의 알파가 0보다 크고 네 모서리의 알파가 중앙과 일치하는지 확인 | WindowServer가 아래쪽 두 모서리의 클릭 대상으로 패널을 선택하는지 확인. 화면 없음·잠금·디스플레이 절전·비콘솔 세션에서는 이 검사만 건너뜀 |
 | Dock 알림 배지 | `BadgeStoreTests`, `WindowTitleTooltipTests` | 표시 중인 실행 앱 순회, 앱 종료·목록 변경 시 이전 결과 폐기, 배지 크기와 아이콘 기준 위치 | 실제 Dock 배지가 생기거나 지워질 때 여러 화면의 아이콘·툴팁 갱신 |
 | 브라우저 메뉴 | `BrowserMenuCommandTests` | 지원 번들 식별, 브라우저별 단축키 판별, 비활성·중복 항목 제외 | 실행 중인 브라우저의 PID·AX 메뉴 항목 확인, 해당 앱에서 실제 새 탭·비공개 창이 열리는지 확인 |
