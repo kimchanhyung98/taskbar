@@ -133,48 +133,101 @@ final class ChipPressGestureTests: XCTestCase {
         try assertDrag(state: state, in: window, expectsPress: false)
     }
 
-    func testZNativeDragEnvironmentComparisons() {
-        // CI 환경의 드래그 시작 조건을 비교하는 임시 진단이며 원인 확인 후 제거합니다.
+    func testYNativeDragAfterWindowSettles() throws {
+        // CI의 창 준비 시간을 비교하는 임시 진단이며 원인 확인 후 제거합니다.
         let app = NSApplication.shared
         let originalPolicy = app.activationPolicy()
+        let state = GestureState()
+        let window = try makeWindow(content: NativeDragProbe(state: state))
+        defer { window.close() }
+        let started = ProcessInfo.processInfo.systemUptime
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        let pause = ProcessInfo.processInfo.systemUptime - started
+        defer {
+            print(
+                "[DEBUG-chip-drag-env] case=window-settles pause=\(pause) running=\(app.isRunning) "
+                    + "policyBefore=\(originalPolicy.rawValue) policy=\(app.activationPolicy().rawValue) "
+                    + "active=\(app.isActive) dragStarts=\(state.dragStarts) activations=\(state.activations)"
+            )
+        }
+        try assertDrag(state: state, in: window, expectsPress: false)
+        XCTAssertEqual(app.activationPolicy(), originalPolicy)
+    }
+
+    func testZNativeDragInApplicationRunLoop() throws {
+        // CI의 NSApplication.run() 경로를 비교하는 임시 진단이며 원인 확인 후 제거합니다.
+        let app = NSApplication.shared
+        guard !app.isRunning else {
+            XCTFail("이미 실행 중인 앱 이벤트 루프에서는 비교할 수 없습니다.")
+            return
+        }
         let originalContinueAfterFailure = continueAfterFailure
         continueAfterFailure = true
         defer { continueAfterFailure = originalContinueAfterFailure }
-        let cases: [(String, CGFloat, NSApplication.ActivationPolicy?)] = [
-            ("alpha0-original", 0, nil),
-            ("alpha1-original", 1, nil),
-            ("alpha0-accessory", 0, .accessory),
-            ("alpha1-accessory", 1, .accessory),
-        ]
-        for (name, alpha, policy) in cases {
-            XCTContext.runActivity(named: name) { _ in
-                let state = GestureState()
-                let setter = policy.map { String(app.setActivationPolicy($0)) } ?? "unchanged"
-                XCTAssertEqual(app.activationPolicy(), policy ?? originalPolicy)
-                var window: NSWindow?
+        let originalPolicy = app.activationPolicy()
+        let state = GestureState()
+        let window = try makeWindow(content: NativeDragProbe(state: state))
+        defer { window.close() }
+        let wake = try XCTUnwrap(
+            NSEvent.otherEvent(
+                with: .applicationDefined,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: 0,
+                context: nil,
+                subtype: 0,
+                data1: 0,
+                data2: 0
+            )
+        )
+        let started = ProcessInfo.processInfo.systemUptime
+        var pause: TimeInterval = 0
+        var callbackFinished = false
+        var observedRunning = false
+        var observedPolicy = originalPolicy
+        var observedActive = false
+        let work = DispatchWorkItem {
+            MainActor.assumeIsolated {
+                pause = ProcessInfo.processInfo.systemUptime - started
+                observedRunning = app.isRunning
+                observedPolicy = app.activationPolicy()
+                observedActive = app.isActive
                 defer {
-                    let observedAlpha = window.map { String(describing: $0.alphaValue) } ?? "nil"
-                    let result =
-                        "[DEBUG-chip-drag-env] case=\(name) setter=\(setter) policy=\(app.activationPolicy().rawValue) "
-                        + "active=\(app.isActive) alpha=\(observedAlpha) screen=\(window?.screen != nil) "
-                        + "dragStarts=\(state.dragStarts) activations=\(state.activations)"
-                    window?.close()
-                    if app.activationPolicy() != originalPolicy {
-                        _ = app.setActivationPolicy(originalPolicy)
-                    }
-                    let restored = app.activationPolicy() == originalPolicy
-                    print(result + " restore=\(restored)")
-                    XCTAssertTrue(restored, "환경 비교 후 앱 실행 정책을 복원해야 합니다.")
+                    callbackFinished = true
+                    app.stop(nil)
+                    app.postEvent(wake, atStart: true)
                 }
+                XCTAssertTrue(observedRunning)
                 do {
-                    let testWindow = try makeWindow(content: NativeDragProbe(state: state), alpha: alpha)
-                    window = testWindow
-                    try assertDrag(state: state, in: testWindow, expectsPress: false)
+                    try self.assertDrag(state: state, in: window, expectsPress: false)
                 } catch {
-                    XCTFail("환경 비교 실패: \(error)")
+                    XCTFail("앱 이벤트 루프 안의 드래그 비교 실패: \(error)")
                 }
             }
         }
+        defer {
+            work.cancel()
+            if let pending = app.nextEvent(
+                matching: .applicationDefined,
+                until: .distantPast,
+                inMode: .default,
+                dequeue: false
+            ), pending === wake {
+                _ = app.nextEvent(matching: .applicationDefined, until: .distantPast, inMode: .default, dequeue: true)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+        app.run()
+        print(
+            "[DEBUG-chip-drag-env] case=application-run pause=\(pause) running=\(observedRunning) "
+                + "runningAfter=\(app.isRunning) policyBefore=\(originalPolicy.rawValue) policy=\(observedPolicy.rawValue) "
+                + "policyAfter=\(app.activationPolicy().rawValue) active=\(observedActive) "
+                + "dragStarts=\(state.dragStarts) activations=\(state.activations)"
+        )
+        XCTAssertTrue(callbackFinished, "앱 이벤트 루프는 예약한 드래그 비교가 끝난 뒤 종료해야 합니다.")
+        XCTAssertFalse(app.isRunning)
+        XCTAssertEqual(app.activationPolicy(), originalPolicy)
     }
 
     private func assertDrag(state: GestureState, in window: NSWindow, expectsPress: Bool) throws {
@@ -222,7 +275,7 @@ final class ChipPressGestureTests: XCTestCase {
         if expectsPress { assertPressReleased(state) }
     }
 
-    private func makeWindow<Content: View>(content: Content, alpha: CGFloat = 0) throws -> NSWindow {
+    private func makeWindow<Content: View>(content: Content) throws -> NSWindow {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.main)
         let window = NSWindow(
@@ -237,7 +290,7 @@ final class ChipPressGestureTests: XCTestCase {
             defer: false
         )
         window.isReleasedWhenClosed = false
-        window.alphaValue = alpha
+        window.alphaValue = 0
         let host = NSHostingView(rootView: content)
         window.contentView = host
         window.orderBack(nil)
