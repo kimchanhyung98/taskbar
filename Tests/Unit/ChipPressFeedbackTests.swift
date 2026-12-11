@@ -88,9 +88,24 @@ final class ChipPressGestureTests: XCTestCase {
         }
     }
 
+    private struct NativeDragProbe: View {
+        @ObservedObject var state: GestureState
+
+        var body: some View {
+            Rectangle().fill(Color.blue)
+                .frame(width: 200, height: 60)
+                .contentShape(Rectangle())
+                .onTapGesture { state.activations += 1 }
+                .onDrag {
+                    state.dragStarts += 1
+                    return NSItemProvider(object: "chip" as NSString)
+                }
+        }
+    }
+
     func testClickActivatesOnceWithoutStartingDrag() throws {
         let state = GestureState()
-        let window = makeWindow(state: state)
+        let window = makeWindow(content: GestureProbe(state: state))
         defer { window.close() }
         let point = NSPoint(x: 150, y: 50)
 
@@ -106,13 +121,27 @@ final class ChipPressGestureTests: XCTestCase {
 
     func testDragStartsWithoutActivatingAndReleasesPress() throws {
         let state = GestureState()
-        let window = makeWindow(state: state)
+        let window = makeWindow(content: GestureProbe(state: state))
         defer { window.close() }
+        try assertDrag(state: state, in: window, expectsPress: true)
+    }
+
+    func testNativeDragStartsWithoutActivating() throws {
+        let state = GestureState()
+        let window = makeWindow(content: NativeDragProbe(state: state))
+        defer { window.close() }
+        try assertDrag(state: state, in: window, expectsPress: false)
+    }
+
+    private func assertDrag(state: GestureState, in window: NSWindow, expectsPress: Bool) throws {
         let app = NSApplication.shared
         let start = NSPoint(x: 150, y: 50)
         let end = NSPoint(x: 190, y: 50)
         try send(mouseEvent(.leftMouseDown, at: start, in: window))
-        XCTAssertTrue(state.isPressed)
+        if expectsPress { XCTAssertTrue(state.isPressed) }
+        let inputContext =
+            "[DEBUG-chip-drag] visible=\(window.isVisible) screen=\(window.screen != nil) "
+            + "active=\(app.isActive) buttons=\(NSEvent.pressedMouseButtons)"
 
         let drag = try mouseEvent(.leftMouseDragged, at: end, in: window)
         // 드래그를 처리할 시간을 준 뒤 네이티브 추적 루프에 마우스 업을 전달합니다.
@@ -144,12 +173,12 @@ final class ChipPressGestureTests: XCTestCase {
             try send(pending)
         }
 
-        XCTAssertEqual(state.dragStarts, 1)
+        XCTAssertEqual(state.dragStarts, 1, inputContext)
         XCTAssertEqual(state.activations, 0)
-        assertPressReleased(state)
+        if expectsPress { assertPressReleased(state) }
     }
 
-    private func makeWindow(state: GestureState) -> NSWindow {
+    private func makeWindow<Content: View>(content: Content) -> NSWindow {
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 100),
@@ -159,7 +188,7 @@ final class ChipPressGestureTests: XCTestCase {
         )
         window.isReleasedWhenClosed = false
         window.alphaValue = 0
-        let host = NSHostingView(rootView: GestureProbe(state: state))
+        let host = NSHostingView(rootView: content)
         window.contentView = host
         window.orderBack(nil)
         host.layoutSubtreeIfNeeded()
