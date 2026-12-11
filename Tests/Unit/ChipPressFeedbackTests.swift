@@ -139,7 +139,11 @@ final class ChipPressGestureTests: XCTestCase {
         let end = NSPoint(x: 190, y: 50)
         try send(mouseEvent(.leftMouseDown, at: start, in: window))
         if expectsPress { XCTAssertTrue(state.isPressed) }
-        let drag = try mouseEvent(.leftMouseDragged, at: end, in: window)
+        let dragEvent = try XCTUnwrap(mouseEvent(.leftMouseDragged, at: end, in: window).cgEvent)
+        // 합성 NSEvent의 기본 이동량은 0이므로 실제 좌표 차이를 전달합니다.
+        dragEvent.setDoubleValueField(.mouseEventDeltaX, value: end.x - start.x)
+        let drag = try XCTUnwrap(NSEvent(cgEvent: dragEvent))
+        XCTAssertEqual(drag.deltaX, end.x - start.x)
         // 드래그를 처리할 시간을 준 뒤 네이티브 추적 루프에 마우스 업을 전달합니다.
         var releasePosted = false
         let release: @MainActor @Sendable () -> Void = {
