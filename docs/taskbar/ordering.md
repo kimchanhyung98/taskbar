@@ -39,9 +39,9 @@ sources:
 
 ## 드래그 시작과 눌림 피드백
 
-작업 카드와 고정 영역의 `ChipView`는 같은 드래그 시작 경로 사용.
-네이티브 `.onDrag`는 클릭 처리 뒤, 눌림 제스처보다 먼저 적용.
-이 순서를 유지해야 눌림 제스처가 있는 카드에서도 네이티브 드래그를 시작할 수 있음.[^chip-input]
+작업 카드와 고정 영역의 `ChipView`는 같은 입력 helper 사용.
+`chipPressGesture` 안에서 네이티브 `.onDrag`, 클릭 `.onTapGesture`, 눌림 modifier 순서로 조합.
+`ChipView`는 클릭·드래그 콜백을 전달하고 helper에서 세 입력 처리의 적용 순서를 함께 관리.[^chip-input]
 `DockStripView`는 원본 영역·ID·앱·화면 정보를 담은 시작 콜백을 전달.
 콜백이 호출되면 `DragController.begin`에 payload를 등록하고 드롭용 provider 반환.
 눌림 제스처가 없는 `LauncherChip`은 바깥 `.onDrag`에서 고정 앱 payload 생성.[^drag][^chip-input]
@@ -118,11 +118,12 @@ Finder를 제외한 창 없는 앱은 고정 여부와 관계없이 작업 순�
 | `StripBlockLandingTests` | 카드·묶음의 삽입 경계 |
 | `DragControllerTests` | 영역 분리, 빈 화면 드롭, 결합 항목 이동 거절, 취소 |
 | `ChipPressFeedbackTests` | 눌림 최소 유지 시간 계산·배율·해제 시간 상한의 관계 |
-| `ChipPressGestureTests` | 앱 내부 `NSEvent`로 클릭·네이티브 드래그 시작·눌림 해제 |
+| `ChipPressGestureTests` | 앱 내부 `NSEvent`로 클릭·드래그 콜백, 누름 직후의 눌림 상태·해제 |
 
 정책 단위 테스트는 계산과 상태 전이의 계약을 확인.
-`ChipPressGestureTests`는 제품의 `chipPressGesture`를 `NSHostingView`에 적용하고 앱 내부 `NSEvent`로 제스처 실행 경로 검사.
-클릭은 활성화 1회·드래그 시작 0회, 드래그는 시작 1회·클릭 활성화 0회이며 두 경우 모두 눌림 해제를 확인.[^tests][^chip-input]
+`ChipPressGestureTests`는 제품의 `chipPressGesture`를 `NSHostingView`에 적용하고 앱 내부 합성 `NSEvent`로 클릭·드래그 두 경로 검사.
+기대값은 클릭 활성화 1회·드래그 시작 0회, 드래그 시작 1회·클릭 활성화 0회.
+두 입력 모두 누름 직후의 눌림 상태와 입력 종료 후 해제를 검사.[^tests][^chip-input]
 이 검사의 provider는 검사 전용이며 제품 payload·드롭·순서 저장·화면 이동은 확인하지 않음.
 물리 포인터로 제품 UI를 조작할 때의 시작·드롭·순서 저장·취소 후 payload 해제·화면 이동은 별도 실행 검증 대상.[^tests][^drag]
 

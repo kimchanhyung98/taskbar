@@ -94,8 +94,7 @@ struct ChipView: View {
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
-        .onTapGesture { activateButton() }
-        .chipPressGesture(isPressed: $isPressed, onDrag: onDrag)
+        .chipPressGesture(isPressed: $isPressed, onTap: activateButton, onDrag: onDrag)
         .nativeContextMenu { buildChipMenu() }
         .accessibilityLabel(Text(verbatim: groupMembers.count > 1 ? appName : fullTitle))
         .accessibilityAddTraits(.isButton)

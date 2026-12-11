@@ -80,51 +80,15 @@ final class ChipPressGestureTests: XCTestCase {
             Rectangle().fill(Color.blue)
                 .frame(width: 200, height: 60)
                 .contentShape(Rectangle())
-                .onTapGesture { state.activations += 1 }
-                .chipPressGesture(isPressed: $state.isPressed) {
-                    state.dragStarts += 1
-                    return NSItemProvider(object: "chip" as NSString)
-                }
+                .chipPressGesture(
+                    isPressed: $state.isPressed,
+                    onTap: { state.activations += 1 },
+                    onDrag: {
+                        state.dragStarts += 1
+                        return NSItemProvider(object: "chip" as NSString)
+                    }
+                )
         }
-    }
-
-    private struct NativeDragProbe: View {
-        @ObservedObject var state: GestureState
-
-        var body: some View {
-            Rectangle().fill(Color.blue)
-                .frame(width: 200, height: 60)
-                .contentShape(Rectangle())
-                .onTapGesture { state.activations += 1 }
-                .onDrag {
-                    state.dragStarts += 1
-                    return NSItemProvider(object: "chip" as NSString)
-                }
-        }
-    }
-
-    private struct NativeDragWithoutTapProbe: View {
-        @ObservedObject var state: GestureState
-
-        var body: some View {
-            Rectangle().fill(Color.blue)
-                .frame(width: 200, height: 60)
-                .contentShape(Rectangle())
-                .onDrag {
-                    state.dragStarts += 1
-                    return NSItemProvider(object: "chip" as NSString)
-                }
-        }
-    }
-
-    private final class MouseEventProbe: NSView {
-        var downs = 0
-        var drags = 0
-        var ups = 0
-
-        override func mouseDown(with event: NSEvent) { downs += 1 }
-        override func mouseDragged(with event: NSEvent) { drags += 1 }
-        override func mouseUp(with event: NSEvent) { ups += 1 }
     }
 
     func testClickActivatesOnceWithoutStartingDrag() throws {
@@ -147,110 +111,23 @@ final class ChipPressGestureTests: XCTestCase {
         let state = GestureState()
         let window = try makeWindow(content: GestureProbe(state: state))
         defer { window.close() }
-        try assertDrag(state: state, in: window, expectsPress: true)
+        try assertDrag(state: state, in: window)
     }
 
-    func testNativeDragStartsWithoutActivating() throws {
-        let state = GestureState()
-        let window = try makeWindow(content: NativeDragProbe(state: state))
-        defer { window.close() }
-        try assertDrag(state: state, in: window, expectsPress: false)
-    }
-
-    func testYNativeDragWithoutTapGesture() throws {
-        // 탭 제스처의 영향을 비교하는 임시 진단이며 원인 확인 후 제거합니다.
-        let state = GestureState()
-        let window = try makeWindow(content: NativeDragWithoutTapProbe(state: state))
-        defer { window.close() }
-        defer {
-            print(
-                "[DEBUG-chip-drag-env] case=without-tap dragStarts=\(state.dragStarts) activations=\(state.activations)"
-            )
-        }
-        try assertDrag(state: state, in: window, expectsPress: false)
-    }
-
-    func testZNativeDragWithTwoMovements() throws {
-        // 이동 이벤트 수의 영향을 비교하는 임시 진단이며 원인 확인 후 제거합니다.
-        let state = GestureState()
-        let window = try makeWindow(content: NativeDragProbe(state: state))
-        defer { window.close() }
-        defer {
-            print(
-                "[DEBUG-chip-drag-env] case=two-movements dragStarts=\(state.dragStarts) activations=\(state.activations)"
-            )
-        }
-        try assertDrag(state: state, in: window, expectsPress: false, splitDrag: true)
-    }
-
-    func testZZAppKitReceivesDragEvents() throws {
-        // SwiftUI를 거치지 않는 앱 큐와 NSView 사이의 입력 전달만 확인하는 임시 진단.
-        let window = try makeWindow(content: EmptyView())
-        defer { window.close() }
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
-        let probe = MouseEventProbe(frame: NSRect(x: 50, y: 20, width: 200, height: 60))
-        content.addSubview(probe)
-        window.contentView = content
-        window.displayIfNeeded()
-        defer {
-            print("[DEBUG-chip-drag-env] case=appkit downs=\(probe.downs) drags=\(probe.drags) ups=\(probe.ups)")
-        }
-        let start = NSPoint(x: 150, y: 50)
-        let end = NSPoint(x: 190, y: 50)
-        try send(mouseEvent(.leftMouseDown, at: start, in: window))
-        try send(dragEvent(from: start, to: end, in: window))
-        try send(mouseEvent(.leftMouseUp, at: end, in: window))
-        XCTAssertEqual(probe.downs, 1)
-        XCTAssertEqual(probe.drags, 1)
-        XCTAssertEqual(probe.ups, 1)
-    }
-
-    private func assertDrag(
-        state: GestureState,
-        in window: NSWindow,
-        expectsPress: Bool,
-        splitDrag: Bool = false
-    ) throws {
+    private func assertDrag(state: GestureState, in window: NSWindow) throws {
         let app = NSApplication.shared
         let start = NSPoint(x: 150, y: 50)
         let end = NSPoint(x: 190, y: 50)
-        let firstEnd = splitDrag ? NSPoint(x: 170, y: 50) : end
         try send(mouseEvent(.leftMouseDown, at: start, in: window))
-        if expectsPress { XCTAssertTrue(state.isPressed) }
-        let drag = try dragEvent(from: start, to: firstEnd, in: window)
-        var secondDrag: NSEvent?
-        var releaseEvent: NSEvent?
+        XCTAssertTrue(state.isPressed)
+        let drag = try dragEvent(from: start, to: end, in: window)
         var releasePosted = false
-        let postSecondDrag: @MainActor @Sendable () -> Void = {
-            guard splitDrag, secondDrag == nil, !releasePosted else { return }
-            do {
-                let event = try self.dragEvent(from: firstEnd, to: end, in: window)
-                XCTAssertLessThanOrEqual(drag.timestamp, event.timestamp)
-                secondDrag = event
-                app.postEvent(event, atStart: true)
-            } catch {
-                XCTFail("두 번째 드래그 이벤트 생성 실패: \(error)")
-            }
-        }
-        var secondTimer: Timer?
-        if splitDrag {
-            let timer = Timer(timeInterval: 0.05, repeats: false) { _ in
-                MainActor.assumeIsolated { postSecondDrag() }
-            }
-            RunLoop.main.add(timer, forMode: .default)
-            RunLoop.main.add(timer, forMode: .eventTracking)
-            secondTimer = timer
-        }
-        defer { secondTimer?.invalidate() }
         // 드래그를 처리할 시간을 준 뒤 네이티브 추적 루프에 마우스 업을 전달합니다.
         let release: @MainActor @Sendable () -> Void = {
             do {
-                if splitDrag { postSecondDrag() }
                 let up = try self.mouseEvent(.leftMouseUp, at: end, in: window)
-                XCTAssertLessThanOrEqual((secondDrag ?? drag).timestamp, up.timestamp)
-                releaseEvent = up
-                // 분할 입력은 아직 남은 두 번째 이동 뒤에 해제를 넣어 순서를 보존합니다.
-                app.postEvent(up, atStart: !splitDrag)
+                XCTAssertLessThanOrEqual(drag.timestamp, up.timestamp)
+                app.postEvent(up, atStart: true)
                 releasePosted = true
             } catch {
                 XCTFail("마우스 업 이벤트 생성 실패: \(error)")
@@ -262,39 +139,12 @@ final class ChipPressGestureTests: XCTestCase {
         RunLoop.main.add(timer, forMode: .default)
         RunLoop.main.add(timer, forMode: .eventTracking)
         defer { timer.invalidate() }
-        func sendPendingSecondDrag() throws {
-            guard let secondDrag,
-                let pending = app.nextEvent(
-                    matching: .leftMouseDragged,
-                    until: .distantPast,
-                    inMode: .default,
-                    dequeue: false
-                ), pending === secondDrag
-            else { return }
-            _ = app.nextEvent(matching: .leftMouseDragged, until: .distantPast, inMode: .default, dequeue: true)
-            if releasePosted {
-                let pendingUp = app.nextEvent(
-                    matching: .leftMouseUp,
-                    until: .distantPast,
-                    inMode: .default,
-                    dequeue: false
-                )
-                guard pendingUp === releaseEvent else {
-                    XCTFail("마우스 업이 소비된 뒤 남은 두 번째 드래그는 전달하지 않습니다.")
-                    return
-                }
-            }
-            try send(pending)
-        }
         try send(drag)
         let releaseDeadline = Date(timeIntervalSinceNow: 1)
         while !releasePosted && Date() < releaseDeadline {
-            try sendPendingSecondDrag()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
         }
-        try sendPendingSecondDrag()
         XCTAssertTrue(releasePosted, "드래그 입력은 예약한 마우스 업으로 끝나야 합니다.")
-        if splitDrag { XCTAssertNotNil(secondDrag) }
         // 드래그가 시작하지 않은 실패 경로에서도 입력이 다음 테스트에 남지 않게 합니다.
         if let pending = app.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true) {
             try send(pending)
@@ -302,7 +152,7 @@ final class ChipPressGestureTests: XCTestCase {
 
         XCTAssertEqual(state.dragStarts, 1)
         XCTAssertEqual(state.activations, 0)
-        if expectsPress { assertPressReleased(state) }
+        assertPressReleased(state)
     }
 
     private func dragEvent(from start: NSPoint, to end: NSPoint, in window: NSWindow) throws -> NSEvent {
@@ -322,11 +172,6 @@ final class ChipPressGestureTests: XCTestCase {
         XCTAssertTrue(drag.window === before.window)
         XCTAssertEqual(drag.locationInWindow, before.location)
         XCTAssertEqual(drag.deltaX, end.x - start.x)
-        print(
-            "[DEBUG-chip-drag-event] type=\(before.type.rawValue)->\(drag.type.rawValue) "
-                + "windowNumber=\(before.windowNumber)->\(drag.windowNumber) window=\(drag.window === before.window) "
-                + "location=\(before.location)->\(drag.locationInWindow) deltaX=\(drag.deltaX)"
-        )
         return drag
     }
 
