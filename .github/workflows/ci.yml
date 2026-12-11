@@ -47,7 +47,7 @@ jobs:
       # 드래그 입력 진단용 임시 단계. 원인 확인 후 제거하며 전체 검사는 그대로 실행.
       - name: Isolated native drag probe
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 5
         run: |
           python3 - <<'PY'
           import hashlib
@@ -83,14 +83,21 @@ jobs:
               print(json.dumps({"platform": platform.platform(), "source_sha256": {
                   name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in sources
               }}), file=output, flush=True)
-              started = time.monotonic()
-              result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, timeout=60)
-              print("compile_exit", result.returncode, "seconds", time.monotonic() - started, file=output, flush=True)
-              if result.returncode == 0:
+              def run_phase(name, arguments, timeout):
                   started = time.monotonic()
-                  result = subprocess.run(["xcrun", "xctest", str(bundle)], stdout=output, stderr=subprocess.STDOUT, timeout=30)
-                  print("test_exit", result.returncode, "seconds", time.monotonic() - started, file=output, flush=True)
-          raise SystemExit(result.returncode)
+                  print(name + "_started", "timeout", timeout, file=output, flush=True)
+                  try:
+                      result = subprocess.run(arguments, stdout=output, stderr=subprocess.STDOUT, timeout=timeout)
+                  except subprocess.TimeoutExpired:
+                      print(name + "_timeout", "seconds", time.monotonic() - started, file=output, flush=True)
+                      return 124
+                  print(name + "_exit", result.returncode, "seconds", time.monotonic() - started, file=output, flush=True)
+                  return result.returncode
+
+              code = run_phase("compile", command, 180)
+              if code == 0:
+                  code = run_phase("test", ["xcrun", "xctest", str(bundle)], 30)
+          raise SystemExit(code)
           PY
 
       - name: Upload native drag probe
