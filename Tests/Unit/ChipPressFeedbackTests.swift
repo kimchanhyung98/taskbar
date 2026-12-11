@@ -105,7 +105,7 @@ final class ChipPressGestureTests: XCTestCase {
 
     func testClickActivatesOnceWithoutStartingDrag() throws {
         let state = GestureState()
-        let window = makeWindow(content: GestureProbe(state: state))
+        let window = try makeWindow(content: GestureProbe(state: state))
         defer { window.close() }
         let point = NSPoint(x: 150, y: 50)
 
@@ -121,14 +121,14 @@ final class ChipPressGestureTests: XCTestCase {
 
     func testDragStartsWithoutActivatingAndReleasesPress() throws {
         let state = GestureState()
-        let window = makeWindow(content: GestureProbe(state: state))
+        let window = try makeWindow(content: GestureProbe(state: state))
         defer { window.close() }
         try assertDrag(state: state, in: window, expectsPress: true)
     }
 
     func testNativeDragStartsWithoutActivating() throws {
         let state = GestureState()
-        let window = makeWindow(content: NativeDragProbe(state: state))
+        let window = try makeWindow(content: NativeDragProbe(state: state))
         defer { window.close() }
         try assertDrag(state: state, in: window, expectsPress: false)
     }
@@ -139,10 +139,6 @@ final class ChipPressGestureTests: XCTestCase {
         let end = NSPoint(x: 190, y: 50)
         try send(mouseEvent(.leftMouseDown, at: start, in: window))
         if expectsPress { XCTAssertTrue(state.isPressed) }
-        let inputContext =
-            "[DEBUG-chip-drag] visible=\(window.isVisible) screen=\(window.screen != nil) "
-            + "active=\(app.isActive) buttons=\(NSEvent.pressedMouseButtons)"
-
         let drag = try mouseEvent(.leftMouseDragged, at: end, in: window)
         // 드래그를 처리할 시간을 준 뒤 네이티브 추적 루프에 마우스 업을 전달합니다.
         var releasePosted = false
@@ -173,15 +169,21 @@ final class ChipPressGestureTests: XCTestCase {
             try send(pending)
         }
 
-        XCTAssertEqual(state.dragStarts, 1, inputContext)
+        XCTAssertEqual(state.dragStarts, 1)
         XCTAssertEqual(state.activations, 0)
         if expectsPress { assertPressReleased(state) }
     }
 
-    private func makeWindow<Content: View>(content: Content) -> NSWindow {
+    private func makeWindow<Content: View>(content: Content) throws -> NSWindow {
         _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.main)
         let window = NSWindow(
-            contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 100),
+            contentRect: NSRect(
+                x: screen.visibleFrame.minX + 20,
+                y: screen.visibleFrame.minY + 20,
+                width: 300,
+                height: 100
+            ),
             styleMask: .borderless,
             backing: .buffered,
             defer: false
@@ -194,6 +196,7 @@ final class ChipPressGestureTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        XCTAssertNotNil(window.screen)
         return window
     }
 
