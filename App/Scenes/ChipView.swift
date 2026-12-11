@@ -18,6 +18,7 @@ struct ChipView: View {
     let isFrontWindow: Bool
     let tooltipAnchor: CGRect
     let onWindowTitleTooltipEvent: (WindowTitleTooltipEvent) -> Void
+    let onDrag: () -> NSItemProvider
     var badgeText: String? = nil
     var groupMembers: [StripItem] = []
     var isPinnedSlot = false
@@ -93,8 +94,7 @@ struct ChipView: View {
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
-        .onTapGesture { activateButton() }
-        .chipPressGesture(isPressed: $isPressed)
+        .chipPressGesture(isPressed: $isPressed, onTap: activateButton, onDrag: onDrag)
         .nativeContextMenu { buildChipMenu() }
         .accessibilityLabel(Text(verbatim: groupMembers.count > 1 ? appName : fullTitle))
         .accessibilityAddTraits(.isButton)
