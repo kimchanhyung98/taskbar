@@ -114,12 +114,31 @@ final class ChipPressGestureTests: XCTestCase {
         send(try mouseEvent(.leftMouseDown, at: start, in: window))
         XCTAssertTrue(state.isPressed)
 
-        // 처리 순서대로 생성하고, 추적 루프가 기다릴 마우스 업만 앱 내부 큐에 미리 넣습니다.
         let drag = try mouseEvent(.leftMouseDragged, at: end, in: window)
-        let release = try mouseEvent(.leftMouseUp, at: end, in: window)
-        XCTAssertLessThanOrEqual(drag.timestamp, release.timestamp)
-        app.postEvent(release, atStart: true)
+        // 드래그를 처리할 시간을 준 뒤 네이티브 추적 루프에 마우스 업을 전달합니다.
+        var releasePosted = false
+        let release: @MainActor @Sendable () -> Void = {
+            do {
+                let up = try self.mouseEvent(.leftMouseUp, at: end, in: window)
+                XCTAssertLessThanOrEqual(drag.timestamp, up.timestamp)
+                app.postEvent(up, atStart: true)
+                releasePosted = true
+            } catch {
+                XCTFail("마우스 업 이벤트 생성 실패: \(error)")
+            }
+        }
+        let timer = Timer(timeInterval: 0.1, repeats: false) { _ in
+            MainActor.assumeIsolated { release() }
+        }
+        RunLoop.main.add(timer, forMode: .default)
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        defer { timer.invalidate() }
         send(drag)
+        let releaseDeadline = Date(timeIntervalSinceNow: 1)
+        while !releasePosted && Date() < releaseDeadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        XCTAssertTrue(releasePosted, "드래그 입력은 예약한 마우스 업으로 끝나야 합니다.")
         // 드래그가 시작하지 않은 실패 경로에서도 입력이 다음 테스트에 남지 않게 합니다.
         if let pending = app.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true) {
             send(pending)
