@@ -133,7 +133,13 @@ final class ChipPressGestureTests: XCTestCase {
         RunLoop.main.add(timer, forMode: .default)
         RunLoop.main.add(timer, forMode: .eventTracking)
         defer { timer.invalidate() }
-        send(drag)
+        // 실제 앱 이벤트 루프처럼 큐에서 꺼내 currentEvent를 설정한 뒤 전달합니다.
+        app.postEvent(drag, atStart: true)
+        let nextDrag = try XCTUnwrap(
+            app.nextEvent(matching: .leftMouseDragged, until: Date(), inMode: .default, dequeue: true)
+        )
+        XCTAssertEqual(app.currentEvent?.type, .leftMouseDragged)
+        send(nextDrag)
         let releaseDeadline = Date(timeIntervalSinceNow: 1)
         while !releasePosted && Date() < releaseDeadline {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
