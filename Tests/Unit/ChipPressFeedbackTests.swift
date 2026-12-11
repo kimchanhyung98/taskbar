@@ -94,10 +94,10 @@ final class ChipPressGestureTests: XCTestCase {
         defer { window.close() }
         let point = NSPoint(x: 150, y: 50)
 
-        send(try mouseEvent(.leftMouseDown, at: point, in: window))
+        try send(mouseEvent(.leftMouseDown, at: point, in: window))
         XCTAssertTrue(state.isPressed)
         XCTAssertEqual(state.activations, 0)
-        send(try mouseEvent(.leftMouseUp, at: point, in: window))
+        try send(mouseEvent(.leftMouseUp, at: point, in: window))
 
         XCTAssertEqual(state.activations, 1)
         XCTAssertEqual(state.dragStarts, 0)
@@ -111,7 +111,7 @@ final class ChipPressGestureTests: XCTestCase {
         let app = NSApplication.shared
         let start = NSPoint(x: 150, y: 50)
         let end = NSPoint(x: 190, y: 50)
-        send(try mouseEvent(.leftMouseDown, at: start, in: window))
+        try send(mouseEvent(.leftMouseDown, at: start, in: window))
         XCTAssertTrue(state.isPressed)
 
         let drag = try mouseEvent(.leftMouseDragged, at: end, in: window)
@@ -133,13 +133,7 @@ final class ChipPressGestureTests: XCTestCase {
         RunLoop.main.add(timer, forMode: .default)
         RunLoop.main.add(timer, forMode: .eventTracking)
         defer { timer.invalidate() }
-        // 실제 앱 이벤트 루프처럼 큐에서 꺼내 currentEvent를 설정한 뒤 전달합니다.
-        app.postEvent(drag, atStart: true)
-        let nextDrag = try XCTUnwrap(
-            app.nextEvent(matching: .leftMouseDragged, until: Date(), inMode: .default, dequeue: true)
-        )
-        XCTAssertEqual(app.currentEvent?.type, .leftMouseDragged)
-        send(nextDrag)
+        try send(drag)
         let releaseDeadline = Date(timeIntervalSinceNow: 1)
         while !releasePosted && Date() < releaseDeadline {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
@@ -147,7 +141,7 @@ final class ChipPressGestureTests: XCTestCase {
         XCTAssertTrue(releasePosted, "드래그 입력은 예약한 마우스 업으로 끝나야 합니다.")
         // 드래그가 시작하지 않은 실패 경로에서도 입력이 다음 테스트에 남지 않게 합니다.
         if let pending = app.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true) {
-            send(pending)
+            try send(pending)
         }
 
         XCTAssertEqual(state.dragStarts, 1)
@@ -190,8 +184,14 @@ final class ChipPressGestureTests: XCTestCase {
         )
     }
 
-    private func send(_ event: NSEvent) {
-        NSApplication.shared.sendEvent(event)
+    private func send(_ event: NSEvent) throws {
+        let app = NSApplication.shared
+        // 누르기부터 놓기까지 실제 앱 이벤트 루프처럼 큐에서 꺼낸 뒤 전달합니다.
+        app.postEvent(event, atStart: true)
+        let mask = NSEvent.EventTypeMask(rawValue: 1 << event.type.rawValue)
+        let queued = try XCTUnwrap(app.nextEvent(matching: mask, until: Date(), inMode: .default, dequeue: true))
+        XCTAssertEqual(app.currentEvent?.type, event.type)
+        app.sendEvent(queued)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
     }
 
