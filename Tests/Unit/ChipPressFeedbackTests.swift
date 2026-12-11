@@ -133,6 +133,50 @@ final class ChipPressGestureTests: XCTestCase {
         try assertDrag(state: state, in: window, expectsPress: false)
     }
 
+    func testZNativeDragEnvironmentComparisons() {
+        // CI 환경의 드래그 시작 조건을 비교하는 임시 진단이며 원인 확인 후 제거합니다.
+        let app = NSApplication.shared
+        let originalPolicy = app.activationPolicy()
+        let originalContinueAfterFailure = continueAfterFailure
+        continueAfterFailure = true
+        defer { continueAfterFailure = originalContinueAfterFailure }
+        let cases: [(String, CGFloat, NSApplication.ActivationPolicy?)] = [
+            ("alpha0-original", 0, nil),
+            ("alpha1-original", 1, nil),
+            ("alpha0-accessory", 0, .accessory),
+            ("alpha1-accessory", 1, .accessory),
+        ]
+        for (name, alpha, policy) in cases {
+            XCTContext.runActivity(named: name) { _ in
+                let state = GestureState()
+                let setter = policy.map { String(app.setActivationPolicy($0)) } ?? "unchanged"
+                XCTAssertEqual(app.activationPolicy(), policy ?? originalPolicy)
+                var window: NSWindow?
+                defer {
+                    let observedAlpha = window.map { String(describing: $0.alphaValue) } ?? "nil"
+                    let result =
+                        "[DEBUG-chip-drag-env] case=\(name) setter=\(setter) policy=\(app.activationPolicy().rawValue) "
+                        + "active=\(app.isActive) alpha=\(observedAlpha) screen=\(window?.screen != nil) "
+                        + "dragStarts=\(state.dragStarts) activations=\(state.activations)"
+                    window?.close()
+                    if app.activationPolicy() != originalPolicy {
+                        _ = app.setActivationPolicy(originalPolicy)
+                    }
+                    let restored = app.activationPolicy() == originalPolicy
+                    print(result + " restore=\(restored)")
+                    XCTAssertTrue(restored, "환경 비교 후 앱 실행 정책을 복원해야 합니다.")
+                }
+                do {
+                    let testWindow = try makeWindow(content: NativeDragProbe(state: state), alpha: alpha)
+                    window = testWindow
+                    try assertDrag(state: state, in: testWindow, expectsPress: false)
+                } catch {
+                    XCTFail("환경 비교 실패: \(error)")
+                }
+            }
+        }
+    }
+
     private func assertDrag(state: GestureState, in window: NSWindow, expectsPress: Bool) throws {
         let app = NSApplication.shared
         let start = NSPoint(x: 150, y: 50)
@@ -178,7 +222,7 @@ final class ChipPressGestureTests: XCTestCase {
         if expectsPress { assertPressReleased(state) }
     }
 
-    private func makeWindow<Content: View>(content: Content) throws -> NSWindow {
+    private func makeWindow<Content: View>(content: Content, alpha: CGFloat = 0) throws -> NSWindow {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.main)
         let window = NSWindow(
@@ -193,7 +237,7 @@ final class ChipPressGestureTests: XCTestCase {
             defer: false
         )
         window.isReleasedWhenClosed = false
-        window.alphaValue = 0
+        window.alphaValue = alpha
         let host = NSHostingView(rootView: content)
         window.contentView = host
         window.orderBack(nil)
