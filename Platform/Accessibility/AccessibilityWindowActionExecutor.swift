@@ -322,8 +322,8 @@ struct AccessibilityWindowActionExecutor {
         )
     }
 
-    /// 최소화 해제 후 재조회. 핸들이 유효하지 않을 때는 같은 창을 다시 찾아 한 번 시도.
-    func restore(_ handle: WindowHandle) -> ActionExecution {
+    /// WindowLab 복원 시 최소화 해제를 확인하고 쓰기에 실패하면 같은 CG 창 번호로 한 번 더 시도.
+    func restore(_ handle: WindowHandle, requiredCGWindowID: CGWindowID) -> ActionExecution {
         if setMinimized(false, for: handle) {
             _ = AXUIElementPerformAction(handle.element, kAXRaiseAction as CFString)
             let verified = reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element)
@@ -334,7 +334,7 @@ struct AccessibilityWindowActionExecutor {
             )
         }
 
-        guard let rebound = recapture(from: handle) else {
+        guard let rebound = recapture(from: handle, requiredCGWindowID: requiredCGWindowID) else {
             return ActionExecution(
                 success: false,
                 mechanism: "recapture-for-restore-failed",
@@ -458,12 +458,13 @@ struct AccessibilityWindowActionExecutor {
     }
 
     /// 이전 핸들의 제목과 프레임을 이용해 같은 PID에서 창을 다시 찾음.
-    private func recapture(from handle: WindowHandle) -> WindowHandle? {
+    private func recapture(from handle: WindowHandle, requiredCGWindowID: CGWindowID? = nil) -> WindowHandle? {
         captureHandle(
             for: WindowTarget(
                 pid: handle.pid,
                 title: handle.title,
-                bounds: handle.bounds
+                bounds: handle.bounds,
+                requiredCGWindowID: requiredCGWindowID
             )
         )
     }

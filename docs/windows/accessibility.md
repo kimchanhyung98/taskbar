@@ -11,10 +11,10 @@ sources:
     resource: taskbar 저장소의 Platform/Accessibility/AXWindowMatchPolicy.swift 및 Core/Model/WindowFrameMatchPolicy.swift
     title: 제목·프레임 매칭 점수
   - id: cache
-    resource: taskbar 저장소의 Platform/Accessibility/AXElementCache.swift 및 Platform/AppTracking/AppTracker.swift
-    title: AX 요소 캐시의 저장과 제거
+    resource: taskbar 저장소의 Platform/Accessibility/AXElementCache.swift, Platform/AppTracking/AppTracker.swift 및 WindowSeatReconciler.swift
+    title: AX 요소 캐시의 저장·제거와 이전 창 제목 보존
   - id: executor
-    resource: taskbar 저장소의 Platform/Accessibility/AccessibilitySource.swift 및 Platform/AppTracking/ProcessLiveness.swift
+    resource: taskbar 저장소의 Platform/Accessibility/AccessibilityWindowActionExecutor.swift, PlatformActionExecutor.swift 및 Platform/AppTracking/ProcessLiveness.swift
     title: 실제 창 명령과 앱 단위 대체 동작
   - id: browser
     resource: taskbar 저장소의 Platform/Accessibility/BrowserMenuCommand.swift 및 Tests/Unit/BrowserMenuCommandTests.swift
@@ -46,7 +46,7 @@ sources:
 | `AccessibilityWindowActionExecutor` | 구체적인 창 핸들 | 명령 성공 여부와 최소화 확인값 |
 | `PlatformActionExecutor` | 명령, 해당 시점 스냅샷, 직전 최소화 선행 정보 | 실행 성공 여부 |
 
-`PlatformActionExecutor`는 요청의 `windowID`가 스냅샷에 없으면 실패 반환.
+`PlatformActionExecutor.execute`는 요청의 `windowID`가 스냅샷에 없으면 실패 반환.
 `app-*` 항목은 앱 단위 실행으로 바로 분기.
 실제 창의 새 창·앱 숨김·앱 종료 요청도 창 핸들 없이 실행.[^executor]
 
@@ -157,7 +157,8 @@ Finder 또는 방금 숨김 해제한 앱의 3단계는 최대 3회 시도하며
 캐시 키는 `(pid, cgWindowID)`이며 값은 AX 요소.
 PID가 0 이하이거나 CG ID가 0이면 저장·조회 거부.
 공유 캐시는 잠금으로 보호하고 `DockSnapshot`에는 넣지 않음.
-성공한 추적 조회의 적격 창을 저장한 뒤, CG 전체 layer-0 ID 집합에 없는 해당 PID 항목 제거.[^cache]
+AX 조회에 성공하면 적격 창을 저장.
+CG 목록도 정상 수집했을 때만 전체 layer-0 ID 집합에 없는 해당 PID 항목 제거.[^cache]
 
 | 검증·이벤트 | 캐시 처리 |
 |---|---|
@@ -218,13 +219,13 @@ Finder 확인은 기본 0.6초 동안 100ms 간격이며 필요하면 핸들 재
 버튼 누르기가 실패하면 해당 시도는 실패.
 속성을 읽지 못한 `nil`도 확인 성공으로 취급하지 않음.[^executor]
 
-기본 최소화 실패 후 기존 핸들로 120ms 간격 최대 8회 재시도.
+기본 최소화 실패 후 최소화 확인값이 `true`가 아니면 기존 핸들로 120ms 간격 최대 8회 재시도.
 방금 숨김 해제한 Finder는 먼저 100ms 대기 후 핸들을 최대 2회 재탐색하는 별도 경로 사용.
 이 별도 재탐색 간격은 100ms이며 핸들을 찾으면 그 최소화 결과를 바로 반환.
 모든 실패 시 `false` 반환하여 상위 예상 상태 해제에 사용.[^executor]
 
-독립 `restore()` API는 최소화 해제·raise 후 `false` 읽기 확인.
-속성 쓰기 자체가 실패하면 제목·프레임으로 핸들을 다시 찾고 1회 더 수행.
+[WindowLab](/docs/development/window-lab.md)의 `restore(_:requiredCGWindowID:)`는 최소화 해제·raise 후 `false` 읽기 확인.
+속성 쓰기 자체가 실패하면 같은 CG 창 번호와 제목·프레임 조건을 만족하는 핸들을 다시 찾아 1회 더 수행.
 일반 활성화의 복원 분기는 이 독립 API를 호출하지 않고 위 활성화 순서 사용.[^executor]
 
 ## 최소화·닫기 전 포커스 인계
@@ -245,9 +246,10 @@ Finder 확인은 기본 0.6초 동안 100ms 간격이며 필요하면 핸들 재
 최소화의 최초 포커스 읽기는 한 번이며 닫기는 `cannotComplete`에 한해 최대 0.5초 재확인.
 비활성화 확인 시간이 지나도 요청한 작업은 진행.[^executor]
 
-작업 성공 후 사전 전환에 성공했으면 인계 창에 make-key 요청.
+최초 시도 또는 재시도로 최소화·닫기에 성공한 경우에만 인계 마무리.
+사전 전환에 성공했으면 인계 창에 make-key 요청.
 사전 전환 불가였으면 50ms 후 대상 앱 activate 요청.
-작업 실패의 일반 경로에는 완료 후 인계 단계 없음.[^executor]
+숨김 해제 후 Finder 창 핸들을 다시 찾은 경우에도 처음 선택한 인계 대상 유지.[^executor]
 
 ## 닫기·숨김·종료·새 창
 
@@ -268,6 +270,16 @@ Finder 확인은 기본 0.6초 동안 100ms 간격이며 필요하면 핸들 재
 이벤트 소스나 key down·up 생성 실패는 실패 반환.
 전송 이후 창 생성 여부는 확인하지 않음.
 Command-N의 앱별 의미에 따라 새 문서가 열리거나 아무 변화가 없을 수 있음.[^executor]
+
+## 미리보기에서 선택한 창의 활성화·닫기
+
+실제 창의 미리보기는 `executePreviewAction`에서 별도 처리.
+프로세스 시작 시각과 CG 전체 목록의 PID·창 번호를 대조하고, 캐시 또는 CG 창 번호로만 핸들 선택.
+핸들이 없거나 대상이 바뀌면 제목·프레임 재탐색이나 앱 단위 실행 없이 중단.[^executor][^tests]
+
+- 활성화는 숨김·최소화 해제 후 대상 AX 요소의 포커스와 앱의 활성 상태까지 확인.
+- 닫기는 닫기 버튼을 읽은 뒤 대상을 다시 확인하고 `kAXPressAction`을 한 번만 요청.
+- 창 없는 앱의 미리보기는 [패널의 미리보기 동작](/docs/taskbar/panels.md#창-미리보기) 참조.[^executor]
 
 ## 브라우저 메뉴 명령
 
@@ -312,17 +324,19 @@ Command-N과 Command-T가 함께 있는 메뉴를 파일 메뉴로 판별하므�
 Finder 앱 단위 복구에서 사용할 창이 없으면 `FinderNewWindowOpener` 사용.
 macOS 주 버전 27 이상이며 재열기 경로가 켜져 있으면 `aevt/rapp` AppleEvent 요청.
 이벤트 timeout은 3초이며 Automation 동의 창을 띄우지 않는 옵션 사용.
-프로세스 없음 오류 `-600`이면 최대 5초 동안 Finder 실행을 기다린 뒤 이벤트 1회 재전송.
+프로세스 없음 오류 `-600`이면 최대 5초 동안 Finder 실행을 기다리고 실행에 성공한 경우에만 이벤트 1회 재전송.
 전송·응답 오류 `-1712`는 대기 중인 이벤트로 보고 폴더 열기 대체 실행 생략.
 그 밖의 실패 또는 재열기 미사용 시 Finder의 `NewWindowTarget`·`NewWindowTargetPath`로 폴더 선택.
 `PfHm`은 홈, `PfDe`는 Desktop, `PfDo`는 Documents, `PfLo`는 저장 경로, `PfVo`는 저장 경로 또는 `/` 사용.
-알 수 없는 선택과 잘못된 경로는 홈 사용.
+알 수 없는 선택과 잘못된 `PfLo` 경로는 홈 사용.
+잘못된 `PfVo` 경로는 `/` 사용.
 저장 경로는 일반 절대 경로 또는 `file://` 경로이며 `file://localhost/` 접두사도 허용.
 일반 경로의 퍼센트 문자는 보존하고 `file://` 경로만 한 번 디코딩.
 파일 URL의 퍼센트 디코딩 실패, 절대 경로가 아닌 값, 널 문자가 있는 경로는 거부.
 대상 폴더 검사는 0.5초 대기이며 검사 불가·폴더 아님은 홈 사용.
 폴더 검사는 한 번에 하나만 실행하며 timeout 뒤 이전 검사가 끝나기 전 새 검사는 즉시 불확정 반환.
-명시한 폴더 열기 실패는 홈 폴더 열기 한 번으로 대체.
+Finder를 지정한 폴더 열기가 실패하면 홈 폴더로 한 번 재시도.
+Finder 앱 URL을 찾지 못하면 기본 앱으로 폴더 열기만 요청.
 일반 실행 진입점은 [앱 시작 메뉴](/docs/apps/start-menu.md) 참조.
 이 경로는 새 창 요청 이후 성공 반환하며 창 생성 완료를 판정하지 않음.[^finder][^executor]
 
@@ -352,13 +366,14 @@ SkyLight 반환 코드는 실제 성공 판정에 반영하지 않으므로 호�
 1. 현재 프레임을 읽고 예상 현재값과 비교.
 2. 이미 목표와 허용 오차 안에서 같으면 쓰기 없이 성공.
 3. 실제 변경할 속성의 settable 여부 확인.
-4. AXValue 생성 후 예상 현재 프레임을 한 번 더 확인.
+4. AXValue 생성 후 `onlyIfCurrentMatches`가 있으면 예상 현재 프레임을 한 번 더 확인.
 5. 크기를 먼저 쓰고 위치를 나중에 쓰기.
 6. 실제 프레임을 다시 읽어 목표와 비교.[^reader]
 
 `setSize`는 최초 원점을 보존한 목표 프레임으로 결과 확인.
+실제 크기 쓰기 직전 `preWriteCheck()`가 `false`이면 `.writeCancelled`로 중단하고 복구 생략.
 쓰기 결과는 `.success(actualFrame)` 또는 `.failure(reason, rollback)`.
-실패 이유는 잘못된 기하값, 최초 프레임 없음·불일치, 쓰기 가능 여부 조회 실패·쓰기 불가, 값 생성 실패, 쓰기 실패, 검증 불가·불일치로 구분.[^reader]
+실패 이유는 잘못된 기하값, 최초 프레임 없음·불일치, 쓰기 가능 여부 조회 실패·쓰기 불가, 값 생성 실패, 쓰기 취소·실패, 검증 불가·불일치로 구분.[^reader]
 
 복구 목표가 지정되고 실제 변경 가능성이 있는 쓰기·검증 실패일 때만 복구 시도.
 쓰기 전 실패에는 복구를 수행하지 않음.
@@ -382,8 +397,8 @@ SkyLight 반환 코드는 실제 성공 판정에 반영하지 않으므로 호�
 
 [^reader]: [AXWindowReader](/Platform/Accessibility/AXWindowReader.swift).
 [^match]: [AXWindowMatchPolicy](/Platform/Accessibility/AXWindowMatchPolicy.swift), [WindowFrameMatchPolicy](/Core/Model/WindowFrameMatchPolicy.swift).
-[^cache]: [AXElementCache](/Platform/Accessibility/AXElementCache.swift), [AppTracker](/Platform/AppTracking/AppTracker.swift).
-[^executor]: [AccessibilitySource와 창 실행기](/Platform/Accessibility/AccessibilitySource.swift), [ProcessLiveness](/Platform/AppTracking/ProcessLiveness.swift).
+[^cache]: [AXElementCache](/Platform/Accessibility/AXElementCache.swift), [AppTracker](/Platform/AppTracking/AppTracker.swift), [WindowSeatReconciler](/Platform/AppTracking/WindowSeatReconciler.swift).
+[^executor]: [AX 창 실행기](/Platform/Accessibility/AccessibilityWindowActionExecutor.swift), [플랫폼 명령 실행기](/Platform/Accessibility/PlatformActionExecutor.swift), [ProcessLiveness](/Platform/AppTracking/ProcessLiveness.swift).
 [^browser]: [브라우저 명령](/Platform/Accessibility/BrowserMenuCommand.swift), [명령 선택 테스트](/Tests/Unit/BrowserMenuCommandTests.swift).
 [^handoff]: [MinimizeHandoffTarget](/Core/Support/MinimizeHandoffTarget.swift).
 [^finder]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [FinderNewWindowTarget](/Core/Support/FinderNewWindowTarget.swift).

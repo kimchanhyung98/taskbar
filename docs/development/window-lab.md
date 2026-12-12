@@ -32,7 +32,7 @@ sources:
     resource: taskbar 저장소의 Tools/WindowLab/Pipeline/ObservationAdmissionGate.swift 및 Core/Lifecycle/Transitions/AppFallbackRetentionPolicy.swift
     title: 별도 관측 허용·급증·앱 대체 항목 보존 정책
   - id: platform
-    resource: taskbar 저장소의 Platform/CoreGraphics/CoreGraphicsSource.swift, Platform/Accessibility/AccessibilitySource.swift 및 Platform/Finder/FinderSource.swift
+    resource: taskbar 저장소의 Platform/CoreGraphics/CoreGraphicsSource.swift, Platform/Accessibility/AccessibilitySource.swift, AccessibilityWindowActionExecutor.swift, AXWindowReader.swift, AXWindowMatchPolicy.swift 및 Platform/Finder/FinderSource.swift
     title: 실제 OS 관측과 AX 창 조작
   - id: scenarios
     resource: taskbar 저장소의 Tools/WindowLab/Scenarios/*.json
@@ -86,8 +86,10 @@ CLI 분기에는 앱 종료·앱 실행·별도 재서명 호출 없음.[^runner
 시나리오 이름 뒤에 `.json`을 붙여 파일 탐색.[^entry]
 첫 경로는 현재 작업 디렉토리 아래 `Tools/WindowLab/Scenarios/<이름>.json`.[^entry]
 해당 파일이 없으면 실행 파일 URL에서 마지막 경로 요소를 5회 제거한 위치 아래 동일 상대 경로 사용.[^entry]
+이 위치가 `build/`이고 파일이 없으면 한 단계 위의 저장소 루트에서 같은 상대 경로로 재탐색.[^entry][^runner]
 파일 읽기·JSON 디코딩 실패는 `unable to load scenario` 메시지를 stderr에 출력하고 종료 코드 1 반환.[^entry]
-관측·출처·상태는 열거형으로 디코딩하며, 지원하지 않는 값도 같은 입력 오류로 처리.[^entry]
+관측의 `kind`·`source`와 배치 단계의 `newStatus`는 열거형으로 디코딩하며, 지원하지 않는 값도 같은 입력 오류로 처리.[^entry]
+전이 단계의 `expectedStatus`는 문자열로 읽고 실제 결과와 비교.[^entry]
 배열 순서대로 즉시 처리하며 `atSeconds`에 따른 정렬·실제 대기 없음.[^entry]
 
 ### 관측 객체
@@ -170,9 +172,10 @@ MainActor에서 비어 있는 `DockState`와 새 식별·수명·배치·닫기 
 4. 비교용 ID의 레코드 상태를 읽고, 레코드가 없으면 문자열 `closedPending` 사용.[^entry]
 5. `expectedStatus`와 다르면 종료 코드 1.[^entry]
 
-파이프라인도 같은 식별 엔진을 호출하므로 관측 1개당 식별 기억을 두 번 갱신.[^entry][^pipeline]
+파이프라인도 같은 식별 엔진을 호출하므로 허용된 관측 1개당 식별 기억을 두 번 갱신.[^entry][^pipeline]
 따라서 이 모드의 서명 연속 관측 횟수는 `replay`와 다를 수 있음.[^entry][^identity]
-레코드 부재를 `closedPending`으로 출력하므로 이 문자열만으로 닫기 요청 소비 여부를 증명할 수 없음.[^entry]
+첫 관측이 `disappeared`이면 닫기 요청이 없어도 레코드가 생성되지 않아 `closedPending`으로 출력.[^entry][^pipeline]
+해당 출력만으로 닫기 요청의 소비 여부를 판정할 수 없음.[^entry]
 공통 관측의 `track`·`expectedDecision`·`expectedReason`·`expectedConfidence`는 이 모드에서 검사하지 않음.[^entry]
 
 ## 창 식별 규칙
@@ -374,7 +377,8 @@ strict의 첫 일치 판정 순서는 다음과 같음.[^admission]
 CG는 화면에 있는 비데스크톱·레이어 0 창을 읽고 공통 창 적격 정책 통과 항목만 사용.[^platform]
 이전 CG ID와 비교하여 appeared·titleChanged·unchanged·disappeared 생성.[^platform]
 일반 AX와 Finder는 손쉬운 사용 권한이 없으면 빈 배열 반환.[^platform]
-일반 AX는 Finder를 제외한 실행 앱, FinderSource는 Finder만 수집.[^platform]
+일반 AX는 Finder와 활성화 정책이 `prohibited`인 앱을 제외하고, 제목이 nil인 창도 제외.[^platform]
+FinderSource는 Finder만 수집하며 별도 창 적격 규칙 적용.[^platform]
 AX 사건 우선순위는 최소화 → 앱 숨김 → 이전 숨김에서 해제 → unchanged.[^platform]
 이전 PID·소문자 제목·반올림 프레임 서명이 이번 목록에 없고 PID는 계속 수집 대상이면 disappeared 추가.[^platform]
 
@@ -389,7 +393,9 @@ AX 사건 우선순위는 최소화 → 앱 숨김 → 이전 숨김에서 해�
 번호는 1 이상의 유효한 후보 범위여야 하며, 표준 입력 번호에도 같은 조건 적용.[^entry]
 인자가 없거나 공백뿐이면 표준 입력에서 후보 번호 1개 읽기.[^entry]
 후보 없음·선택 실패·AX 핸들 확보 실패는 종료 코드 1.[^entry]
-핸들은 PID·제목·bounds로 획득하며 CLI는 CG ID 직접 획득 경로를 사용하지 않음.[^entry]
+최소화·닫기 모두 선택한 PID의 AX 창 목록에서 CG 창 번호가 일치하는 후보만 비교.[^entry][^platform]
+알려진 제목과 프레임을 대조해 최저 점수 후보가 하나일 때만 핸들 획득.[^platform]
+선택한 CG 창 번호를 확인하지 못하면 제목과 위치가 같은 다른 창도 조작하지 않음.[^entry][^platform]
 기본 획득 시도는 1회, 재시도 간격 0, AX 메시지 제한 0.5초.[^platform]
 
 ### 최소화·복원 합격 조건
@@ -401,11 +407,10 @@ AX 사건 우선순위는 최소화 → 앱 숨김 → 이전 숨김에서 해�
 5. 0.8초 후 다시 관측하여 복원 ID와 기준 ID 비교.[^entry]
 6. 기준 CG ID 소실과 ID 일치가 모두 true일 때만 합격.[^entry]
 
-기준 CG ID가 nil이면 소실 조건은 true.[^entry]
 추적 관측 선택은 같은 ID의 비사라짐 → 같은 ID의 아무 사건 → 같은 PID·표시 이름 순서.[^entry]
 복원 판정도 이 선택 함수를 사용하므로 최종 선택이 disappeared인지 별도 제한하지 않음.[^entry]
 최소화는 AXMinimized=true 설정·읽기 확인 후 필요하면 최소화 버튼 누르기 시도.[^platform]
-복원은 AXMinimized=false 설정과 raise 후 읽기 확인이며, 설정 실패 시 핸들 재획득 후 재시도.[^platform]
+복원은 AXMinimized=false 설정과 raise 후 읽기 확인이며, 설정 실패 시 기준 CG 창 번호와 일치하는 핸들을 다시 찾아 한 번 재시도.[^entry][^platform]
 성공은 각각 AXMinimized의 true·false 확인에 의존하며 raise 성공 여부는 별도로 요구하지 않음.[^platform]
 조작 실패나 합격 조건 실패 시 종료 코드 1이며, 중단 시 원상 복구를 보장하는 정리 구문 없음.[^entry]
 
@@ -438,7 +443,6 @@ AX 사건 우선순위는 최소화 → 앱 숨김 → 이전 숨김에서 해�
 배치 출력은 단계·window·status·at·쉼표 연결 order, 전이 출력은 단계·identity·status.[^entry]
 식별 재생은 마지막에 tracked key·before identity·final identity·stable identity 출력.[^entry]
 명시적 판정 실패는 stderr와 종료 코드 1, 성공은 정상 종료.[^entry]
-재생 관련 오류 문자열은 실제 줄바꿈 대신 리터럴 `\n`을 포함.[^entry]
 
 ## 포함된 시나리오와 검증 범위
 
@@ -477,6 +481,6 @@ Finder 시나리오는 실제 네이티브 탭 생성·합치기를 실행하지
 [^lifecycle]: [수명 전이](/Core/Lifecycle/Transitions/LifecycleTransitionEngine.swift), [닫기 추적](/Tools/WindowLab/Pipeline/PendingCloseTracker.swift).
 [^placement]: [배치 엔진](/Core/Placement/PlacementEngine.swift).
 [^admission]: [관측 허용·급증 판정](/Tools/WindowLab/Pipeline/ObservationAdmissionGate.swift), [앱 대체 항목 보존](/Core/Lifecycle/Transitions/AppFallbackRetentionPolicy.swift).
-[^platform]: [CG 관측](/Platform/CoreGraphics/CoreGraphicsSource.swift), [AX 관측·조작](/Platform/Accessibility/AccessibilitySource.swift), [Finder 관측](/Platform/Finder/FinderSource.swift).
+[^platform]: [CG 관측](/Platform/CoreGraphics/CoreGraphicsSource.swift), [AX 관측](/Platform/Accessibility/AccessibilitySource.swift), [AX 창 조작](/Platform/Accessibility/AccessibilityWindowActionExecutor.swift), [AX 창 조회](/Platform/Accessibility/AXWindowReader.swift), [창 일치 판정](/Platform/Accessibility/AXWindowMatchPolicy.swift), [Finder 관측](/Platform/Finder/FinderSource.swift).
 [^scenarios]: [시나리오 디렉토리](/Tools/WindowLab/Scenarios).
 [^tests]: [식별·허용·보존 테스트](/Tests/Unit/WindowIdentityTests.swift).

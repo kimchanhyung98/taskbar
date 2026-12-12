@@ -18,7 +18,7 @@ struct LabTarget {
     let displayName: String
     let pid: Int32
     let baselineIdentity: WindowID
-    let baselineCGWindowID: UInt32?
+    let baselineCGWindowID: UInt32
     let title: String?
     let bounds: CGRect?
 }
@@ -38,7 +38,8 @@ let modeArguments = Array(rawArguments.dropFirst())
 /// 작업 디렉터리의 시나리오를 우선 읽고, 없으면 실행 파일 기준 경로에서 조회.
 func loadScenario<Scenario: Decodable>(named scenarioName: String) -> Scenario {
     let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-    let preferred = currentDirectory.appendingPathComponent("Tools/WindowLab/Scenarios/\(scenarioName).json")
+    let scenarioPath = "Tools/WindowLab/Scenarios/\(scenarioName).json"
+    let preferred = currentDirectory.appendingPathComponent(scenarioPath)
     let executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
     let fallbackRoot =
         executableURL
@@ -47,8 +48,16 @@ func loadScenario<Scenario: Decodable>(named scenarioName: String) -> Scenario {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
-    let fallback = fallbackRoot.appendingPathComponent("Tools/WindowLab/Scenarios/\(scenarioName).json")
-    let url = FileManager.default.fileExists(atPath: preferred.path) ? preferred : fallback
+    let fallback = fallbackRoot.appendingPathComponent(scenarioPath)
+    let url: URL
+    if FileManager.default.fileExists(atPath: preferred.path) {
+        url = preferred
+    } else if fallbackRoot.lastPathComponent == "build", !FileManager.default.fileExists(atPath: fallback.path) {
+        // 개발 스크립트는 저장소의 build/DerivedData 아래에 실행 파일 생성.
+        url = fallbackRoot.deletingLastPathComponent().appendingPathComponent(scenarioPath)
+    } else {
+        url = fallback
+    }
     do {
         return try JSONDecoder().decode(Scenario.self, from: Data(contentsOf: url))
     } catch {
@@ -247,9 +256,7 @@ func targetRelatedObservations(in analyzed: [AnalyzedObservation], target: LabTa
 
         guard observation.pid == target.pid else { return false }
 
-        if let baselineCGWindowID = target.baselineCGWindowID,
-            observation.cgWindowID == baselineCGWindowID
-        {
+        if observation.cgWindowID == target.baselineCGWindowID {
             return true
         }
 
@@ -345,19 +352,11 @@ func runObserveMode(rounds: Int = 3) {
     }
 }
 
-/// 같은 AX 핸들로 최소화·복원하고 CG 목록의 소실 및 복원 후 식별자 일치 검사.
-func runMinimizeRestoreMode() {
+/// 최소화와 닫기 모두 선택한 CG 번호가 일치하는 AX 창에만 허용.
+func captureTarget(
+    from candidates: [AnalyzedObservation]
+) -> (LabTarget, AccessibilityWindowActionExecutor.WindowHandle) {
     let preferredKeyword = modeArguments.first
-
-    print("# minimize-restore acceptance")
-    print(
-        "# goal: the tracked window must disappear from the CG list after minimize and restore with the same identity"
-    )
-    print("# step 1: collect baseline windows")
-    let baseline = collectAnalyzedRealObservations()
-    printPhaseObservations(baseline, phase: "BASE")
-
-    let candidates = baselineCandidates(from: baseline)
     guard candidates.isEmpty == false else {
         fputs("no visible CG candidates found\n", stderr)
         exit(1)
@@ -372,28 +371,48 @@ func runMinimizeRestoreMode() {
         exit(1)
     }
 
+    guard let cgWindowID = selected.observation.cgWindowID else {
+        fputs("selected target has no CG window ID\n", stderr)
+        exit(1)
+    }
     let target = LabTarget(
         displayName: displayName(for: selected),
         pid: selected.observation.pid,
         baselineIdentity: selected.identity.windowID,
-        baselineCGWindowID: selected.observation.cgWindowID,
+        baselineCGWindowID: cgWindowID,
         title: selected.observation.title,
         bounds: selected.observation.bounds
     )
 
     print("# selected target: \(target.displayName)")
     print("# baseline identity: \(target.baselineIdentity.rawValue)")
-    print("# baseline cg id: \(target.baselineCGWindowID ?? 0)")
+    print("# baseline cg id: \(target.baselineCGWindowID)")
 
     let actionTarget = AccessibilityWindowActionExecutor.WindowTarget(
         pid: target.pid,
-        title: selected.observation.title,
-        bounds: selected.observation.bounds
+        title: target.title,
+        bounds: target.bounds,
+        requiredCGWindowID: target.baselineCGWindowID
     )
     guard let actionHandle = axActionExecutor.captureHandle(for: actionTarget) else {
         fputs("unable to capture AX handle for selected target\n", stderr)
         exit(1)
     }
+    return (target, actionHandle)
+}
+
+/// 같은 AX 핸들로 최소화·복원하고 CG 목록의 소실 및 복원 후 식별자 일치 검사.
+func runMinimizeRestoreMode() {
+    print("# minimize-restore acceptance")
+    print(
+        "# goal: the tracked window must disappear from the CG list after minimize and restore with the same identity"
+    )
+    print("# step 1: collect baseline windows")
+    let baseline = collectAnalyzedRealObservations()
+    printPhaseObservations(baseline, phase: "BASE")
+
+    let candidates = baselineCandidates(from: baseline)
+    let (target, actionHandle) = captureTarget(from: candidates)
 
     print("# step 2: minimize the target window via AX")
     let minimizeExecution = axActionExecutor.minimize(actionHandle)
@@ -412,12 +431,7 @@ func runMinimizeRestoreMode() {
     printTargetDiagnostics(phase: "minimized", analyzed: minimized, target: target)
 
     let minimizedCGIDs = currentVisibleCGWindowIDs(in: minimized)
-    let disappearedFromCG: Bool
-    if let baselineCGWindowID = target.baselineCGWindowID {
-        disappearedFromCG = minimizedCGIDs.contains(baselineCGWindowID) == false
-    } else {
-        disappearedFromCG = true
-    }
+    let disappearedFromCG = !minimizedCGIDs.contains(target.baselineCGWindowID)
 
     let minimizedMatch = trackedObservation(in: minimized, target: target)
     print("# target during minimize:")
@@ -431,7 +445,7 @@ func runMinimizeRestoreMode() {
     print("# baseline cg id disappeared: \(disappearedFromCG)")
 
     print("# step 4: restore the target window via AX")
-    let restoreExecution = axActionExecutor.restore(actionHandle)
+    let restoreExecution = axActionExecutor.restore(actionHandle, requiredCGWindowID: target.baselineCGWindowID)
     print(
         "# restore action: mechanism=\(restoreExecution.mechanism) verified_minimized=\(String(describing: restoreExecution.verifiedMinimized)) success=\(restoreExecution.success)"
     )
@@ -469,8 +483,6 @@ func runMinimizeRestoreMode() {
 
 /// 현재 도구 프로세스를 후보에서 제외하고, 닫은 창이 후속 관측에서 사라졌는지 검사.
 func runCloseTargetMode() {
-    let preferredKeyword = modeArguments.first
-
     print("# close-target acceptance")
     print("# goal: the tracked window should disappear from live observations after close")
     print("# step 1: collect baseline windows")
@@ -479,42 +491,7 @@ func runCloseTargetMode() {
 
     let candidates = baselineCandidates(from: baseline)
         .filter { $0.observation.pid != ProcessInfo.processInfo.processIdentifier }
-    guard candidates.isEmpty == false else {
-        fputs("no visible CG candidates found\n", stderr)
-        exit(1)
-    }
-
-    printCandidateList(candidates)
-    if let preferredKeyword, preferredKeyword.isEmpty == false {
-        print("# target keyword: \(preferredKeyword)")
-    }
-
-    guard let selected = selectCandidate(from: candidates, preferredKeyword: preferredKeyword) else {
-        exit(1)
-    }
-
-    let target = LabTarget(
-        displayName: displayName(for: selected),
-        pid: selected.observation.pid,
-        baselineIdentity: selected.identity.windowID,
-        baselineCGWindowID: selected.observation.cgWindowID,
-        title: selected.observation.title,
-        bounds: selected.observation.bounds
-    )
-
-    print("# selected target: \(target.displayName)")
-    print("# baseline identity: \(target.baselineIdentity.rawValue)")
-    print("# baseline cg id: \(target.baselineCGWindowID ?? 0)")
-
-    let actionTarget = AccessibilityWindowActionExecutor.WindowTarget(
-        pid: target.pid,
-        title: selected.observation.title,
-        bounds: selected.observation.bounds
-    )
-    guard let actionHandle = axActionExecutor.captureHandle(for: actionTarget) else {
-        fputs("unable to capture AX handle for selected target\n", stderr)
-        exit(1)
-    }
+    let (target, actionHandle) = captureTarget(from: candidates)
 
     print("# step 2: close the target window via AX")
     let closeSucceeded = axActionExecutor.close(actionHandle)
@@ -653,19 +630,19 @@ func runReplayMode() {
             if let expectedDecision = replayObservation.expectedDecision,
                 identity.kind.rawValue != expectedDecision
             {
-                fputs("unexpected decision kind\\n", stderr)
+                fputs("unexpected decision kind\n", stderr)
                 exit(1)
             }
             if let expectedReason = replayObservation.expectedReason,
                 identity.reason != expectedReason
             {
-                fputs("unexpected decision reason\\n", stderr)
+                fputs("unexpected decision reason\n", stderr)
                 exit(1)
             }
             if let expectedConfidence = replayObservation.expectedConfidence,
                 identity.confidence.rawValue != expectedConfidence
             {
-                fputs("unexpected decision confidence\\n", stderr)
+                fputs("unexpected decision confidence\n", stderr)
                 exit(1)
             }
             let key = observation.title ?? observation.appName ?? "untitled"
@@ -689,7 +666,7 @@ func runReplayMode() {
     print("# final identity: \(finalIdentity)")
     print("# stable identity: \(stable)")
     if stable != scenario.expectedStableIdentity {
-        fputs("replay scenario failed\\n", stderr)
+        fputs("replay scenario failed\n", stderr)
         exit(1)
     }
 }
@@ -743,7 +720,7 @@ func runPlacementReplayMode() {
         print("  order: \(actualOrder.joined(separator: ","))")
 
         if actualOrder != step.expectedOrder {
-            fputs("unexpected placement order\\n", stderr)
+            fputs("unexpected placement order\n", stderr)
             exit(1)
         }
 
@@ -788,7 +765,7 @@ func runTransitionReplayMode() {
         print("  status: \(actualStatus)")
 
         if actualStatus != step.expectedStatus {
-            fputs("unexpected lifecycle status\\n", stderr)
+            fputs("unexpected lifecycle status\n", stderr)
             exit(1)
         }
     }
