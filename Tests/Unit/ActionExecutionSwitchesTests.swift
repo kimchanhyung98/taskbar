@@ -47,6 +47,15 @@ final class ActionExecutionSwitchesTests: XCTestCase {
         )
     }
 
+    func testMinimizeAfterUnhideRequiresTheOriginalWindowLikeClose() {
+        let requiredID = WindowHandleCapturePlan.requiredCGWindowID
+        XCTAssertEqual(requiredID(.minimizeWindow, true, 7), 7)
+        XCTAssertNil(requiredID(.minimizeWindow, false, 7))
+        XCTAssertNil(requiredID(.activateWindow, true, 7))
+        XCTAssertEqual(requiredID(.closeWindow, true, 7), 7)
+        XCTAssertEqual(requiredID(.closeWindow, false, 7), 7)
+    }
+
     func testRequiredCGWindowIDRejectsMatchingMetadataFromAnotherOrUnreadWindow() {
         let bounds = CGRect(x: 10, y: 20, width: 900, height: 700)
         let candidateIDs: [CGWindowID?] = [8, nil]
