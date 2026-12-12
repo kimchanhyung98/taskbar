@@ -202,6 +202,67 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
     }
 
+    func testMissingBoundsOrFailedCaptureRestartCGConfirmation() {
+        let moved = cgSnapshot(bounds: [cgWindow: frameOnB])
+        for gap in [cgSnapshot(), .failed] {
+            let tracker = makeTracker()
+            tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
+            XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+            XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: gap))
+            XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+            XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
+            XCTAssertTrue(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+            XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
+        }
+    }
+
+    func testPeriodicCGPassPicksUpRecoveredDisplayWithoutAnotherNotification() {
+        let box = TableBox(.init(displays: [tableAB.displays[0]], primaryUUID: "A"))
+        let tracker = makeTracker(tableProvider: { box.table })
+        tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
+        let moved = cgSnapshot(bounds: [cgWindow: frameOnB])
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+
+        box.table = tableAB
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
+        XCTAssertTrue(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
+    }
+
+    func testDisplayLayoutChangeRestartsCGConfirmation() {
+        let box = TableBox(tableAB)
+        let tracker = makeTracker(tableProvider: { box.table })
+        tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
+        let moved = cgSnapshot(bounds: [cgWindow: frameOnB])
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+
+        // 같은 UUID라도 화면 경계가 달라지면 이전 좌표계의 후보를 사용하지 않음.
+        box.table = WindowDisplayAttribution.Table(
+            displays: [
+                .init(uuid: "A", cgFrame: CGRect(x: 0, y: 0, width: 1100, height: 800)),
+                .init(uuid: "B", cgFrame: CGRect(x: 1100, y: 0, width: 1000, height: 800)),
+            ],
+            primaryUUID: "A"
+        )
+        tracker.screenParametersChangedForTesting()
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
+        XCTAssertTrue(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+    }
+
+    func testStopClearsPendingCGDisplayChanges() {
+        let tracker = makeTracker()
+        let moved = cgSnapshot(bounds: [cgWindow: frameOnB])
+        tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+        tracker.stop()
+        tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
+        XCTAssertTrue(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+    }
+
     func testScreenParametersChangeReattributesFromStoredBounds() {
         let box = TableBox(tableAB)
         let tracker = makeTracker(tableProvider: { box.table })

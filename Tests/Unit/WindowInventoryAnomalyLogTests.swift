@@ -201,10 +201,7 @@ final class WindowInventoryAnomalyLogTests: XCTestCase {
         XCTAssertEqual(absentSince, now)
         XCTAssertEqual(episodeID, firstID)
 
-        InventoryAbsenceEpisode.clear(absentSince: &absentSince, episodeID: &episodeID)
-        XCTAssertNil(absentSince)
-        XCTAssertNil(episodeID)
-
+        absentSince = nil
         InventoryAbsenceEpisode.beginIfNeeded(
             absentSince: &absentSince,
             episodeID: &episodeID,

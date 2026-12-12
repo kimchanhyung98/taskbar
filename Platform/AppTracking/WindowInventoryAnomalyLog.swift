@@ -601,11 +601,6 @@ enum InventoryAbsenceEpisode {
             episodeID = makeID()
         }
     }
-
-    static func clear(absentSince: inout Date?, episodeID: inout UUID?) {
-        absentSince = nil
-        episodeID = nil
-    }
 }
 
 struct InventoryPhantomHeldDeduplicator {
