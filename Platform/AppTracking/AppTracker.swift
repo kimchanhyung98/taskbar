@@ -288,6 +288,7 @@ final class AppTracker: ObservableObject {
         retryFlushScheduled = false
         cgSnapshotCache.clear()
         lastOnScreenCGIDs.removeAll()
+        pendingCGDisplayKeys.removeAll()
         reconcileTimer?.invalidate()
         reconcileTimer = nil
         frontmostPollTimer?.invalidate()
@@ -771,7 +772,10 @@ final class AppTracker: ObservableObject {
     /// AX 프레임과 조회 생략 상태는 유지. 좌표나 겹치는 화면이 없으면 이전 귀속 유지.
     /// 최소화·복원 애니메이션 약 0.5초 동안 Dock으로 이동하는 CG 좌표는 실제 위치가 아니므로 두 연속 주기 일치 시 적용.
     private func refreshDisplayAttributionFromCG(_ cgSnapshot: AppTrackerCGWindowSnapshot) -> Bool {
-        guard !cgSnapshot.boundsByWindowID.isEmpty, !displayTable.displays.isEmpty else { return false }
+        guard !cgSnapshot.captureFailed, !cgSnapshot.boundsByWindowID.isEmpty, !displayTable.displays.isEmpty else {
+            pendingCGDisplayKeys.removeAll()
+            return false
+        }
         let now = Date()
         var changed = false
         var pending: [CGWindowID: String] = [:]
@@ -799,7 +803,9 @@ final class AppTracker: ObservableObject {
     /// 화면 구성 변경 시 표를 교체하고 보이는 좌석의 저장된 AX 프레임으로 귀속 재계산.
     /// 계산할 수 없으면 기존 키 유지. AX 조회·CG 촬영은 수행하지 않음.
     private func handleScreenParametersChanged() {
-        displayTable = displayTableProvider()
+        let nextTable = displayTableProvider()
+        if nextTable != displayTable { pendingCGDisplayKeys.removeAll() }
+        displayTable = nextTable
         let now = Date()
         var changed = false
         for pid in appOrder {
@@ -1781,7 +1787,10 @@ final class AppTracker: ObservableObject {
 
     /// 종료된 앱과 화면 귀속을 정리하고 주기 창 조회·후보 검색 실행.
     private func reconcile() {
-        guard AXIsProcessTrusted() else { return }
+        guard AXIsProcessTrusted() else {
+            pendingCGDisplayKeys.removeAll()
+            return
+        }
         purgeStaleTombstones()
         refreshFrontmostCache()
         let now = Date()
@@ -1792,8 +1801,8 @@ final class AppTracker: ObservableObject {
         // AX 조회를 생략한 PID까지 포함하여 모든 가시 좌석의 화면 귀속 갱신.
         if !cgSnapshot.captureFailed {
             updateOnScreenWindowIDs(cgSnapshot.onScreenWindowIDs)
-            if refreshDisplayAttributionFromCG(cgSnapshot) { changed = true }
         }
+        if refreshDisplayAttributionFromCG(cgSnapshot) { changed = true }
 
         if let timeout = periodicReconcileTimeout, eventAXAsyncEnabled {
             // 종료된 프로세스는 백그라운드 일괄 조회를 기다리지 않고 즉시 화면에서 제거.

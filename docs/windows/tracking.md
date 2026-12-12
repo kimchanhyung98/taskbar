@@ -5,8 +5,11 @@ description: 앱 등록, 창 식별, 탭 병합, 부재 확인과 스냅샷 발�
 tags: [windows, tracking, actions]
 sources:
   - id: tracker
-    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift
+    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift 및 WindowSeatReconciler.swift
     title: 창 목록과 물리 창 식별
+  - id: inventory
+    resource: taskbar 저장소의 Platform/AppTracking/AppWindowInventory.swift
+    title: 앱·창의 상태와 스냅샷 생성
   - id: eligibility
     resource: taskbar 저장소의 Platform/CoreGraphics/DockWindowEligibilityPolicy.swift
     title: 작업표시줄 창의 포함 조건
@@ -41,7 +44,7 @@ sources:
     resource: taskbar 저장소의 Platform/Finder/FinderWindowRules.swift
     title: Finder 창의 별도 포함 조건
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/AppTrackerPeriodicBatchTests.swift, TabFoldDecisionTests.swift, AppTrackerAbsentSeatTests.swift, WindowSubscriptionLedgerTests.swift 및 CGSnapshotReuseDecisionTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppTrackerPeriodicBatchTests.swift, DiagnosticsTests.swift, AppTrackerDisplayAttributionTests.swift, TabFoldDecisionTests.swift, AppTrackerAbsentSeatTests.swift, WindowSubscriptionLedgerTests.swift 및 CGSnapshotReuseDecisionTests.swift
     title: 비동기 수집과 탭 판단 회귀 테스트
 ---
 
@@ -50,14 +53,15 @@ sources:
 `AppTracker`가 실행 중인 앱의 창 목록을 수집하고 `DockSnapshot`으로 제공.
 `AppRuntime`은 이 스냅샷을 받아 [작업표시줄](/docs/taskbar/overview.md) 표시와 사용자 동작에 사용.[^tracker][^runtime]
 이 문서의 물리 창은 여러 AX 탭 후보를 작업표시줄 항목 하나로 유지하는 실행 중 식별 단위.
-프로덕션 경로는 `AppTracker`의 물리 창 조정이며, WindowLab의 `WindowIdentityEngine`·`LifecycleTransitionEngine` 조합과 별도.
+실제 앱은 `WindowSeatReconciler`에서 한 번의 조회 결과를 기존 물리 창과 대조.
+WindowLab은 별도로 `WindowIdentityEngine`·`LifecycleTransitionEngine` 사용.
 두 경로의 연결 위치는 [아키텍처](/docs/development/architecture.md) 참조.
 
 ## 수집·판정·반영
 
 1. `NSWorkspace`와 AX 알림 또는 타이머에서 대상 프로세스 선택.
 2. AX 창 목록과 CG 창 정보를 수집하고 적격 창 필터 적용.
-3. 기존 물리 창과 비교하여 유지·대표 탭 교체·새 창 등록·제거 판단.
+3. AX 조회에 성공하면 `WindowSeatReconciler`에서 기존 물리 창과 비교하여 유지·대표 탭 교체·새 창 등록·제거 판단.
 4. 변경된 목록을 `DockSnapshot`으로 발행하고 `AppRuntime`에서 표시·동작 상태 조정.[^tracker][^runtime]
 
 수집 대상에 없는 앱을 추가하는 판단과 이미 추적 중인 창을 유지하는 판단은 별도.
@@ -155,7 +159,8 @@ token이 맞으면 진행 표시를 제거한 뒤 변경 세대와 프로세스 
 ## 조회 생략과 결과 재사용
 
 5초 조정 주기마다 모든 앱의 AX 목록을 무조건 다시 읽지는 않음.
-관찰자가 정상이며 모든 창의 알림 구독이 갖춰지고, 이벤트·CG 창 집합·화면 표시 상태에 변화가 없을 때만 해당 앱 조회 생략 가능.
+관찰자가 정상이며 모든 창의 알림 구독이 완료되고 이벤트·CG 창 집합에 변화가 없을 때만 해당 앱 조회 생략 가능.
+부재 확인이 켜져 있으면 직전 전체 조회와 비교해 물리 창의 화면 표시 여부가 바뀐 경우에도 재조회.
 마지막 전체 읽기가 실패했거나 부재 확인 중이거나 직전 결과가 변했으면 다시 읽기.
 조용한 앱도 마지막 성공한 전체 읽기에서 30초가 지나면 다시 읽는 조건 적용.[^refresh]
 생략 불가 우선순위는 CG 실패 → 성공한 읽기 없음 → 30초 경과 → 관찰자 비활성 → 구독 미완료 → AX 읽기 실패 → 이벤트 발생 → CG 집합 변경 → 물리 창의 화면 표시 집합 변경 → 부재 시간 측정 중 → 한 번도 비최소화로 관찰되지 않은 창 → 직전 조정 변화.
@@ -321,7 +326,8 @@ CG 조회가 실패했거나 적격 AX가 비었는데 CG에는 창이 남아 �
 ## 읽기 실패와 사라진 창
 
 AX 읽기 실패는 창 목록이 비었다는 뜻으로 취급하지 않음.
-실패한 수집에서는 기존 물리 창, 탭 후보, 부재 확인 상태 유지.[^tracker][^tests]
+실패한 수집에서는 기존 물리 창, 탭 후보와 첫 숨김 확인 기록 유지.
+부재 확인 요청은 발송할 때 횟수와 다음 조회 시각을 갱신하므로 AX 읽기 실패로 확인을 실행하지 못해도 대기 간격 유지.[^tracker][^tests]
 성공한 빈 AX 목록도 CG에 남은 창을 즉시 닫힌 창으로 보지 않음.
 CG 전체 수집 실패도 창이 사라졌다는 근거로 사용하지 않음.
 AX에 없는 기존 창은 소멸 기록이 없으면 유지하고, 이전 탭 이력·탭 후보·AX 요소 캐시의 CG 교집합 정리 생략.
@@ -330,7 +336,8 @@ AX에 없는 기존 창은 소멸 기록이 없으면 유지하고, 이전 탭 �
 이후 CG가 정상적인 빈 목록을 반환하면 기존 제거 규칙 적용.[^tracker][^cg][^tests]
 
 최소화·앱 숨김·다른 Space 이동만으로 창 제거하지 않음.
-소멸 알림이 없는 창은 캐시한 AX 요소가 무효인지와 Space 소속을 추가 확인.
+소멸 알림이 없는 창은 구독 중인 AX 요소가 무효인지와 Space 소속을 추가 확인.
+비동기 이벤트 조회와 부재 확인이 모두 켜진 경우에만 실행.
 같은 창·구독 인스턴스에 대해 2~10초 간격으로 숨겨진 상태를 두 번 확인해야 제거.
 AX 요소가 살아 있거나 상태를 읽지 못했거나 다른 Space에 속하면 유지.[^absence]
 확인 사이에 창이 다시 나타나거나 최소화·숨김 이벤트가 발생하면 이전 확인 근거 초기화.
@@ -413,6 +420,7 @@ CG 조회 실패는 마지막 가시성 집합을 유지.
 |---|---|
 | `AppTrackerPeriodicBatchTests` | 프로세스별 단일 조회, 진행 중 조회 제외, 세대 변경 결과 폐기, 실패 시 상태 유지 |
 | `AppTrackerLifecycleTests` | 초기 등록의 단일 백그라운드 읽기, 중지 후 예약·결과·캐시 반영 차단, 재사용 PID 보호 |
+| `AppTrackerDisplayAttributionTests` | 겹친 창의 독립성, 탭 분리 시 기존 token 유지, 연속된 CG 관측과 화면 배치 변경 |
 | `TabFoldDecisionTests` | 이력·그림자 탭·크기 조건과 독립 창 보존 |
 | `AppTrackerAbsentSeatTests` | 실제 AppTracker 연결에서 두 번 확인, 재등장 초기화, 다른 Space와 구독 세대 보호 |
 | `WindowSubscriptionLedgerTests` | 새 AX 요소 재구독, 늦은 소멸 알림 제외, 실패 재시도와 지원하지 않는 알림 구분 |
@@ -421,7 +429,7 @@ CG 조회 실패는 마지막 가시성 집합을 유지.
 위 테스트는 입력을 고정한 회귀 테스트이며 실제 앱의 AX 응답 자체를 보장하지 않음.[^tests]
 실제 앱별 창 전환은 [개발·검증 절차](/docs/development/verification.md)에 따른 실행 확인 대상.
 
-[^tracker]: [AppTracker](/Platform/AppTracking/AppTracker.swift).
+[^tracker]: [AppTracker](/Platform/AppTracking/AppTracker.swift), [WindowSeatReconciler](/Platform/AppTracking/WindowSeatReconciler.swift).
 [^inventory]: [AppWindowInventory](/Platform/AppTracking/AppWindowInventory.swift).
 [^eligibility]: [DockWindowEligibilityPolicy](/Platform/CoreGraphics/DockWindowEligibilityPolicy.swift).
 [^tabs]: [TabFoldDecision](/Platform/AppTracking/TabFoldDecision.swift).
@@ -434,4 +442,4 @@ CG 조회 실패는 마지막 가시성 집합을 유지.
 [^admission]: [ScanAdmissionDecision](/Platform/AppTracking/ScanAdmissionDecision.swift), [ProcessLiveness](/Platform/AppTracking/ProcessLiveness.swift), [AppFallbackChipDecision](/Core/Support/AppFallbackChipDecision.swift).
 [^observer]: [AppWindowObserver](/Platform/AppTracking/AppWindowObserver.swift).
 [^finder]: [FinderWindowRules](/Platform/Finder/FinderWindowRules.swift).
-[^tests]: [AppTrackerPeriodicBatchTests](/Tests/Unit/AppTrackerPeriodicBatchTests.swift), [TabFoldDecisionTests](/Tests/Unit/TabFoldDecisionTests.swift), [AppTrackerAbsentSeatTests](/Tests/Unit/AppTrackerAbsentSeatTests.swift), [WindowSubscriptionLedgerTests](/Tests/Unit/WindowSubscriptionLedgerTests.swift), [CGSnapshotReuseDecisionTests](/Tests/Unit/CGSnapshotReuseDecisionTests.swift), [AppTrackerLifecycleTests](/Tests/Unit/DiagnosticsTests.swift).
+[^tests]: [AppTrackerPeriodicBatchTests](/Tests/Unit/AppTrackerPeriodicBatchTests.swift), [TabFoldDecisionTests](/Tests/Unit/TabFoldDecisionTests.swift), [AppTrackerAbsentSeatTests](/Tests/Unit/AppTrackerAbsentSeatTests.swift), [WindowSubscriptionLedgerTests](/Tests/Unit/WindowSubscriptionLedgerTests.swift), [CGSnapshotReuseDecisionTests](/Tests/Unit/CGSnapshotReuseDecisionTests.swift), [AppTrackerLifecycleTests](/Tests/Unit/DiagnosticsTests.swift), [AppTrackerDisplayAttributionTests](/Tests/Unit/AppTrackerDisplayAttributionTests.swift).

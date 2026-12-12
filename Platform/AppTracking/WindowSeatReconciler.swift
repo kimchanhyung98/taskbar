@@ -43,7 +43,6 @@ struct WindowSeatReconciler {
     private let inventoryLog: WindowInventoryAnomalyLog
     private let issueLog: IssueLog
     private let history: History
-    private let createdAtByToken: [String: Date]
 
     private var pid: pid_t { app.pid }
     private var cgIDs: Set<CGWindowID> { cgSnapshot.allWindowIDs }
@@ -82,10 +81,6 @@ struct WindowSeatReconciler {
         self.inventoryLog = inventoryLog
         self.issueLog = issueLog
         self.history = history
-        createdAtByToken = Dictionary(
-            app.windowsByID.values.map { ($0.token, $0.createdAt) },
-            uniquingKeysWith: { first, _ in first }
-        )
     }
 
     mutating func reconcile(
@@ -161,7 +156,7 @@ struct WindowSeatReconciler {
             formerCgIDs: cgSnapshot.captureFailed ? formerIDs : formerIDs.intersection(cgIDs),
             displayUUID: displayUUID,
             displayUUIDHoldUntil: holdUntil,
-            createdAt: createdAtByToken[token] ?? now
+            createdAt: previous?.createdAt ?? now
         )
     }
 
@@ -203,11 +198,6 @@ struct WindowSeatReconciler {
         if inventoryLog.isEnabled, let episodeID = seat.absenceEpisodeID {
             history.heldLogDeduplicator.clear(pid: pid, seatToken: seat.token, episodeID: episodeID)
         }
-        var seat = seat
-        InventoryAbsenceEpisode.clear(
-            absentSince: &seat.minAbsentSince,
-            episodeID: &seat.absenceEpisodeID
-        )
         place(makeSeat(token: seat.token, id: id, snapshot: snapshot, previous: seat))
         usedEligible.insert(id)
         subscribeWindow(snapshot.element, id)

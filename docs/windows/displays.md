@@ -160,6 +160,7 @@ Windows 10·11 테마를 적용하면 모든 화면에 같은 목록 표시.
 CG 보완은 5초 조정 때 모든 비최소화·비숨김 물리 창을 대상으로 수행.
 화면 UUID만 갱신하며 탭 매칭에 사용하는 저장 AX 프레임과 조회 생략 상태는 변경하지 않음.
 연속 두 번의 새 귀속이 다르거나 중간 회차가 조건을 충족하지 않으면 첫 관측부터 다시 시작.
+CG 조회 실패·전체 좌표 누락·화면 표 변경·접근성 권한 상실·추적 중단 시 이전 회차의 후보를 모두 제거.
 화면 고정 기한 중인 창은 CG 보완과 화면 구성 변경 재계산에서 제외.
 AX·CG 프레임으로 새 UUID를 얻지 못하면 기존 귀속 유지.[^attribution]
 
@@ -422,7 +423,7 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 | `TaskbarPerDisplaySeedControllerTests` | UUID 확인 재시도 두 번, 이전 세대 폐기, 사용자 선택 보호 |
 | `StripDisplayFilterTests` | 창 없는 앱·알 수 없는 화면·실행 항목의 표시 위치 |
 | `TaskbarDesktopFilterTests` | 현재 Space 필터, 소속 미상·최소화·숨김·화면 드롭의 처리 |
-| `AppTrackerDisplayAttributionTests` | 최소화·숨김 시 화면 유지, CG 갱신, 이동 중 이전 읽기 무시 |
+| `AppTrackerDisplayAttributionTests` | 최소화·숨김 시 화면 유지, CG 연속 관측과 후보 초기화, 이동 중 이전 읽기 무시 |
 | `WindowDisplayMoveTests` | 상대 위치·축소·대상 화면 도착 판정 |
 | `WindowLiftAvoidanceTests` | 최대화·분할·일반 창 구분, 아래 경계 조정, 부분 복원·외부 변경·마우스 해제 대기 |
 | `WindowLiftCGWindowProbeTests` | 여러 창의 단일 조회, 원시 CG ID 배열, PID·표시 상태 확인과 조회 실패 |
