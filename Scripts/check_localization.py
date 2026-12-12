@@ -6,7 +6,7 @@
 누락된 번역은 컴파일 오류 없이 영어로 표시되므로 모든 지원 언어의 값 확인 필요.
 언어 추가 시 LANGUAGES, AppLanguageOption.localizationIdentifier, knownRegions를 함께 갱신.
 """
-import json, pathlib, re, sys
+import json, pathlib, plistlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'Resources/Localizable.xcstrings'
@@ -114,10 +114,10 @@ RE_PLACEHOLDER = re.compile(r'%(?:\d+\$)?(?:@|d|lld|ld|u|f|s|%)')
 
 
 def placeholder_mismatches(catalog):
-    """영어와 각 번역의 서식 인자 개수·순서를 대조해 실행 오류와 정보 누락 검출."""
+    """소스 키와 각 번역의 서식 인자 개수·순서를 대조해 실행 오류와 정보 누락 검출."""
     out = []
     for key, entry in catalog.items():
-        expected = RE_PLACEHOLDER.findall(value_of(entry, 'en') or key)
+        expected = RE_PLACEHOLDER.findall(key)
         for lang in LANGUAGES:
             value = value_of(entry, lang)
             if value is None:
@@ -137,6 +137,9 @@ def main():
     unused = [k for k in catalog if k not in used]
     untranslated = {lang: [k for k, v in catalog.items() if not value_of(v, lang)] for lang in LANGUAGES}
     infoplist = json.loads(INFOPLIST_CATALOG.read_text(encoding='utf-8'))['strings']
+    bundle = plistlib.loads((ROOT / 'Resources/Info.plist').read_bytes())
+    bundle_keys = {key for key in bundle if key in ('CFBundleDisplayName', 'CFBundleName') or key.endswith('UsageDescription')}
+    missing_bundle_keys = sorted(bundle_keys - infoplist.keys())
     infoplist_untranslated = {lang: [k for k, v in infoplist.items() if not value_of(v, lang)] for lang in LANGUAGES}
     placeholder_drift = placeholder_mismatches(catalog)
     chinese_key = [k for k in used if re.search(r'[一-龥]', k)]
@@ -165,15 +168,18 @@ def main():
             print(f'\n❌ {lang} 번역 {len(keys)}개 누락:')
             for k in keys:
                 print(f'   {k[:70]!r}')
+    if missing_bundle_keys:
+        ok = False
+        print(f'\n❌ InfoPlist.xcstrings의 키 {len(missing_bundle_keys)}개 누락: {missing_bundle_keys}')
     for lang, keys in infoplist_untranslated.items():
         if keys:
             ok = False
             print(f'\n❌ InfoPlist.xcstrings의 {lang} 값 {len(keys)}개 누락: {keys}')
     if placeholder_drift:
         ok = False
-        print(f'\n❌ 번역 서식 인자가 영어와 다른 항목 {len(placeholder_drift)}개:')
+        print(f'\n❌ 번역 서식 인자가 소스 키와 다른 항목 {len(placeholder_drift)}개:')
         for k, lang, expected, actual in placeholder_drift:
-            print(f'   [{lang}] {k[:60]!r}  en={expected}  {lang}={actual}')
+            print(f'   [{lang}] {k[:60]!r}  source={expected}  {lang}={actual}')
     if chinese_key:
         ok = False
         print(f'\n❌ 영어가 아닌 현지화 키 {len(chinese_key)}개:')
