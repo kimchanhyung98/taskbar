@@ -29,14 +29,11 @@ enum ConfigurationCommand {
                 guard let snapshot = UserDefaults(suiteName: suite) else { throw ConfigurationError.invalid }
                 defer { snapshot.removePersistentDomain(forName: suite) }
                 snapshot.setPersistentDomain(UserDefaults.standard.persistentDomain(forName: id) ?? [:], forName: suite)
-                let store = AppSettingsStore(
-                    defaults: snapshot,
+                let config = TaskbarConfiguration(
+                    exporting: snapshot,
                     persistentDomainName: suite,
                     migrationSourceDomainName: id
                 )
-                let start = DrawerStore(defaults: snapshot, readDockTiles: { nil })
-                let kept = KeptAppStore(defaults: snapshot)
-                let config = TaskbarConfiguration(store: store, startPins: start.bundleIDs, taskbarPins: kept.bundleIDs)
                 var data = try config.encoded()
                 data.append(0x0A)
                 if path == "-" {

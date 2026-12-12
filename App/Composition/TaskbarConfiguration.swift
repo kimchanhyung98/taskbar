@@ -16,6 +16,18 @@ struct TaskbarConfiguration: Codable, Equatable {
     let pinnedTaskbarApps: [String]
     static let maximumBytes = 8 * 1024 * 1024
 
+    /// 앱 시작과 같은 순서로 이전해 시작 메뉴 즐겨찾기가 작업표시줄 고정에 섞이지 않도록 처리.
+    @MainActor init(exporting snapshot: UserDefaults, persistentDomainName: String, migrationSourceDomainName: String) {
+        let kept = KeptAppStore(defaults: snapshot)
+        let start = DrawerStore(defaults: snapshot, readDockTiles: { nil })
+        let store = AppSettingsStore(
+            defaults: snapshot,
+            persistentDomainName: persistentDomainName,
+            migrationSourceDomainName: migrationSourceDomainName
+        )
+        self.init(store: store, startPins: start.bundleIDs, taskbarPins: kept.bundleIDs)
+    }
+
     @MainActor init(store: AppSettingsStore, startPins: [String], taskbarPins: [String]) {
         theme = store.theme
         preferences = TaskbarThemePreferences(store: store)

@@ -79,7 +79,7 @@ Release 번들 ID는 `io.github.kimchanhyung98.taskbar`, Debug는 `.debug` 접�
 `make run`과 Xcode의 Run은 개발 앱에 `--reset-taskbar-settings`를 전달.
 첫 실행 테마 선택이 끝난 앱은 선택한 테마의 기본값을 복원하고 시작 메뉴의 고정 앱과 순서를 macOS Dock에서 다시 읽음.
 최초 테마 선택이 대기 중이면 안내 창에서 선택.
-`~/.config/taskbar/settings.json`이 있으면 이 초기화를 생략하고 [자동 구성 적용 규칙](/docs/system/settings.md#시작-시-구성-파일-자동-적용)을 따름.
+`~/.config/taskbar/settings.json`이 있으면 이 초기화를 생략하고 [자동 구성 적용 규칙](/docs/system/configuration.md#시작-시-구성-파일-자동-적용)을 따름.
 파일이 잘못되어도 기존 설정을 지우지 않음.
 서명 없는 컴파일 전용 `make build` 산출물은 직접 실행하지 않음.[^runner][^makefile]
 Debug와 Release는 각각 별도 환경설정 도메인 사용.[^xcode]
