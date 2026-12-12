@@ -68,7 +68,13 @@ struct InformationSettingsPane: View {
                                 "To help improve Taskbar, record issues on this Mac and share issue counts and selected settings. Window titles, app names, searches, and paths are excluded."
                         )
                         : String(localized: "Diagnostic sharing is unavailable in this build."),
-                    isOn: Binding(get: { telemetry.isEnabled }, set: telemetry.setEnabled)
+                    isOn: Binding(
+                        get: { telemetry.isEnabled },
+                        set: { enabled in
+                            telemetry.setEnabled(enabled)
+                            diagnostics.loadIssues()
+                        }
+                    )
                 )
                 .disabled(!telemetry.isAvailable && !telemetry.isEnabled)
                 SettingsDivider()

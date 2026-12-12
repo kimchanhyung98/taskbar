@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 
@@ -450,6 +451,28 @@ final class IssueLogTests: XCTestCase {
         log.record(IssueEvent(kind: .appUnreadable), bundleID: "another", at: at)
         XCTAssertEqual(session.issueRows.count, 1)
     }
+
+    @MainActor
+    func testOpenSessionPublishesOnlyVisibleIssuesWhenSharingChanges() {
+        let log = log()
+        let event = IssueEvent(kind: .phantomHealed)
+        log.record(event, bundleID: "saved", at: at)
+        log.flush()
+        log.record(event, bundleID: "pending", at: at.addingTimeInterval(1))
+
+        let session = DiagnosticsSession()
+        var rows: [[String]] = []
+        let subscription = session.$issueRows.dropFirst().sink { rows.append($0.map(\.bundleID)) }
+        session.loadIssues(from: log)
+        log.setEnabled(false)
+        session.loadIssues(from: log)
+        log.setEnabled(true)
+        session.loadIssues(from: log)
+
+        XCTAssertEqual(rows, [["pending", "saved"], [], ["saved"]])
+        withExtendedLifetime(subscription) {}
+    }
+
     func testConsentChangesDiscardPendingIssuesAndPreserveOnlyFlushedHistory() throws {
         let directory = directory()
         let log = IssueLog(directory: directory, enabled: false, now: { self.at }, schedulesTimer: false)
