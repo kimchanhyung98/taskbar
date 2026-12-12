@@ -23,8 +23,8 @@ sources:
     resource: taskbar 저장소의 Core/Support/TelemetryEvent.swift, App/Composition/TelemetryRecorder.swift, PostHogTelemetryTransport.swift, App/Entry/AppDelegate.swift 및 Scripts/package_release.sh
     title: 동의·사건 분류·일별 집계와 전송 범위
   - id: diagnostic-tests
-    resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift
-    title: 진단 수명·크기 제한·문제 로그 테스트
+    resource: taskbar 저장소의 Tests/Unit/DiagnosticsTests.swift, DiagnosticReportTests.swift, IssueLogTests.swift, TelemetryRecorderTests.swift 및 PostHogTelemetryTransportTests.swift
+    title: 진단 수명·크기 제한·문제 로그·공유 테스트
 ---
 
 # 진단과 로그
@@ -37,11 +37,11 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 
 ## 진단 요약 공유
 
-공유를 켜면 그때부터 중요한 문제를 로컬에 기록하고 정해진 요약만 PostHog로 보낸다.
+설정 → 정보 → 개발자와 진단 정보 공유를 켜면 중요한 문제를 이 Mac에 기록하고 정해진 요약만 PostHog를 통해 개발자에게 보낸다.
 최초 동의 전에는 자동 문제 로그 파일·원격 집계·진단 전송 세션을 만들지 않는다.
 공유를 끄면 사건 구독을 해제하고 진행 중인 요청을 취소하며, 열린 집계와 전송 대기열을 비운다.
-이미 저장한 로컬 문제 파일은 보존한다.
-다시 켜면 새 동의 기간의 집계를 시작하며 과거 파일을 읽어 전송하지 않는다.[^diagnostic-sharing][^issue-log]
+이미 저장한 로컬 문제 파일과 임의로 만든 설치 ID는 보존한다.
+다시 켜면 같은 설치 ID로 새 동의 기간의 집계를 시작하며 과거 로컬 기록을 전송하지 않는다.[^diagnostic-sharing][^issue-log]
 
 | PostHog 이벤트 | 발생 조건과 해석 |
 |---|---|
@@ -69,26 +69,22 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 - 패키징할 때 배포 버전에서 채널을 정해 앱 번들의 `TaskbarReleaseChannel`에 기록.
 - 채널 값이 없는 기존 Release 빌드는 번들 버전에 `beta`가 있으면 베타로 분류.[^diagnostic-sharing]
 
+진단 요약의 `app_version`은 `CFBundleShortVersionString`에서 읽음.
+같은 숫자 버전의 베타 패키지는 [설정에 표시되는 베타 회차](/docs/development/release.md)가 달라도 같은 버전·채널로 집계.[^diagnostic-sharing]
+
 오프라인에서도 한 집계 구간의 종류별 횟수는 최대 100만 회, 전송 대기열은 최대 64건·7일이다.
 이벤트마다 최초 전송을 포함해 최대 세 번 시도한다.
 재시도는 최소 60초, 다음은 300초를 기다린다.
 서버의 `Retry-After`가 더 길면 그 시간을 따른다.
 재시도에는 같은 이벤트 UUID·요청 ID·발생 시각·배치 생성 시각을 사용한다.[^diagnostic-sharing]
 
-개발 빌드의 스냅샷 내보내기는 사용자 임시 디렉터리에 `taskbar-debug-snapshot-<UTC 시각>.json`과 `taskbar-debug-snapshot-latest.json` 기록.
-[스냅샷 내보내기](/App/Composition/TaskbarDebugSnapshot.swift)는 진단 공유와 별도의 사용자 명령.
-
-## 사용자 흐름
+## 로컬 보고서 확인
 
 1. 설정 창에서 정보 영역 열기.
-2. 창 제목 포함 여부 선택.
-3. `View Diagnostic Report`로 확인창을 열면 보고서를 새로 수집.
-4. 상태가 바뀌었으면 확인창의 `Collect Again`으로 다시 수집.
-5. 복사 버튼으로 현재 보고서 복사.[^diagnostic-ui]
-
-정보 영역을 열면 문제 목록만 읽으며 보고서는 확인창을 열 때 생성.
-제목 포함 토글은 이전 보고서를 무효화하고 다음 수집에 적용.[^diagnostic-ui]
-수집 중에는 중복 수집을 시작하지 않음.
+2. 필요한 경우 `진단 보고서에 창 제목 포함` 켜기.
+3. 진단 보고서의 `보기`를 눌러 확인창을 열고 새 보고서 수집.
+4. 상태가 바뀌었으면 `다시 수집` 선택.
+5. 내용을 확인한 뒤 `보고서 복사` 선택.[^diagnostic-ui]
 
 ## 보고서 구성
 
@@ -137,7 +133,7 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 `?`는 확인되지 않은 상태이며 false와 구분.[^diagnostic-collector][^diagnostic-report]
 
 Strip entry 종류는 `task`, `pinnedApp`.
-앱과 연결할 수 없는 항목은 추가 항목으로 기록.
+실행 앱과 연결할 수 없는 고정 아이콘은 추가 항목으로 기록.
 같은 surface 안에서 같은 PID·CG ID가 반복되면 중복 후보.
 다른 화면에 같은 창이 표시된 것만으로 중복으로 분류하지 않음.[^diagnostic-collector]
 
@@ -199,10 +195,6 @@ complete는 열린 상태·수집 중·generation·제목 조건 모두 일치�
 공백만 있는 결과를 별도로 실패 판정하지는 않음.
 invalidate는 generation·복사 token을 올려 대기 결과를 폐기하며 실제 수집 작업 자체를 취소하지 않음.[^diagnostic-ui]
 
-최근 문제는 정보 영역이 나타날 때 로딩.
-화면 목록은 집계된 최근 20행까지 표시.
-보고서의 최대 50개 원시 집계 항목과 화면의 일별 집계 행 수는 서로 다른 단위.[^diagnostic-ui][^issue-log]
-
 ## 개인정보와 크기 제한
 
 창 제목 포함은 기본 해제.
@@ -212,6 +204,11 @@ invalidate는 generation·복사 token을 올려 대기 결과를 폐기하며 �
 홈 디렉토리 문자열은 `~`로 치환하고 제어 문자·줄바꿈을 정리.
 파일명·다른 경로·창 내용의 민감성을 판단하는 전면 익명화는 아님.[^diagnostic-report]
 보고서에 앱 이름·번들 ID·프로세스 ID·창 식별자·화면 UUID 등이 포함될 수 있음.[^diagnostic-collector]
+
+개발 빌드의 [스냅샷 내보내기](/App/Composition/TaskbarDebugSnapshot.swift)는 보고서의 창 제목 선택 및 진단 공유와 별도인 명령.
+창 제목이 포함된 JSON을 사용자 임시 디렉터리의 `taskbar-debug-snapshot-<UTC 시각>.json`과 `taskbar-debug-snapshot-latest.json`에 기록.
+
+### 보고서 크기 제한
 
 최종 보고서는 UTF-8 기준 60KiB 이하로 제한.
 크기를 넘으면 큰 앱 블록의 상세 내용, 추가 항목, 앱 블록을 줄이고 생략 표시.
@@ -235,13 +232,17 @@ invalidate는 generation·복사 token을 올려 대기 결과를 폐기하며 �
 | `phantomHealed` | 추가 작업이 나타났다가 자동 정리된 문제 |
 | `appUnreadable` | 앱 창을 한동안 읽지 못한 문제 |
 | `fullscreenFlapping` | 전체 화면 전후 작업표시줄 표시 반복 |
-| `windowLiftStopped` | 최대화 창 조정 중단 |
+| `windowLiftStopped` | 작업표시줄과 겹치는 창의 높이 조정 중단 |
 | `tabFoldSplit`·`seatReleasedEarly`·`seatCreatedBySweep` | 추적 판단을 위한 관찰 기록 |
 
 처음 네 분류는 최근 문제 목록에 표시.
 관찰 기록은 보고서에 포함될 수 있지만 사용자 문제 목록에는 표시하지 않음.[^issue-log]
 문제 목록은 날짜·분류·앱별로 묶고 최근 발생 시각과 횟수 표시.
 자동 정리된 문제와 단순 기록 상태를 구분.[^issue-log]
+정보 탭을 열거나 진단 공유를 변경할 때 문제 목록을 갱신.
+화면에는 일별 집계 결과 중 최근 20행까지, 보고서에는 관찰 기록을 포함한 최근 집계 항목 50개까지 표시.
+공유를 끄면 목록을 비우고 이후 수집하는 보고서에서 문제 기록 제외.
+다시 켜면 보관 기간 안에 저장한 기록만 복원.[^diagnostic-ui][^issue-log]
 
 ### 문제 발생 조건과 저장 스키마
 
@@ -284,8 +285,10 @@ hasDestroyEvidence는 leftCGList로 일찍 해제한 기록에서만 포함.[^is
 쓰기 오류 발생 시 오류 로그를 남기고 해당 인스턴스의 문제 로그 기록·조회 중단.
 읽을 수 없는 파일은 빈 목록, 해석할 수 없는 줄은 제외.
 동의에 따라 기록기를 활성화할 때 만료·손상된 줄 정리와 크기 제한 적용.
-기록 파일 열기에는 O_NOFOLLOW 사용하며 부분 write와 EINTR 재시도 처리.
-`DOCK_ISSUE_LOG=0`이면 비활성화, XCTestCase가 로드된 shared 인스턴스도 비활성화.[^issue-log]
+쓰기용 파일을 열 때 `O_NOFOLLOW`를 사용하고, 일부만 기록했거나 `EINTR`로 중단되면 남은 바이트 쓰기를 재시도.
+`DOCK_ISSUE_LOG=0`이면 문제 기록과 이 기록기에서 전달하는 진단 사건을 비활성화.
+권한·Dock·단축키·로그인 항목에서 직접 전달하는 사건과 일별 설정 요약은 이 스위치와 독립.
+`XCTestCase`가 로드된 경우에도 공유 기록기 `IssueLog.shared`는 비활성화.[^issue-log][^diagnostic-sharing]
 
 상세 창 추적 로그는 기본 비활성화이며 별도 설정을 켠 경우 기록.
 같은 디렉토리의 `window-inventory.jsonl`과 보관 파일 사용.
@@ -304,8 +307,8 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 
 | 구성 요소·테스트 | 확인 항목 |
 |---|---|
-| `DiagnosticsSession`·`DiagnosticsTests` | 세대 변경·중복·닫힌 세션의 늦은 결과 폐기 |
-| `DiagnosticSnapshotReport`·`DiagnosticsTests` | 읽기 실패와 없음 구분, 다국어 텍스트의 60KiB 제한 |
+| `DiagnosticsSession`·`DiagnosticSessionTests` | 세대 변경·중복·닫힌 세션의 늦은 결과 폐기 |
+| `DiagnosticSnapshotReport`·`DiagnosticSnapshotAssemblyTests` | 읽기 실패와 없음 구분, 다국어 텍스트의 60KiB 제한 |
 | `DiagnosticReportTests` | 필드별 표시, 누락값과 비교 불가 상태 표현 |
 | `IssueLogTests` | 집계·보관 기간·크기 정리·파일 권한·제목 원문 제외·동의 철회 |
 | `TelemetryRecorderTests` | 기본 꺼짐·일별 집계·64건/7일/3회 제한·이전 동의 콜백 폐기 |
@@ -314,10 +317,10 @@ JSONL envelope는 schemaVersion=1, sessionID UUID, 세션별 seq, 소수 초 ISO
 단위 테스트는 보고서·세션·파일 저장 계약을 확인.[^diagnostic-tests]
 실제 다른 앱이 AX 정보를 제공하는지와 수집 시점의 표시 상태는 [개발 검증](/docs/development/verification.md)의 실행 확인 범위.
 
-[^diagnostic-ui]: [SettingsWindowView](/App/Scenes/InformationSettingsView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift).
+[^diagnostic-ui]: [InformationSettingsView](/App/Scenes/InformationSettingsView.swift), [SettingsTab](/App/Scenes/SettingsTab.swift), [SettingsWindowController](/App/Entry/SettingsWindowController.swift).
 [^diagnostic-collector]: [DiagnosticSnapshotCollector](/App/Composition/DiagnosticSnapshotCollector.swift), [PanelVisibilityState](/App/Composition/PanelVisibilityState.swift).
 [^diagnostic-report]: [DiagnosticReport](/App/Composition/DiagnosticReport.swift).
 [^issue-log]: [IssueLog](/Platform/AppTracking/IssueLog.swift), [DebugSwitch](/Core/Support/DebugSwitch.swift).
 [^inventory-log]: [WindowInventoryAnomalyLog](/Platform/AppTracking/WindowInventoryAnomalyLog.swift).
 [^diagnostic-sharing]: [이벤트와 허용 필드](/Core/Support/TelemetryEvent.swift), [동의와 집계](/App/Composition/TelemetryRecorder.swift), [전송](/App/Composition/PostHogTelemetryTransport.swift), [앱 수명과 설정 연결](/App/Entry/AppDelegate.swift), [배포 채널 기록](/Scripts/package_release.sh).
-[^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift).
+[^diagnostic-tests]: [DiagnosticsTests](/Tests/Unit/DiagnosticsTests.swift), [DiagnosticReportTests](/Tests/Unit/DiagnosticReportTests.swift), [IssueLogTests](/Tests/Unit/IssueLogTests.swift), [TelemetryRecorderTests](/Tests/Unit/TelemetryRecorderTests.swift), [PostHogTelemetryTransportTests](/Tests/Unit/PostHogTelemetryTransportTests.swift).

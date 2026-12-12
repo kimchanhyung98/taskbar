@@ -96,7 +96,7 @@ final class DiagnosticsSession: ObservableObject {
     private var generation: UInt64 = 0
     private var copiedToken: UInt64 = 0
     private var isOpen = true
-    private(set) var issueRows: [IssueLogEntry] = []
+    @Published private(set) var issueRows: [IssueLogEntry] = []
     /// 창마다 새 세션을 사용하므로 제목 포함 설정과 함께 매번 접힌 상태로 시작.
     @Published var issuesExpanded = false
 
