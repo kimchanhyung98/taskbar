@@ -20,7 +20,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/StripBlockLanding.swift
     title: 삽입 위치 계산
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/TaskOrderReconciliationTests.swift, TaskbarPinOrderTests.swift, DragControllerTests.swift 및 ChipPressFeedbackTests.swift
+    resource: taskbar 저장소의 Tests/Unit/TaskOrderReconciliationTests.swift, KeptAppPositionTests.swift, TaskbarPinOrderTests.swift, StripBlockLandingTests.swift, DragControllerTests.swift 및 ChipPressFeedbackTests.swift
     title: 순서·이관·드래그 정책과 네이티브 입력 검사
 ---
 
@@ -39,9 +39,8 @@ sources:
 
 ## 드래그 시작과 눌림 피드백
 
-작업 카드와 고정 영역의 `ChipView`는 같은 입력 helper 사용.
-`chipPressGesture` 안에서 네이티브 `.onDrag`, 클릭 `.onTapGesture`, 눌림 modifier 순서로 조합.
-`ChipView`는 클릭·드래그 콜백을 전달하고 helper에서 세 입력 처리의 적용 순서를 함께 관리.[^chip-input]
+작업 카드와 고정 영역의 `ChipView`는 클릭·드래그 콜백을 `chipPressGesture`에 전달.
+`chipPressGesture`는 네이티브 `.onDrag`, 클릭 `.onTapGesture`, 눌림 표시 순서로 적용.[^chip-input]
 `DockStripView`는 원본 영역·ID·앱·화면 정보를 담은 시작 콜백을 전달.
 콜백이 호출되면 `DragController.begin`에 payload를 등록하고 드롭용 provider 반환.
 눌림 제스처가 없는 `LauncherChip`은 바깥 `.onDrag`에서 고정 앱 payload 생성.[^drag][^chip-input]
@@ -51,26 +50,26 @@ sources:
 ## 작업 영역 안의 재정렬
 
 드래그 중에는 삽입 위치만 표시하고, 유효한 드롭을 완료할 때 저장 순서 변경.
-대상의 중심 왼쪽·오른쪽에 따라 앞·뒤 삽입.
+포인터의 가로 좌표와 중심이 가장 가까운 항목을 선택하고, 거리가 같으면 ID 오름차순으로 첫 항목 선택.
+중심 또는 그 왼쪽이면 앞에 삽입하고 오른쪽이면 뒤에 삽입.
 자기 자신이나 사라진 대상은 변경하지 않음.[^drag][^landing]
-같은 앱 인접 배치 또는 결합이 켜져 있으면 다른 앱으로 옮길 때 해당 앱의 작업 묶음 전체 이동.
+같은 앱 인접 배치 또는 결합이 켜져 있으면 다른 앱으로 옮길 때 원본 앱의 작업 묶음 전체 이동.
+이때 삽입 기준은 대상 앱의 첫 항목 왼쪽 끝과 마지막 항목 오른쪽 끝 사이의 중점.[^landing]
 같은 앱 안에서는 창 하나의 순서 변경.
 다른 앱의 상대 순서는 유지.[^ordering]
 
 일반 수동 순서와 묶음 순서는 별도 보관.
-묶음을 보기만 하면 저장하지 않으며,
-실제 묶음 드롭이 있을 때만 묶음 순서를 기록.
-설정을 끄면 기존 수동 순서로 복귀.[^order-store]
-앱별 인접 배치를 꺼도 버튼이 결합된 동안에는 묶음 순서로 표시.
-가득 찰 때 결합이 해제되면 일반 순서로 복귀.[^ordering]
+드롭으로 순서가 달라졌을 때만 별도 묶음 순서를 만들고 이후 작업 목록 변경을 반영.[^order-store]
+인접 배치가 켜져 있거나 버튼이 실제로 결합된 동안에는 묶음 순서로 표시.
+인접 배치를 끄고 결합도 해제된 경우에만 일반 수동 순서로 복귀.[^ordering][^drag]
 
 ## 카드가 잠시 사라질 때
 
-사라진 작업의 위치·앱 연결은 5초간 기억.
-없는 작업을 화면에 표시하지는 않음.
-같은 작업이 돌아오거나 같은 앱의 창 없는 항목으로 바뀌면 기억한 위치를 인계.
-5초를 넘긴 정보는 제거.
-묶음 이동에도 잠시 사라진 같은 앱 작업의 위치를 함께 반영.[^order-store]
+전체 작업 목록에서 처음 빠진 시점부터 5초까지는 해당 작업을 숨기고 순서 계산에만 사용.
+이 기간에 같은 작업이 돌아오거나 같은 앱의 창 없는 항목으로 바뀌면 기억한 위치를 인계.
+묶음 이동에도 잠시 사라진 같은 앱 작업의 위치를 함께 반영.
+5초를 초과하면 중간에 목록 갱신이 없어도 일반·묶음 순서에서 해당 위치를 제외.
+같은 ID가 다시 들어오면 새 작업의 배치 규칙을 적용하며, 고정 앱의 순위는 유지.[^order-store][^tests]
 
 ## 저장 경계
 
@@ -86,7 +85,8 @@ sources:
 작업 순서는 비어 있지 않은 `tabgrp-*`·`app-*`만 저장하고 임시 `cgw-*`는 제외.
 Finder를 제외한 창 없는 앱은 고정 여부와 관계없이 작업 순서에 남김.[^ordering][^order-store]
 기존 V3 목록의 첫 이전은 이전 메신저 앱 목록 순서·안정 앱 순서에서 현재 고정 앱만 고른 뒤 나머지 고정 앱을 붙임.
-해제한 앱을 복원하거나 기존 키를 삭제하지 않으며, 빈 V3 목록도 유효한 선택으로 유지.[^order-store]
+빈 V3 목록도 이전 버전의 앱으로 채우지 않으며 기존 키를 삭제하지 않음.
+Finder 최초 고정과 새 설치의 시스템 Apps 추가 조건은 [앱 보존과 배치](/docs/apps/membership.md) 참조.[^order-store]
 
 ## 시작 메뉴와 드래그의 경계
 
@@ -132,4 +132,4 @@ Finder를 제외한 창 없는 앱은 고정 여부와 관계없이 작업 순�
 [^drag]: [DragController](/App/Composition/DragController.swift), [DockStripView](/App/Scenes/DockStripView.swift).
 [^chip-input]: [ChipView](/App/Scenes/ChipView.swift), [ChipPressFeedback](/App/Scenes/ChipPressFeedback.swift), [LauncherChip](/App/Scenes/LauncherChip.swift).
 [^landing]: [StripBlockLanding](/Core/Support/StripBlockLanding.swift).
-[^tests]: [TaskOrderReconciliationTests](/Tests/Unit/TaskOrderReconciliationTests.swift), [TaskbarPinOrderTests](/Tests/Unit/TaskbarPinOrderTests.swift), [DragControllerTests](/Tests/Unit/DragControllerTests.swift), [ChipPressFeedbackTests·ChipPressGestureTests](/Tests/Unit/ChipPressFeedbackTests.swift).
+[^tests]: [TaskOrderReconciliationTests](/Tests/Unit/TaskOrderReconciliationTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [TaskbarPinOrderTests](/Tests/Unit/TaskbarPinOrderTests.swift), [StripBlockLandingTests](/Tests/Unit/StripBlockLandingTests.swift), [DragControllerTests](/Tests/Unit/DragControllerTests.swift), [ChipPressFeedbackTests·ChipPressGestureTests](/Tests/Unit/ChipPressFeedbackTests.swift).
