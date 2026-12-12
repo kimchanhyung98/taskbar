@@ -23,7 +23,7 @@ sources:
     resource: taskbar 저장소의 Platform/CoreGraphics/DisplayIdentity.swift 및 Core/Support/WindowDisplayMove.swift
     title: 좌표계와 디스플레이 식별
   - id: tracker
-    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift
+    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift 및 AppWindowInventory.swift
     title: 실제 발행 창과 데스크톱 상태
 ---
 
@@ -72,10 +72,11 @@ CG 창 번호와 PID는 재사용 가능한 실행 시점 값.
 
 타입은 `Hashable`, `Sendable` 준수.
 `id`, `appID`, `pid`, `bundleIdentifier`는 생성 후 고정.
-제목·프레임·상태·CG 번호·그룹·화면 귀속은 가변 필드.[^model]
+제목·프레임·상태·CG 번호·`isOnDesktop`·그룹·화면 귀속은 가변 필드.[^model]
 제목 정리·축약은 표시 단계에서 수행하며 원본 제목을 덮어쓰지 않는 계약.[^read-model]
 실제 창의 `isOnDesktop`은 최소화되지 않고 앱이 숨겨지지 않았는지로 계산.
-현재 Space에 보이는지와 별개이며 앱 대체 항목에서는 앞쪽 PID 여부 사용.[^tracker]
+현재 Space의 표시 여부와는 별개.
+앱 대체 항목에서는 전면 앱의 PID와 일치할 때만 `true`.[^tracker]
 
 ### 상태 열거형
 
@@ -122,7 +123,8 @@ WindowLab의 닫힘 전이와 실제 앱 수집기의 부재 판정도 별도 �
 ## 표시 카드 `StripItem`
 
 입력은 비어 있지 않은 `[WindowRecord]`와 같은 앱의 카드 수.
-한 카드의 구성원은 같은 안정 그룹에 속한 창.
+CG 창 번호가 있고 `groupID`가 같은 창만 한 카드로 묶음.
+CG 창 번호가 없는 항목은 각각 독립 카드로 표시.
 그룹 구성 순서는 원본 순서 배열에서 처음 등장한 위치 유지.[^read-model]
 
 대표 창 선택 순서:
@@ -143,7 +145,7 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 | `status` | `String` | 대표 창 상태의 `rawValue` |
 | `appID` | `String` | 대표 창 앱 ID |
 | `bundleIdentifier` | `String?` | 대표 창 bundle ID |
-| `sameAppCardCount` | `Int` | 화면별 필터 이전의 같은 앱 카드 수 |
+| `sameAppCardCount` | `Int` | 화면·데스크톱 필터 적용 전 `bundleIdentifier ?? appID.rawValue`가 같은 카드 수 |
 | `isAppLevelFallback` | `Bool` | 그룹 ID의 `app-` 접두사 여부 |
 | `canMinimize`, `canClose` | `Bool` | 앱 대체 카드이면 `false` |
 | `canHide` | `Bool` | `true` |
@@ -163,17 +165,20 @@ CG 번호가 없는 구성원은 마지막 비교값으로 취급.
 |---|---|
 | `pinnedBundleIDs` | 실행 여부와 독립적인 고정 아이콘 순서 |
 | `snapshotItems` | 표시 필터 전 카드 |
-| `tasks` | 전역 순서를 적용한 뒤 화면별로 거른 작업 |
-| `liveOrderIDs` | 순서 저장에 전달할 전체 작업 ID |
+| `tasks` | 전역 순서를 적용한 뒤 화면과 데스크톱 기준으로 거른 작업 |
+| `liveOrderIDs` | 중복 ID와 창 없는 Finder 항목을 제외한 전체 작업 ID |
 | `appKeyByChipID` | 작업별 앱 키 |
 | `otherDisplayIDs` | 다른 화면으로 분류한 작업 ID |
+| `otherDesktopIDs` | 화면 필터를 통과했지만 다른 데스크톱에 있어 제외된 창의 작업 ID |
 | `labelTitleByChipID` | 표시 화면 안에서 정리한 제목 |
 | `badgeEntryIDByBundle` | 고정하지 않은 앱별 첫 표시 작업 |
 | `frontWindowChipIDs` | 전면 창 표시 대상 |
 
+창 없는 앱 대체 항목에는 데스크톱 필터를 적용하지 않음.[^read-model]
 `StripButtons`는 결합 여부, 실제 작업 버튼과 앱별 구성 작업을 계산.
 결합할 때 고정 앱의 창은 고정 아이콘이 대표하며 작업 영역에서 중복 앱 버튼 제외.
-`StripAreaWidths`는 시작·고정·작업 영역 폭을, `StripOverflowLayout`은 직접 표시·메뉴 항목 수를 계산.
+`StripAreaWidths`는 시작 버튼 폭을 뺀 뒤 고정·작업 영역 폭과 양쪽 여백을 계산.
+`StripOverflowLayout`은 직접 표시할 항목 수와 메뉴로 보낼 항목 수를 계산.
 시작 메뉴 고정 목록과 내부 드래그 payload는 투영 값과 별도로 관리.[^read-model]
 
 ## 사용자 의도와 OS 요청
@@ -236,4 +241,4 @@ UI 상태 갱신은 주 실행 컨텍스트, AX 실행은 별도 작업 큐 사�
 [^decisions]: [판단 결과](/Core/Model/Decisions.swift), [WindowLab 파이프라인](/Tools/WindowLab/Pipeline/ObservationPipeline.swift).
 [^runtime]: [AppRuntime](/App/Composition/AppComposition.swift), [실행 앱 상태](/App/Composition/RunningApplicationStore.swift).
 [^display]: [디스플레이 식별](/Platform/CoreGraphics/DisplayIdentity.swift), [화면 이동 계산](/Core/Support/WindowDisplayMove.swift).
-[^tracker]: [창 목록 발행](/Platform/AppTracking/AppTracker.swift).
+[^tracker]: [창 추적](/Platform/AppTracking/AppTracker.swift), [창 목록 구성](/Platform/AppTracking/AppWindowInventory.swift).

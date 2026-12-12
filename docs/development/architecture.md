@@ -5,10 +5,10 @@ description: 실제 앱의 구성 요소와 창 관찰·사용자 동작·화면
 tags: [architecture, components]
 sources:
   - id: composition
-    resource: taskbar 저장소의 App/Entry/TaskbarApp.swift, AppDelegate.swift, App/Composition/AppComposition.swift 및 Core/Support/TaskbarPerDisplaySeed.swift
+    resource: taskbar 저장소의 App/Entry/TaskbarApp.swift, AppDelegate.swift, App/Composition/AppComposition.swift, SettingsCoordinator.swift 및 Core/Support/TaskbarPerDisplaySeed.swift
     title: 앱 구성 루트와 실행 상태
   - id: observation
-    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift 및 Core/Model/DockSnapshot.swift
+    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift, WindowSeatReconciler.swift 및 Core/Model/DockSnapshot.swift
     title: 창 목록 발행과 공통 스냅샷
   - id: projection
     resource: taskbar 저장소의 UI/ReadModel/StripItem.swift 및 App/Scenes/StripProjection.swift
@@ -17,7 +17,7 @@ sources:
     resource: taskbar 저장소의 App/Entry/TaskbarScreenOrchestrator.swift 및 App/Entry/PanelCoordinator.swift
     title: 디스플레이별 패널 구성
   - id: actions
-    resource: taskbar 저장소의 App/Composition/IntentPipeline/IntentPipeline.swift 및 Platform/Accessibility/AccessibilitySource.swift
+    resource: taskbar 저장소의 App/Composition/IntentPipeline/IntentPipeline.swift, Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift 및 Platform/Accessibility/PlatformActionExecutor.swift, AccessibilityWindowActionExecutor.swift
     title: 동작 계획과 OS 실행
   - id: lab
     resource: taskbar 저장소의 Tools/WindowLab/Pipeline/ObservationPipeline.swift
@@ -49,8 +49,8 @@ SwiftUI 앱 초기화 전에 언어 설정을 반영해 선택 표시와 실제 
 | `App/Composition/` | 서비스 연결, 저장 상태, 동작 실행 조정 | `AppRuntime`, `AppSettingsStore`, `KeptAppStore` |
 | `App/Scenes/` | SwiftUI 화면과 표시용 데이터 구성 | `DockStripView`, `StartMenuView`, `SettingsWindowView`, `StripProjection` |
 | `UI/ReadModel/` | 창 기록을 카드 단위로 변환 | `StripItem` |
-| `Platform/AppTracking/` | 앱·창 관찰과 창 목록 발행 | `AppTracker`, `AppWindowObserver` |
-| `Platform/Accessibility/` | AX 창 읽기·탐색·제어, Dock 배지 조회 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor` |
+| `Platform/AppTracking/` | 앱·창 관찰, 물리 창과 탭 대조, 창 목록 발행 | `AppTracker`, `AppWindowObserver`, `WindowSeatReconciler` |
+| `Platform/Accessibility/` | AX 창 읽기·탐색·제어, Dock 배지 조회 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, `AccessibilityWindowActionExecutor` |
 | `Platform/CoreGraphics/` | CG 창 정보, 디스플레이, 전체 화면·입력 감지 | `DisplayIdentity`, `FullscreenIntentMonitor` |
 | `Platform/Finder/` | Finder 창 연동 | `FinderSource`, `FinderNewWindowOpener` |
 | `Platform/Permissions/` | 권한 판단·안내·복구 | `PermissionService`, `PermissionRecoveryCoordinator` |
@@ -79,8 +79,9 @@ flowchart TD
     Panel --> Strip
 ```
 
-`DockSnapshot`은 `WindowID`별 기록과 표시 순서의 공통 스냅샷.[^observation]
-`AppRuntime.start()`가 `AppTracker.snapshot`을 직접 구독.[^composition]
+`AppTracker`가 관측 결과를 모으고 `WindowSeatReconciler`가 앱별로 기존 창과 새 관측을 대조해 창 순서·탭 이력을 갱신.[^observation]
+`AppTracker`는 결과를 `WindowID`별 기록과 표시 순서로 구성한 `DockSnapshot`으로 발행.[^observation]
+`AppRuntime.start(settingsStore:)`가 `AppTracker.snapshot`을 직접 구독.[^composition]
 `StripItem`은 같은 탭 그룹을 카드 단위로 묶고, `StripProjection`은 고정 앱·화면 조건을 반영.[^projection]
 표시를 위한 분류·필터는 원본 창 목록과 구분.
 
@@ -89,7 +90,7 @@ flowchart TD
 1. 카드 동작을 `AppRuntime`의 `toggle`, `activate`, `minimize` 등으로 전달.[^composition]
 2. `LifecycleActionPlanner`에서 즉시 요청 또는 전면 확인 계획 생성.
    `IntentPipeline`이 필요한 비동기 조회와 현재 창 대조 후 `PlatformActionRequest` 확정.[^actions]
-3. `PlatformActionExecutor`에서 AX·앱 제어 기능 호출.[^actions]
+3. `PlatformActionExecutor`가 창·앱 단위 요청을 구분하고 AX 창 조작은 `AccessibilityWindowActionExecutor`에 전달.[^actions]
 4. 실행 식별자가 유효한 결과만 반영하고, 후속 창 스냅샷으로 대기·성공·실패 상태 조정.[^actions]
 
 낙관적 표시 상태는 창 스냅샷과 별도 보관.
@@ -138,8 +139,8 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 토글의 전면 확인은 별도 Task에서 읽고 메인 액터에서 최신 창·입력 상태와 대조.
 후속 실행 결과와 포커스 예측은 주 실행 컨텍스트에서 같은 RequestID가 유효할 때만 반영.[^composition][^actions]
 
-`AppRuntime.start()`는 구독이 이미 있으면 중복 시작을 생략.
-`stop()`은 창 추적·스냅샷 구독·피드백 타이머·제목 보류 타이머를 중단.
+`AppRuntime.start(settingsStore:)`는 구독이 이미 있으면 중복 시작을 생략.
+`stop()`은 창 추적·스냅샷 구독·데스크톱 필터·화면 이동 요청·피드백 타이머·제목 보류 타이머를 중단.
 진행 중 전면 확인 계획·보류한 창 동작·앱 실행 대기 세션도 정리.
 실행 식별자와 피드백·예상 상태를 초기화해 이전 결과가 재시작 뒤 반영되지 않게 처리.[^composition]
 
@@ -161,8 +162,11 @@ AX 동작 실행은 `userInitiated` 우선순위의 별도 병렬 `DispatchQueue
 8. 임시 복사본이 아니면 알려진 Debug·Release bundle ID의 다른 인스턴스 종료 요청.
    별도 Task에서 그 종료를 기다린 뒤 다른 빌드와 현재 빌드의 Dock 복원 저널 처리.
    다른 빌드의 복원 실패 기록은 실행 중인 프로세스가 없어도 다시 확인하며, 실패하면 새 Dock 쓰기 차단.
-   저장한 숨김 선택을 적용하며 선택이 없으면 기본으로 숨김. 명시적 끄기와 외부 변경 보존은 재적용에서 제외.
-9. 같은 조건에서 전역 단축키·상태 메뉴·업데이트 서비스 시작.
+   손쉬운 사용 권한이 있고 작업표시줄이 켜져 있을 때만 저장한 Dock 숨김 요청 재적용.
+   권한을 기다리는 동안에는 기존 설정을 복원하고 최초 승인 후 요청을 한 번 적용.
+9. 정상 설치본은 작업표시줄이 켜져 있을 때만 전역 단축키 등록 시도.
+   이후 작업표시줄 활성화 여부와 관계없이 상태 메뉴 준비.
+   업데이트 서비스는 Release 빌드에서만 시작.
 10. 권한 복구 조정 객체에 위치·권한 전달.
 
 순서의 기준은 앱 구성 루트.[^composition]
@@ -179,19 +183,20 @@ Debug는 별도 번들 ID를 사용.
 
 ## 작업표시줄 시작 순서
 
-권한 조정 객체가 런타임 시작을 허용한 뒤 아래 순서 적용.[^composition]
+권한 조정 객체가 시작을 허용하고 작업표시줄이 켜져 있으면 아래 순서 적용.[^composition]
+일시 정지 상태로 실행하면 단축키를 해제하고 사용자가 다시 켤 때까지 패널 생성 보류.
 
-1. `RunningApplicationStore` 시작.
-2. 최근 앱 표시 개수·기록 여부 설정을 공유 `RecentAppStore`에 연결한 뒤 실행·활성화 감시 시작.
+1. 연결된 화면 표를 갱신하고 `RunningApplicationStore` 시작.
+2. 최근 앱 표시 개수·기록 여부와 Windows 10의 자주 쓰는 앱 표시 조건을 `RecentAppStore`에 연결하고 실행·활성화 감시 시작.
 3. 설치 앱 카탈로그 감시 시작.
 4. `AppRuntime` 시작.
-5. 보이는 작업표시줄의 앱과 실행 앱 집합으로 배지 대상 구독 연결.
+5. 실행 앱 집합·배지 강조 설정·시스템 동작 줄이기 설정을 배지 저장소에 연결.
 6. 공통 저장소를 주입한 `TaskbarScreenOrchestrator` 생성.
-7. 시작 메뉴 토글·크기 조절 세션·문맥 메뉴 콜백 연결.
-8. 오케스트레이터의 화면별 패널 시작.
+7. 크기 조절 세션과 작업표시줄 문맥 메뉴 콜백 연결.
+8. 오케스트레이터의 화면별 패널을 시작하고 표시 중인 앱 목록을 배지 저장소에 전달.[^panels]
 9. 창 피하기 컨트롤러 구성 및 설정 구독 연결.
 10. 배지 감시 시작.
-11. 필요한 경우 첫 실행 안내 표시.
+11. Dock 세션 준비가 끝나고 권한·활성화 조건이 유지되면 첫 실행 안내 필요 여부 확인.
 
 배지 대상 구독은 배지 감시 시작 전에 연결하는 계약.[^composition]
 `@Published` 콜백에서는 전달된 새 값을 사용.
@@ -203,10 +208,11 @@ Debug는 별도 번들 ID를 사용.
 
 | 경계 | 정리·복원 순서 |
 |---|---|
-| 권한 상실 중단 | 설정·환영 창 → 배지 구독 → 시작 메뉴 콜백 → 패널 → 배지 → 최근 설정 구독·최근 앱 감시 → 설치 카탈로그 → 창 런타임 → 실행 앱 감시 정리, 시스템 Dock 복원 시작 |
+| 사용자 일시 정지 | 설정 창을 유지하고 단축키·환영 창·패널·감시 중단, Dock 복원과 권한이 있는 경우 창 위치 복원 |
+| 권한 상실 중단 | 설정·환영 창 → 창 조정 설정·배지 구독 → 패널과 전용 Space → 배지 → 최근 설정 구독·최근 앱 감시 → 설치 카탈로그 → 창 런타임 → 실행 앱 감시 정리, 시스템 Dock 복원 시작 |
 | 권한 복귀 | 보존한 창 피하기 정보를 이용한 복원 시도 후 컨트롤러 해제, 같은 번들의 새 인스턴스 실행 요청 |
 | 종료 요청 | 시작 권한 조회 취소, 단축키 입력 중단, 권한 복구 작업 취소, Dock 복원과 비동기 권한 재확인 후 가능한 창 복원 대기 |
-| 최종 종료 | 문제 로그 flush, 커서 복원, 입력 감시 중단, 피하기 컨트롤러 중단, 별도 Space 해제, 최근 설정 구독·최근 앱 감시·설치 카탈로그·창 런타임 중단 |
+| 최종 종료 | 문제 로그 저장, 진단 기록기·단축키·권한 복구·창 조정 중단, 전용 Space 해제, 최근 설정 구독·최근 앱 감시·설치 카탈로그·창 런타임 중단 |
 
 정리 경계의 기준은 `AppDelegate` 콜백.[^composition]
 최초 권한 조회 중이거나 임시 사본이면 즉시 종료 응답.
@@ -239,11 +245,11 @@ WindowLab 전용 엔진 수정으로 실제 앱의 같은 이름 동작이 자�
 같은 파일의 피드백 수명 테스트는 늦은 이전 요청 결과 차단, 표시 만료와 실행 수명 분리, 상태 정정·시각 유지·제거 확인.[^feedback-tests]
 관련 기능별 테스트와 실제 OS 확인의 경계는 [개발과 검증](/docs/development/verification.md) 참조.
 
-[^composition]: [앱 진입점](/App/Entry/TaskbarApp.swift), [앱 구성 루트](/App/Entry/AppDelegate.swift), [AppRuntime](/App/Composition/AppComposition.swift), [화면별 배치 초기화](/Core/Support/TaskbarPerDisplaySeed.swift).
-[^observation]: [AppTracker](/Platform/AppTracking/AppTracker.swift), [DockSnapshot](/Core/Model/DockSnapshot.swift).
+[^composition]: [앱 진입점](/App/Entry/TaskbarApp.swift), [앱 구성 루트](/App/Entry/AppDelegate.swift), [AppRuntime](/App/Composition/AppComposition.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [화면별 배치 초기화](/Core/Support/TaskbarPerDisplaySeed.swift).
+[^observation]: [AppTracker](/Platform/AppTracking/AppTracker.swift), [창과 탭 대조](/Platform/AppTracking/WindowSeatReconciler.swift), [DockSnapshot](/Core/Model/DockSnapshot.swift).
 [^projection]: [StripItem](/UI/ReadModel/StripItem.swift), [StripProjection](/App/Scenes/StripProjection.swift).
 [^panels]: [화면 오케스트레이터](/App/Entry/TaskbarScreenOrchestrator.swift), [패널 조정](/App/Entry/PanelCoordinator.swift).
-[^actions]: [IntentPipeline](/App/Composition/IntentPipeline/IntentPipeline.swift), [동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [OS 실행](/Platform/Accessibility/AccessibilitySource.swift).
+[^actions]: [IntentPipeline](/App/Composition/IntentPipeline/IntentPipeline.swift), [동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [실행 요청 처리](/Platform/Accessibility/PlatformActionExecutor.swift), [AX 창 제어](/Platform/Accessibility/AccessibilityWindowActionExecutor.swift).
 [^lab]: [WindowLab 관찰 파이프라인](/Tools/WindowLab/Pipeline/ObservationPipeline.swift).
 [^state-contracts]: [창 상태 모델](/Core/Model/WindowModels.swift), [실행 앱 상태](/App/Composition/RunningApplicationStore.swift).
 [^membership]: [앱 소속 조정](/App/Composition/KeptAppStore.swift).

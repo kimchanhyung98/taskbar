@@ -82,10 +82,10 @@ sources:
 |---|---|---|
 | 앱 진입·수명 | `TaskbarEntry`, `TaskbarApp`, `AppDelegate`, 서비스 생성·시작·중단·종료 | [아키텍처](/docs/development/architecture.md) |
 | 공통 상태 | 원본 창·카드·슬롯·예상 상태·동작 요청 | [데이터 계약](/docs/development/data-contracts.md) |
-| 프로세스·창 수집 | `AppTracker`, `AppWindowObserver`, CG 목록, PID 세대·이벤트·주기 조정 | [창 추적](/docs/windows/tracking.md) |
-| OS 창 실행 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, Finder 창 열기 | [손쉬운 사용](/docs/windows/accessibility.md) |
+| 프로세스·창 수집 | `AppTracker`, `AppWindowObserver`, `WindowSeatReconciler`, CG 목록, 프로세스 세대와 창·탭 이력 대조 | [창 추적](/docs/windows/tracking.md) |
+| OS 창 실행 | `AXWindowReader`, `AXElementCache`, `PlatformActionExecutor`, `AccessibilityWindowActionExecutor`, Finder 창 열기 | [손쉬운 사용](/docs/windows/accessibility.md) |
 | 동작 계획·피드백 | `LifecycleActionPlanner`, `IntentPipeline`, 예상 상태·중복 요청·실행 대기 | [작업 실행](/docs/taskbar/interaction.md) |
-| 앱 소속·실행 상태 | `KeptAppStore`, 보존·시작 메뉴 저장소, `RunningApplicationStore` | [앱 보존과 배치](/docs/apps/membership.md) |
+| 앱 소속·실행 상태 | `KeptAppStore`, `DrawerStore`, `RunningApplicationStore` | [앱 보존과 배치](/docs/apps/membership.md) |
 | 앱 배지 | 표시 중인 실행 앱의 Dock 배지·새 알림 강조 | [배지](/docs/apps/membership.md#앱-배지와-알림-강조) |
 | 일반 표시 | `StripItem`, `StripProjection`, 제목·전면 표시·흡수·필터 | [카드와 영역](/docs/taskbar/overview.md) |
 | 순서·드래그 | 순서 저장소, `DragController`, 블록 착지·교차 화면·영역별 내부 드롭 | [순서와 드래그](/docs/taskbar/ordering.md) |
@@ -97,8 +97,9 @@ sources:
 | 입력·첫 실행 | Carbon 단축키·환경 정리·설치 이력·안내 | [입력과 첫 실행](/docs/system/input.md) |
 | 권한 복구 | 설치 위치·AX 권한·watchdog·복구 세대·재실행 | [권한과 복구](/docs/system/permissions.md) |
 | 저장 | defaults 키·JSON 필드·파일 경로·오류·마이그레이션 | [저장](/docs/system/storage.md) |
+| 구성 파일 | 설정 창과 CLI의 저장·검사·불러오기, 시작 시 변경된 JSON 적용 | [사용자 구성 파일](/docs/system/configuration.md) |
 | 진단 | 문제 로그·인벤토리 로그·스냅샷·보고서·세션·개인정보 | [진단](/docs/system/diagnostics.md) |
-| 외부 연동 | 배포 설정에 따른 업데이트 | [외부 연동](/docs/system/integrations.md) |
+| 외부 연동 | 배포 설정에 따른 업데이트, 사용자 동의에 따른 진단 요약 전송 | [외부 연동](/docs/system/integrations.md) |
 | 진단 CLI | 독립 파이프라인·JSON 재생·실제 창 제어 명령 | [WindowLab](/docs/development/window-lab.md) |
 | 개발 도구 | lint·포맷·단위 테스트·가용성·패키징 | [빌드](/docs/development/build.md), [검증](/docs/development/verification.md) |
 
@@ -124,10 +125,11 @@ sources:
 | 보존 앱의 마지막 창 닫힘·프로세스 유지 | 실행 표시를 창 목록 부재만으로 종료 처리하지 않음 | 실행 앱 상태 |
 | 보존 앱 종료·재실행 | 고정 아이콘·순서 유지, 결합 모드에서는 그 버튼에서 창 선택 | 소속·순서 |
 | 작업표시줄·시작 메뉴에 모두 고정한 앱 | 두 위치에 독립 표시 | 소속·투영 |
-| 시작 메뉴 고정 앱 제거 | 미설치 자리를 유지하고 실행 비활성화 | 시작 메뉴 |
+| 시작 메뉴에 고정한 앱을 Mac에서 삭제 | 미설치 자리를 유지하고 실행 비활성화 | 시작 메뉴 |
+| 이전 즐겨찾기만 남은 설정에서 `config export` 실행 | 즐겨찾기는 시작 메뉴에만 포함하고 원본 설정 유지 | 저장·구성 파일 |
 | 실행 앱의 추가 창 생성 | 결합·화면 범위에 따라 표시하고 고정 아이콘 또는 첫 작업 한 곳에 배지 표시 | 투영 |
 | 화면별 분리 모드에서 유효 화면 UUID가 있는 창 분산 | 각 귀속 화면에 표시 | 화면·투영 |
-| 실행 중인 창 없는 일반 보존 앱, 화면별 분리 모드 | 하나의 화면에 표시 | 화면·투영 |
+| 창이 없는 일반 고정 앱이 실행 중이고 화면별로 창을 분리 | 고정 아이콘은 모든 작업표시줄에 유지하고 창 없는 실행 항목은 귀속 화면에서만 표시 | 화면·투영 |
 | 종료한 일반 보존 앱, 여러 작업표시줄 표시 | 종료 아이콘을 모든 작업표시줄에 표시 | 화면·투영 |
 | 최소화·숨김 중 화면 프레임 조회 불가 | 마지막 유효 화면 귀속 유지 | 추적·화면 |
 | 화면 연결 해제 | 화면 집합 재계산, 해제된 패널 정리 | 패널 |

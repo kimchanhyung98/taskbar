@@ -5,10 +5,10 @@ description: 시작·창 전환·앱 배치·문서 접근·화면 전환·설�
 tags: [product, flows]
 sources:
   - id: startup
-    resource: taskbar 저장소의 App/Entry/AppDelegate.swift 및 Platform/Permissions/PermissionRecoveryMachine.swift
+    resource: taskbar 저장소의 App/Entry/TaskbarApp.swift, AppDelegate.swift, App/Composition/StartupConfiguration.swift, Core/Support/InstallLineage.swift 및 Platform/Permissions/PermissionRecoveryMachine.swift
     title: 설치·권한별 시작 흐름
   - id: clicks
-    resource: taskbar 저장소의 Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift, App/Scenes/ChipView.swift 및 LauncherChip.swift
+    resource: taskbar 저장소의 Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift, App/Scenes/ChipView.swift, LauncherChip.swift, AppMenuFragments.swift 및 WindowTitleTooltip.swift
     title: 창 카드와 실행 아이콘의 클릭
   - id: welcome
     resource: taskbar 저장소의 Core/Support/WelcomeGuideDecision.swift 및 WelcomeGuideSelection.swift
@@ -17,19 +17,19 @@ sources:
     resource: taskbar 저장소의 App/Composition/AppComposition.swift 및 Core/Support/LaunchGateDecision.swift
     title: 앱 실행 요청과 중복·시간 초과 처리
   - id: membership
-    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 App/Composition/DragController.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
     title: 앱 정리의 상태 변경
   - id: files
     resource: taskbar 저장소의 App/Scenes/LauncherMembershipItem.swift 및 App/Composition/DragController.swift
     title: 고정 명령과 내부 드래그
   - id: displays
-    resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, Core/Support/StripDisplayFilter.swift 및 App/Scenes/DockStripView+Projection.swift
+    resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, StripDisplayFilter.swift, App/Scenes/DisplaySettingsView.swift 및 DockStripView+Projection.swift
     title: 화면 선택과 표시 범위
   - id: settings
     resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, LaunchAtLoginService.swift, App/Entry/StatusMenuController.swift 및 App/Scenes/SettingsWindowView.swift
     title: 설정 적용과 오류 전달
   - id: diagnostics
-    resource: taskbar 저장소의 App/Scenes/SettingsTab.swift 및 App/Composition/AppComposition.swift
+    resource: taskbar 저장소의 App/Scenes/SettingsTab.swift, InformationSettingsView.swift 및 App/Composition/DiagnosticSnapshotCollector.swift
     title: 로컬 진단 수집과 복사
   - id: visibility
     resource: taskbar 저장소의 App/Entry/PanelCoordinator+Visibility.swift 및 PanelCoordinator+Fullscreen.swift
@@ -68,7 +68,8 @@ flowchart TD
 임시 복사본은 기존 인스턴스 종료·단축키 등록·업데이트 시작·권한 요청·권한 폴링을 수행하지 않음.[^startup]
 정상 위치에서 처음 권한을 부여하면 현재 프로세스에서 저장된 활성화 선택에 따라 작업표시줄 시작 또는 정지 유지.[^startup]
 
-신규 설치는 저장된 사용자 선택이 없는 상태를 판정한 뒤 초기 기능 설정 적용.
+앱 진입점에서 `~/.config/taskbar/settings.json`의 변경 여부와 적용 조건을 먼저 확인.
+자동 구성 적용 후 앱의 영구 설정 도메인이 없거나 비어 있을 때만 신규 설치 기본값 적용.[^startup]
 이 시점에 추천 테마와 최대화 창 겹침 방지를 적용하고 최초 테마 선택·Dock 숨김을 예약.
 시스템 앱 실행기의 기본 고정은 해당 앱이 설치된 경우에만 적용.[^startup]
 초기값과 기존 설치의 차이는 [설정](/docs/system/settings.md) 참조.
@@ -125,8 +126,10 @@ Dock 제안을 거절하면 아직 적용하지 않은 최초 숨김 예약만 �
 ### 창 메뉴와 앱 실행 아이콘
 
 Safari·Google Chrome·Firefox는 고정 아이콘·작업 카드에서 새 탭·새 비공개 창 명령 제공.
-실제 창 카드의 오른쪽 클릭 메뉴에서 새 창·최소화/복원·앱 숨기기·창 닫기·앱 종료 요청.[^clicks]
-묶인 카드의 창 닫기는 현재 `memberWindowIDs`의 각 창에 전달.[^clicks]
+실제 창 하나를 나타내는 버튼의 오른쪽 클릭 메뉴에서 새 창·최소화/복원·앱 숨기기/표시·창 닫기 요청.
+여러 작업을 결합한 버튼에서는 창 닫기 하위 메뉴에서 대상을 선택.
+선택한 카드의 대표 창이 여전히 일치할 때만 해당 카드의 현재 `memberWindowIDs`에 닫기 요청 전달.[^clicks]
+Finder에는 앱 종료 명령을 표시하지 않으며 여러 작업을 결합한 버튼에서는 모든 작업의 PID가 같을 때만 앱 종료 제공.[^clicks]
 앱 단위 항목에는 실제 창이 있을 때 창 목록 제공.[^clicks]
 창 목록에서 선택한 행은 해당 대표 창의 활성화 요청으로 연결.[^clicks]
 
@@ -137,8 +140,7 @@ Safari·Google Chrome·Firefox는 고정 아이콘·작업 카드에서 새 탭�
 
 실행 아이콘의 새 실행 요청은 bundle ID별 실행 세션으로 관리.[^launch]
 이미 실행 대기 중이면 같은 아이콘의 중복 클릭과 중복 세션 시작 거부.[^clicks][^launch]
-앱 경로를 찾지 못하면 요청 거부 후 시작 메뉴 유지.[^clicks][^launch]
-요청이 수락되면 시작 메뉴를 닫을 수 있지만 새 창 표시를 확인한 결과는 아님.[^clicks][^launch]
+실행 요청 수락은 새 창 표시 완료를 보장하지 않음.[^launch]
 새 실제 창, 실행 오류, 프로세스 종료, 창 없는 앱 판정, 20초 시간 초과 중 해당 조건으로 대기 해제.[^launch]
 창 없는 앱 판정은 실행 완료와 최소 1.5초 경과 조건을 함께 사용.[^launch]
 이미 실행 완료된 메뉴 막대·백그라운드 앱의 재열기는 별도 실행 대기 세션 없이 전달 가능.[^launch]
@@ -151,7 +153,7 @@ Safari·Google Chrome·Firefox는 고정 아이콘·작업 카드에서 새 탭�
 | 시작 메뉴에서 빠르게 접근 | 시작 메뉴에 고정 | 실행·설치 여부와 무관하게 자리 유지 |
 | 시작 메뉴 고정 순서 변경 | 고정 앱끼리 드래그 | 고정 순서만 갱신 |
 
-시작 메뉴 고정은 작업표시줄 창을 숨기지 않고 작업 카드 재정렬은 시작 메뉴 고정을 변경하지 않음.
+시작 메뉴 고정은 작업표시줄 창을 숨기지 않고 작업 카드 재정렬은 시작 메뉴 고정을 변경하지 않음.[^membership]
 세부 규칙은 [앱 구성](/docs/apps/membership.md), [시작 메뉴](/docs/apps/start-menu.md) 참조.
 
 ### Finder에서 앱을 가져오기
@@ -163,14 +165,17 @@ Safari·Google Chrome·Firefox는 고정 아이콘·작업 카드에서 새 탭�
 
 ## 여러 화면에서 사용하기
 
-| 원하는 동작 | 선택 모드 |
-|---|---|
-| 포인터가 머문 화면 하단에서 작업표시줄 하나 사용 | 포인터 따라가기 |
-| 메뉴 막대가 있는 주 화면에 작업표시줄 하나 사용 | 주 디스플레이 |
-| 지정한 화면에서 작업표시줄 하나 사용 | 화면 고정 |
-| 각 화면에서 같은 작업 목록 사용 | 모든 화면 |
-| 주 화면에는 전체 목록, 다른 화면에는 그 화면의 목록 사용 | 주 작업표시줄과 소속 화면 |
-| 각 화면에서 그 화면의 작업 목록 사용 | 화면별 작업 목록 |
+설정 → 화면 및 창에서 ‘작업표시줄 표시 화면’을 선택.
+‘모든 화면’을 선택하면 ‘창 버튼 표시 위치’에서 목록 범위를 별도로 지정.[^displays]
+
+| 원하는 동작 | 작업표시줄 표시 화면 | 창 버튼 표시 위치 |
+|---|---|---|
+| 포인터가 머문 화면 하단에서 작업표시줄 하나 사용 | 포인터 따라가기 | — |
+| 메뉴 막대가 있는 주 화면에 작업표시줄 하나 사용 | 주 화면 | — |
+| 지정한 화면에 작업표시줄 하나 사용 | 해당 화면 이름에 고정 | — |
+| 각 화면에서 같은 작업 목록 사용 | 모든 화면 | 모든 화면 |
+| 주 화면에는 전체 목록, 다른 화면에는 그 화면의 목록 사용 | 모든 화면 | 주 화면과 창이 있는 화면 |
+| 각 화면에서 그 화면의 작업 목록 사용 | 모든 화면 | 창이 있는 화면 |
 
 포인터 따라가기에서만 하단 머무름에 따른 화면 이동 허용.[^displays]
 고정한 화면 연결이 끊기면 사용 가능한 대체 화면에 표시하되 저장한 UUID 유지.[^displays]
@@ -179,7 +184,7 @@ Safari·Google Chrome·Firefox는 고정 아이콘·작업 카드에서 새 탭�
 화면별 필터는 모니터 기준이며 별도의 데스크톱 범위 설정과 함께 적용.
 새 설치·테마 적용 시 현재 데스크톱만 표시하고, 기존 설치에서 범위를 저장하지 않았으면 모든 데스크톱 사용.
 시작 버튼과 고정 앱은 표시 조건을 충족하면 모든 화면에 표시.[^displays]
-소속 화면 범위에서는 창이 없는 실행 항목도 마지막 화면 귀속으로 한 화면에만 표시.[^displays]
+‘창이 있는 화면’ 범위에서는 창이 없는 실행 항목도 마지막 화면 귀속으로 한 화면에만 표시.[^displays]
 화면 귀속이 없거나 분리된 화면이면 기본 화면에 표시.[^displays]
 기본 화면 UUID가 없으면 연결된 UUID를 정렬한 첫 화면을 대체 기준으로 사용.
 연결 UUID가 하나도 없으면 귀속 불명 항목을 고정 패널에 표시하지 않음.[^displays]
@@ -202,8 +207,8 @@ Dock 설정 적용에는 Dock 재시작 포함.[^settings]
 | 설정 동작 | 적용·실패 규칙 |
 |---|---|
 | 언어 선택 | 앱 언어 값을 저장하고 실제 선택 변경 시 재시작 안내 |
-| 전역 단축키 변경 | 입력 검증과 실제 등록 성공 후 저장 |
-| 단축키 등록 실패 | 새 선택을 저장하지 않고 실패 표시 |
+| 활성화 중 단축키 변경 | 입력 검증과 등록 성공 후 저장, 등록 실패 시 기존 저장값 유지 |
+| 일시 정지 중 단축키 변경 | 입력 검증 후 저장하고 다시 켤 때 등록 |
 | 로그인 시 실행 변경 | 시스템 쓰기 성공 후 로컬 선택 저장, 실제 시스템 상태 재조회 |
 | 로그인 실행 승인 대기 | 승인 대기 상태와 시스템 설정 진입점 제공 |
 | 시스템 Dock 숨김 변경 | 숨기기 전에 원래 설정 저장. 끄기·일시 정지·종료·권한 상실 시 앱이 쓴 값만 복원하고 외부 변경 유지. 성공한 숨김 선택은 다음 실행에 유지 |
@@ -223,9 +228,8 @@ Dock 설정 적용에는 Dock 재시작 포함.[^settings]
 설정 창은 유지하며 손쉬운 사용 권한을 확인한 뒤 창 위치를 복원하고 Dock 복원 결과를 기다림.
 메뉴 막대 아이콘 표시 선택은 그대로 유지.[^startup][^settings]
 
-다시 켜면 권한 확인 → Dock 세션 재개 → 권한·종료 상태 재확인 → 두 단축키 등록 → 작업표시줄 시작 순서.
-실패하면 활성화 선택은 끄기로 유지하며, 등록 실패 시 단축키 해제와 Dock 복원 후 오류 표시.
-정지 중 변경한 단축키는 저장만 하고 다시 켤 때 등록.[^startup][^settings]
+다시 켜면 권한 확인 → Dock 세션 재개 → 권한·종료 상태 재확인 → 표시 전환 단축키와 설정한 시작 메뉴 단축키 등록 → 작업표시줄 시작 순서.
+실패하면 활성화 선택은 끄기로 유지하며, 등록 실패 시 단축키 해제와 Dock 복원 후 오류 표시.[^startup][^settings]
 
 ## 업데이트
 
@@ -280,15 +284,15 @@ Dock 설정 적용에는 Dock 재시작 포함.[^settings]
 실제 OS 권한·앱별 창 생성·외부 서버 응답의 확인과 구분.
 검증 실행 범위는 [개발과 검증](/docs/development/verification.md) 참조.
 
-[^startup]: [앱 시작](/App/Entry/AppDelegate.swift), [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift).
-[^clicks]: [창 동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [창 카드 메뉴](/App/Scenes/ChipView.swift), [실행 아이콘](/App/Scenes/LauncherChip.swift).
+[^startup]: [앱 진입점](/App/Entry/TaskbarApp.swift), [앱 시작](/App/Entry/AppDelegate.swift), [자동 구성](/App/Composition/StartupConfiguration.swift), [신규 설치 판정](/Core/Support/InstallLineage.swift), [권한 상태 전이](/Platform/Permissions/PermissionRecoveryMachine.swift).
+[^clicks]: [창 동작 계획](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift), [창 카드 메뉴](/App/Scenes/ChipView.swift), [실행 아이콘](/App/Scenes/LauncherChip.swift), [공통 메뉴](/App/Scenes/AppMenuFragments.swift), [닫기 대상 확인](/App/Scenes/WindowTitleTooltip.swift).
 [^welcome]: [안내 표시 판단](/Core/Support/WelcomeGuideDecision.swift), [권장 설정 선택](/Core/Support/WelcomeGuideSelection.swift).
 [^launch]: [앱 실행과 동작 조정](/App/Composition/AppComposition.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
-[^membership]: [앱 소속 조정](/App/Composition/KeptAppStore.swift), [드래그 전환 규칙](/App/Composition/DragController.swift).
+[^membership]: [작업표시줄 고정](/App/Composition/KeptAppStore.swift), [시작 메뉴 고정](/App/Composition/DrawerStore.swift).
 [^files]: [고정 명령](/App/Scenes/LauncherMembershipItem.swift), [내부 드래그](/App/Composition/DragController.swift).
-[^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
+[^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 설정](/App/Scenes/DisplaySettingsView.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
 [^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
-[^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).
+[^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [정보 탭](/App/Scenes/InformationSettingsView.swift), [진단 수집](/App/Composition/DiagnosticSnapshotCollector.swift).
 [^visibility]: [작업표시줄 표시·숨김](/App/Entry/PanelCoordinator+Visibility.swift), [전체 화면 처리](/App/Entry/PanelCoordinator+Fullscreen.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [업데이트 초기 설정](/Resources/Info.plist).
 [^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [시작 메뉴 입력 테스트](/Tests/Unit/StartMenuInteractionTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift), [Dock 적용 테스트](/Tests/Unit/SettingsCoordinatorTests+NativeDock.swift).

@@ -20,7 +20,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/TelemetryRecorder.swift 및 Core/Support/TaskbarIdentity.swift
     title: 동의·설치 ID·미전송 요약의 전용 저장소
   - id: storage-tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerStoreMigrationTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, TaskOrderReconciliationTests.swift, DrawerStoreMigrationTests.swift
     title: 저장·복원 경계 테스트
   - id: native-dock
     resource: taskbar 저장소의 App/Composition/NativeDockPreferencesService.swift, SettingsCoordinator.swift 및 Tests/Unit/NativeDockRestoreTests.swift
@@ -44,7 +44,7 @@ sources:
 |---|---|---|
 | 앱 표시·숨김·단축키 설정 | 앱 환경설정 키 | 저장값 복원 |
 | 작업표시줄·시작 메뉴 고정 | 번들 ID 배열 | 앱 종료 후에도 소속 유지 |
-| 실시간 작업 순서 | 카드 ID와 부팅 시각 | 같은 부팅 안에서만 정확한 순서 복원 |
+| 일반·묶음 작업 순서 | 별도 카드 ID 배열과 공통 부팅 시각 | 같은 부팅 안에서만 각 순서 복원 |
 | 고정 앱 순위 | 번들 ID 배열 | 컴퓨터 재부팅 후에도 순위 사용 |
 | 시작 메뉴 순서 | 번들 ID 배열 | 현재 보이지 않는 소속 앱도 순서 유지 |
 
@@ -169,10 +169,10 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | 알 수 없는 mode | `followMouse`로 실행하되 원래 키 유지 |
 | 이전 `allScreensPerDisplay` | `allScreens`로 다시 저장. 표시 범위 문자열이 없을 때만 `owningDisplay` 기록 |
 | 다른 화면 모드 선택 | 기존 pinned 사전과 창 버튼 표시 범위 보존 |
-| 화면 모드 명시 선택 | 값이 같아도 대기 중 새 설치 seed를 먼저 `false`로 소비 |
+| 화면 모드 명시 선택 | 값이 같아도 이전 버전의 자동 배치 예약이 남아 있으면 `false`로 변경 |
 | 단축키 사전 | `keyCode`는 Int 0–65535, `modifiers`는 UInt32 범위의 Int, `glyphs`는 비어 있지 않은 String |
-| 단축키 초기화 | 위 형식 검사를 통과하지 못하면 기본 조합 사용, 저장된 사전은 그대로 유지 |
-| 단축키 기본값 복원 | 기본 조합 등록 성공 후 사용자 사전 키 제거 |
+| 단축키 초기화 | 형식이 잘못되면 작업표시줄은 기본 조합, 시작 메뉴는 미설정으로 해석하고 기존 사전 유지 |
+| 단축키 기본값 복원 | 활성화 상태에서는 기본 조합 등록 성공 후, 일시 정지 중에는 등록 없이 사용자 사전 키 제거 |
 
 단축키 저장 판독은 수정자 비트의 허용 조합 검사와 별개.
 판독 함수는 `keyCode`의 UInt16 범위와 `modifiers`의 UInt32 범위를 확인한 뒤 변환.
@@ -220,13 +220,17 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 | 키 | 의미 |
 |---|---|
 | `keptAppBundleIDsV3` | 종료 후에도 유지할 고정 앱 |
+| `taskbarPinOrderMigratedV1` | 작업표시줄 고정 앱 순서의 일회성 이전 완료 여부 |
 | `keptAppFinderSeededV1` | Finder의 한 번만 수행하는 기본 고정 표시 |
 | `messagingBundleIDsV2` | 기존 메신저 목록. 고정 앱 이관에 읽기만 사용 |
 | `messagingOptOutBundleIDsV2` | 사용하지 않는 기존 제외 목록. 변경하지 않음 |
 | `drawerBundleIDs` | 시작 메뉴에 고정한 앱 |
 | `drawerDisplayOrder` | 전체 시작 메뉴 고정 순서 |
 
-고정 앱 V3가 있으면 그 값을 우선하며 이전 목록을 다시 합치지 않음.
+고정 앱 V3가 있으면 그 목록에 있는 앱만 유지.
+`taskbarPinOrderMigratedV1`이 거짓이거나 없으면 V3에 속한 앱을 기존 메신저 순서, `stripKeptAppOrderV1` 순서, 나머지 V3 순서로 한 번 정렬.
+이후에는 이전 완료 표시를 저장하므로 사용자가 바꾼 고정 순서를 유지.[^memberships]
+
 V3가 없고 V2가 있으면 `keptAppBundleIDsV2`와 메신저 목록만 합침.
 V3·V2가 모두 없으면 `keptAppBundleIDs`, `pinnedAppBundleIDs`, `drawerBundleIDs`, 메신저 순으로 합침.
 메신저 원본은 `messagingBundleIDsV2` 존재 시 V2, 없으면 `messagingBundleIDs`.
@@ -242,8 +246,9 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 한 번 seed가 끝난 뒤 수동으로 제거한 Finder는 다시 추가하지 않음.
 시스템 앱 런처 `com.apple.apps.launcher`는 새 설치이고 실제 설치된 경우에만 추가.[^memberships]
 
-`drawerBundleIDs`는 시작 메뉴의 고정 ID 배열이며 `drawerDisplayOrder`를 적용해 표시 순서 복원.
-기존 목록과 이전 즐겨찾기를 합칠 때 빈 ID·중복을 제거하고 이전 즐겨찾기 키 제거.
+시작 메뉴 고정 목록을 읽기 전에 작업표시줄 고정 목록의 이전을 완료.
+`drawerBundleIDs`에 이전 즐겨찾기 `launchFavoriteBundleIDs`를 합쳐 빈 ID·중복을 제거하고 이전 즐겨찾기 키 제거.
+`drawerDisplayOrder`를 적용해 시작 메뉴 표시 순서 복원.
 두 목록이 모두 없을 때만 macOS Dock 앱 목록을 한 번 가져옴.
 읽기 실패는 다음 실행에서 재시도하고, 저장한 빈 목록은 유지.
 상세 이관·추가·제거·이동 계약은 [시작 메뉴](/docs/apps/start-menu.md#고정-목록-저장) 참조.[^memberships]
@@ -251,7 +256,8 @@ Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 tr
 ## 앱 사용 기록 키
 
 다음 키는 접두사가 없는 앱 사용 기록 저장 키.
-최근 기록은 작업표시줄 런타임 시작부터 권한 상실·앱 종료까지 `recordsAppUsage` 설정에 따라 수집.
+작업표시줄 실행 중 `recordsAppUsage`가 켜져 있으면 최근 앱 기록 수집.
+일시 정지·권한 상실·앱 종료 시 실행 및 활성화 알림 구독을 해제하고 남은 기록 저장.
 `showRecentApps`는 메뉴 표시만 제어하며, `recentAppLimit`은 표시 개수만 제한.
 Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계하며 기록 수집 설정도 적용.
 다른 스타일이나 표시 끄기는 기존 기록을 보존하고 집계를 중지.[^app-usage][^app-settings]
@@ -272,12 +278,15 @@ Windows 10 스타일에서 자주 쓰는 앱 표시를 켜면 빈도를 집계�
 
 ## 순서의 수명
 
-`stripLiveOrder`는 `[String]` 카드 ID 순서, `stripLiveOrderBootTime`은 부팅 시각의 Int 초.
+`stripLiveOrder`는 일반 작업 순서, `stripGroupedLiveOrder`는 묶음 작업 순서를 각각 `[String]` 카드 ID 배열로 저장.
+묶음 순서가 없으면 일반 순서에서 같은 앱의 창을 모아 표시하고, 묶음 드래그로 순서가 바뀐 뒤부터 별도 저장.
+두 배열은 부팅 시각을 정수 초로 저장하는 `stripLiveOrderBootTime`을 공유.
 부팅 시각은 `kern.boottime` 조회이며 실패 시 0 사용.
 동일 여부 비교는 0을 별도로 배제하지 않으므로 0으로 저장된 기록도 현재 값이 0이면 일치 가능.
 실시간 저장 대상은 비어 있지 않은 `tabgrp-*`와 `app-*`.
 Finder를 제외한 창 없는 앱도 고정 여부와 무관하게 포함하고 임시 `cgw-*`는 제외.
-부팅 시각이 일치하지 않으면 저장된 카드 ID 순서를 사용하지 않음.[^ordering]
+부팅 시각이 없거나 일치하지 않으면 두 순서 모두 복원하지 않고 저장된 묶음 순서 키를 제거.[^ordering]
+
 `stripKeptAppOrderV1`은 `[String]` 고정 앱 번들 ID 순위.
 실제 대상은 stableKeptOrderProvider가 제공하며 현재 화면에서 보이지 않는 고정 앱도 포함 가능.
 키가 없으면 저장된 liveOrder의 `app-` 접두사를 제거한 ID와 현재 대상 순서를 합침.
@@ -286,9 +295,8 @@ Finder를 제외한 창 없는 앱도 고정 여부와 무관하게 포함하고
 보이는 앱을 재정렬할 때 전체 목록 중 해당 앱들의 slot만 바꾸고 숨은 앱 slot 유지.
 새 부팅에서 늦게 나타난 창에도 같은 앱 순위 적용.[^ordering]
 
-추적 결과에서 잠깐 빠진 작업은 최대 5초 동안 순위 기억 유지.
-해당 작업을 화면에 계속 그린다는 의미는 아님.
-표시 결과는 현재 작업만 사용하며 순위 기억은 다시 나타날 때 위치 결정에 사용.[^ordering]
+추적 결과에서 빠진 작업은 즉시 표시에서 제외하되 5초 이내에 다시 나타나면 기존 위치를 사용.
+누락 시간이 5초를 초과하면 순위 기억을 제거.[^ordering]
 
 시작 메뉴는 창 ID 대신 번들 ID로 순서 저장.
 실행 중이 아닌 앱도 소속에 남아 있으면 상대 순서 유지.
@@ -307,6 +315,7 @@ Finder를 제외한 창 없는 앱도 고정 여부와 무관하게 포함하고
 | `InstallLineageTests` | 빈 도메인과 기존 키 구분, 번들 ID 부재의 보수적 판정 |
 | `KeptAppStoreTests`·`DrawerStoreMigrationTests` | 소속 저장·이전 값 해석·숨은 소속 순서 유지 |
 | `KeptAppPositionTests` | 같은 부팅의 정확한 순서, 새 부팅의 앱 단위 순위, 늦게 나타난 창 배치 |
+| `TaskOrderReconciliationTests` | 일반·묶음 순서의 독립 복원, 재부팅 시 묶음 순서 제거 |
 
 위 계약은 코드와 해당 단위 테스트에서 확인 가능한 저장 의미.[^storage-tests]
 실제 사용자 환경의 파일 접근·디스크 쓰기 성공은 별도 시스템 경계 확인 대상.
@@ -319,7 +328,7 @@ Finder를 제외한 창 없는 앱도 고정 여부와 무관하게 포함하고
 파일이 같거나 없어지면 현재 설정을 유지하고, 새 내용이면 다음 실행에서 적용.
 개발·배포 앱은 같은 파일을 읽어도 별도의 적용 이력 사용.
 JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동의를 포함하지 않음.
-자세한 범위와 명령은 [구성 파일](/docs/system/settings.md#사용자-구성-저장불러오기) 참조.
+자세한 범위와 명령은 [구성 파일](/docs/system/configuration.md) 참조.
 
 ## 업데이트 참여 선택
 
@@ -347,7 +356,7 @@ JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동
 [^language]: [언어 선택과 이전](/Core/Support/AppLanguageOption.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
 [^memberships]: [KeptAppStore](/App/Composition/KeptAppStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
 [^ordering]: [StripOrderStore](/App/Composition/StripOrderStore.swift), [DrawerStore](/App/Composition/DrawerStore.swift).
-[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerStoreMigrationTests](/Tests/Unit/DrawerStoreMigrationTests.swift).
+[^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [TaskOrderReconciliationTests](/Tests/Unit/TaskOrderReconciliationTests.swift), [DrawerStoreMigrationTests](/Tests/Unit/DrawerStoreMigrationTests.swift).
 [^app-usage]: [RecentAppStore](/App/Composition/RecentAppStore.swift), [FrequentAppUsage](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests](/Tests/Unit/RecentAppStoreTests.swift).
 
 [^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/NativeDockRestoreTests.swift).

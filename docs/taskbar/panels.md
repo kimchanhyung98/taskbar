@@ -33,6 +33,9 @@ sources:
   - id: preview
     resource: taskbar 저장소의 App/Composition/WindowPreviewSession.swift, App/Entry/PanelCoordinator+WindowPreview.swift, WindowPreviewPanel.swift 및 Platform/AppTracking/WindowPreviewCapture.swift
     title: 공유 미리보기 세션과 캡처·표시·창 동작
+  - id: preview-action
+    resource: taskbar 저장소의 App/Composition/AppComposition.swift, App/Scenes/WindowTitleTooltip.swift, Platform/Accessibility/PlatformActionExecutor.swift 및 AccessibilityWindowActionExecutor.swift
+    title: 미리보기의 조작 대상 확인과 실행
   - id: preview-tests
     resource: taskbar 저장소의 Tests/Unit/WindowPreviewSessionTests.swift, WindowPreviewCaptureTests.swift 및 WindowPreviewPanelTests.swift
     title: 미리보기 수명·프레임·버튼 회귀 테스트
@@ -115,8 +118,8 @@ sources:
 자동숨김 해제만으로 전체 화면 숨김 이유를 제거하지 않음.[^visibility-state]
 전체 화면 종료 뒤에도 `edgeAutoHide`가 남으면 숨김 유지.[^visibility-state]
 같은 논리 표시 상태의 반복 적용은 창 순서 변경 없이 종료.[^visibility]
-표시 전환 시 본체·버튼을 앞으로 배치하고 필요한 Space 연결 복구.[^visibility]
-숨김 전환 시 툴팁을 닫고 본체·버튼 제거.[^visibility]
+표시 전환 시 본체를 앞으로 배치하고 필요한 Space 연결 복구.[^visibility]
+숨김 전환 시 시작 메뉴·툴팁·미리보기를 닫고 본체는 `orderOut`으로 숨겨 재사용.[^visibility]
 전체 화면 숨김의 시작 메뉴 종료 및 즉시 정리 조건은 [전체 화면](/docs/windows/fullscreen.md) 참조.
 공용 배지 저장소에 논리적으로 보이는 표면 ID 집합을 전달.
 각 표면은 최종 표시 앱 목록도 등록하며 실행 앱 집합과 대조해 조회 대상 계산.[^orchestrator]
@@ -161,8 +164,7 @@ sources:
 깨우기 완료는 `edgeAutoHide`만 제거한 뒤 전체 표시 상태 재평가.[^visibility]
 숨김·깨우기 타이머는 `.common` 모드로 등록하여 메뉴·드래그 추적 중에도 실행 가능.[^visibility]
 
-상호작용 영역은 본체·시작 버튼의 전체 창 프레임과 열린 시작 메뉴의 표시 영역.[^visibility]
-시작 메뉴 상호작용 영역은 전체 패널 프레임 사용.[^visibility]
+상호작용 영역은 시작 버튼을 포함한 본체와 열린 시작 메뉴의 전체 패널 프레임.[^visibility]
 유한 깨우기 설정에서는 현재 단위 화면의 하단 영역도 숨김 억제 영역으로 취급.[^visibility-state][^visibility]
 따라서 깨운 뒤 포인터가 하단에 남아 있으면 0.2초 숨김과 반복 충돌하지 않음.[^tests]
 `999`에서는 하단 영역만으로 숨김을 막지 않음.[^visibility-state]
@@ -178,9 +180,10 @@ sources:
 따라서 마지막 이벤트가 하단 진입이어도 다음 움직임 없이 깨우기 판단 수행.[^hover-throttle]
 
 메뉴 추적 깊이의 첫 진입에서 모든 단위에 메뉴 억제 적용.[^orchestrator]
-기본 경로는 메뉴 추적 동안 이벤트 감시를 떼고 `.common` 모드의 30Hz 위치 확인으로 전환.[^orchestrator][^hover-throttle]
+메뉴 추적 중에는 기존 화면 이동·깨우기 예약을 유지한 채 이벤트 감시만 분리.
+포인터 감시가 필요한 경우 `.common` 모드의 30Hz 위치 확인으로 전환.[^orchestrator][^hover-throttle]
 중첩 메뉴가 모두 닫힌 뒤 타이머를 멈추고 필요한 이벤트 감시 복원.[^orchestrator]
-감시 제거 시 화면 이동 대기와 깨우기 대기를 함께 취소.[^orchestrator]
+포인터 감시가 더 이상 필요하지 않으면 화면 이동 대기와 깨우기 대기도 함께 취소.[^orchestrator]
 
 포인터 따라가기 모드에서 다른 화면의 하단에 진입하면 화면 이동 대기 시작.[^visibility]
 0.35초 뒤에도 같은 대상 화면에 있으면 그 화면으로 즉시 이동.[^coordinator][^visibility]
@@ -193,8 +196,7 @@ sources:
 
 ## 드래그 중 깨우기와 시작 메뉴 수명
 
-외부 드래그는 공용 dragged 이벤트 감시를 통해 하단 깨우기 조건 재평가.
-이전 서랍의 드래그 자동 열기·영역 간 변환은 연결하지 않음.[^orchestrator][^visibility]
+외부 드래그 중에는 공용 포인터 감시로 하단 깨우기 조건을 재평가하며 시작 메뉴는 자동으로 열지 않음.[^orchestrator][^visibility]
 
 시작 메뉴는 열 때 새 검색 상태·키 패널·호스팅 뷰를 만들고 `makeKeyAndOrderFront`로 표시.
 검색 필드는 같은 키 창에 연결된 경우에만 비동기로 첫 응답자 설정.
@@ -213,18 +215,17 @@ sources:
 요청의 보이는 앵커와 본체 프레임 안에 포인터가 있을 때만 패널 표시.
 다른 작업으로 이동하면 요청을 교체하고, 같은 바 안에서 이탈할 때는 0.09초 유예 후 닫기.
 표시 중에는 0.1초 감시로 놓친 이탈을 정리.
-클릭으로 닫힌 항목은 포인터가 떠날 때까지 재표시 억제.[^tooltip]
-
 로컬·전역 마우스 누름은 툴팁을 닫고 같은 항목을 떠날 때까지 재표시 억제.[^tooltip]
 툴팁 종료 시 이탈 유예·감시 타이머·마우스 감시를 제거하고 창만 숨겨 재사용.[^tooltip]
 
 ## 창 미리보기
 
 작업표시줄 설정에서 창 미리보기를 켜면 제목이 잘리지 않은 작업에도 미리보기 요청 생성.
-실제 창은 표시 당시 슬롯·대표 창 ID·PID가 현재 목록과 일치할 때만 유지하며, 창 없는 앱도 작은 카드로 표시.
-동작 버튼 실행 전에는 런타임과 접근성 실행 경로에서 대상을 다시 확인.[^preview]
+표시 당시 슬롯·대표 창 ID·CG 창 번호·PID가 현재 목록과 일치할 때만 대상 유지.
+실행 전에는 런타임과 접근성 실행 경로에서 대상을 다시 확인하고 프로세스 시작 시각도 대조.[^preview-action]
 
 - 첫 진입은 0.4초 뒤 정지 이미지, 0.8초 뒤 갱신 이미지, 1.4초 뒤 라이브 캡처 시작.
+  이미 미리보기가 열린 상태에서 다른 카드로 옮기면 첫 캡처의 0.4초 대기를 생략.
   시각은 진입 시점 기준이며 늦은 첫 로딩 뒤에는 이미 지난 갱신 단계를 건너뛸 수 있음.
 - 모든 화면이 실행 중 캡처 하나와 최신 대기 대상 하나를 공유.
   취소를 무시한 이전 호출이 끝나기 전에는 다음 캡처를 시작하지 않음.
@@ -253,16 +254,16 @@ sources:
 카드의 최소 표시 영역도 확보할 수 없으면 제목 툴팁 경로 사용.[^preview]
 
 패널 상단에 제목과 빨간 닫기 버튼을 표시.
-본문 클릭은 대상 창을 열고 닫기 버튼은 그 창만 닫음.
+본문 클릭은 대상 창을 활성화하고 닫기 버튼은 그 창만 닫음.
 창 없는 일반 앱의 닫기 버튼은 앱 종료이며 Finder와 Taskbar에는 표시하지 않음.
-실행 직전 AX 창 수가 0인지 확인하며, 새 창·제외된 보조 창이 있거나 조회에 실패하면 종료하지 않음.
+실행 직전 AX 창 수가 0인지 확인하며, 새 창·제외된 보조 창이 있거나 조회에 실패하면 종료하지 않음.[^preview-action]
 같은 앱의 창 묶음은 가로 카드형과 단일 카드형 중 선택하며 기본값은 가로 카드형.
 가로 카드형은 화면 폭에 맞춰 최대 3개 창을 표시하고, 포인터가 올라간 카드를 라이브 대상으로 선택.
 한 페이지에 모두 표시할 수 없으면 아래 이전·다음 버튼으로 페이지를 전환.
 마지막 페이지에서도 카드 크기와 패널 폭을 유지.
 단일 카드형은 아래 탐색 버튼으로 창 하나씩 전환.
 유리 배경 설정과 macOS의 투명도 줄이기를 반영하며, 키 창을 빼앗지 않고 첫 클릭을 수신.
-바깥 클릭·Escape·설정 해제·권한 상실·화면 재배치·단위 해제 시 세션과 표시 정리.[^preview][^tooltip]
+바깥 클릭·Escape·미리보기 해제나 배치 방식 변경·접근성 권한 상실·화면 재배치·단위 해제 시 세션과 표시 정리.[^preview][^tooltip][^layout]
 
 세션 테스트는 가상 시간과 캡처 소스, 캡처 테스트는 주입 대상과 프레임, 패널 테스트는 AppKit 버튼·뷰 수명을 검증.
 실제 ScreenCaptureKit 권한 부여·철회와 외부 앱 창 조작은 이 검사만으로 검증되지 않음.[^preview-tests]
@@ -326,7 +327,8 @@ sources:
 [^visibility]: [PanelCoordinator+Visibility.swift](/App/Entry/PanelCoordinator+Visibility.swift).
 [^drawer]: [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift).
 [^tooltip]: [PanelCoordinator+Tooltip.swift](/App/Entry/PanelCoordinator+Tooltip.swift), [ChipView.swift](/App/Scenes/ChipView.swift).
-[^preview]: [WindowPreviewSession.swift](/App/Composition/WindowPreviewSession.swift), [PanelCoordinator+WindowPreview.swift](/App/Entry/PanelCoordinator+WindowPreview.swift), [WindowPreviewPanel.swift](/App/Entry/WindowPreviewPanel.swift), [WindowPreviewCapture.swift](/Platform/AppTracking/WindowPreviewCapture.swift), [AppComposition.swift](/App/Composition/AppComposition.swift), [AccessibilitySource.swift](/Platform/Accessibility/AccessibilitySource.swift).
+[^preview]: [WindowPreviewSession.swift](/App/Composition/WindowPreviewSession.swift), [PanelCoordinator+WindowPreview.swift](/App/Entry/PanelCoordinator+WindowPreview.swift), [WindowPreviewPanel.swift](/App/Entry/WindowPreviewPanel.swift), [WindowPreviewCapture.swift](/Platform/AppTracking/WindowPreviewCapture.swift).
+[^preview-action]: [AppComposition.swift](/App/Composition/AppComposition.swift), [WindowTitleTooltip.swift](/App/Scenes/WindowTitleTooltip.swift), [PlatformActionExecutor.swift](/Platform/Accessibility/PlatformActionExecutor.swift), [AccessibilityWindowActionExecutor.swift](/Platform/Accessibility/AccessibilityWindowActionExecutor.swift).
 [^preview-tests]: [WindowPreviewSessionTests.swift](/Tests/Unit/WindowPreviewSessionTests.swift), [WindowPreviewCaptureTests.swift](/Tests/Unit/WindowPreviewCaptureTests.swift), [WindowPreviewPanelTests.swift](/Tests/Unit/WindowPreviewPanelTests.swift).
 [^layout]: [PanelCoordinator+Layout.swift](/App/Entry/PanelCoordinator+Layout.swift).
 [^host]: [NonConstrainingPanel.swift](/App/Entry/NonConstrainingPanel.swift).

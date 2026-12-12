@@ -11,10 +11,10 @@ sources:
     resource: taskbar 저장소의 UI/ReadModel/StripItem.swift 및 App/Scenes/StripProjection.swift
     title: 창 기록과 표시 항목의 구분
   - id: tracking
-    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift 및 AppWindowInventory.swift
+    resource: taskbar 저장소의 Platform/AppTracking/AppTracker.swift, WindowSeatReconciler.swift, AppWindowInventory.swift 및 Core/Support/AppFallbackChipDecision.swift
     title: 실제 창 자리와 스냅샷 직렬화
   - id: membership
-    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
     title: 앱 보존·배치의 관계
   - id: running
     resource: taskbar 저장소의 App/Composition/RunningApplicationStore.swift 및 Core/Support/LaunchGateDecision.swift
@@ -104,8 +104,9 @@ CG 창 ID·자리 token·창 카드 순서를 재실행을 넘는 영구 창 식
 현재 실제 창 기록에서는 `최소화 아님 && 앱 숨김 아님`, 앱 단위 대체 기록에서는 앱 전면 여부로 계산.[^tracking]
 `displayUUID`는 물리 디스플레이 귀속이며 Space 전환과 별개.[^screens]
 
-앱 단위 대체 기록은 실제 창 ID·위치를 가진 창과 별개.[^tracking]
-보존 아이콘과 같은 `app-<bundle ID>` 형태를 사용하더라도 실창 존재의 근거로 사용 불가.[^display-model]
+같은 번들의 모든 프로세스에 실제 창 자리가 없을 때만 `app-<번들 ID>` 대체 기록을 하나 생성.
+번들 ID가 없는 프로세스는 `app-unbundled-<PID>`로 구분.[^tracking]
+작업표시줄의 고정 목록에는 대체 기록 ID와 별개로 번들 ID를 저장.[^membership]
 앱 단위 대체 카드는 개별 창 최소화·닫기 대상에서 제외.[^display-model]
 
 ## 보존과 배치
@@ -118,7 +119,7 @@ CG 창 ID·자리 token·창 카드 순서를 재실행을 넘는 영구 창 식
 
 결합한 고정 아이콘은 해당 화면의 앱 창을 대표.
 결합하지 않으면 같은 앱의 창을 작업 영역에 별도 표시.
-작업표시줄 보존·시작 메뉴 고정은 동시에 설정 가능하며 서로 표시를 숨기지 않음.
+작업표시줄 보존·시작 메뉴 고정은 동시에 설정 가능하며 서로 표시를 숨기지 않음.[^membership]
 배지 대상은 보이는 작업표시줄의 표시 앱과 실행 앱의 교집합.
 Finder도 두 목록에 각각 고정 가능.
 메뉴와 저장 규칙은 [앱 구성](/docs/apps/membership.md) 참조.
@@ -128,16 +129,16 @@ Finder도 두 목록에 각각 고정 가능.
 | 용어 | 의미 |
 |---|---|
 | 포인터 따라가기 | 하나의 작업표시줄을 화면 하단 머무름에 따라 옮기는 배치 |
-| 주 디스플레이 | macOS 주 화면에 작업표시줄 하나를 두고 주 화면 변경을 따르는 배치 |
+| 주 화면 | macOS 주 화면에 작업표시줄 하나를 두고 주 화면 변경을 따르는 배치 |
 | 화면 고정 | 선택한 디스플레이 UUID에 작업표시줄 하나를 배치 |
 | 모든 화면 | 연결된 각 화면에 작업표시줄 배치. 창 목록 범위는 별도 저장 |
-| 주 작업표시줄과 소속 화면 | 주 화면에는 전체 목록, 다른 화면에는 해당 화면의 창·실행 항목 표시 |
-| 화면별 작업 목록 | 연결된 각 화면에 해당 화면의 창·실행 항목 표시 |
+| 주 화면과 창이 있는 화면 | 주 화면에는 전체 목록, 다른 화면에는 해당 화면의 창·실행 항목 표시 |
+| 창이 있는 화면 | 연결된 각 화면에 해당 화면의 창·실행 항목 표시 |
 | 표시 범위 `scope` | 특정 작업표시줄 단위에 적용하는 디스플레이 UUID |
 | 귀속 불명 | 창의 UUID가 없거나 현재 연결 화면 목록에 없음 |
 
-화면별 필터에서 실행하지 않은 앱 실행 아이콘은 모든 화면에 표시.[^screens]
-소속 화면 범위에서는 실제 창과 창 없는 실행 항목을 귀속 화면 한 곳에 표시.[^screens]
+고정 앱 아이콘은 실행 여부와 무관하게 모든 작업표시줄에 표시.[^display-model]
+‘창이 있는 화면’ 범위에서는 실제 창과 창 없는 실행 항목을 귀속 화면 한 곳에 표시.[^screens]
 귀속 불명 항목은 기본 화면 UUID와 일치하는 범위에 표시.[^screens]
 기본 화면 UUID가 없으면 연결된 UUID를 정렬한 첫 화면 사용.
 연결 UUID도 없으면 귀속 불명 항목을 고정 패널에 표시하지 않음.[^screens]
@@ -174,16 +175,16 @@ Finder도 두 목록에 각각 고정 가능.
 
 ## 상태 계약을 확인하는 테스트
 
-`TaskbarPinOrderTests`는 공개 변경 명령을 반복 적용해도 기존 보존·배치 helper의 조합 규칙이 유지되는지 확인.
+`TaskbarPinOrderTests`는 고정 앱 재정렬, 이전 순서의 일회 이관, 재실행 후 고정 순서와 작업 순서의 독립 복원을 확인.
 `LaunchGateDecisionTests`는 새 창, 프로세스 종료·재사용, 창 없는 앱, 시간 초과의 판정 우선순위 확인.[^tests]
 이 테스트는 실제 앱별 창 생성 성공이나 화면 전환을 증명하지 않음.
 
 [^window-model]: [창 모델](/Core/Model/WindowModels.swift), [스냅샷](/Core/Model/DockSnapshot.swift).
 [^display-model]: [카드 모델](/UI/ReadModel/StripItem.swift), [표시 구성](/App/Scenes/StripProjection.swift).
-[^tracking]: [창 추적 조정](/Platform/AppTracking/AppTracker.swift), [실제 창 자리와 스냅샷 생성](/Platform/AppTracking/AppWindowInventory.swift).
-[^membership]: [앱 소속 조정](/App/Composition/KeptAppStore.swift).
+[^tracking]: [창 추적 조정](/Platform/AppTracking/AppTracker.swift), [창 자리 비교](/Platform/AppTracking/WindowSeatReconciler.swift), [실제 창 자리와 스냅샷 생성](/Platform/AppTracking/AppWindowInventory.swift), [앱 대체 기록 판정](/Core/Support/AppFallbackChipDecision.swift).
+[^membership]: [작업표시줄 고정](/App/Composition/KeptAppStore.swift), [시작 메뉴 고정](/App/Composition/DrawerStore.swift).
 [^running]: [실행 앱 상태](/App/Composition/RunningApplicationStore.swift), [실행 대기 판단](/Core/Support/LaunchGateDecision.swift).
 [^screens]: [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 배치 모델](/Core/Support/TaskbarScreenPlacement.swift).
 [^runtime-state]: [앱 실행과 예상 상태](/App/Composition/AppComposition.swift), [의도 실행 피드백](/App/Composition/IntentPipeline/IntentPipeline.swift).
 [^settings-state]: [진단 세션](/App/Scenes/SettingsTab.swift), [로그인 실행 상태](/App/Composition/LaunchAtLoginService.swift).
-[^tests]: [앱 소속 불변 조건](/Tests/Unit/TaskbarPinOrderTests.swift), [실행 대기 판단 테스트](/Tests/Unit/LaunchGateDecisionTests.swift).
+[^tests]: [고정 순서 테스트](/Tests/Unit/TaskbarPinOrderTests.swift), [실행 대기 판단 테스트](/Tests/Unit/LaunchGateDecisionTests.swift).

@@ -14,8 +14,11 @@ sources:
     resource: taskbar 저장소의 Resources 및 App/Scenes/DockGlassBackdrop.swift
     title: 번들 리소스와 배경 구현
   - id: localization
-    resource: taskbar 저장소의 Scripts/check_localization.py 및 Core/Support/AppLanguageOption.swift
+    resource: taskbar 저장소의 Scripts/check_localization.py, Scripts/tests/test_release_localization.py 및 Core/Support/AppLanguageOption.swift
     title: 카탈로그 검사·언어 선택 계약
+  - id: startup
+    resource: taskbar 저장소의 App/Entry/AppDelegate.swift 및 App/Composition/SettingsCoordinator.swift
+    title: 이전 인스턴스 종료와 단축키·Dock 설정 복원 순서
   - id: commands
     resource: taskbar 저장소의 Makefile, .github/workflows/ci.yml 및 .swift-format
     title: 로컬·CI 빌드 규칙
@@ -96,7 +99,7 @@ Debug·개발 버전의 테스트 토큰 조건과 전송 필드는 [외부 연�
 
 | 항목 | 현재 값 |
 |---|---|
-| 번들 버전·빌드 | `1.0.0` / `62` |
+| 프로젝트 기본 버전·빌드 | `1.0.0` / `62` |
 | Info.plist | `Resources/Info.plist`, 자동 생성 비활성화 |
 | 개발 언어 | `en` |
 | 실행 파일 | `$(EXECUTABLE_NAME)` |
@@ -127,8 +130,8 @@ Info.plist의 짧은 버전과 빌드는 빌드 변수로 치환.[^project][^res
 화면 기록 사용 목적은 `NSScreenCaptureUsageDescription`에 정의하며 실제 권한 상태와 별개.[^resources]
 
 Apple Events 안내는 `NSAppleEventsUsageDescription`에 정의.
-현재 entitlement 파일은 `Resources/Taskbar.entitlements`.
-활성 entitlement는 `com.apple.security.automation.apple-events=true`이며 App Sandbox 설정 없음.[^resources]
+패키징·로컬 Release 설치 스크립트는 앱 서명에 `Resources/Taskbar.entitlements`를 적용하고 `com.apple.security.automation.apple-events=true`를 확인.[^packaging]
+이 파일에 App Sandbox 설정은 없으며 Xcode 앱 타깃에는 `CODE_SIGN_ENTITLEMENTS` 지정 없음.[^resources][^project]
 이 entitlement와 실제 Finder Automation·Accessibility 권한 승인은 별개.[^policy]
 
 Sparkle feed·공개키·자동 검사 기본값은 [외부 연동](/docs/system/integrations.md)에서 관리.
@@ -155,8 +158,8 @@ en ko ja
 1. `App/`, `Core/`, `Platform/`, `UI/`에서 사용자 문자열 키 수집.
 2. 사용 키와 카탈로그 키의 누락·미사용 차이 검사.
 3. 영어·한국어·일본어의 번역값과 정확한 지원 언어 집합 검사.
-4. 원문·번역의 형식 지정자와 순서 비교.
-5. Info.plist 현지화 키·언어 검사.
+4. 소스 키를 기준으로 영어를 포함한 각 번역의 서식 인자 번호·타입과 사용 횟수 비교.
+5. `Info.plist`의 `CFBundleDisplayName`·`CFBundleName`·`*UsageDescription` 키가 `InfoPlist.xcstrings`에 있는지 확인하고 언어별 번역 검사.
 6. 한국어·일본어에 영어 원문이 남았는지 검사.
    앱 이름·OS 이름·`OK` 등 공통 표기 제외.
 
@@ -164,7 +167,9 @@ SwiftUI의 `alert` 제목도 사용자 문자열 키 수집에 포함.
 
 Debug 설정 창에서 여는 개발 콘솔(`App/Scenes/ContentView.swift`)의 UI 문구도 현지화 검사에 포함.[^localization]
 실행 연결은 [타깃별 소스 구성](/docs/development/targets.md) 참조.
-검사 통과를 위해 원문 키·번역 placeholder의 타입과 순서를 유지.
+번역에서 인자 순서를 바꾸려면 모든 인자에 위치를 지정한다.
+예를 들어 `%@ %d`는 `%2$d %1$@`로 바꿀 수 있다.
+`%%`는 인자 번호를 사용하지 않으며 원문과 같은 횟수로 유지한다.
 번역 문구의 자연스러움은 자동 키 검사와 별도 검토 대상.
 
 ## 로컬 환경 재구성
@@ -186,7 +191,9 @@ Debug 설정 창에서 여는 개발 콘솔(`App/Scenes/ContentView.swift`)의 U
 
 Debug와 Release는 별도 번들 ID 사용.
 설치본이나 쓰기 가능한 DerivedData의 Debug 앱을 실행하면 기존 Debug·Release Taskbar에 정상 종료를 요청하며, 3초 뒤에도 남은 인스턴스는 강제 종료한다.
-이전 앱의 종료를 확인한 뒤 다른 빌드의 남은 Dock 복원 기록을 먼저 처리하고 현재 빌드의 설정·단축키를 적용한다.
+단축키 등록은 이전 앱의 종료를 기다리지 않는다.
+점유 충돌이 발생한 조합은 이전 인스턴스가 모두 종료된 뒤 단축키가 활성 상태이면 다시 등록한다.[^startup]
+Dock 세션은 이전 인스턴스의 종료를 최대 5초간 기다린 뒤 다른 빌드와 현재 빌드 순서로 복원 기록을 처리한다.[^startup]
 실행 중인 이전 앱이 없어도 두 빌드의 저장소를 확인하므로 복원 실패 후 재실행할 때도 남은 기록을 재시도한다.
 다른 빌드의 복원에 실패하면 새 Dock 쓰기를 막아 숨겨진 상태가 원래 값으로 저장되지 않도록 한다.
 앱 실행·설치는 컴파일 검사와 구분하며, 실행 중인 설치본과 사용자의 설정·권한을 보호해야 함.[^policy]
@@ -207,7 +214,7 @@ Debug와 Release는 별도 번들 ID 사용.
 
 1. `TASKBAR_RELEASE_VERSION`과 `TASKBAR_RELEASE_BUILD`를 함께 지정하면 해당 버전·양의 빌드 번호 사용.
    생략하면 프로젝트 설정 사용.
-   베타 접미사는 파일명·피드에 사용하고 앱 번들은 숫자 버전만 사용.
+   번들의 `CFBundleShortVersionString`에는 숫자 버전만 기록하고 `TaskbarReleaseVersion`·파일명·피드에는 베타 접미사까지 유지.
 2. 현지화·디버그 스위치·단위 테스트·가용성 검사.
 3. `ARCHS="x86_64 arm64"`, `ONLY_ACTIVE_ARCH=NO`, `CLANG_COVERAGE_MAPPING=NO`로 Release 빌드.
 4. 임시 사본에서 심볼 제거 후 Sparkle Updater·Autoupdate → framework → 앱 순서로 서명.
@@ -238,7 +245,8 @@ Sparkle 배포 패키지는 `--notarize`, 기존 키체인 계정 `TASKBAR_SPARK
 [^project]: [Xcode 프로젝트](/Taskbar.xcodeproj/project.pbxproj), [앱 스킴](/Taskbar.xcodeproj/xcshareddata/xcschemes/Taskbar.xcscheme).
 [^package]: [SPM 잠금](/Taskbar.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved), [npm 명세](/package.json), [npm 잠금](/package-lock.json).
 [^resources]: [Info.plist](/Resources/Info.plist), [entitlement](/Resources/Taskbar.entitlements), [리소스](/Resources), [번역](/Resources/Localizable.xcstrings), [번들 번역](/Resources/InfoPlist.xcstrings), [배경 구현](/App/Scenes/DockGlassBackdrop.swift).
-[^localization]: [현지화 검사](/Scripts/check_localization.py), [언어 선택](/Core/Support/AppLanguageOption.swift).
+[^localization]: [현지화 검사](/Scripts/check_localization.py), [현지화 회귀 검사](/Scripts/tests/test_release_localization.py), [언어 선택](/Core/Support/AppLanguageOption.swift).
+[^startup]: [인스턴스 종료·단축키 등록](/App/Entry/AppDelegate.swift), [Dock 세션 시작](/App/Composition/SettingsCoordinator.swift).
 [^commands]: [Makefile](/Makefile), [CI](/.github/workflows/ci.yml), [포맷 설정](/.swift-format).
 [^packaging]: [패키징](/Scripts/package_release.sh), [로컬 설치](/Scripts/install_local_release.sh), [배포 해시 검사](/Scripts/verify_release_hashes.sh), [바이너리 검사](/Scripts/lib/release_binary.sh).
 [^policy]: 오너가 지정한 taskbar 프로젝트 방침.
