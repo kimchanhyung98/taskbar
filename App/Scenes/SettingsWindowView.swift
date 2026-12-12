@@ -97,6 +97,12 @@ struct SettingsWindowView: View {
                 .disabled(coordinator.isChangingActivation)
             }
             .padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 4)
+            .help(
+                String(
+                    localized:
+                        "Turning this off stops the taskbar, Start menu, shortcuts, and app usage recording. You can still change settings."
+                )
+            )
         }
         .padding(.horizontal, 14).padding(.bottom, 14)
         .frame(width: 224)
@@ -156,7 +162,7 @@ struct SettingsWindowView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(tabState.selected.help))
+            .accessibilityLabel(Text("Help"))
             .popover(isPresented: $showsTabHelp, arrowEdge: .bottom) {
                 Text(tabState.selected.help).font(.system(size: 11.5)).foregroundColor(SettingsPalette.ink2)
                     .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
@@ -518,19 +524,21 @@ struct SettingsAlert: Identifiable {
         case .rejected(.missingPrimaryModifier):
             self.init(
                 title: String(localized: "Can’t Use This Shortcut"),
-                message: String(localized: "Use at least one of Command, Control or Option.")
+                message: String(localized: "Include Command (⌘) or Control (⌃) in the shortcut.")
             )
         case .rejected(.unreliableModifiers):
             self.init(
                 title: String(localized: "Can’t Use This Shortcut"),
-                message: String(localized: "Option alone or Option-Shift is unreliable on macOS 15.")
+                message: String(
+                    localized: "Option or Shift-Option alone can’t be used as modifiers. Try adding Command (⌘)."
+                )
             )
         case .rejected(.reservedBySystem):
             self.init(
                 title: String(localized: "Can’t Use This Shortcut"),
                 message: String(
                     localized:
-                        "This combination belongs to macOS (⌥⌘D shows/hides the Dock; Control-Option is VoiceOver’s)."
+                        "This shortcut is reserved for the Dock or VoiceOver. Choose a different combination."
                 )
             )
         case .rejected(.forbiddenKey):
@@ -546,12 +554,12 @@ struct SettingsAlert: Identifiable {
         case .registrationFailed:
             self.init(
                 title: String(localized: "Couldn’t Register the Shortcut"),
-                message: String(
-                    format: String(
-                        localized: "%@ is already taken by another app. The previous shortcut stays active."
-                    ),
-                    attemptedGlyphs
-                )
+                message: attemptedGlyphs.isEmpty
+                    ? String(localized: "Couldn’t remove the shortcut. Try again.")
+                    : String(
+                        format: String(localized: "Couldn’t register %@. Try a different shortcut."),
+                        attemptedGlyphs
+                    )
             )
         }
     }

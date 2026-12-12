@@ -15,12 +15,8 @@ struct ConfigurationFileControls: View {
                 title: String(localized: "Back Up and Restore Settings (JSON)"),
                 detail: String(
                     localized:
-                        "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded."
-                ) + " "
-                    + String(
-                        localized:
-                            "At startup, ~/.config/taskbar/settings.json is applied when its contents change. The file is never modified."
-                    )
+                        "Includes shortcuts, icons, and pinned apps. Dock settings, login items, and app history are excluded."
+                )
             ) {
                 Button("Save Configuration", action: save)
                 Button("Load Configuration", action: load)
@@ -32,7 +28,7 @@ struct ConfigurationFileControls: View {
             Button("Apply") { apply() }
         } message: {
             Text(
-                "Settings, shortcuts, icons, and pinned apps will be replaced. Usage history and system settings are kept."
+                "The file replaces settings including language, app usage recording, shortcuts, icons, and pinned apps. Existing app history and system settings are kept."
             )
         }
         .alert(

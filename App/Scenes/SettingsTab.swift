@@ -21,26 +21,36 @@ enum SettingsTab: String, CaseIterable {
         case .general:
             return String(
                 localized:
-                    "Apply a base configuration and manage language, appearance, login, and the configuration file (JSON)."
-            )
+                    "Reapply a configuration to restore its defaults without changing pinned apps. Reset Settings in Information also replaces Start menu pins with apps from the Dock."
+            ) + "\n\n"
+                + String(
+                    localized:
+                        "At startup, ~/.config/taskbar/settings.json is applied when its contents change. The file is never modified."
+                )
         case .taskbar:
             return String(
                 localized:
-                    "Set the taskbar’s alignment, height, transparency, window buttons, previews, and app badges."
+                    "The shortcut switches between Always Visible and the last auto-hide delay. With Never Wake, use the shortcut to show the taskbar again."
             )
         case .startMenu:
             return String(
-                localized: "Manage the Start button icon, shortcut, menu size, content, and app usage history."
+                localized:
+                    "Hiding a list doesn’t clear its history. To stop recording app usage, turn off recording. Clearing app history leaves pinned apps and files in place."
             )
         case .display:
             return String(
                 localized:
-                    "Choose where the taskbar and window buttons appear, which windows to list, and how windows avoid the taskbar."
+                    "Both overlap settings require an always-visible taskbar. To reduce flicker, Taskbar detects full-screen buttons, shortcuts, and gestures for switching desktops. It does not record typed text."
             )
-        case .dock: return String(localized: "Hide or position the macOS Dock and adjust window minimization.")
+        case .dock:
+            return String(
+                localized:
+                    "Hiding the Dock is temporary. Position and minimization changes are saved in macOS and stay in effect after you quit Taskbar."
+            )
         case .information:
             return String(
-                localized: "Check the version and updates, view diagnostics and the event log, and reset settings."
+                localized:
+                    "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Saved issues stay on this Mac. Unsaved issues are discarded. The diagnostic report is never sent automatically."
             )
         }
     }

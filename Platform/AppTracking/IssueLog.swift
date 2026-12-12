@@ -16,13 +16,16 @@ enum IssueKind: String, Codable, CaseIterable {
 
     var sentence: String {
         switch self {
-        case .phantomHealed: return String(localized: "An extra cell appeared")
+        case .phantomHealed: return String(localized: "An extra window button appeared")
         case .appUnreadable:
-            return String(localized: "Its windows couldn't be read for a while; its cells may have lagged")
-        case .fullscreenFlapping: return String(localized: "The taskbar kept showing and hiding around full screen")
+            return String(
+                localized: "Window details were temporarily unavailable. Buttons may have been slow to update."
+            )
+        case .fullscreenFlapping:
+            return String(localized: "The taskbar kept appearing and disappearing during a full-screen transition")
         case .windowLiftStopped:
             return String(
-                localized: "A maximized window couldn't be kept clear of the taskbar, so adjusting it was paused"
+                localized: "Window resizing paused because the window couldn’t be kept clear of the taskbar"
             )
         case .tabFoldSplit, .seatReleasedEarly, .seatCreatedBySweep: return rawValue
         }

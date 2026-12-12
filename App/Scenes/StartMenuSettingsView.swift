@@ -46,7 +46,7 @@ struct StartMenuSettingsPane: View {
                 )
                 SettingsDivider()
                 IntegerSettingRow(
-                    title: String(localized: "Pinned columns"),
+                    title: String(localized: "Maximum columns for pinned apps"),
                     value: store.startMenuColumns,
                     bounds: 3...6,
                     set: store.setStartMenuColumns
@@ -104,8 +104,8 @@ struct StartMenuSettingsPane: View {
                     )
                     if store.theme == .windows11 {
                         SettingsDivider()
-                        SettingsRow(title: String(localized: "Recent Items")) {
-                            Picker(String(localized: "Recent Items"), selection: preference(\.recentSource)) {
+                        SettingsRow(title: String(localized: "Recent item type"), detail: recentItemDetail) {
+                            Picker(String(localized: "Recent item type"), selection: preference(\.recentSource)) {
                                 ForEach(StartMenuRecentSource.allCases, id: \.self) { Text($0.displayName).tag($0) }
                             }
                             .pickerStyle(.menu).labelsHidden()
@@ -126,13 +126,13 @@ struct StartMenuSettingsPane: View {
                     title: String(localized: "Record app usage"),
                     detail: String(
                         localized:
-                            "Record recent and frequent apps while Taskbar is running. Turning this off keeps existing history."
+                            "Record app usage while Taskbar is enabled. Turning this off keeps existing history."
                     )
                 ) {
                     Button(role: .destructive) {
                         confirmsHistoryDeletion = true
                     } label: {
-                        Text("Clear History")
+                        Text("Clear App History")
                     }
                     .buttonStyle(SettingsButtonStyle(kind: .danger, small: true))
                     SettingsSwitch(
@@ -144,7 +144,7 @@ struct StartMenuSettingsPane: View {
         }
         .alert("Clear App History?", isPresented: $confirmsHistoryDeletion) {
             Button("Cancel", role: .cancel) {}
-            Button("Clear History", role: .destructive) { coordinator.clearAppHistory() }
+            Button("Clear App History", role: .destructive) { coordinator.clearAppHistory() }
         } message: {
             Text(
                 "Recent and frequent app history will be deleted. Pinned apps and files are kept. Recording continues if enabled."
@@ -156,6 +156,24 @@ struct StartMenuSettingsPane: View {
                 message: Text(alert.message),
                 dismissButton: .default(Text("OK"))
             )
+        }
+    }
+
+    private var recentItemDetail: String? {
+        guard store.showRecentApps else { return nil }
+        switch store.startMenuPreferences.recentSource {
+        case .files:
+            return String(
+                localized:
+                    "If there are no recent files, show downloads. If there are no downloads either, show recent apps."
+            )
+        case .downloads:
+            return String(localized: "If no downloads are found, show recent apps.")
+        case .appsAndFiles:
+            return String(
+                localized: "If no recent files are found, look in Downloads. Recent apps fill any remaining space."
+            )
+        case .apps: return nil
         }
     }
 

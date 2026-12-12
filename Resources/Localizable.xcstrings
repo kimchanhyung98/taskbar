@@ -70,25 +70,25 @@
         }
       }
     },
-    "A maximized window couldn't be kept clear of the taskbar, so adjusting it was paused": {
+    "Window resizing paused because the window couldn’t be kept clear of the taskbar": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A maximized window couldn't be kept clear of the taskbar, so adjusting it was paused"
+            "value": "Window resizing paused because the window couldn’t be kept clear of the taskbar"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最大化したウインドウをタスクバーから避けられなかったため、調整を一時停止しました"
+            "value": "ウインドウとタスクバーの重なりを解消できなかったため、高さの調整を一時停止しました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최대화된 윈도우가 작업표시줄을 피하도록 유지하지 못해 조정을 일시 중지했습니다"
+            "value": "창과 작업표시줄의 겹침을 해결하지 못해 높이 조정을 일시 중지했습니다."
           }
         }
       }
@@ -116,25 +116,25 @@
         }
       }
     },
-    "Apply a base configuration and manage language, appearance, login, and the configuration file (JSON).": {
+    "Reapply a configuration to restore its defaults without changing pinned apps. Reset Settings in Information also replaces Start menu pins with apps from the Dock.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apply a base configuration and manage language, appearance, login, and the configuration file (JSON)."
+            "value": "Reapply a configuration to restore its defaults without changing pinned apps. Reset Settings in Information also replaces Start menu pins with apps from the Dock."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "基本構成を適用し、言語、テーマ、ログイン時の起動、構成ファイル(JSON)を管理します。"
+            "value": "同じ構成を再適用するとピン留めを維持したまま初期設定に戻せます。「情報」の設定リセットでは、スタートメニューのピン留めも Dock に合わせます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본 구성을 적용하고 언어, 테마, 로그인 시 실행, 구성 파일(JSON)을 관리합니다."
+            "value": "같은 구성을 다시 적용하면 고정 앱을 유지하면서 기본값으로 되돌릴 수 있습니다. 정보 탭의 ‘설정 초기화’는 시작 메뉴의 고정 앱도 Dock에 맞춥니다."
           }
         }
       }
@@ -162,48 +162,48 @@
         }
       }
     },
-    "Check the version and updates, view diagnostics and the event log, and reset settings.": {
+    "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Saved issues stay on this Mac. Unsaved issues are discarded. The diagnostic report is never sent automatically.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check the version and updates, view diagnostics and the event log, and reset settings."
+            "value": "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Saved issues stay on this Mac. Unsaved issues are discarded. The diagnostic report is never sent automatically."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バージョンとアップデートを確認し、診断レポートと動作記録の表示、設定の初期化を行います。"
+            "value": "PostHog を通じて、問題の種類と発生・復旧回数、一部の設定、Taskbar が動作した日付を開発者に送信します。ランダムに生成したインストール ID、イベントの発生時刻、アプリのバージョンと配信チャンネル、macOS のメジャーバージョンも含まれます。\n\n共有をオフにすると、新しい問題の記録を停止します。保存済みの記録はこの Mac に残り、未保存の記録は破棄されます。診断レポートは自動送信されません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "버전과 업데이트를 확인하고, 진단 보고서와 동작 기록을 보고, 설정을 초기화합니다."
+            "value": "진단 정보는 PostHog를 통해 개발자에게 전달됩니다. 문제 발생·복구 유형과 횟수, 일부 설정, Taskbar가 실행된 날짜가 포함됩니다.\n\n설치마다 임의로 만든 ID, 이벤트 발생 시각, 앱 버전과 배포 채널, macOS 주 버전도 보냅니다.\n\n공유를 끄면 새 문제를 기록하지 않습니다. 저장한 기록은 이 Mac에 남고, 아직 저장하지 않은 기록은 삭제됩니다. 진단 보고서는 자동으로 보내지 않습니다."
           }
         }
       }
     },
-    "Choose where the taskbar and window buttons appear, which windows to list, and how windows avoid the taskbar.": {
+    "Both overlap settings require an always-visible taskbar. To reduce flicker, Taskbar detects full-screen buttons, shortcuts, and gestures for switching desktops. It does not record typed text.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose where the taskbar and window buttons appear, which windows to list, and how windows avoid the taskbar."
+            "value": "Both overlap settings require an always-visible taskbar. To reduce flicker, Taskbar detects full-screen buttons, shortcuts, and gestures for switching desktops. It does not record typed text."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクバーとウインドウボタンを表示する画面、表示するウインドウ、タスクバーとの重なり防止を設定します。"
+            "value": "重なり防止の2つの設定は、タスクバーを常に表示するときだけ有効です。ちらつきの軽減をオンにすると、フルスクリーンボタン、ショートカット、デスクトップの切り替えジェスチャを検出します。入力したテキストは記録しません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업표시줄과 창 버튼을 표시할 화면, 창 목록 범위, 작업표시줄과 창의 겹침 방지를 설정합니다."
+            "value": "두 겹침 방지 설정은 작업표시줄을 항상 표시할 때만 적용됩니다. 깜박임 줄이기를 켜면 전체 화면 버튼, 단축키, 데스크톱 전환 제스처를 감지합니다. 입력한 텍스트는 기록하지 않습니다."
           }
         }
       }
@@ -415,25 +415,25 @@
         }
       }
     },
-    "Manage the Start button icon, shortcut, menu size, content, and app usage history.": {
+    "Hiding a list doesn’t clear its history. To stop recording app usage, turn off recording. Clearing app history leaves pinned apps and files in place.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manage the Start button icon, shortcut, menu size, content, and app usage history."
+            "value": "Hiding a list doesn’t clear its history. To stop recording app usage, turn off recording. Clearing app history leaves pinned apps and files in place."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スタートボタンのアイコン、ショートカット、メニューのサイズ、表示内容、アプリの使用履歴を管理します。"
+            "value": "一覧を隠してもアプリの使用履歴は残ります。新たな記録を止めるには、使用履歴の記録をオフにしてください。履歴を削除してもピン留めしたアプリやファイルは残ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시작 버튼 아이콘, 열기 단축키, 메뉴 크기, 표시 항목, 앱 사용 기록을 관리합니다."
+            "value": "목록을 숨겨도 기존 앱 사용 기록은 남습니다. 새 기록을 남기지 않으려면 ‘앱 사용 기록’을 끄세요. 앱 사용 기록을 삭제해도 고정 앱과 파일은 유지됩니다."
           }
         }
       }
@@ -461,29 +461,6 @@
         }
       }
     },
-    "Return Taskbar and Start menu settings to the current configuration’s defaults.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Return Taskbar and Start menu settings to the current configuration’s defaults."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タスクバーとスタートメニューの設定を現在の構成の初期値に戻します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업표시줄과 시작 메뉴 설정을 현재 구성의 기본값으로 되돌립니다."
-          }
-        }
-      }
-    },
     "Selected: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -507,25 +484,25 @@
         }
       }
     },
-    "Set the taskbar’s alignment, height, transparency, window buttons, previews, and app badges.": {
+    "The shortcut switches between Always Visible and the last auto-hide delay. With Never Wake, use the shortcut to show the taskbar again.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set the taskbar’s alignment, height, transparency, window buttons, previews, and app badges."
+            "value": "The shortcut switches between Always Visible and the last auto-hide delay. With Never Wake, use the shortcut to show the taskbar again."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクバーの配置、高さ、透明度、ウインドウボタン、プレビュー、アプリのバッジを設定します。"
+            "value": "ショートカットで常時表示と前回の自動非表示設定を切り替えます。自動表示をオフにしても、ショートカットでタスクバーを再表示できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업표시줄의 정렬, 높이, 투명도, 창 버튼, 미리보기, 앱 배지를 설정합니다."
+            "value": "단축키를 누르면 ‘항상 표시’와 마지막 자동 숨김 설정 사이를 전환합니다. ‘자동 표시 안 함’을 선택한 경우에도 단축키로 작업표시줄을 다시 표시할 수 있습니다."
           }
         }
       }
@@ -691,29 +668,6 @@
         }
       }
     },
-    "%@ is already taken by another app. The previous shortcut stays active.": {
-      "comment": "다른 앱에서 사용 중인 단축키를 설정하려고 할 때 표시하는 경고.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is already taken by another app. The previous shortcut stays active."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@はほかのアプリが使用しています。以前のショートカットをそのまま使います。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@은(는) 다른 앱에서 이미 사용 중입니다. 이전 단축키는 그대로 유지됩니다."
-          }
-        }
-      }
-    },
     "%d times": {
       "extractionState": "manual",
       "localizations": {
@@ -787,19 +741,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Theme"
+            "value": "Appearance"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "テーマ"
+            "value": "外観"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "테마"
+            "value": "화면 모드"
           }
         }
       }
@@ -1457,47 +1411,47 @@
         }
       }
     },
-    "Include Window Titles": {
+    "Include window titles in the report": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Include Window Titles"
+            "value": "Include window titles in the report"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ウインドウのタイトルを含める"
+            "value": "診断レポートにウインドウのタイトルを含める"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보고서에 창 제목 포함"
+            "value": "진단 보고서에 창 제목 포함"
           }
         }
       }
     },
-    "Keep maximized windows above the taskbar": {
+    "Keep maximized and tiled windows clear of the taskbar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep maximized windows above the taskbar"
+            "value": "Keep maximized and tiled windows clear of the taskbar"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最大化したウインドウをタスクバーに重ねない"
+            "value": "最大化・タイル表示したウインドウの重なりを防ぐ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최대화 창 겹침 방지"
+            "value": "최대화·분할 창 겹침 방지"
           }
         }
       }
@@ -1638,48 +1592,48 @@
         }
       }
     },
-    "The taskbar kept showing and hiding around full screen": {
+    "The taskbar kept appearing and disappearing during a full-screen transition": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The taskbar kept showing and hiding around full screen"
+            "value": "The taskbar kept appearing and disappearing during a full-screen transition"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フルスクリーンの前後でタスクバーの表示と非表示が繰り返されました"
+            "value": "フルスクリーンの切り替え中にタスクバーの表示と非表示が繰り返されました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 화면 전후에 작업표시줄이 반복해서 나타났다 사라졌습니다"
+            "value": "전체 화면 전환 중 작업표시줄이 반복해서 나타났다 사라졌습니다."
           }
         }
       }
     },
-    "The windows, permissions and settings Taskbar currently sees. Your home directory is shown as ~.": {
+    "Your home folder appears as ~. Check the contents before sharing the report.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The windows, permissions and settings Taskbar currently sees. Your home directory is shown as ~."
+            "value": "Your home folder appears as ~. Check the contents before sharing the report."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbarが現在認識しているウインドウ、アクセス権、設定です。ホームディレクトリは ~ と表示されます。"
+            "value": "ホームフォルダは ~ で表示されます。レポートを共有する前に内容を確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "현재 앱이 인식하는 창·권한·설정 정보입니다. 홈 폴더는 ~로 표시합니다."
+            "value": "홈 폴더는 ~로 표시됩니다. 보고서를 다른 사람에게 보내기 전에 내용을 확인하세요."
           }
         }
       }
@@ -1728,25 +1682,25 @@
         }
       }
     },
-    "Taskbar hasn't noticed anything unusual in the last two weeks.": {
+    "No issues were recorded in the last two weeks.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar hasn't noticed anything unusual in the last two weeks."
+            "value": "No issues were recorded in the last two weeks."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbarは過去2週間、異常を検知していません。"
+            "value": "過去2週間に記録された問題はありません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 2주 동안 감지된 문제가 없습니다."
+            "value": "최근 2주 동안 기록된 문제가 없습니다."
           }
         }
       }
@@ -2038,25 +1992,25 @@
         }
       }
     },
-    "Option alone or Option-Shift is unreliable on macOS 15.": {
+    "Option or Shift-Option alone can’t be used as modifiers. Try adding Command (⌘).": {
       "comment": "macOS 15에서 불안정한 단축키 조합을 입력했을 때 표시하는 경고.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option alone or Option-Shift is unreliable on macOS 15."
+            "value": "Option or Shift-Option alone can’t be used as modifiers. Try adding Command (⌘)."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS 15では、Option単独やOption-Shiftは正しく動作しないことがあります。"
+            "value": "Option のみ、または Shift と Option だけを修飾キーにはできません。Command（⌘）を追加してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option 단독 또는 Option-Shift 조합은 macOS 15에서 안정적으로 작동하지 않습니다."
+            "value": "조합키로 Option만 쓰거나 Shift와 Option만 함께 쓸 수 없습니다. Command(⌘)를 추가해 보세요."
           }
         }
       }
@@ -2084,24 +2038,24 @@
         }
       }
     },
-    "Predict full-screen transitions to prevent taskbar flicker": {
+    "Reduce taskbar flicker during full-screen transitions": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Predict full-screen transitions to prevent taskbar flicker"
+            "value": "Reduce taskbar flicker during full-screen transitions"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フルスクリーン切り替えを予測してタスクバーのちらつきを防ぐ"
+            "value": "フルスクリーン切り替え時のちらつきを軽減"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 화면 전환을 예측해 작업표시줄 깜박임 방지"
+            "value": "전체 화면 전환 시 깜박임 줄이기"
           }
         }
       }
@@ -2195,25 +2149,25 @@
         }
       }
     },
-    "Event Log": {
+    "Recent issues": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Event Log"
+            "value": "Recent issues"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "動作記録"
+            "value": "最近の問題"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "동작 기록"
+            "value": "최근 문제 기록"
           }
         }
       }
@@ -2487,25 +2441,25 @@
         }
       }
     },
-    "Show/hide taskbar": {
+    "Toggle auto-hide shortcut": {
       "comment": "작업표시줄 표시 전환 단축키의 이름.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show/hide taskbar"
+            "value": "Toggle auto-hide shortcut"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクバーの表示/非表示"
+            "value": "自動非表示の切り替えキー"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업표시줄 표시 전환"
+            "value": "자동 숨김 전환 단축키"
           }
         }
       }
@@ -2692,25 +2646,25 @@
         }
       }
     },
-    "Its windows couldn't be read for a while; its cells may have lagged": {
+    "Window details were temporarily unavailable. Buttons may have been slow to update.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Its windows couldn't be read for a while; its cells may have lagged"
+            "value": "Window details were temporarily unavailable. Buttons may have been slow to update."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "一時的にウインドウを読み取れなかったため、セルの更新が遅れた可能性があります"
+            "value": "一時的にウインドウ情報を取得できなかったため、ボタンの更新が遅れた可能性があります"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "잠시 윈도우를 읽을 수 없어 해당 칸이 제때 업데이트되지 않았을 수 있습니다"
+            "value": "잠시 창 정보를 읽지 못해 창 버튼 표시가 늦어졌을 수 있습니다."
           }
         }
       }
@@ -2761,25 +2715,25 @@
         }
       }
     },
-    "This combination belongs to macOS (⌥⌘D shows/hides the Dock; Control-Option is VoiceOver’s).": {
+    "This shortcut is reserved for the Dock or VoiceOver. Choose a different combination.": {
       "comment": "macOS에서 사용하는 단축키를 입력했을 때 표시하는 경고.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This combination belongs to macOS (⌥⌘D shows/hides the Dock; Control-Option is VoiceOver’s)."
+            "value": "This shortcut is reserved for the Dock or VoiceOver. Choose a different combination."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この組み合わせはmacOSが使用しています（⌥⌘DはDockの表示/非表示、Control-OptionはVoiceOverの修飾キーです）。"
+            "value": "Dock または VoiceOver 用のショートカットです。別の組み合わせを選んでください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 조합은 macOS에서 사용 중입니다(⌥⌘D는 Dock 보기/가리기, Control-Option은 VoiceOver 전용)."
+            "value": "Dock 또는 VoiceOver에서 사용하는 단축키입니다. 다른 조합을 선택하세요."
           }
         }
       }
@@ -2964,47 +2918,47 @@
         }
       }
     },
-    "An extra cell appeared": {
+    "An extra window button appeared": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An extra cell appeared"
+            "value": "An extra window button appeared"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "余分なセルが表示されました"
+            "value": "余分なウインドウボタンが表示されました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "불필요한 칸이 나타났습니다"
+            "value": "불필요한 창 버튼이 나타났습니다."
           }
         }
       }
     },
-    "Taskbar wake delay": {
+    "Auto-hide reveal delay": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar reveal delay"
+            "value": "Auto-hide reveal delay"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbarの呼び出し時間"
+            "value": "自動的に隠した後の表示待ち時間"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "표시 지연"
+            "value": "자동 숨김 후 표시 지연"
           }
         }
       }
@@ -3099,25 +3053,25 @@
         }
       }
     },
-    "Use at least one of Command, Control or Option.": {
+    "Include Command (⌘) or Control (⌃) in the shortcut.": {
       "comment": "단축키에 필요한 보조 키가 빠졌을 때 표시하는 경고.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use at least one of Command, Control or Option."
+            "value": "Include Command (⌘) or Control (⌃) in the shortcut."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Command、Control、Optionのいずれかを1つ以上含めてください。"
+            "value": "ショートカットに Command（⌘）または Control（⌃）を含めてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Command, Control, Option 중 하나 이상을 포함하세요."
+            "value": "단축키에 Command(⌘) 또는 Control(⌃)을 포함하세요."
           }
         }
       }
@@ -3173,19 +3127,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Version %@ (%@)"
+            "value": "Version %@ (build %@)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バージョン%@ (%@)"
+            "value": "バージョン %@（ビルド %@）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "버전 %@(%@)"
+            "value": "버전 %@ (빌드 %@)"
           }
         }
       }
@@ -3195,19 +3149,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Version (%@)"
+            "value": "Build %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バージョン (%@)"
+            "value": "ビルド %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "버전(%@)"
+            "value": "빌드 %@"
           }
         }
       }
@@ -4128,46 +4082,46 @@
         }
       }
     },
-    "Record recent and frequent apps while Taskbar is running. Turning this off keeps existing history.": {
+    "Record app usage while Taskbar is enabled. Turning this off keeps existing history.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Record recent and frequent apps while Taskbar is running. Turning this off keeps existing history."
+            "value": "Record app usage while Taskbar is enabled. Turning this off keeps existing history."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar 실행 중 최근 앱과 자주 사용하는 앱을 기록합니다. 꺼도 기존 기록은 유지합니다."
+            "value": "Taskbar가 활성화된 동안 앱 사용 기록을 저장합니다. 꺼도 기존 기록은 남습니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbarの動作中、最近のアプリとよく使うアプリを記録します。オフにしても既存の履歴は保持します。"
+            "value": "Taskbar が有効な間、アプリの使用履歴を記録します。オフにしても既存の履歴は残ります。"
           }
         }
       }
     },
-    "Clear History": {
+    "Clear App History": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear History"
+            "value": "Clear App History"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록 삭제"
+            "value": "앱 사용 기록 삭제"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "履歴を削除"
+            "value": "アプリの使用履歴を削除"
           }
         }
       }
@@ -4630,25 +4584,25 @@
         }
       }
     },
-    "When tasks don’t fit": {
+    "When window buttons don’t fit": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When tasks don’t fit"
+            "value": "When window buttons don’t fit"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクバーに収まらないとき"
+            "value": "ウインドウのボタンが収まらないとき"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "공간이 부족할 때"
+            "value": "창 버튼이 넘칠 때"
           }
         }
       }
@@ -4768,25 +4722,25 @@
         }
       }
     },
-    "After allowing access, quit and reopen Taskbar if previews are still unavailable.": {
+    "If thumbnails still don’t appear after you allow access, quit and reopen Taskbar.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After allowing access, quit and reopen Taskbar if previews are still unavailable."
+            "value": "If thumbnails still don’t appear after you allow access, quit and reopen Taskbar."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "허용 후에도 미리보기가 나오지 않으면 Taskbar를 다시 실행하세요."
+            "value": "허용한 뒤에도 썸네일이 보이지 않으면 Taskbar를 다시 실행하세요."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "許可した後もプレビューが表示されない場合は、Taskbar を終了して開き直してください。"
+            "value": "許可してもサムネールが表示されない場合は、Taskbar を終了して開き直してください。"
           }
         }
       }
@@ -4837,25 +4791,25 @@
         }
       }
     },
-    "Enable Taskbar in System Settings to use window previews.": {
+    "To see thumbnails, allow Taskbar to record the screen in System Settings.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable Taskbar in System Settings to use window previews."
+            "value": "To see thumbnails, allow Taskbar to record the screen in System Settings."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "창 미리보기를 사용하려면 시스템 설정에서 Taskbar를 허용하세요."
+            "value": "창 썸네일을 보려면 시스템 설정에서 Taskbar의 화면 기록을 허용하세요."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ウインドウのプレビューを使うには、システム設定で Taskbar を許可してください。"
+            "value": "サムネールを表示するには、システム設定で Taskbar の画面収録を許可してください。"
           }
         }
       }
@@ -4902,29 +4856,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "画面収録が許可されています。"
-          }
-        }
-      }
-    },
-    "Show a preview when you hover over a window’s taskbar button.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show a preview when you hover over a window’s taskbar button."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업표시줄의 창 버튼에 포인터를 올리면 미리보기를 표시합니다."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ウインドウのタスクバーボタンにポインタを合わせると、プレビューを表示します。"
           }
         }
       }
@@ -5318,25 +5249,25 @@
         }
       }
     },
-    "Pinned columns": {
+    "Maximum columns for pinned apps": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pinned columns"
+            "value": "Maximum columns for pinned apps"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ピン留めしたアプリの列数"
+            "value": "ピン留めしたアプリの最大列数"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "고정 앱 열 수"
+            "value": "고정 앱 최대 열 수"
           }
         }
       }
@@ -5891,25 +5822,25 @@
         }
       }
     },
-    "Hiding the icon keeps the app running. Right-click the Start button or reopen Taskbar to access settings.": {
+    "If the icon is hidden, right-click Start or reopen Taskbar to access settings.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hiding the icon keeps the app running. Right-click the Start button or reopen Taskbar to access settings."
+            "value": "If the icon is hidden, right-click Start or reopen Taskbar to access settings."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アイコンを非表示にしてもアプリは動作します。スタートボタンを右クリックするか、Taskbarを再度開くと設定を表示できます。"
+            "value": "アイコンを隠した場合は、スタートボタンを右クリックするか、Taskbar を開き直すと設定を開けます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아이콘을 숨겨도 앱은 실행됩니다. 시작 버튼을 우클릭하거나 Taskbar를 다시 열면 설정을 열 수 있습니다."
+            "value": "아이콘을 숨겼다면 시작 버튼을 우클릭하거나 Taskbar를 다시 열어 설정을 확인하세요."
           }
         }
       }
@@ -6070,29 +6001,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "현재 구성: %@"
-          }
-        }
-      }
-    },
-    "Custom settings": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom settings"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタム設定"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용자 설정"
           }
         }
       }
@@ -6327,24 +6235,24 @@
         }
       }
     },
-    "Taskbar and Start menu settings and shortcuts will be reset. Language, usage recording, pinned apps, history, and system settings are kept.": {
+    "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Pinned apps, language, app history, recording preferences, and system settings are kept.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar and Start menu settings and shortcuts will be reset. Language, usage recording, pinned apps, history, and system settings are kept."
+            "value": "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Pinned apps, language, app history, recording preferences, and system settings are kept."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクバーとスタートメニューの設定、ショートカットをリセットします。言語、履歴の記録設定、固定アプリ、使用履歴、システム設定は保持します。"
+            "value": "タスクバー、スタートメニュー、画面配置、外観、ショートカットをリセットします。ピン留め、言語、アプリの使用履歴と記録設定、システム設定は変わりません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업표시줄·시작 메뉴 설정과 단축키를 초기화합니다. 언어, 기록 수집 설정, 고정 앱, 사용 기록, 시스템 설정은 유지합니다."
+            "value": "작업표시줄, 시작 메뉴, 화면 배치, 화면 모드와 단축키를 초기화합니다. 고정 앱, 언어, 앱 사용 기록과 수집 설정, 시스템 설정은 유지합니다."
           }
         }
       }
@@ -6463,25 +6371,25 @@
         }
       }
     },
-    "A shortcut is in use by another app. Change it in settings and try enabling again.": {
+    "Couldn’t register a shortcut. Check your shortcuts in Settings and try enabling Taskbar again.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
-            "state": "new",
-            "value": "A shortcut is in use by another app. Change it in settings and try enabling again."
+            "state": "translated",
+            "value": "Couldn’t register a shortcut. Check your shortcuts in Settings and try enabling Taskbar again."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "別のアプリがこのショートカットを使用しています。設定で変更してから、もう一度有効にしてください。"
+            "value": "ショートカットを登録できませんでした。設定でショートカットを確認してから、もう一度 Taskbar を有効にしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 앱이 단축키를 사용 중입니다. 설정에서 단축키를 바꾼 뒤 다시 활성화하세요."
+            "value": "단축키를 등록하지 못했습니다. 설정에서 단축키를 확인한 뒤 Taskbar를 다시 활성화하세요."
           }
         }
       }
@@ -6514,20 +6422,20 @@
       "localizations": {
         "en": {
           "stringUnit": {
-            "state": "new",
-            "value": "Enabled"
+            "state": "translated",
+            "value": "Enable Taskbar"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "有効"
+            "value": "Taskbarを有効化"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "활성화"
+            "value": "Taskbar 활성화"
           }
         }
       }
@@ -6670,94 +6578,71 @@
         }
       }
     },
-    "These system preferences remain in effect when Taskbar is paused or quits.": {
+    "Minimization settings stay in effect when you disable or quit Taskbar.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
-            "state": "new",
-            "value": "These system preferences remain in effect when Taskbar is paused or quits."
+            "state": "translated",
+            "value": "Minimization settings stay in effect when you disable or quit Taskbar."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "これらのシステム設定は、Taskbarを一時停止または終了しても維持されます。"
+            "value": "Taskbar を無効にしたり終了したりしても最小化の設定は変わりません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비활성화하거나 종료해도 최소화 설정은 유지됩니다."
+            "value": "Taskbar를 비활성화하거나 종료해도 최소화 설정은 유지됩니다."
           }
         }
       }
     },
-    "Automatic problem recording is off. You can still collect and copy a diagnostic report.": {
+    "Turn on diagnostic sharing to record issues on this Mac.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic problem recording is off. You can still collect and copy a diagnostic report."
+            "value": "Turn on diagnostic sharing to record issues on this Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "問題の自動記録はオフです。診断レポートの収集とコピーは引き続き行えます。"
+            "value": "診断情報の共有をオンにすると、この Mac に問題が記録されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동 문제 기록이 꺼져 있습니다. 진단 보고서는 수집·복사할 수 있습니다."
+            "value": "진단 정보 공유를 켜면 이 Mac에 문제를 기록합니다."
           }
         }
       }
     },
-    "Send counts of important problems and selected settings to PostHog. Window titles, app names, search terms, and paths are excluded.": {
+    "Share diagnostics with the developer": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send counts of important problems and selected settings to PostHog. Window titles, app names, search terms, and paths are excluded."
+            "value": "Share diagnostics with the developer"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "重要な問題の発生回数と一部の設定を PostHog に送信します。ウインドウのタイトル、アプリ名、検索語句、パスは含まれません。"
+            "value": "開発者と診断情報を共有"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "문제 발생 횟수와 일부 설정을 PostHog로 보냅니다. 창 제목, 앱 이름, 검색어, 경로는 제외합니다."
-          }
-        }
-      }
-    },
-    "Share diagnostic summaries": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share diagnostic summaries"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "診断の要約を共有"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "진단 정보 공유"
+            "value": "개발자와 진단 정보 공유"
           }
         }
       }
@@ -6938,46 +6823,46 @@
         }
       }
     },
-    "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded.": {
+    "Includes shortcuts, icons, and pinned apps. Dock settings, login items, and app history are excluded.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save settings, shortcuts, icons, and pinned apps as JSON. System Dock settings, login items, and usage history are excluded."
+            "value": "Includes shortcuts, icons, and pinned apps. Dock settings, login items, and app history are excluded."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정, 단축키, 아이콘, 고정 앱을 JSON으로 저장합니다. macOS Dock 설정, 로그인 항목, 사용 기록은 포함하지 않습니다."
+            "value": "단축키, 아이콘, 고정 앱을 함께 저장합니다. Dock 설정, 로그인 항목, 앱 사용 기록은 제외합니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定、ショートカット、アイコン、固定アプリをJSON形式で保存します。Dockの設定、ログイン項目、使用履歴は含みません。"
+            "value": "ショートカット、アイコン、ピン留めしたアプリも保存します。Dock の設定、ログイン項目、アプリの使用履歴は含みません。"
           }
         }
       }
     },
-    "Settings, shortcuts, icons, and pinned apps will be replaced. Usage history and system settings are kept.": {
+    "The file replaces settings including language, app usage recording, shortcuts, icons, and pinned apps. Existing app history and system settings are kept.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings, shortcuts, icons, and pinned apps will be replaced. Usage history and system settings are kept."
+            "value": "The file replaces settings including language, app usage recording, shortcuts, icons, and pinned apps. Existing app history and system settings are kept."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정, 단축키, 아이콘, 고정 앱을 교체합니다. 사용 기록과 시스템 설정은 유지합니다."
+            "value": "언어, 앱 사용 기록 여부, 단축키, 아이콘, 고정 앱 등 파일에 저장된 설정을 적용합니다. 기존 앱 사용 기록과 시스템 설정은 유지합니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定、ショートカット、アイコン、固定アプリを置き換えます。使用履歴とシステム設定は保持します。"
+            "value": "言語、アプリの使用履歴の記録設定、ショートカット、アイコン、ピン留めを含む設定をファイルの内容に置き換えます。既存の使用履歴とシステム設定は変わりません。"
           }
         }
       }
@@ -7209,25 +7094,25 @@
         }
       }
     },
-    "Language and Theme": {
+    "Language and Appearance": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
-            "state": "new",
-            "value": "Language and Theme"
+            "state": "translated",
+            "value": "Language and Appearance"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "言語とテーマ"
+            "value": "言語と外観"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "언어 및 테마"
+            "value": "언어 및 화면 모드"
           }
         }
       }
@@ -7301,25 +7186,25 @@
         }
       }
     },
-    "Recognizes full-screen buttons, shortcuts, and Space gestures. Typed text is never recorded.": {
+    "Detects when you switch full-screen modes without recording what you type.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
-            "state": "new",
-            "value": "Recognizes full-screen buttons, shortcuts, and Space gestures. Typed text is never recorded."
+            "state": "translated",
+            "value": "Detects when you switch full-screen modes without recording what you type."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フルスクリーンボタン、ショートカット、Spaceのジェスチャを検出します。入力したテキストは記録しません。"
+            "value": "フルスクリーンの開始と終了を検出します。入力したテキストは記録しません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 화면 버튼·단축키·데스크톱 전환 제스처를 감지합니다. 입력한 텍스트는 기록하지 않습니다."
+            "value": "전체 화면에 들어가거나 나올 때를 감지합니다. 입력한 텍스트는 기록하지 않습니다."
           }
         }
       }
@@ -7439,29 +7324,6 @@
         }
       }
     },
-    "Choose which displays’ taskbars show each window’s button.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose which displays’ taskbars show each window’s button."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モニターごとに、ウインドウのボタンの表示先を選びます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "각 창의 버튼을 어느 모니터의 작업표시줄에 표시할지 정합니다."
-          }
-        }
-      }
-    },
     "Show taskbar buttons on": {
       "extractionState": "manual",
       "localizations": {
@@ -7531,25 +7393,25 @@
         }
       }
     },
-    "Taskbar and Start menu settings will return to the current theme’s defaults. Start menu pins will be replaced with the apps pinned in your Dock, in Dock order. Taskbar pins, window order, recent app history, language, login, update, and Dock settings are kept.": {
+    "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock can’t be read, current pins are kept. Taskbar pins, app history, language, and system settings are kept.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar and Start menu settings will return to the current theme’s defaults. Start menu pins will be replaced with the apps pinned in your Dock, in Dock order. Taskbar pins, window order, recent app history, language, login, update, and Dock settings are kept."
+            "value": "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock can’t be read, current pins are kept. Taskbar pins, app history, language, and system settings are kept."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクバーとスタートメニューの設定を、現在のテーマの初期設定に戻します。スタートメニューのピン留め項目は、Dock に固定されているアプリに置き換わり、Dock と同じ順序で並びます。タスクバーのピン留め項目、ウインドウの順序、最近使ったアプリの履歴、言語、ログイン時に開く設定、アップデート、Dock の設定は保持されます。"
+            "value": "タスクバー、スタートメニュー、画面配置、外観、ショートカットをリセットします。スタートメニューのピン留めを Dock のアプリと並び順に置き換えます。Dock を読み取れない場合は現在の一覧を残します。タスクバーのピン留め、アプリの使用履歴、言語、システム設定は変わりません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업표시줄과 시작 메뉴 설정을 현재 구성의 기본값으로 되돌립니다. 시작 메뉴의 고정 앱은 Dock의 앱 목록과 순서로 바뀝니다. 작업표시줄 고정 앱, 창 순서, 최근 앱 기록, 언어, 로그인 시 실행, 업데이트, Dock 설정은 유지합니다."
+            "value": "작업표시줄, 시작 메뉴, 화면 배치, 화면 모드와 단축키를 초기화합니다. Dock에 고정된 앱을 같은 순서로 시작 메뉴에 다시 고정합니다. Dock을 읽지 못하면 기존 목록을 유지합니다. 작업표시줄의 고정 앱, 앱 사용 기록, 언어와 시스템 설정은 유지합니다."
           }
         }
       }
@@ -7577,25 +7439,25 @@
         }
       }
     },
-    "View Diagnostic Report": {
+    "View": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
-            "state": "new",
-            "value": "View Diagnostic Report"
+            "state": "translated",
+            "value": "View"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "診断レポートを表示"
+            "value": "表示"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "진단 보고서 보기"
+            "value": "보기"
           }
         }
       }
@@ -7670,26 +7532,26 @@
         }
       }
     },
-    "Applies to new update checks. Updates already found or downloaded may still be installed.": {
+    "Include prerelease versions in future checks. Turning this off won’t cancel updates already found or downloaded.": {
       "comment": "베타 참여 설정의 적용 시점과 기존 업데이트의 처리 안내.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies to new update checks. Updates already found or downloaded may still be installed."
+            "value": "Include prerelease versions in future checks. Turning this off won’t cancel updates already found or downloaded."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "次回以降のアップデート確認に適用されます。検出済みまたはダウンロード済みのアップデートは、引き続きインストールされる場合があります。"
+            "value": "次回の確認から正式リリース前のバージョンも対象にします。オフにしても、確認済みまたはダウンロード済みのアップデートはインストールされることがあります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 업데이트 확인부터 적용합니다. 이미 찾거나 다운로드한 업데이트는 설치될 수 있습니다."
+            "value": "다음 업데이트 확인부터 정식 출시 전 버전도 받습니다. 꺼도 이미 확인한 업데이트는 설치될 수 있습니다."
           }
         }
       }
@@ -8770,46 +8632,46 @@
         }
       }
     },
-    "Hide or position the macOS Dock and adjust window minimization.": {
+    "Hiding the Dock is temporary. Position and minimization changes are saved in macOS and stay in effect after you quit Taskbar.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide or position the macOS Dock and adjust window minimization."
+            "value": "Hiding the Dock is temporary. Position and minimization changes are saved in macOS and stay in effect after you quit Taskbar."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS Dock 숨김·위치와 창 최소화 방식을 조정합니다."
+            "value": "Dock 숨기기는 Taskbar가 활성화된 동안만 적용됩니다. Dock 위치와 최소화 설정은 macOS에 저장되므로 Taskbar를 종료해도 유지됩니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS Dockの表示・位置とウインドウの最小化方法を調整します。"
+            "value": "Dock を隠す設定は Taskbar が有効な間だけ適用されます。Dock の位置と最小化の設定は macOS に保存され、Taskbar の終了後も有効です。"
           }
         }
       }
     },
-    "Saves the Dock’s current settings before hiding it. Turning this off, pausing, or quitting Taskbar restores them. Changes made outside Taskbar are preserved.": {
+    "Turning this off, disabling Taskbar, or quitting restores the previous Dock settings. Changes made outside Taskbar are kept.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saves the Dock’s current settings before hiding it. Turning this off, pausing, or quitting Taskbar restores them. Changes made outside Taskbar are preserved."
+            "value": "Turning this off, disabling Taskbar, or quitting restores the previous Dock settings. Changes made outside Taskbar are kept."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock을 숨기기 전에 현재 설정을 저장합니다. 이 옵션을 끄거나 Taskbar를 일시 정지·종료하면 원래 설정으로 복원합니다. 다른 곳에서 직접 바꾼 설정은 유지합니다."
+            "value": "이 옵션을 끄거나 Taskbar를 비활성화·종료하면 이전 Dock 설정을 복원합니다. 다른 곳에서 직접 변경한 값은 유지합니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dockを隠す前に現在の設定を保存します。この設定をオフにするか、Taskbarを一時停止・終了すると元に戻します。Taskbar以外で変更した設定は保持します."
+            "value": "この設定をオフにするか、Taskbar を無効にするか終了すると、以前の Dock 設定に戻ります。Taskbar 以外で変更した値は維持されます。"
           }
         }
       }
@@ -8836,24 +8698,760 @@
         }
       }
     },
-    "Use the Dock alongside Taskbar. This position is kept when Taskbar quits.": {
+    "The Dock keeps this position after you quit Taskbar.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the Dock alongside Taskbar. This position is kept when Taskbar quits."
+            "value": "The Dock keeps this position after you quit Taskbar."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar와 Dock을 함께 사용합니다. Taskbar를 종료해도 선택한 위치를 유지합니다."
+            "value": "Taskbar를 종료해도 선택한 위치가 유지됩니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "TaskbarとDockを一緒に使えます。Taskbarを終了しても選んだ位置を保持します。"
+            "value": "Taskbar を終了しても Dock の位置は変わりません。"
+          }
+        }
+      }
+    },
+    "Reduce the height of maximized windows and tiles along the bottom of the screen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce the height of maximized windows and tiles along the bottom of the screen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최대화한 창과 화면 아래쪽에 맞춰 분할한 창이 작업표시줄과 겹치면 높이를 줄입니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大化したウインドウや画面下端にタイル表示したウインドウがタスクバーと重なると、高さを縮めます。"
+          }
+        }
+      }
+    },
+    "Set the taskbar to Always Visible for either overlap setting to take effect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set the taskbar to Always Visible for either overlap setting to take effect."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "겹침 방지를 사용하려면 작업표시줄 탭에서 ‘자동 숨김 후 표시 지연’을 ‘항상 표시’로 설정하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重なりを防ぐには、「タスクバー」タブで表示待ち時間を「常に表示」に設定してください。"
+          }
+        }
+      }
+    },
+    "Minimized windows use the app’s Dock icon instead of a separate icon.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimized windows use the app’s Dock icon instead of a separate icon."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최소화한 창을 Dock에 따로 표시하지 않고 해당 앱 아이콘에 넣습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小化したウインドウを Dock に個別に表示せず、アプリのアイコンにまとめます。"
+          }
+        }
+      }
+    },
+    "Enable Taskbar to change Dock settings here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Taskbar to change Dock settings here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock 설정을 변경하려면 Taskbar를 활성화하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここで Dock の設定を変更するには、Taskbar を有効にしてください。"
+          }
+        }
+      }
+    },
+    "%@ · Customized": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Customized"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 사용자 설정"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · カスタム設定"
+          }
+        }
+      }
+    },
+    "Turn this on to enable the automatic download option.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn this on to enable the automatic download option."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 다운로드를 설정하려면 먼저 자동 확인을 켜세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動ダウンロードを設定するには、自動確認をオンにしてください。"
+          }
+        }
+      }
+    },
+    "To help improve Taskbar, record issues on this Mac and share issue counts and selected settings. Window titles, app names, searches, and paths are excluded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To help improve Taskbar, record issues on this Mac and share issue counts and selected settings. Window titles, app names, searches, and paths are excluded."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar 개선을 위해 이 Mac에 문제를 기록하고 발생 횟수와 일부 설정을 공유합니다.\n창 제목, 앱 이름, 검색어, 경로는 보내지 않습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar の改善のため、この Mac に問題を記録し、発生回数と一部の設定を共有します。ウインドウのタイトル、アプリ名、検索語、パスは送信しません。"
+          }
+        }
+      }
+    },
+    "Diagnostic sharing is unavailable in this build.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostic sharing is unavailable in this build."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 버전에서는 진단 정보를 공유할 수 없습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このバージョンでは診断情報を共有できません。"
+          }
+        }
+      }
+    },
+    "Titles stay in the report on this Mac. This option turns off when you close Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titles stay in the report on this Mac. This option turns off when you close Settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창 제목은 개발자에게 보내지 않습니다. 설정 창을 닫으면 이 옵션은 꺼집니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトルは開発者に送信されません。設定を閉じるとこの項目はオフになります。"
+          }
+        }
+      }
+    },
+    "View and copy a local report of windows, permissions, and settings. It isn’t sent automatically.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View and copy a local report of windows, permissions, and settings. It isn’t sent automatically."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 창 목록과 권한, 설정을 확인하고 복사할 수 있습니다. 보고서는 자동으로 전송되지 않습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この Mac のウインドウ一覧、権限、設定を確認してコピーできます。レポートは自動送信されません。"
+          }
+        }
+      }
+    },
+    "Restore the defaults for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the defaults for %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 기본값으로 복원"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の初期設定に戻す"
+          }
+        }
+      }
+    },
+    "Start menu pins will match the apps and order in your Dock. Taskbar pins are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start menu pins will match the apps and order in your Dock. Taskbar pins are kept."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작 메뉴의 고정 앱과 순서를 Dock에 맞춥니다. 작업표시줄의 고정 앱은 유지합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スタートメニューのピン留めと並び順を Dock に合わせます。タスクバーのピン留めは残ります。"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "펼쳐짐"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開中"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접힘"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折りたたみ中"
+          }
+        }
+      }
+    },
+    "Turning this off stops the taskbar, Start menu, shortcuts, and app usage recording. You can still change settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning this off stops the taskbar, Start menu, shortcuts, and app usage recording. You can still change settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끄면 작업표시줄, 시작 메뉴, 단축키와 앱 사용 기록 수집이 중지됩니다. 설정은 계속 변경할 수 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフにするとタスクバー、スタートメニュー、ショートカット、アプリの使用履歴の記録が停止します。設定は引き続き変更できます。"
+          }
+        }
+      }
+    },
+    "Couldn’t remove the shortcut. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t remove the shortcut. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 해제하지 못했습니다. 다시 시도하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ショートカットを解除できませんでした。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Couldn’t register %@. Try a different shortcut.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t register %@. Try a different shortcut."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 단축키를 등록하지 못했습니다. 다른 조합을 선택하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ を登録できませんでした。別のショートカットを選んでください。"
+          }
+        }
+      }
+    },
+    "Help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도움말"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘルプ"
+          }
+        }
+      }
+    },
+    "Recent item type": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent item type"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 항목 종류"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近の項目の種類"
+          }
+        }
+      }
+    },
+    "If there are no recent files, show downloads. If there are no downloads either, show recent apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If there are no recent files, show downloads. If there are no downloads either, show recent apps."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 파일이 없으면 다운로드 폴더의 파일을 표시합니다. 표시할 파일이 없으면 최근 앱을 표시합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近のファイルがない場合はダウンロードしたファイルを表示します。そちらにもない場合は最近のアプリを表示します。"
+          }
+        }
+      }
+    },
+    "If no downloads are found, show recent apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If no downloads are found, show recent apps."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다운로드 폴더에 표시할 파일이 없으면 최근 앱을 표시합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードフォルダに表示できるファイルがない場合は、最近のアプリを表示します。"
+          }
+        }
+      }
+    },
+    "If no recent files are found, look in Downloads. Recent apps fill any remaining space.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If no recent files are found, look in Downloads. Recent apps fill any remaining space."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 파일이 없으면 다운로드 폴더에서 찾습니다. 남은 자리는 최근 앱으로 채웁니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近のファイルがない場合はダウンロードフォルダを検索し、空いたスペースには最近のアプリを表示します。"
+          }
+        }
+      }
+    },
+    "When windows are always combined, you can’t show titles or arrange buttons side by side.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When windows are always combined, you can’t show titles or arrange buttons side by side."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항상 묶으면 창 제목을 표시하거나 같은 앱의 창을 나란히 배치할 수 없습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常にまとめると、ウインドウのタイトルを表示したり、同じアプリのボタンを並べたりできません。"
+          }
+        }
+      }
+    },
+    "Place separate buttons for the same app next to each other.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place separate buttons for the same app next to each other."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 앱의 창이 여러 개일 때 해당 창 버튼을 한곳에 모아 표시합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じアプリのウインドウを別々のボタンで表示するときに、隣り合わせにします。"
+          }
+        }
+      }
+    },
+    "Show titles to adjust the button width and font size.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show titles to adjust the button width and font size."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창 제목을 표시하면 버튼 너비와 글자 크기를 조절할 수 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトルを表示すると、ボタンの幅と文字サイズを調整できます。"
+          }
+        }
+      }
+    },
+    "Apps can still be highlighted when badges are hidden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps can still be highlighted when badges are hidden."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 배지를 숨겨도 강조 기능을 사용할 수 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バッジを隠していてもアプリを強調表示できます。"
+          }
+        }
+      }
+    },
+    "Show up to three windows side by side or one window at a time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show up to three windows side by side or one window at a time."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가로 카드형은 최대 3개, 단일 카드형은 한 번에 1개의 창을 표시합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "横並びカードでは最大3つ、単一カードでは1つずつウインドウを表示します。"
+          }
+        }
+      }
+    },
+    "How long to wait before showing the taskbar when the pointer reaches the bottom of the screen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long to wait before showing the taskbar when the pointer reaches the bottom of the screen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 아래쪽에 포인터를 댄 뒤 작업표시줄이 나타날 때까지의 시간입니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面下端にポインタを移動してからタスクバーが表示されるまでの時間です。"
+          }
+        }
+      }
+    },
+    "Update available: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update available: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 버전 %@ 사용 가능"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バージョン %@ にアップデートできます。"
+          }
+        }
+      }
+    },
+    "View Diagnostic Report": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Diagnostic Report"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진단 보고서 보기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断レポートを表示"
+          }
+        }
+      }
+    },
+    "Show a preview when you hover over a window’s taskbar button.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show a preview when you hover over a window’s taskbar button."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창 버튼에 포인터를 올리면 미리보기가 나타납니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクバーのウインドウボタンにポインタを重ねるとプレビューが表示されます。"
+          }
+        }
+      }
+    },
+    "Without screen recording access, you can still see window titles and close windows.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without screen recording access, you can still see window titles and close windows."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록을 허용하지 않아도 창 제목을 확인하고 창을 닫을 수 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面収録を許可しなくてもウインドウのタイトルを確認したり、ウインドウを閉じたりできます。"
           }
         }
       }

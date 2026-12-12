@@ -19,7 +19,7 @@ struct GeneralSettingsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             presets
-            SettingsSection(title: String(localized: "Language and Theme")) {
+            SettingsSection(title: String(localized: "Language and Appearance")) {
                 languageRow
                 SettingsDivider()
                 SettingsRow(title: String(localized: "Appearance")) {
@@ -45,7 +45,7 @@ struct GeneralSettingsPane: View {
                     title: String(localized: "Show menu bar icon"),
                     detail: String(
                         localized:
-                            "Hiding the icon keeps the app running. Right-click the Start button or reopen Taskbar to access settings."
+                            "If the icon is hidden, right-click Start or reopen Taskbar to access settings."
                     ),
                     isOn: Binding(get: { store.showMenuBarIcon }, set: store.setShowMenuBarIcon)
                 )
@@ -276,8 +276,11 @@ private struct PresetRadio: View {
 }
 
 extension AppSettingsStore {
-    /// 테마 기본값과 같으면 테마 이름, 하나라도 다르면 사용자 설정.
-    var configurationTitle: String { isThemeCustomized ? String(localized: "Custom settings") : theme.displayName }
+    /// 사용자 설정에도 원래 구성을 함께 표시.
+    var configurationTitle: String {
+        isThemeCustomized
+            ? String(format: String(localized: "%@ · Customized"), theme.displayName) : theme.displayName
+    }
 }
 
 extension TaskbarTheme {
@@ -312,7 +315,7 @@ private struct PresetConfirmationView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(theme.resetConfirmationTitle).font(.system(size: 14, weight: .semibold))
                 Text(
-                    "Taskbar and Start menu settings and shortcuts will be reset. Language, usage recording, pinned apps, history, and system settings are kept."
+                    "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Pinned apps, language, app history, recording preferences, and system settings are kept."
                 )
                 .font(.system(size: 11.5)).foregroundColor(SettingsPalette.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -355,7 +358,7 @@ private struct PresetConfirmationView: View {
                         defaults.frequentApps
                     )
                     row(
-                        String(localized: "Show/hide taskbar"),
+                        String(localized: "Toggle auto-hide shortcut"),
                         store.edgeToggleShortcut?.glyphs ?? GlobalHotKeyShortcut.edgeAutoHideMode.displayGlyphs,
                         GlobalHotKeyShortcut.edgeAutoHideMode.displayGlyphs
                     )
