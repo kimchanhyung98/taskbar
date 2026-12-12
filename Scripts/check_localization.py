@@ -110,21 +110,33 @@ def value_of(entry, lang):
     return entry.get('localizations', {}).get(lang, {}).get('stringUnit', {}).get('value')
 
 
-RE_PLACEHOLDER = re.compile(r'%(?:\d+\$)?(?:@|d|lld|ld|u|f|s|%)')
+RE_PLACEHOLDER = re.compile(r'%(?:(\d+)\$)?(@|d|lld|ld|u|f|s|%)')
+
+
+def placeholder_signature(value):
+    """위치 지정은 순서 변경을 허용하고 %%는 인자 번호를 소비하지 않음."""
+    tokens = RE_PLACEHOLDER.findall(value)
+    arguments = [(position, kind) for position, kind in tokens if kind != '%']
+    numbered = [bool(position) for position, _ in arguments]
+    if any(numbered) and not all(numbered):
+        return None
+    signature = [(int(position) if position else i, kind)
+                 for i, (position, kind) in enumerate(arguments, 1)]
+    return sorted(signature), len(tokens) - len(arguments)
 
 
 def placeholder_mismatches(catalog):
-    """소스 키와 각 번역의 서식 인자 개수·순서를 대조해 실행 오류와 정보 누락 검출."""
+    """소스 키와 각 번역의 서식 인자 번호·타입을 대조해 실행 오류와 정보 누락 검출."""
     out = []
     for key, entry in catalog.items():
-        expected = RE_PLACEHOLDER.findall(key)
+        expected = placeholder_signature(key)
         for lang in LANGUAGES:
             value = value_of(entry, lang)
             if value is None:
                 continue
-            actual = RE_PLACEHOLDER.findall(value)
-            if actual != expected:
-                out.append((key, lang, expected, actual))
+            actual = placeholder_signature(value)
+            if expected is None or actual != expected:
+                out.append((key, lang, value))
     return out
 
 
@@ -178,8 +190,8 @@ def main():
     if placeholder_drift:
         ok = False
         print(f'\n❌ 번역 서식 인자가 소스 키와 다른 항목 {len(placeholder_drift)}개:')
-        for k, lang, expected, actual in placeholder_drift:
-            print(f'   [{lang}] {k[:60]!r}  source={expected}  {lang}={actual}')
+        for k, lang, value in placeholder_drift:
+            print(f'   [{lang}] source={k!r}  {lang}={value!r}')
     if chinese_key:
         ok = False
         print(f'\n❌ 영어가 아닌 현지화 키 {len(chinese_key)}개:')
