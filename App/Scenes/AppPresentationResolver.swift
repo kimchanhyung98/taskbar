@@ -121,7 +121,11 @@ enum AppIconResolver {
         let icon = (shared.copy() as? NSImage) ?? shared
         removePlatedRepresentations(from: icon)
         icon.size = NSSize(width: 32, height: 32)
-        if cache.count >= 512 { cache.removeAll() }  // 캐시가 무한히 커지지 않도록 제한.
+        if cache.count >= 512 {
+            // 남아 있는 비트맵은 활성화 시 원본의 경로와 파일 상태로 갱신 여부를 판단.
+            let rendered = bitmaps.cachedNames
+            cache = cache.filter { rendered.contains($0.key) }
+        }
         cache[cacheKey] = CachedIcon(image: icon, path: path, stamp: stamp)
         return icon
     }

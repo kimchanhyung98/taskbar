@@ -174,6 +174,25 @@ final class AppDisplayNameCacheTests: XCTestCase {
     }
 
     @MainActor
+    func testActivatedPlaceholderRefreshesAfterOriginalIconCacheFills() {
+        let bundleID = "test.taskbar.missing." + UUID().uuidString
+        let render = {
+            AppIconResolver.icon(for: bundleID, points: 24, displayScale: 2, colorScheme: .light, allowsRendering: true)
+        }
+        let bitmap = render()
+        for index in 0..<512 {
+            _ = AppIconResolver.icon(for: "\(bundleID).\(index)")
+        }
+        XCTAssertTrue(bitmap === render())
+        let revision = AppIconRevision.shared.revision
+
+        AppIconResolver.invalidatePlaceholder(for: bundleID)
+
+        XCTAssertEqual(AppIconRevision.shared.revision, revision + 1)
+        XCTAssertFalse(bitmap === render())
+    }
+
+    @MainActor
     func testExplicitPathsKeepSeparateIconCachesForTheSameBundleID() throws {
         let firstURL = try makeBundle(name: "First")
         let secondURL = try makeBundle(name: "Second")
