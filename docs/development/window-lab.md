@@ -38,7 +38,7 @@ sources:
     resource: taskbar 저장소의 Tools/WindowLab/Scenarios/*.json
     title: 식별·배치·상태 전이 입력 사례
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/FinderP0Tests.swift
+    resource: taskbar 저장소의 Tests/Unit/WindowIdentityTests.swift
     title: 식별·관측 허용·보존 정책 단위 테스트
 ---
 
@@ -463,8 +463,9 @@ AX 사건 우선순위는 최소화 → 앱 숨김 → 이전 숨김에서 해�
 시나리오 파일은 총 16개이며 표의 두 최소화 기본 사례는 이름을 제외한 동일 입력·기대값.[^scenarios]
 WeChat 단일 단계는 filtered ID가 처음과 마지막에 같아 stable=true이며, 실제 창 수용을 뜻하지 않음.[^scenarios][^entry]
 Finder 시나리오는 실제 네이티브 탭 생성·합치기를 실행하지 않음.[^scenarios]
-`FinderP0Tests`는 목록→CG 연결, 모호한 동명 창 분리, 오래된 보존·활성 스냅샷 재연결, 다른 PID·닫힌 항목 제외 검사.[^tests]
-같은 테스트 파일에서 관측 허용, 48개·3배 급증, 프로세스 생존에 따른 Feishu 보존도 검사.[^tests]
+`WindowIdentityTests`는 목록→CG 연결, 모호한 동명 창 분리, 오래된 보존·활성 스냅샷 재연결, 다른 PID·닫힌 항목 제외 검사.[^tests]
+같은 파일에서 관측 허용 정책과 프로세스 생존에 따른 Feishu 보존도 검사.[^tests]
+급증 검사의 입력은 기존 창 2개에 후보 5개를 허용하는 경우와 후보 60개를 거부하는 경우.[^tests]
 재생 성공은 입력 모델의 판정 확인이며, 실제 OS 권한·AX 응답·창 조작의 성공은 실제 관측·조작 모드에서 별도 확인 필요.[^entry][^platform]
 
 [^entry]: [CLI 진입점](/Tools/WindowLab/Entry/main.swift).
@@ -478,4 +479,4 @@ Finder 시나리오는 실제 네이티브 탭 생성·합치기를 실행하지
 [^admission]: [관측 허용·급증 판정](/Tools/WindowLab/Pipeline/ObservationAdmissionGate.swift), [앱 대체 항목 보존](/Core/Lifecycle/Transitions/AppFallbackRetentionPolicy.swift).
 [^platform]: [CG 관측](/Platform/CoreGraphics/CoreGraphicsSource.swift), [AX 관측·조작](/Platform/Accessibility/AccessibilitySource.swift), [Finder 관측](/Platform/Finder/FinderSource.swift).
 [^scenarios]: [시나리오 디렉토리](/Tools/WindowLab/Scenarios).
-[^tests]: [식별·허용·보존 테스트](/Tests/Unit/FinderP0Tests.swift).
+[^tests]: [식별·허용·보존 테스트](/Tests/Unit/WindowIdentityTests.swift).

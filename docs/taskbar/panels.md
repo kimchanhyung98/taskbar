@@ -49,7 +49,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/HoverPollThrottle.swift 및 Core/Support/DebugSwitch.swift
     title: 공용 포인터 감시의 호출 제한
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift 및 ManualPanelHostTests.swift 및 NonConstrainingPanelTests.swift 및 PanelGeometryTests.swift 및 StartMenuInteractionTests.swift 및 HoverPollThrottleTests.swift
+    resource: taskbar 저장소의 Tests/Unit/PanelVisibilityStateTests.swift, ManualPanelHostTests.swift, NonConstrainingPanelTests.swift, PanelGeometryTests.swift, StartMenuInteractionTests.swift 및 HoverPollThrottleTests.swift
     title: 상태·기하·호스트·드래그 회귀 테스트
 ---
 
@@ -306,8 +306,8 @@ sources:
 
 | 확인 계약 | 관련 회귀 테스트 |
 |---|---|
-| 여러 숨김 이유 중 하나만 해제해도 나머지가 있으면 숨김 유지 | `AppSettingsStoreTests` |
-| 메뉴 억제가 이미 숨긴 본체를 깨우고 유한 지연만 하단 체류로 숨김 억제 | `AppSettingsStoreTests` |
+| 여러 숨김 이유 중 하나만 해제해도 나머지가 있으면 숨김 유지 | `PanelVisibilityStateTests` |
+| 메뉴 억제가 이미 숨긴 본체를 깨우고 유한 지연만 하단 체류로 숨김 억제 | `PanelVisibilityStateTests` |
 | 첫 포인터 이벤트 즉시 처리, 연속 이벤트 후속 호출은 하나만 예약 | `HoverPollThrottleTests` |
 | 시작 버튼·메뉴 안팎 클릭, IME·키보드·화면 경계 | `StartMenuInteractionTests` |
 | 콘텐츠 크기 변경만으로 패널이 커지지 않으며 콘텐츠 분리 시 창 연결 해제 | `ManualPanelHostTests` |
@@ -332,4 +332,4 @@ sources:
 [^host]: [NonConstrainingPanel.swift](/App/Entry/NonConstrainingPanel.swift).
 [^geometry]: [PanelGeometry.swift](/App/Composition/PanelGeometry.swift).
 [^hover-throttle]: [HoverPollThrottle.swift](/Core/Support/HoverPollThrottle.swift), [DebugSwitch.swift](/Core/Support/DebugSwitch.swift).
-[^tests]: [AppSettingsStoreTests.swift](/Tests/Unit/AppSettingsStoreTests.swift), [ManualPanelHostTests.swift](/Tests/Unit/ManualPanelHostTests.swift), [NonConstrainingPanelTests.swift](/Tests/Unit/NonConstrainingPanelTests.swift), [PanelGeometryTests.swift](/Tests/Unit/PanelGeometryTests.swift), [StartMenuInteractionTests.swift](/Tests/Unit/StartMenuInteractionTests.swift), [HoverPollThrottleTests.swift](/Tests/Unit/HoverPollThrottleTests.swift).
+[^tests]: [PanelVisibilityStateTests.swift](/Tests/Unit/PanelVisibilityStateTests.swift), [ManualPanelHostTests.swift](/Tests/Unit/ManualPanelHostTests.swift), [NonConstrainingPanelTests.swift](/Tests/Unit/NonConstrainingPanelTests.swift), [PanelGeometryTests.swift](/Tests/Unit/PanelGeometryTests.swift), [StartMenuInteractionTests.swift](/Tests/Unit/StartMenuInteractionTests.swift), [HoverPollThrottleTests.swift](/Tests/Unit/HoverPollThrottleTests.swift).

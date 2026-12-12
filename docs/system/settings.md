@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/TaskbarConfiguration.swift, StartupConfiguration.swift, App/Entry/ConfigurationCommand.swift 및 App/Scenes/ConfigurationFileControls.swift
     title: JSON 구성 파일과 적용
   - id: setting-tests
-    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, SettingsCoordinatorTests.swift, LaunchAtLoginServiceTests.swift 및 AccessoryWindowPresentationTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, SettingsCoordinatorTests.swift, AppSettingsStoreTests+NativeDock.swift, SettingsCoordinatorTests+NativeDock.swift, NativeDockRestoreTests.swift, LaunchAtLoginServiceTests.swift 및 AccessoryWindowPresentationTests.swift
     title: 설정 저장과 시스템 상태 처리 테스트
 ---
 
@@ -517,5 +517,5 @@ macOS 12는 URL 표준화·심볼릭 링크 해석·후행 슬래시 제거 후 
 [^system-settings]: [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [LaunchAtLoginService](/App/Composition/LaunchAtLoginService.swift), [NativeDockPreferencesService](/App/Composition/NativeDockPreferencesService.swift), [LegacyLoginItemBackend](/App/Composition/LegacyLoginItemBackend.swift), [AutoHideToggleMenuModel](/App/Composition/AutoHideToggleMenuModel.swift).
 [^language]: [AppLanguageOption](/Core/Support/AppLanguageOption.swift).
 [^geometry]: [PanelGeometry](/App/Composition/PanelGeometry.swift).
-[^setting-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift), [LaunchAtLoginServiceTests](/Tests/Unit/LaunchAtLoginServiceTests.swift), [AccessoryWindowPresentationTests](/Tests/Unit/AccessoryWindowPresentationTests.swift).
+[^setting-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift), [Dock 명령 검사](/Tests/Unit/AppSettingsStoreTests+NativeDock.swift), [Dock 동기화 검사](/Tests/Unit/SettingsCoordinatorTests+NativeDock.swift), [NativeDockRestoreTests](/Tests/Unit/NativeDockRestoreTests.swift), [LaunchAtLoginServiceTests](/Tests/Unit/LaunchAtLoginServiceTests.swift), [AccessoryWindowPresentationTests](/Tests/Unit/AccessoryWindowPresentationTests.swift).
 [^configuration]: [구성 검사](/Tests/Unit/TaskbarConfigurationTests.swift), [시작 파일 검사](/Tests/Unit/StartupConfigurationTests.swift).
