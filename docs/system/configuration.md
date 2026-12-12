@@ -109,6 +109,9 @@ CLI는 앱 창, 권한 요청, 창 추적, Dock 변경을 시작하지 않는다
 chezmoi 등으로 위 경로의 파일을 배치해도 같은 규칙으로 자동 적용된다.
 dotfiles 구성과 적용 스크립트는 별도로 관리한다.
 임의 경로의 JSON을 즉시 가져오거나 같은 파일을 강제로 재적용하려면 앱을 종료한 뒤 `"$taskbar_bin" config import /path/to/settings.json`을 실행한다.
+`config import`는 자동 구성 파일의 적용 이력을 변경하지 않는다.
+다음 실행 때 `~/.config/taskbar/settings.json`을 처음 발견하거나 마지막 자동 적용 이후 내용이 바뀌었으면 이 파일의 설정이 가져온 설정을 덮어쓸 수 있다.
+가져온 설정을 유지하려면 앱을 실행하기 전에 자동 구성 파일을 다른 경로로 옮긴다.[^cli][^startup]
 
 [^configuration]: [구성 형식](/App/Composition/TaskbarConfiguration.swift), [적용 조정](/App/Composition/SettingsCoordinator.swift), [파일 선택 화면](/App/Scenes/ConfigurationFileControls.swift).
 [^startup]: [시작 시 구성 적용](/App/Composition/StartupConfiguration.swift), [앱 진입점](/App/Entry/TaskbarApp.swift).
