@@ -183,6 +183,7 @@
 		C9000000000000000000000C /* ClickLatencyTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000005 /* ClickLatencyTrace.swift */; };
 		B72000000000000000000002 /* AppDisplayNameCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72000000000000000000003 /* AppDisplayNameCache.swift */; };
 		B73000000000000000000001 /* AppTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000069 /* AppTracker.swift */; };
+		D5A8B3E0AD02476F95269574 /* WindowSeatReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94D4D964A6984813922DED25 /* WindowSeatReconciler.swift */; };
 		9A54F231B27846CFA4C44B31 /* AppWindowInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2FAD75598047CD808C2F66 /* AppWindowInventory.swift */; };
 		B73000000000000000000002 /* AppWindowObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000068 /* AppWindowObserver.swift */; };
 		B73000000000000000000003 /* AccessibilitySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000F /* AccessibilitySource.swift */; };
@@ -280,6 +281,7 @@
 		A0000000000000000000103D /* StripItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000014 /* StripItem.swift */; };
 		A00000000000000000001042 /* AppWindowObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000068 /* AppWindowObserver.swift */; };
 		A00000000000000000001043 /* AppTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000069 /* AppTracker.swift */; };
+		694334C612624B63845269A6 /* WindowSeatReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94D4D964A6984813922DED25 /* WindowSeatReconciler.swift */; };
 		C7110BBFDF564EFF916D6C59 /* AppWindowInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2FAD75598047CD808C2F66 /* AppWindowInventory.swift */; };
 		A00000000000000000009610 /* TabFoldDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009600 /* TabFoldDecision.swift */; };
 		A00000000000000000009611 /* TabFoldDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009600 /* TabFoldDecision.swift */; };
@@ -552,6 +554,7 @@
 		D10000000000000000000066 /* StripBlockLandingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripBlockLandingTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000068 /* AppWindowObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppWindowObserver.swift; sourceTree = "<group>"; };
 		A00000000000000000000069 /* AppTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTracker.swift; sourceTree = "<group>"; };
+		94D4D964A6984813922DED25 /* WindowSeatReconciler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSeatReconciler.swift; sourceTree = "<group>"; };
 		4E2FAD75598047CD808C2F66 /* AppWindowInventory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppWindowInventory.swift; sourceTree = "<group>"; };
 		A00000000000000000009600 /* TabFoldDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabFoldDecision.swift; sourceTree = "<group>"; };
 		A00000000000000000009601 /* TabFoldDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabFoldDecisionTests.swift; sourceTree = "<group>"; };
@@ -1143,6 +1146,7 @@
 			children = (
 				A00000000000000000000068 /* AppWindowObserver.swift */,
 				A00000000000000000000069 /* AppTracker.swift */,
+				94D4D964A6984813922DED25 /* WindowSeatReconciler.swift */,
 				4E2FAD75598047CD808C2F66 /* AppWindowInventory.swift */,
 				A00000000000000000009800 /* CGWindowSnapshot.swift */,
 				A00000000000000000009600 /* TabFoldDecision.swift */,
@@ -1709,6 +1713,7 @@
 				A00000000000000000001014 /* StripItem.swift in Sources */,
 				A00000000000000000001042 /* AppWindowObserver.swift in Sources */,
 				A00000000000000000001043 /* AppTracker.swift in Sources */,
+				694334C612624B63845269A6 /* WindowSeatReconciler.swift in Sources */,
 				C7110BBFDF564EFF916D6C59 /* AppWindowInventory.swift in Sources */,
 				A00000000000000000009810 /* CGWindowSnapshot.swift in Sources */,
 				A00000000000000000009610 /* TabFoldDecision.swift in Sources */,
@@ -1945,6 +1950,7 @@
 					F1D0A0000000000000000015 /* FinderNewWindowOpener.swift in Sources */,
 					B73000000000000000000002 /* AppWindowObserver.swift in Sources */,
 					B73000000000000000000001 /* AppTracker.swift in Sources */,
+					D5A8B3E0AD02476F95269574 /* WindowSeatReconciler.swift in Sources */,
 					9A54F231B27846CFA4C44B31 /* AppWindowInventory.swift in Sources */,
 					A00000000000000000009E14 /* AXWindowReaderResultTests.swift in Sources */,
 					270AC354216642379CECC104 /* ActionExecutionSwitchesTests.swift in Sources */,

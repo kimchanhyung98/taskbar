@@ -78,9 +78,6 @@ final class AppTracker: ObservableObject {
     private let elementCache = AXElementCache.shared
     private var destroyedCGIDs: [CGWindowID: Date] = [:]
     private static let tombstoneTTL: TimeInterval = 3.0
-    /// 최소화 좌석의 유령 여부를 확인하기 전 필요한 연속 AX 누락 시간.
-    /// 이후 가시 이력·CG 존재·AX 조회 성공·AX 형제 좌석 존재 조건도 확인.
-    private static let phantomReapGrace: TimeInterval = 10.0
     /// 현재 메인 스레드 처리 중 모은 구독 재시도 후보. 회차당 최대 하나 실행.
     private var retryCandidates: [WindowSubscriptionRetryCandidate<AXElementKey>] = []
     private var retryFlushScheduled = false
@@ -89,20 +86,10 @@ final class AppTracker: ObservableObject {
     /// 직전 스냅샷의 CG 화면 표시 ID. AX 알림이 없는 탭 전환도 집합 변화로 감지.
     private var lastOnScreenCGIDs: Set<CGWindowID> = []
 
-    /// 좌석 token에 사용하는 전역 증가 번호. 재사용 가능한 cgID에서 파생하지 않음.
-    private var nextSeatSerial: Int = 0
-
-    private struct ShadowPoolDiagnosticState {
-        var initialized = false
-        var updateWasSkipped = false
-        var lastSuccessfulRoundID: UInt64?
-    }
-
+    private let seatHistory = WindowSeatReconciler.History()
     private var nextInventoryRoundID: UInt64 = 0
     private var reconcileOrdinalsByPID: [pid_t: UInt64] = [:]
     private var lastReconcileAtByPID: [pid_t: Date] = [:]
-    private var shadowPoolDiagnosticsByPID: [pid_t: ShadowPoolDiagnosticState] = [:]
-    private var heldLogDeduplicator = InventoryPhantomHeldDeduplicator()
     private var issueUnreadStreaks: [pid_t: IssueUnreadStreak] = [:]
 
     private struct PendingEventRead {
@@ -322,8 +309,7 @@ final class AppTracker: ObservableObject {
         destroyedCGIDs.removeAll()
         reconcileOrdinalsByPID.removeAll()
         lastReconcileAtByPID.removeAll()
-        shadowPoolDiagnosticsByPID.removeAll()
-        heldLogDeduplicator.removeAll()
+        seatHistory.clearDiagnostics()
         pendingEventReads.removeAll()
         trailingEventSources.removeAll()
         mutationGenerations.removeAll()
@@ -366,13 +352,6 @@ final class AppTracker: ObservableObject {
             }
             if touched { apps[pid] = app }
         }
-    }
-
-    /// 같은 PID와 픽셀 단위 프레임의 키. 같은 물리 창에서 활성 탭이 바뀌었는지 확인.
-    private func frameKey(_ pid: pid_t, _ bounds: CGRect?) -> String? {
-        guard let b = bounds else { return nil }
-        return
-            "\(pid)|\(Int(b.origin.x.rounded())):\(Int(b.origin.y.rounded())):\(Int(b.size.width.rounded())):\(Int(b.size.height.rounded()))"
     }
 
     /// 앱의 합격 AX 창을 물리 창 하나당 좌석 하나로 대조.
@@ -431,7 +410,6 @@ final class AppTracker: ObservableObject {
                 axReadOutcome: axReadOutcome
             )
             : nil
-        func fk(_ b: CGRect?) -> String? { frameKey(pid, b) }
 
         var eligibleByCgID: [CGWindowID: AXWindowSnapshot] = [:]
         for s in eligible { if let c = s.cgWindowID { eligibleByCgID[c] = s } }
@@ -444,580 +422,42 @@ final class AppTracker: ObservableObject {
         }
 
         let before = seatSignature(app)
-        var usedEligible: Set<CGWindowID> = []
-        var newOrder: [CGWindowID] = []
-        var newByID: [CGWindowID: WindowEntry] = [:]
-        let createdAtByToken = Dictionary(
-            app.windowsByID.values.map { ($0.token, $0.createdAt) },
-            uniquingKeysWith: { first, _ in first }
+        let hadSeats = !app.windowOrder.isEmpty
+        var reconciler = WindowSeatReconciler(
+            app: app,
+            cgSnapshot: cgSnapshot,
+            now: now,
+            source: source,
+            eligible: eligible,
+            eligibleByCgID: eligibleByCgID,
+            displayTable: displayTable,
+            reconcileContext: reconcileContext,
+            inventoryLog: inventoryLog,
+            issueLog: issueLog,
+            history: seatHistory
         )
-        func place(_ e: WindowEntry) {
-            newOrder.append(e.cgWindowID)
-            newByID[e.cgWindowID] = e
-        }
-        // 좌석 이력은 CG 목록에 남은 ID만 계승하여 재사용 ID의 오인 병합 방지.
-        // 이전 가시 이력 또는 이번 min=false 관측을 계승하여 실제 창을 유령 좌석과 구분.
-        func make(
-            token: String,
-            _ s: AXWindowSnapshot,
-            previousTitle: String? = nil,
-            history: Set<CGWindowID> = [],
-            wasEverVisible: Bool = false,
-            previousDisplayUUID: String? = nil,
-            previousHoldUntil: Date? = nil
-        ) -> WindowEntry {
-            // 보이는 좌석만 화면 귀속을 갱신. 최소화·숨김·이동 유지 기한 중에는 이전 화면 유지.
-            // .distantFuture는 AX에서 실제 보이는 프레임을 확인해야 해제.
-            let visible = !s.isMinimized && !app.isHidden
-            let fresh = visible ? WindowDisplayAttribution.displayUUID(for: s.bounds, table: displayTable) : nil
-            let sticky = previousHoldUntil == .distantFuture
-            let held = !sticky && (previousHoldUntil.map { $0 > now } ?? false)
-            let displayUUID: String?
-            let holdUntil: Date?
-            if sticky {
-                displayUUID = fresh ?? previousDisplayUUID
-                holdUntil = fresh == nil ? previousHoldUntil : nil
-            } else if held {
-                displayUUID = previousDisplayUUID
-                holdUntil = previousHoldUntil
-            } else {
-                displayUUID = fresh ?? previousDisplayUUID
-                holdUntil = nil
-            }
-            let formerIDs = history.subtracting([s.cgWindowID!])
-            return WindowEntry(
-                cgWindowID: s.cgWindowID!,
-                token: token,
-                title: s.titleRead.resolvedTitle(previousTitle: previousTitle),
-                bounds: s.bounds,
-                isMinimized: s.isMinimized,
-                isFocused: s.isFocusedWindow,
-                everSeenVisible: wasEverVisible || !s.isMinimized,
-                formerCgIDs: cgSnapshot.captureFailed ? formerIDs : formerIDs.intersection(cgIDs),
-                displayUUID: displayUUID,
-                displayUUIDHoldUntil: holdUntil,
-                createdAt: createdAtByToken[token] ?? now
-            )
-        }
-        // 동일 프레임의 기존 좌석이 둘 이상이면 창 겹침으로 간주하여 탭 교체 생략.
-        func seatsAtFrame(_ key: String) -> Int {
-            app.windowOrder.filter { fk(app.windowsByID[$0]?.bounds) == key }.count
-        }
-
-        // 활성 cgID가 AX에 남은 형제 좌석 수. AX에서 빠진 유령 후보 자신은 제외.
-        let axPresentSeatCount = app.windowOrder.filter { eligibleByCgID[$0] != nil }.count
-        var healedSeats: [(cgID: CGWindowID, token: String, episodeID: UUID)] = []
-        var releasedSeats: [(seat: WindowEntry, reason: InventorySeatReleasedReason)] = []
-        var tearOutCgIDs: Set<CGWindowID> = []
-        // 탭 병합으로 해제한 좌석의 이력은 소유 좌석이 배치된 뒤 Pass A 끝에서 반영.
-        var mergedIntoOwner: [(cgID: CGWindowID, ownerActiveCgID: CGWindowID)] = []
-        // TabMergeDecision에 넘길 형제 좌석의 프레임은 이번 AX 관측값 사용.
-        func axPresentSeatsForMerge(excluding candidate: CGWindowID) -> [TabMergeDecision.AXPresentSeat] {
-            app.windowOrder.compactMap { id in
-                guard id != candidate, let snap = eligibleByCgID[id] else { return nil }
-                return TabMergeDecision.AXPresentSeat(
-                    activeCgID: id,
-                    bounds: snap.bounds,
-                    isMinimized: snap.isMinimized
-                )
-            }
-        }
-
-        // Pass A: 기존 좌석의 정체성을 유지할 수 있는지 확인.
-        for cgID in app.windowOrder {
-            guard var seat = app.windowsByID[cgID] else { continue }
-            let X = seat.cgWindowID
-            let seatKey = fk(seat.bounds)
-            if let snapX = eligibleByCgID[X], !usedEligible.contains(X) {
-                if inventoryLog.isEnabled, let episodeID = seat.absenceEpisodeID {
-                    heldLogDeduplicator.clear(pid: pid, seatToken: seat.token, episodeID: episodeID)
-                }
-                InventoryAbsenceEpisode.clear(
-                    absentSince: &seat.minAbsentSince,
-                    episodeID: &seat.absenceEpisodeID
-                )
-                // 활성 창 X가 이동하고 기존 프레임에 Y가 나타나면 탭 분리 후보.
-                // 사용자가 화면 간 이동 중이면 좌석이 X를 따라가야 하므로 유지 기한 동안 분리하지 않음.
-                let moveHeld = seat.displayUUIDHoldUntil.map { $0 == .distantFuture || $0 > now } ?? false
-                if let seatKey, fk(snapX.bounds) != seatKey, !moveHeld,
-                    let Y = eligible.first(where: { s in
-                        guard let c = s.cgWindowID, c != X, !usedEligible.contains(c), app.windowsByID[c] == nil else {
-                            return false
-                        }
-                        return fk(s.bounds) == seatKey
-                    }), let yc = Y.cgWindowID
-                {
-                    // 기존 프레임의 좌석은 token을 유지하며 Y로 교체. 독립 창으로 분리된 X는 탭 이력에서 제외.
-                    place(
-                        make(
-                            token: seat.token,
-                            Y,
-                            history: seat.formerCgIDs,
-                            wasEverVisible: seat.everSeenVisible,
-                            previousDisplayUUID: seat.displayUUID,
-                            previousHoldUntil: seat.displayUUIDHoldUntil
-                        )
-                    )
-                    usedEligible.insert(yc)
-                    // 새 활성 탭의 파괴·최소화 알림도 구독.
-                    subscribeWindow(pid: pid, element: Y.element, cgWindowID: yc, context: reconcileContext)
-                    tearOutCgIDs.insert(X)
-                    // 분리된 X는 미사용으로 남겨 Pass B에서 새 좌석 생성.
-                } else {
-                    // 일반 이동은 같은 활성 창 X의 좌석으로 유지.
-                    if case .unread(let error) = snapX.titleRead, let reconcileContext {
-                        inventoryLog.record(
-                            .titleHeld(
-                                InventoryTitleHeldPayload(
-                                    context: reconcileContext,
-                                    pid: pid,
-                                    bundleID: app.bundleIdentifier,
-                                    seatToken: seat.token,
-                                    activeCgID: X,
-                                    errorCode: error.rawValue
-                                )
-                            )
-                        )
-                    }
-                    place(
-                        make(
-                            token: seat.token,
-                            snapX,
-                            previousTitle: seat.title,
-                            history: seat.formerCgIDs,
-                            wasEverVisible: seat.everSeenVisible,
-                            previousDisplayUUID: seat.displayUUID,
-                            previousHoldUntil: seat.displayUUIDHoldUntil
-                        )
-                    )
-                    usedEligible.insert(X)
-                    // 숨김·재표시 후 AX 요소가 바뀔 수 있어 유지되는 좌석도 구독 갱신.
-                    // 이전 요소의 파괴 알림이 더 이상 오지 않아 좌석이 남는 상황 방지.
-                    subscribeWindow(pid: pid, element: snapX.element, cgWindowID: X, context: reconcileContext)
-                }
-            } else {
-                // AX에서 빠진 X의 기존 프레임에 새 활성 탭이 나타났는지 확인.
-                if let seatKey, seatsAtFrame(seatKey) == 1,
-                    let Y = eligible.first(where: { s in
-                        guard let c = s.cgWindowID, !usedEligible.contains(c), app.windowsByID[c] == nil else {
-                            return false
-                        }
-                        return fk(s.bounds) == seatKey
-                    }), let yc = Y.cgWindowID
-                {
-                    if inventoryLog.isEnabled, let episodeID = seat.absenceEpisodeID {
-                        heldLogDeduplicator.clear(pid: pid, seatToken: seat.token, episodeID: episodeID)
-                    }
-                    InventoryAbsenceEpisode.clear(
-                        absentSince: &seat.minAbsentSince,
-                        episodeID: &seat.absenceEpisodeID
-                    )
-                    // token을 유지하며 활성 탭 교체. 배경으로 전환한 X는 이력에 추가하고 파괴·CG 이탈은 make에서 제외.
-                    var history = seat.formerCgIDs
-                    if !isTombstoned(X) { history.insert(X) }
-                    place(
-                        make(
-                            token: seat.token,
-                            Y,
-                            history: history,
-                            wasEverVisible: seat.everSeenVisible,
-                            previousDisplayUUID: seat.displayUUID,
-                            previousHoldUntil: seat.displayUUIDHoldUntil
-                        )
-                    )
-                    usedEligible.insert(yc)
-                    // 교체된 활성 탭 Y에도 창 알림 구독. 마지막 탭을 닫은 뒤 CG에 남아도 파괴 알림으로 좌석 해제.
-                    subscribeWindow(pid: pid, element: Y.element, cgWindowID: yc, context: reconcileContext)
-                } else if cgSnapshot.captureFailed && !isTombstoned(X) {
-                    // CG 조회 실패는 창이 사라졌다는 근거가 아니므로 기존 좌석과 이력 유지.
-                    place(seat)
-                } else if cgIDs.contains(X) && !isTombstoned(X) {
-                    // AX에서 빠졌지만 CG에 남은 창은 마지막 최소화 상태와 앱 숨김 상태로 유지 경로 결정.
-                    seat.formerCgIDs.formIntersection(cgIDs)  // CG에서 빠진 ID는 재사용 오인 방지를 위해 이력에서 제거.
-                    if seat.isMinimized || app.isHidden {
-                        InventoryAbsenceEpisode.beginIfNeeded(
-                            absentSince: &seat.minAbsentSince,
-                            episodeID: &seat.absenceEpisodeID,
-                            now: now
-                        )
-                        let absentFor = now.timeIntervalSince(seat.minAbsentSince ?? now)
-                        let evaluation = PhantomSeatDecision.evaluate(
-                            everSeenVisible: seat.everSeenVisible,
-                            axAbsentFor: absentFor,
-                            threshold: Self.phantomReapGrace,
-                            cgStillPresent: true,
-                            axReadSawWindows: !eligible.isEmpty,
-                            axPresentSiblingCount: axPresentSeatCount
-                        )
-                        // 가시 이력이 없고 AX 누락 유예·정상 조회·형제 좌석 조건을 만족한 유령 좌석만 해제.
-                        // 실제 최소화·숨김 창은 가시 이력 또는 형제 조건으로 보호.
-                        if evaluation.shouldRelease, let episodeID = seat.absenceEpisodeID {
-                            healedSeats.append((X, seat.token, episodeID))
-                            releasedSeats.append((seat, .phantomHealed))
-                            if inventoryLog.isEnabled {
-                                heldLogDeduplicator.clear(
-                                    pid: pid,
-                                    seatToken: seat.token,
-                                    episodeID: episodeID
-                                )
-                            }
-                        } else {
-                            if let reconcileContext,
-                                absentFor >= Self.phantomReapGrace,
-                                let episodeID = seat.absenceEpisodeID,
-                                heldLogDeduplicator.shouldRecord(
-                                    pid: pid,
-                                    seatToken: seat.token,
-                                    episodeID: episodeID,
-                                    reasons: evaluation.holdReasons
-                                )
-                            {
-                                inventoryLog.record(
-                                    .phantomHeld(
-                                        InventoryPhantomHeldPayload(
-                                            context: reconcileContext,
-                                            pid: pid,
-                                            bundleID: app.bundleIdentifier,
-                                            seatToken: seat.token,
-                                            activeCgID: X,
-                                            absenceEpisodeID: episodeID,
-                                            holdReasons: evaluation.holdReasons.map(\.rawValue).sorted(),
-                                            appHidden: app.isHidden,
-                                            everSeenVisible: seat.everSeenVisible,
-                                            absentForMs: Int((absentFor * 1_000).rounded()),
-                                            thresholdMs: Int((Self.phantomReapGrace * 1_000).rounded()),
-                                            eligibleWindowCount: eligible.count,
-                                            axPresentSiblingCount: axPresentSeatCount,
-                                            bounds: seat.bounds.map(InventoryLogRect.init)
-                                        )
-                                    )
-                                )
-                            }
-                            seat.isFocused = false
-                            seat.absentProbe = nil
-                            place(seat)  // 실제 최소화·앱 숨김 좌석 유지.
-                        }
-                    } else {
-                        // 최소화·숨김 없이 AX에서 빠진 창은 먼저 다른 창의 배경 탭으로 병합되었는지 확인.
-                        // 화면 비표시와 AX 형제 좌석의 동일 CG 프레임이 모두 필요.
-                        let mergeVerdict = TabMergeDecision.verdict(
-                            candidateIsOnScreen: onScreenCGIDs.contains(X),
-                            candidateCGBounds: cgSnapshot.boundsByWindowID[X],
-                            candidateSeatBounds: seat.bounds,
-                            axPresentSeats: axPresentSeatsForMerge(excluding: X),
-                            frameKey: fk
-                        )
-                        if case .release(let owner) = mergeVerdict {
-                            releasedSeats.append((seat, .mergedIntoTabbedWindow))
-                            if let owner { mergedIntoOwner.append((cgID: X, ownerActiveCgID: owner)) }
-                        } else {
-                            seat.isFocused = false
-                            // AX 조회 성공만으로 창 목록의 완전성은 보장되지 않으므로 CG에 존재하는 좌석 유지.
-                            // 파괴 알림 또는 AbsentSeatReleaseDecision의 죽은 요소 확인만 예외.
-                            if applyAbsentSeatProbe(
-                                seat: &seat,
-                                pid: pid,
-                                bundleID: app.bundleIdentifier,
-                                isOnScreen: onScreenCGIDs.contains(X),
-                                rawAXCgIDs: rawAXCgIDs,
-                                evidence: absenceEvidence[X],
-                                context: reconcileContext
-                            ) {
-                                releasedSeats.append((seat, .hiddenWithoutDestroy))
-                            } else {
-                                place(seat)
-                            }
-                        }
-                    }
-                } else {
-                    // CG 목록에서도 사라진 좌석은 닫힌 창으로 해제.
-                    releasedSeats.append((seat, .leftCGList))
-                }
-            }
-        }
-
-        // Pass B: 미등록 합격 창과 분리된 탭에 새 좌석 배정. token은 cgID와 무관한 증가 번호 사용.
-        // 최소화 시 노출되는 배경 탭은 이력·이전 배경 집합·정확한 프레임·화면 밖 동일 크기로 병합 판단.
-        // 소유 좌석이 하나일 때만 탭 이력 학습. 최소화되지 않은 동일 프레임 창은 별도 좌석 유지.
-        // Pass A의 병합 이력을 먼저 반영하여 같은 회차의 최소화 탭에도 적용.
-        for merged in mergedIntoOwner {
-            newByID[merged.ownerActiveCgID]?.formerCgIDs.insert(merged.cgID)
-        }
-        var placedForFold: [TabFoldDecision.PlacedSeat] = newOrder.compactMap { id in
-            guard let e = newByID[id] else { return nil }
-            return TabFoldDecision.PlacedSeat(
-                activeCgID: e.cgWindowID,
-                bounds: e.bounds,
-                isMinimized: e.isMinimized,
-                formerCgIDs: e.formerCgIDs
-            )
-        }
-        for s in eligible {
-            guard let c = s.cgWindowID, !usedEligible.contains(c), newByID[c] == nil else { continue }
-            let verdict = TabFoldDecision.verdict(
-                candidateCgID: c,
-                candidateBounds: s.bounds,
-                candidateIsMinimized: s.isMinimized,
-                candidateIsOnScreen: cgSnapshot.captureFailed ? nil : onScreenCGIDs.contains(c),
-                candidateIsKnownShadow: shadowPool.contains(c),
-                placedSeats: placedForFold,
-                frameKey: fk
-            )
-            switch verdict {
-            case .fold(let owner, _):
-                usedEligible.insert(c)  // 배경 탭은 기존 좌석에 병합.
-                if let owner { newByID[owner]?.formerCgIDs.insert(c) }  // 소유자가 하나인 탭만 이력 학습.
-            case .newSeat:
-                let hadPlacedSeat = !placedForFold.isEmpty
-                if s.isMinimized, !placedForFold.isEmpty {
-                    // 기존 좌석이 있는데 최소화 후보의 병합 조건이 모두 실패하면 잠재적 카드 분리 지점 기록.
-                    // 초기 최소화 창처럼 기존 좌석이 없는 정상 생성은 기록하지 않음.
-                    let cand =
-                        s.bounds.map { "\(Int($0.origin.x)),\(Int($0.origin.y)) \(Int($0.width))x\(Int($0.height))" }
-                        ?? "nil"
-                    let placedDesc = placedForFold.map { p in
-                        let b =
-                            p.bounds.map {
-                                "\(Int($0.origin.x)),\(Int($0.origin.y)) \(Int($0.width))x\(Int($0.height))"
-                            } ?? "nil"
-                        return "(cg=\(p.activeCgID) min=\(p.isMinimized) b=[\(b)] hist=\(p.formerCgIDs.sorted()))"
-                    }.joined(separator: " ")
-                    print(
-                        "[tabfold] 최소화된 창에 별도 좌석 생성 pid=\(pid) cg=\(c) b=[\(cand)] onScreen=\(onScreenCGIDs.contains(c)) shadow=\(shadowPool.contains(c)) pool=\(shadowPool.count) placed=\(placedDesc)"
-                    )
-                    issueLog.record(
-                        IssueEvent.tabFoldSplit(
-                            isMinimized: s.isMinimized,
-                            hasPlacedSeat: hadPlacedSeat,
-                            createdNewSeat: true
-                        ),
-                        bundleID: app.bundleIdentifier,
-                        at: now
-                    )
-                }
-                nextSeatSerial += 1
-                let entry = make(token: "tabgrp-\(pid)-s\(nextSeatSerial)", s)
-                issueLog.record(
-                    IssueEvent.seatCreatedBySweep(
-                        alreadyTracked: true,
-                        source: source,
-                        isNewSeat: true
-                    ),
+        app = reconciler.reconcile(
+            isTombstoned: isTombstoned,
+            subscribeWindow: { element, id in
+                subscribeWindow(pid: pid, element: element, cgWindowID: id, context: reconcileContext)
+            },
+            applyAbsentSeatProbe: { seat in
+                applyAbsentSeatProbe(
+                    seat: &seat,
+                    pid: pid,
                     bundleID: app.bundleIdentifier,
-                    at: now
-                )
-                if let reconcileContext {
-                    let isOnScreen = onScreenCGIDs.contains(c)
-                    let creationReason = InventorySeatCreationReason.classify(
-                        hasPlacedSeat: hadPlacedSeat,
-                        isTearOut: tearOutCgIDs.contains(c),
-                        isMinimized: s.isMinimized,
-                        isOnScreen: isOnScreen
-                    )
-                    let relations: [InventorySeatRelation] = newOrder.compactMap { id in
-                        guard let existing = newByID[id] else { return nil }
-                        let exactFrame = fk(existing.bounds) != nil && fk(existing.bounds) == fk(s.bounds)
-                        let nearbyFrame: Bool
-                        if let lhs = existing.bounds, let rhs = s.bounds {
-                            nearbyFrame = WindowFrameMatchPolicy.areClose(lhs, rhs)
-                        } else {
-                            nearbyFrame = false
-                        }
-                        let sizeMatches: Bool
-                        if let lhs = existing.bounds, let rhs = s.bounds {
-                            sizeMatches = abs(lhs.width - rhs.width) < 3 && abs(lhs.height - rhs.height) < 3
-                        } else {
-                            sizeMatches = false
-                        }
-                        return InventorySeatRelation(
-                            seatToken: existing.token,
-                            activeCgID: existing.cgWindowID,
-                            isMinimized: existing.isMinimized,
-                            everSeenVisible: existing.everSeenVisible,
-                            bounds: existing.bounds.map(InventoryLogRect.init),
-                            formerCgIDs: existing.formerCgIDs.sorted(),
-                            formerContainsCandidate: existing.formerCgIDs.contains(c),
-                            normalizedTitleMatches: WindowInventoryDiagnosticRelations.normalizedTitlesMatch(
-                                existing.title,
-                                s.title
-                            ),
-                            exactFrameMatches: exactFrame,
-                            nearbyFrameMatches: nearbyFrame,
-                            sizeMatches: sizeMatches
-                        )
-                    }
-                    inventoryLog.record(
-                        .seatCreated(
-                            InventorySeatCreatedPayload(
-                                context: reconcileContext,
-                                pid: pid,
-                                bundleID: app.bundleIdentifier,
-                                seatToken: entry.token,
-                                activeCgID: c,
-                                creationReason: creationReason,
-                                isMinimized: s.isMinimized,
-                                isOnScreen: isOnScreen,
-                                isFocused: s.isFocusedWindow,
-                                appHidden: app.isHidden,
-                                bounds: s.bounds.map(InventoryLogRect.init),
-                                candidateKnownShadow: shadowPool.contains(c),
-                                eligibleWindowCount: eligible.count,
-                                minimizedEligibleCount: eligible.filter(\.isMinimized).count,
-                                onScreenEligibleCount: eligible.compactMap(\.cgWindowID).filter {
-                                    onScreenCGIDs.contains($0)
-                                }.count,
-                                cgWindowCount: cgPidIDs.count,
-                                eligibleCgIDs: eligible.compactMap(\.cgWindowID).sorted(),
-                                cgWindowIDs: cgPidIDs.sorted(),
-                                shadowPool: shadowPool.sorted(),
-                                existingSeats: relations
-                            )
-                        )
-                    )
-                }
-                place(entry)
-                subscribeWindow(pid: pid, element: s.element, cgWindowID: c, context: reconcileContext)
-                placedForFold.append(
-                    TabFoldDecision.PlacedSeat(
-                        activeCgID: entry.cgWindowID,
-                        bounds: entry.bounds,
-                        isMinimized: entry.isMinimized,
-                        formerCgIDs: entry.formerCgIDs
-                    )
+                    isOnScreen: onScreenCGIDs.contains(seat.cgWindowID),
+                    rawAXCgIDs: rawAXCgIDs,
+                    evidence: absenceEvidence[seat.cgWindowID],
+                    context: reconcileContext
                 )
             }
-        }
-
-        // 유령 좌석 해제 후 AX 형제 좌석이 하나일 때만 ID 이력 학습. 여러 후보이면 배경 탭 집합으로 처리.
-        if !healedSeats.isEmpty {
-            let axPresentPlaced = newOrder.filter { eligibleByCgID[$0] != nil }
-            let ownerCandidates = axPresentPlaced.compactMap { cgID -> InventoryPhantomOwner? in
-                guard let token = newByID[cgID]?.token else { return nil }
-                return InventoryPhantomOwner(seatToken: token, activeCgID: cgID)
-            }
-            let owner = InventoryPhantomOwnerResolution.uniqueOwner(from: ownerCandidates)
-            for healed in healedSeats {
-                if let owner {
-                    newByID[owner.activeCgID]?.formerCgIDs.insert(healed.cgID)
-                }
-                if let reconcileContext {
-                    inventoryLog.record(
-                        .phantomHealed(
-                            InventoryPhantomHealedPayload(
-                                context: reconcileContext,
-                                pid: pid,
-                                bundleID: app.bundleIdentifier,
-                                releasedSeatToken: healed.token,
-                                releasedActiveCgID: healed.cgID,
-                                absenceEpisodeID: healed.episodeID,
-                                ownerSeatToken: owner?.seatToken,
-                                ownerActiveCgID: owner?.activeCgID,
-                                ownerCandidateCount: ownerCandidates.count
-                            )
-                        )
-                    )
-                }
-                let ownerDescription = owner.map { String($0.activeCgID) } ?? "확인 불가"
-                print("[tabheal] 유령 좌석 해제 pid=\(pid) cg=\(healed.cgID) 소유자=\(ownerDescription)")
-                issueLog.record(IssueEvent.phantomHealed(didHeal: true), bundleID: app.bundleIdentifier, at: now)
-            }
-        }
-
-        for released in releasedSeats {
-            issueLog.record(
-                IssueEvent.seatReleasedEarly(
-                    released.seat,
-                    reason: released.reason,
-                    hasDestroyEvidence: isTombstoned(released.seat.cgWindowID),
-                    at: now
-                ),
-                bundleID: app.bundleIdentifier,
-                at: now
-            )
-            let snapshot = inventorySeatReleaseSnapshot(app: app, seats: [released.seat])
-            for payload in InventorySeatReleasePlan.payloads(
-                for: snapshot,
-                reason: released.reason,
-                context: reconcileContext
-            ) {
-                inventoryLog.record(.seatReleased(payload))
-            }
-        }
-
-        // 다음 회차의 배경 탭 집합 갱신. AX가 비고 CG에 창이 남은 불확실한 회차는 이전 집합 유지.
-        // CG 이탈·min=false 노출은 제외하고, CG에만 남으면서 좌석 활성 ID가 아닌 창은 추가.
-        // 최소화 순간 min=true로 AX에 나타난 탭은 집합에 유지.
-        let shouldUpdateShadowPool = !cgSnapshot.captureFailed && (!eligible.isEmpty || cgPidIDs.isEmpty)
-        if shouldUpdateShadowPool {
-            var pool = app.shadowTabCgIDs
-            pool.formIntersection(cgPidIDs)
-            for s in eligible { if let c = s.cgWindowID, !s.isMinimized { pool.remove(c) } }
-            pool.formUnion(cgPidIDs.subtracting(eligibleByCgID.keys).subtracting(newOrder))
-            app.shadowTabCgIDs = pool
-
-            if let reconcileContext {
-                var diagnostic = shadowPoolDiagnosticsByPID[pid] ?? ShadowPoolDiagnosticState()
-                func recordShadowPool(_ status: InventoryShadowPoolStatus) {
-                    inventoryLog.record(
-                        .shadowPoolState(
-                            InventoryShadowPoolPayload(
-                                context: reconcileContext,
-                                pid: pid,
-                                bundleID: app.bundleIdentifier,
-                                status: status,
-                                previousSuccessfulRoundID: diagnostic.lastSuccessfulRoundID,
-                                before: shadowPool.sorted(),
-                                after: pool.sorted(),
-                                added: pool.subtracting(shadowPool).sorted(),
-                                removed: shadowPool.subtracting(pool).sorted(),
-                                eligibleWindowCount: eligible.count,
-                                cgWindowCount: cgPidIDs.count
-                            )
-                        )
-                    )
-                }
-                if !diagnostic.initialized {
-                    recordShadowPool(.initialized)
-                }
-                if diagnostic.updateWasSkipped {
-                    recordShadowPool(.resumed)
-                } else if diagnostic.initialized, pool != shadowPool {
-                    recordShadowPool(.changed)
-                }
-                diagnostic.initialized = true
-                diagnostic.updateWasSkipped = false
-                diagnostic.lastSuccessfulRoundID = reconcileContext.roundID
-                shadowPoolDiagnosticsByPID[pid] = diagnostic
-            }
-        } else if let reconcileContext {
-            var diagnostic = shadowPoolDiagnosticsByPID[pid] ?? ShadowPoolDiagnosticState()
-            if !diagnostic.updateWasSkipped {
-                inventoryLog.record(
-                    .shadowPoolState(
-                        InventoryShadowPoolPayload(
-                            context: reconcileContext,
-                            pid: pid,
-                            bundleID: app.bundleIdentifier,
-                            status: .updateSkipped,
-                            previousSuccessfulRoundID: diagnostic.lastSuccessfulRoundID,
-                            before: shadowPool.sorted(),
-                            after: shadowPool.sorted(),
-                            added: [],
-                            removed: [],
-                            eligibleWindowCount: eligible.count,
-                            cgWindowCount: cgPidIDs.count
-                        )
-                    )
-                )
-            }
-            diagnostic.updateWasSkipped = true
-            shadowPoolDiagnosticsByPID[pid] = diagnostic
-        }
+        )
 
         // cgID 재사용 방지를 위한 구독 정리. 현재 좌석과 AX 창은 CG 촬영보다 늦게 생길 수 있어 유지.
         if !cgSnapshot.captureFailed, let observer = observers[pid] {
             let dropped = observer.retainSubscriptions(
-                keep: cgIDs.union(newOrder).union(eligibleByCgID.keys)
+                keep: cgIDs.union(app.windowOrder).union(eligibleByCgID.keys)
             )
             if inventoryLog.isEnabled {
                 for entry in dropped {
@@ -1036,13 +476,10 @@ final class AppTracker: ObservableObject {
             }
         }
 
-        let hadSeats = !app.windowOrder.isEmpty
-        app.windowOrder = newOrder
-        app.windowsByID = newByID
         apps[pid] = app
         let changed = seatSignature(app) != before
         // 마지막 좌석이 사라지면 .regular 정책을 재확인하여 .accessory 앱의 빈 실행 카드 제거.
-        if hadSeats, newOrder.isEmpty { scheduleNonRegularEviction(pid: pid) }
+        if hadSeats, app.windowOrder.isEmpty { scheduleNonRegularEviction(pid: pid) }
         guard !cgSnapshot.captureFailed else {
             gateStates.removeValue(forKey: pid)
             return changed
@@ -1053,7 +490,7 @@ final class AppTracker: ObservableObject {
             dirty: false,
             lastReadWasUnread: false,
             lastRoundChanged: changed || app.shadowTabCgIDs != shadowPool,
-            lastSeatOnScreenIDs: Set(newOrder).intersection(onScreenCGIDs)
+            lastSeatOnScreenIDs: Set(app.windowOrder).intersection(onScreenCGIDs)
         )
         return changed
     }
@@ -1305,36 +742,12 @@ final class AppTracker: ObservableObject {
         lastAdmissionVerdictByPID.removeValue(forKey: pid)
         reconcileOrdinalsByPID.removeValue(forKey: pid)
         lastReconcileAtByPID.removeValue(forKey: pid)
-        shadowPoolDiagnosticsByPID.removeValue(forKey: pid)
-        heldLogDeduplicator.removeAll(pid: pid)
-    }
-
-    /// 현재 메모리의 좌석 순서와 상태를 해제 기록용으로 고정.
-    private func inventorySeatReleaseSnapshot(
-        app: AppEntry,
-        seats: [WindowEntry]? = nil
-    ) -> InventorySeatReleaseSnapshot {
-        let selected = seats ?? app.windowOrder.compactMap { app.windowsByID[$0] }
-        return InventorySeatReleaseSnapshot(
-            pid: app.pid,
-            bundleID: app.bundleIdentifier,
-            appHidden: app.isHidden,
-            seats: selected.map { entry in
-                InventorySeatReleaseSnapshot.Seat(
-                    seatToken: entry.token,
-                    activeCgID: entry.cgWindowID,
-                    isMinimized: entry.isMinimized,
-                    isFocused: entry.isFocused,
-                    everSeenVisible: entry.everSeenVisible,
-                    bounds: entry.bounds
-                )
-            }
-        )
+        seatHistory.clearDiagnostics(pid: pid)
     }
 
     /// 프로세스 소멸로 해제되는 모든 좌석을 기존 순서대로 기록.
     private func recordProcessGoneSeats(app: AppEntry) {
-        let snapshot = inventorySeatReleaseSnapshot(app: app)
+        let snapshot = InventorySeatReleaseSnapshot(app: app)
         for payload in InventorySeatReleasePlan.processGonePayloads(for: snapshot) {
             inventoryLog.record(.seatReleased(payload))
         }
