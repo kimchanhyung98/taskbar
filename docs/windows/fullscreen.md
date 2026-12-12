@@ -35,7 +35,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/DebugSwitch.swift
     title: 전체 화면 관련 실행 환경 스위치
   - id: spaces
-    resource: taskbar 저장소의 App/Entry/PanelCoordinator+Spaces.swift
+    resource: taskbar 저장소의 App/Entry/PanelCoordinator+Spaces.swift, PanelCoordinator+StartMenu.swift, PanelCoordinator+Tooltip.swift 및 PanelCoordinator+WindowPreview.swift
     title: 패널의 Space 소속 복구와 고정 요청
   - id: overlay-host
     resource: taskbar 저장소의 Platform/CoreGraphics/OverlaySpaceHost.swift
@@ -236,7 +236,7 @@ true 판정은 예상 예측 세대·PID·화면이 기록과 일치해야 확�
 Space 배치는 화면 배열 순서가 아닌 디스플레이 UUID로 화면과 연결.
 각 화면에서 좌우 순서의 Space ID 배열·전체 화면 ID 집합·현재 Space ID 저장.
 ID는 `ManagedSpaceID` 우선, 없으면 `id64` 사용.
-모든 연결 화면을 수집하며 작업표시줄이 있는 화면으로 제한하지 않음.[^monitor]
+작업표시줄 유무와 관계없이 모든 연결 화면에서 조회를 시도하고 UUID와 Space 배치를 읽은 화면만 저장.[^monitor]
 
 모니터 시작·화면 변경·Space 변경에서 배치 갱신.
 Space 변경에서는 쓸기 상태를 초기화하고 즉시 및 0.6초 후 배치를 다시 읽기.
@@ -255,7 +255,8 @@ Space 변경에서는 쓸기 상태를 초기화하고 즉시 및 0.6초 후 배
 물리 방향키의 Fn·NumericPad 플래그는 무시.
 방향키 판정은 포커스 창 AX 캐시와 독립이며 키 입력 처리에서 창 진입 단축키보다 먼저 수행.[^intent][^monitor]
 
-쓸기는 이벤트를 복사하여 메인 큐에서 `NSEvent`로 변환 후 진행 중 터치의 정규화 좌표 평균 사용.
+전체 화면 Space가 이웃한 화면이 하나도 없으면 쓸기 이벤트를 메인 큐로 전달하지 않음.
+후보가 있으면 이벤트를 복사하여 메인 큐에서 `NSEvent`로 변환 후 진행 중 터치의 정규화 좌표 평균 사용.
 메인 큐 처리가 진행 중이면 추가 제스처 전달 합침.
 터치 정보가 없는 샘플은 무시하며 손을 뗀 것으로 초기화하지 않음.
 유효 샘플의 터치가 3개 미만이면 상태 초기화.
@@ -322,6 +323,7 @@ PID·화면이 다르면 새 유지 세대와 조회 세대 생성.
 최종 타이머에서 PID·화면이 바뀌었으면 유지 기록을 끝내고 최신 PID로 새 AX 조회.
 문맥이 같으면 CG 결과를 진단 출처에만 남기고 항상 최종 AX 조회 수행.
 이 경로에서는 CG가 true여도 그 값만으로 유지 단계를 끝내지 않음.
+유지 타이머가 끝난 뒤 주기 확인이나 오버레이 종료 감시가 같은 세대의 AX 조회를 대체하면 최신 조회가 최종 판정을 담당.
 0.12초·0.5초는 조회 시작 전 대기이며 AX 완료나 작업표시줄 복귀의 총시간 상한이 아님.
 확인 유지에는 별도의 전체 만료 타이머가 없음.[^visibility][^coordinator]
 
@@ -355,7 +357,9 @@ AX 전체 화면 속성 없이 프레임 일치로 `fullscreen`이 된 경우에
 이동 API 반환값을 성공 기준으로 쓰지 않고 이동 대상의 소속을 다시 읽어 확인.
 생성 전·유효하지 않은 창 번호·조회 실패는 고정되지 않은 것으로 처리.[^overlay-host]
 
-상주 대상은 단일 작업표시줄 본체이며 시작 메뉴·툴팁도 표시 시 겹침 패널로 고정 요청.
+상주 대상은 화면별 작업표시줄 본체.
+시작 메뉴·툴팁·창 미리보기도 표시할 때 같은 Space에 고정 요청.
+이미 표시 중인 미리보기의 이미지 갱신에는 고정 요청 생략.
 권한 중단 중에는 패널 고정 요청 없음.
 패널 고정 실패는 로그에 기록.
 내부 드래그는 별도의 운반 창을 만들지 않음.[^spaces][^lifecycle][^orchestration]
@@ -366,7 +370,7 @@ AX 전체 화면 속성 없이 프레임 일치로 `fullscreen`이 된 경우에
 ## 일반 데스크톱 Space 소속 복구
 
 복구 대상은 상주 패널 중 overlay Space 고정 읽기 확인이 false인 패널.
-시작 메뉴·툴팁은 이 복구 대상에 포함하지 않음.
+시작 메뉴·툴팁·창 미리보기는 이 복구 대상에 포함하지 않음.
 복구 스위치가 꺼졌거나 권한 중단 중이면 종료.
 처음 들어온 복구 요청은 이미 복구 중이면 중복 실행하지 않음.[^spaces][^lifecycle]
 
@@ -459,7 +463,7 @@ AX 전체 화면 속성 없이 프레임 일치로 `fullscreen`이 된 경우에
 [^orchestration]: [TaskbarScreenOrchestrator](/App/Entry/TaskbarScreenOrchestrator.swift).
 [^settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift).
 [^switches]: [DebugSwitch](/Core/Support/DebugSwitch.swift).
-[^spaces]: [PanelCoordinator+Spaces](/App/Entry/PanelCoordinator+Spaces.swift).
+[^spaces]: [PanelCoordinator+Spaces](/App/Entry/PanelCoordinator+Spaces.swift), [시작 메뉴](/App/Entry/PanelCoordinator+StartMenu.swift), [툴팁](/App/Entry/PanelCoordinator+Tooltip.swift), [창 미리보기](/App/Entry/PanelCoordinator+WindowPreview.swift).
 [^overlay-host]: [OverlaySpaceHost](/Platform/CoreGraphics/OverlaySpaceHost.swift).
 [^panel-behavior]: [NonConstrainingPanel](/App/Entry/NonConstrainingPanel.swift).
 [^termination]: [AppDelegate](/App/Entry/AppDelegate.swift).

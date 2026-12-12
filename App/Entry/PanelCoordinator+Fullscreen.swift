@@ -155,7 +155,6 @@ extension PanelCoordinator {
     private func triggerAsyncFullscreenCheck(
         pid explicitPID: pid_t? = nil,
         expectedSpaceHoldGeneration explicitSpaceHoldGeneration: UInt64? = nil,
-        isFinalSpaceHoldWindowedConfirmation: Bool = false,
         isFinalSpaceIntentVerdict: Bool = false,
         source: String = "ax"
     ) {
@@ -165,6 +164,8 @@ extension PanelCoordinator {
         let probeGeneration = fullscreenProbeGeneration
         let expectedIntentGeneration = fullscreenIntentTransaction?.generation
         let expectedSpaceHoldGeneration = explicitSpaceHoldGeneration ?? fullscreenSpaceHold?.generation
+        // 보류 타이머가 끝나면 주기 조회가 앞선 최종 조회를 대체해도 같은 세대의 판정을 마무리.
+        let isFinalSpaceHoldWindowedConfirmation = expectedSpaceHoldGeneration != nil && fullscreenSpaceHoldTimer == nil
         Task.detached { [weak self] in
             let probe = Self.detectFullscreenViaAX(pid: frontPID, screenCGFrame: screenCGFrame)
             await MainActor.run { [weak self] in
@@ -652,7 +653,6 @@ extension PanelCoordinator {
         triggerAsyncFullscreenCheck(
             pid: hold.pid,
             expectedSpaceHoldGeneration: generation,
-            isFinalSpaceHoldWindowedConfirmation: true,
             source: cgFullscreen ? "space-hold-final-ax-cgtrue" : "space-hold-final-ax"
         )
     }
