@@ -1550,16 +1550,17 @@ final class AppSettingsStoreTests: XCTestCase {
             source.set(15, forKey: "com.tungsten.edge.titleFontSize")
             source.set(false, forKey: "io.github.kimchanhyung98.taskbar.showRecentApps")
             source.set(["ja"], forKey: "AppleLanguages")
+            source.set(["com.example.favorite"], forKey: "launchFavoriteBundleIDs")
             let original = try XCTUnwrap(source.persistentDomain(forName: sourceDomain))
             snapshot.setPersistentDomain(original, forName: snapshotSuite)
-            let exportedStore = AppSettingsStore(
-                defaults: snapshot,
+            let configuration = TaskbarConfiguration(
+                exporting: snapshot,
                 persistentDomainName: snapshotSuite,
                 migrationSourceDomainName: sourceDomain
             )
-            let exported = try TaskbarConfiguration.decode(
-                TaskbarConfiguration(store: exportedStore, startPins: [], taskbarPins: []).encoded()
-            )
+            let exported = try TaskbarConfiguration.decode(configuration.encoded())
+            XCTAssertEqual(exported.pinnedStartApps, ["com.example.favorite"])
+            XCTAssertEqual(exported.pinnedTaskbarApps, [FinderTaskbarPolicy.bundleID])
             XCTAssertEqual(exported.preferences.titleFontSize, TaskbarIdentity.isAppBundleID(sourceDomain) ? 15 : 12)
             XCTAssertEqual(exported.language, .japanese)
             XCTAssertEqual(
