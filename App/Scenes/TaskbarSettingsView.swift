@@ -49,15 +49,22 @@ struct TaskbarSettingsPane: View {
                 )
                 SettingsDivider()
                 WakeDelayRow(
-                    title: String(localized: "Taskbar wake delay"),
+                    title: String(localized: "Auto-hide reveal delay"),
                     delay: store.edgeAutoHideDelay,
                     set: store.setEdgeAutoHideDelay
                 )
                 SettingsDivider()
-                SettingsRow(title: String(localized: "Show/hide taskbar")) { hotKeyControls }
+                SettingsRow(title: String(localized: "Toggle auto-hide shortcut")) { hotKeyControls }
             }
             SettingsSection(title: String(localized: "Window Buttons")) {
-                SettingsRow(title: String(localized: "Combine taskbar buttons")) {
+                SettingsRow(
+                    title: String(localized: "Combine taskbar buttons"),
+                    detail: store.taskbarCombineMode == .always
+                        ? String(
+                            localized:
+                                "When windows are always combined, you can’t show titles or arrange buttons side by side."
+                        ) : nil
+                ) {
                     Picker(
                         String(localized: "Combine taskbar buttons"),
                         selection: Binding(get: { store.taskbarCombineMode }, set: store.setTaskbarCombineMode)
@@ -71,11 +78,15 @@ struct TaskbarSettingsPane: View {
                 SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Keep windows from the same app together"),
+                    detail: store.taskbarCombineMode == .always
+                        ? nil : String(localized: "Place separate buttons for the same app next to each other."),
                     isOn: Binding(get: { store.groupTasksByApp }, set: store.setGroupTasksByApp)
                 ).disabled(store.taskbarCombineMode == .always)
                 SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Show task titles"),
+                    detail: store.taskbarCombineMode != .always && !store.showsTaskTitles
+                        ? String(localized: "Show titles to adjust the button width and font size.") : nil,
                     isOn: Binding(
                         get: { store.taskbarCombineMode != .always && store.showsTaskTitles },
                         set: store.setShowsTaskTitles
@@ -112,9 +123,9 @@ struct TaskbarSettingsPane: View {
                     isOn: Binding(get: { store.marksWindowState }, set: store.setMarksWindowState)
                 )
                 SettingsDivider()
-                SettingsRow(title: String(localized: "When tasks don’t fit")) {
+                SettingsRow(title: String(localized: "When window buttons don’t fit")) {
                     Picker(
-                        String(localized: "When tasks don’t fit"),
+                        String(localized: "When window buttons don’t fit"),
                         selection: Binding(get: { store.taskbarOverflowMode }, set: store.setTaskbarOverflowMode)
                     ) {
                         ForEach(TaskbarOverflowMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
@@ -132,6 +143,8 @@ struct TaskbarSettingsPane: View {
                 SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Highlight apps when badges appear or increase"),
+                    detail: store.showsBadges
+                        ? nil : String(localized: "Apps can still be highlighted when badges are hidden."),
                     isOn: Binding(get: { store.badgeAttentionEnabled }, set: store.setBadgeAttentionEnabled)
                 )
             }
@@ -192,7 +205,11 @@ private struct WindowPreviewSettingsRow: View {
                 isOn: Binding(get: { store.windowPreviewsEnabled }, set: store.setWindowPreviewsEnabled)
             )
             SettingsDivider()
-            SettingsRow(title: String(localized: "Preview layout")) {
+            SettingsRow(
+                title: String(localized: "Preview layout"),
+                detail: store.windowPreviewsEnabled
+                    ? String(localized: "Show up to three windows side by side or one window at a time.") : nil
+            ) {
                 Picker(
                     String(localized: "Preview layout"),
                     selection: Binding(get: { store.windowPreviewLayout }, set: store.setWindowPreviewLayout)
@@ -209,7 +226,10 @@ private struct WindowPreviewSettingsRow: View {
                     } else {
                         SettingsPill(
                             text: hasRequestedAccess
-                                ? String(localized: "Enable Taskbar in System Settings to use window previews.")
+                                ? String(
+                                    localized:
+                                        "To see thumbnails, allow Taskbar to record the screen in System Settings."
+                                )
                                 : String(localized: "Allow screen recording to show window thumbnails."),
                             isPositive: false
                         )
@@ -230,30 +250,28 @@ private struct WindowPreviewSettingsRow: View {
         }
     }
 
-    /// 권한이 없으면 재실행 안내, 시스템 설정을 열지 못하면 이동 경로를 설명에 추가.
     private var previewDetail: String {
-        var lines = [previewHelp]
-        if #available(macOS 14.0, *), store.windowPreviewsEnabled, !hasScreenRecordingAccess {
-            lines.append(
-                String(localized: "After allowing access, quit and reopen Taskbar if previews are still unavailable.")
+        guard #available(macOS 14.0, *) else {
+            return String(
+                localized:
+                    "Thumbnails require macOS 14 or later. This Mac shows the app icon, title, and close button instead."
             )
-            if showsSettingsInstructions {
-                lines.append(
-                    String(localized: "Open System Settings and go to Privacy & Security > Screen Recording.")
-                )
-            }
         }
-        return lines.joined(separator: " ")
-    }
-
-    private var previewHelp: String {
-        if #available(macOS 14.0, *) {
+        guard store.windowPreviewsEnabled, !hasScreenRecordingAccess else {
             return String(localized: "Show a preview when you hover over a window’s taskbar button.")
         }
-        return String(
-            localized:
-                "Thumbnails require macOS 14 or later. This Mac shows the app icon, title, and close button instead."
-        )
+        var lines = [
+            String(localized: "Without screen recording access, you can still see window titles and close windows.")
+        ]
+        if hasRequestedAccess || showsSettingsInstructions {
+            lines.append(
+                String(localized: "If thumbnails still don’t appear after you allow access, quit and reopen Taskbar.")
+            )
+        }
+        if showsSettingsInstructions {
+            lines.append(String(localized: "Open System Settings and go to Privacy & Security > Screen Recording."))
+        }
+        return lines.joined(separator: " ")
     }
 
     private func refreshScreenRecordingAccess() {
@@ -303,7 +321,13 @@ struct WakeDelayRow: View {
 
     var body: some View {
         let index = AppSettingsStore.sliderIndexFromDelay(delay)
-        SettingsRow(title: title) {
+        SettingsRow(
+            title: title,
+            detail: String(
+                localized:
+                    "How long to wait before showing the taskbar when the pointer reaches the bottom of the screen."
+            )
+        ) {
             SettingsSlider(
                 title: title,
                 value: Binding(

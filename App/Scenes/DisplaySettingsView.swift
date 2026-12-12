@@ -23,8 +23,16 @@ struct DisplaySettingsPane: View {
                 }
             }
             SettingsSection(title: String(localized: "Window Placement")) {
+                if store.edgeAutoHideEnabled {
+                    SettingsBanner {
+                        Text("Set the taskbar to Always Visible for either overlap setting to take effect.")
+                    }
+                }
                 SettingsToggle(
-                    title: String(localized: "Keep maximized windows above the taskbar"),
+                    title: String(localized: "Keep maximized and tiled windows clear of the taskbar"),
+                    detail: String(
+                        localized: "Reduce the height of maximized windows and tiles along the bottom of the screen."
+                    ),
                     isOn: Binding(get: { store.windowLiftEnabled }, set: store.setWindowLiftEnabled)
                 )
                 SettingsDivider()
@@ -38,10 +46,10 @@ struct DisplaySettingsPane: View {
                 )
                 SettingsDivider()
                 SettingsToggle(
-                    title: String(localized: "Predict full-screen transitions to prevent taskbar flicker"),
+                    title: String(localized: "Reduce taskbar flicker during full-screen transitions"),
                     detail: String(
                         localized:
-                            "Recognizes full-screen buttons, shortcuts, and Space gestures. Typed text is never recorded."
+                            "Detects when you switch full-screen modes without recording what you type."
                     ),
                     isOn: Binding(get: { store.fullscreenIntentEnabled }, set: store.setFullscreenIntentEnabled)
                 )
@@ -81,10 +89,7 @@ struct DisplaySettingsPane: View {
         }
         if store.taskbarScreenPlacement.showsOnEveryDisplay {
             SettingsDivider()
-            SettingsRow(
-                title: String(localized: "Show taskbar buttons on"),
-                detail: String(localized: "Choose which displays’ taskbars show each window’s button.")
-            ) {
+            SettingsRow(title: String(localized: "Show taskbar buttons on")) {
                 Picker(
                     String(localized: "Show taskbar buttons on"),
                     selection: Binding(get: { store.displayButtonScope }, set: store.setDisplayButtonScope)

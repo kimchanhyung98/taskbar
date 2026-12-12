@@ -16,7 +16,12 @@ struct InformationSettingsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             SettingsSection(title: String(localized: "Updates")) {
-                SettingsRow(title: coordinator.versionTitle ?? "—", detail: coordinator.pendingUpdateVersion) {
+                SettingsRow(
+                    title: coordinator.versionTitle ?? "—",
+                    detail: coordinator.pendingUpdateVersion.map {
+                        String(format: String(localized: "Update available: %@"), $0)
+                    }
+                ) {
                     Button(
                         coordinator.isPendingUpdateReadyToInstall
                             ? String(localized: "Restart to Update") : String(localized: "Check for Updates…"),
@@ -26,6 +31,8 @@ struct InformationSettingsPane: View {
                 SettingsDivider()
                 SettingsToggle(
                     title: String(localized: "Check for updates automatically"),
+                    detail: coordinator.isUpdaterAvailable && !coordinator.automaticallyChecksForUpdates
+                        ? String(localized: "Turn this on to enable the automatic download option.") : nil,
                     isOn: Binding(
                         get: { coordinator.automaticallyChecksForUpdates },
                         set: { coordinator.automaticallyChecksForUpdates = $0 }
@@ -44,7 +51,7 @@ struct InformationSettingsPane: View {
                     title: String(localized: "Receive beta updates"),
                     detail: String(
                         localized:
-                            "Applies to new update checks. Updates already found or downloaded may still be installed."
+                            "Include prerelease versions in future checks. Turning this off won’t cancel updates already found or downloaded."
                     ),
                     isOn: Binding(
                         get: { coordinator.receivesBetaUpdates },
@@ -54,33 +61,50 @@ struct InformationSettingsPane: View {
             }
             SettingsSection(title: String(localized: "Diagnostics")) {
                 SettingsToggle(
-                    title: String(localized: "Include Window Titles"),
-                    isOn: Binding(get: { diagnostics.includesTitles }, set: diagnostics.setIncludesTitles)
-                )
-                SettingsDivider()
-                SettingsToggle(
-                    title: String(localized: "Share diagnostic summaries"),
-                    detail: String(
-                        localized:
-                            "Send counts of important problems and selected settings to PostHog. Window titles, app names, search terms, and paths are excluded."
-                    ),
+                    title: String(localized: "Share diagnostics with the developer"),
+                    detail: telemetry.isAvailable
+                        ? String(
+                            localized:
+                                "To help improve Taskbar, record issues on this Mac and share issue counts and selected settings. Window titles, app names, searches, and paths are excluded."
+                        )
+                        : String(localized: "Diagnostic sharing is unavailable in this build."),
                     isOn: Binding(get: { telemetry.isEnabled }, set: telemetry.setEnabled)
                 )
                 .disabled(!telemetry.isAvailable && !telemetry.isEnabled)
                 SettingsDivider()
-                SettingsRow(title: String(localized: "Diagnostic Report"), detail: Self.reportDetail) {
-                    Button("View Diagnostic Report") {
+                recentIssuesSection
+                SettingsDivider()
+                SettingsToggle(
+                    title: String(localized: "Include window titles in the report"),
+                    detail: String(
+                        localized:
+                            "Titles stay in the report on this Mac. This option turns off when you close Settings."
+                    ),
+                    isOn: Binding(get: { diagnostics.includesTitles }, set: diagnostics.setIncludesTitles)
+                )
+                SettingsDivider()
+                SettingsRow(
+                    title: String(localized: "Diagnostic Report"),
+                    detail: String(
+                        localized:
+                            "View and copy a local report of windows, permissions, and settings. It isn’t sent automatically."
+                    )
+                ) {
+                    Button("View") {
                         showsReport = true
                         refreshDiagnostics()
                     }
+                    .accessibilityLabel(Text("View Diagnostic Report"))
                 }
-                SettingsDivider()
-                recentIssuesSection
             }
             SettingsSection(title: String(localized: "Restore Defaults")) {
                 SettingsRow(
                     title: String(
-                        localized: "Return Taskbar and Start menu settings to the current configuration’s defaults."
+                        format: String(localized: "Restore the defaults for %@"),
+                        store.theme.displayName
+                    ),
+                    detail: String(
+                        localized: "Start menu pins will match the apps and order in your Dock. Taskbar pins are kept."
                     )
                 ) {
                     Button("Reset Settings", role: .destructive) { confirmingReset = true }
@@ -105,7 +129,7 @@ struct InformationSettingsPane: View {
             }
         } message: {
             Text(
-                "Taskbar and Start menu settings will return to the current theme’s defaults. Start menu pins will be replaced with the apps pinned in your Dock, in Dock order. Taskbar pins, window order, recent app history, language, login, update, and Dock settings are kept."
+                "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock can’t be read, current pins are kept. Taskbar pins, app history, language, and system settings are kept."
             )
         }
         .alert(String(localized: "Couldn’t Reset Taskbar Settings"), isPresented: $resetError) {
@@ -118,7 +142,7 @@ struct InformationSettingsPane: View {
     private static var reportDetail: String {
         String(
             localized:
-                "The windows, permissions and settings Taskbar currently sees. Your home directory is shown as ~."
+                "Your home folder appears as ~. Check the contents before sharing the report."
         )
     }
 
@@ -128,7 +152,7 @@ struct InformationSettingsPane: View {
             Button {
                 diagnostics.issuesExpanded.toggle()
             } label: {
-                SettingsRow(title: String(localized: "Event Log")) {
+                SettingsRow(title: String(localized: "Recent issues")) {
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                         .foregroundColor(SettingsPalette.ink3)
                         .rotationEffect(.degrees(diagnostics.issuesExpanded ? 180 : 0))
@@ -137,18 +161,18 @@ struct InformationSettingsPane: View {
             }
             .buttonStyle(.plain)
             .accessibilityValue(
-                Text(diagnostics.issuesExpanded ? String(localized: "On") : String(localized: "Off"))
+                Text(diagnostics.issuesExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
             )
             if diagnostics.issuesExpanded {
                 SettingsDivider()
                 VStack(alignment: .leading, spacing: 6) {
                     if diagnostics.issueRows.isEmpty {
                         Text(
-                            telemetry.isEnabled
-                                ? String(localized: "Taskbar hasn't noticed anything unusual in the last two weeks.")
+                            telemetry.isEnabled || !telemetry.isAvailable
+                                ? String(localized: "No issues were recorded in the last two weeks.")
                                 : String(
                                     localized:
-                                        "Automatic problem recording is off. You can still collect and copy a diagnostic report."
+                                        "Turn on diagnostic sharing to record issues on this Mac."
                                 )
                         )
                         .font(.system(size: 11)).foregroundColor(SettingsPalette.ink3)

@@ -9,12 +9,17 @@ struct DockSettingsPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            if !store.isEnabled {
+                SettingsBanner {
+                    Text("Enable Taskbar to change Dock settings here.")
+                }
+            }
             SettingsSection(title: String(localized: "Dock Visibility")) {
                 SettingsToggle(
                     title: String(localized: "Hide macOS Dock"),
                     detail: String(
                         localized:
-                            "Saves the Dock’s current settings before hiding it. Turning this off, pausing, or quitting Taskbar restores them. Changes made outside Taskbar are preserved."
+                            "Turning this off, disabling Taskbar, or quitting restores the previous Dock settings. Changes made outside Taskbar are kept."
                     ),
                     isOn: Binding(
                         get: { store.hidesNativeDock },
@@ -26,7 +31,7 @@ struct DockSettingsPane: View {
                     title: String(localized: "Dock position"),
                     detail: store.hidesNativeDock
                         ? String(localized: "Turn off Dock hiding to change its position.")
-                        : String(localized: "Use the Dock alongside Taskbar. This position is kept when Taskbar quits.")
+                        : String(localized: "The Dock keeps this position after you quit Taskbar.")
                 ) {
                     if let position = coordinator.dockPosition {
                         Picker(
@@ -52,7 +57,7 @@ struct DockSettingsPane: View {
                     SettingsRow(
                         title: String(localized: "Minimize effect"),
                         detail: String(
-                            localized: "These system preferences remain in effect when Taskbar is paused or quits."
+                            localized: "Minimization settings stay in effect when you disable or quit Taskbar."
                         )
                     ) {
                         Picker(
@@ -69,6 +74,9 @@ struct DockSettingsPane: View {
                     SettingsDivider()
                     SettingsToggle(
                         title: String(localized: "Minimize windows into application icon"),
+                        detail: String(
+                            localized: "Minimized windows use the app’s Dock icon instead of a separate icon."
+                        ),
                         isOn: Binding(get: { preferences.intoApplication }, set: { into in applyMinimize(into: into) })
                     )
                 } else {

@@ -715,7 +715,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     userInfo: [
                         NSLocalizedDescriptionKey: String(
                             localized:
-                                "A shortcut is in use by another app. Change it in settings and try enabling again."
+                                "Couldn’t register a shortcut. Check your shortcuts in Settings and try enabling Taskbar again."
                         )
                     ]
                 )
