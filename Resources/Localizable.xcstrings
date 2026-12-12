@@ -162,25 +162,25 @@
         }
       }
     },
-    "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Existing records stay on this Mac. The diagnostic report is never sent automatically.": {
+    "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Saved issues stay on this Mac. Unsaved issues are discarded. The diagnostic report is never sent automatically.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Existing records stay on this Mac. The diagnostic report is never sent automatically."
+            "value": "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Saved issues stay on this Mac. Unsaved issues are discarded. The diagnostic report is never sent automatically."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "PostHog を通じて、問題の種類と発生・復旧回数、一部の設定、Taskbar が動作した日付を開発者に送信します。ランダムに生成したインストール ID、イベントの発生時刻、アプリのバージョンと配信チャンネル、macOS のメジャーバージョンも含まれます。\n\n共有をオフにすると新しい問題の記録を停止し、既存の記録はこの Mac に残ります。診断レポートは自動送信されません。"
+            "value": "PostHog を通じて、問題の種類と発生・復旧回数、一部の設定、Taskbar が動作した日付を開発者に送信します。ランダムに生成したインストール ID、イベントの発生時刻、アプリのバージョンと配信チャンネル、macOS のメジャーバージョンも含まれます。\n\n共有をオフにすると、新しい問題の記録を停止します。保存済みの記録はこの Mac に残り、未保存の記録は破棄されます。診断レポートは自動送信されません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "진단 정보는 PostHog를 통해 개발자에게 전달됩니다. 문제 발생·복구 유형과 횟수, 일부 설정, Taskbar가 실행된 날짜가 포함됩니다.\n\n설치마다 임의로 만든 ID, 이벤트 발생 시각, 앱 버전과 배포 채널, macOS 주 버전도 보냅니다.\n\n공유를 끄면 새 문제를 기록하지 않습니다. 기존 기록은 이 Mac에 남습니다. 진단 보고서는 자동으로 보내지 않습니다."
+            "value": "진단 정보는 PostHog를 통해 개발자에게 전달됩니다. 문제 발생·복구 유형과 횟수, 일부 설정, Taskbar가 실행된 날짜가 포함됩니다.\n\n설치마다 임의로 만든 ID, 이벤트 발생 시각, 앱 버전과 배포 채널, macOS 주 버전도 보냅니다.\n\n공유를 끄면 새 문제를 기록하지 않습니다. 저장한 기록은 이 Mac에 남고, 아직 저장하지 않은 기록은 삭제됩니다. 진단 보고서는 자동으로 보내지 않습니다."
           }
         }
       }

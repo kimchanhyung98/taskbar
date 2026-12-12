@@ -261,13 +261,9 @@ private struct WindowPreviewSettingsRow: View {
             return String(localized: "Show a preview when you hover over a window’s taskbar button.")
         }
         var lines = [
-            String(localized: "Without screen recording access, you can still see window titles and close windows.")
+            String(localized: "Without screen recording access, you can still see window titles and close windows."),
+            String(localized: "If thumbnails still don’t appear after you allow access, quit and reopen Taskbar."),
         ]
-        if hasRequestedAccess || showsSettingsInstructions {
-            lines.append(
-                String(localized: "If thumbnails still don’t appear after you allow access, quit and reopen Taskbar.")
-            )
-        }
         if showsSettingsInstructions {
             lines.append(String(localized: "Open System Settings and go to Privacy & Security > Screen Recording."))
         }

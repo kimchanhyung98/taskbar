@@ -50,7 +50,7 @@ enum SettingsTab: String, CaseIterable {
         case .information:
             return String(
                 localized:
-                    "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Existing records stay on this Mac. The diagnostic report is never sent automatically."
+                    "Taskbar uses PostHog to send the developer issue and recovery types and counts, selected settings, and the days Taskbar runs. Each summary includes a random installation ID, the time, Taskbar version and release channel, and major macOS version.\n\nTurning sharing off stops recording new issues. Saved issues stay on this Mac. Unsaved issues are discarded. The diagnostic report is never sent automatically."
             )
         }
     }
