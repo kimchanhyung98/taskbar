@@ -216,6 +216,20 @@ final class AppTrackerDisplayAttributionTests: XCTestCase {
         }
     }
 
+    func testPeriodicCGPassPicksUpRecoveredDisplayWithoutAnotherNotification() {
+        let box = TableBox(.init(displays: [tableAB.displays[0]], primaryUUID: "A"))
+        let tracker = makeTracker(tableProvider: { box.table })
+        tracker.installFixtureForTesting(makeApp(displayUUID: "A"))
+        let moved = cgSnapshot(bounds: [cgWindow: frameOnB])
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+
+        box.table = tableAB
+        XCTAssertFalse(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "A")
+        XCTAssertTrue(tracker.refreshDisplayAttributionFromCGForTesting(cgSnapshot: moved))
+        XCTAssertEqual(tracker.fixtureAppForTesting(pid: pid)?.windowsByID[cgWindow]?.displayUUID, "B")
+    }
+
     func testDisplayLayoutChangeRestartsCGConfirmation() {
         let box = TableBox(tableAB)
         let tracker = makeTracker(tableProvider: { box.table })

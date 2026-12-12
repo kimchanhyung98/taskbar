@@ -768,10 +768,19 @@ final class AppTracker: ObservableObject {
     /// 이전 CG 주기가 제안한 화면 변경. 다음 주기에서도 같은 결과일 때 적용.
     private var pendingCGDisplayKeys: [CGWindowID: String] = [:]
 
+    /// UUID 재조회로 복구한 화면은 추가 화면 변경 알림 없이도 공유 표에 반영됨.
+    private func refreshDisplayTable() {
+        let nextTable = displayTableProvider()
+        guard nextTable != displayTable else { return }
+        displayTable = nextTable
+        pendingCGDisplayKeys.removeAll()
+    }
+
     /// 5초마다 모든 가시 좌석의 CG 좌표로 화면 귀속 갱신. AX 조회 생략 PID도 포함.
     /// AX 프레임과 조회 생략 상태는 유지. 좌표나 겹치는 화면이 없으면 이전 귀속 유지.
     /// 최소화·복원 애니메이션 약 0.5초 동안 Dock으로 이동하는 CG 좌표는 실제 위치가 아니므로 두 연속 주기 일치 시 적용.
     private func refreshDisplayAttributionFromCG(_ cgSnapshot: AppTrackerCGWindowSnapshot) -> Bool {
+        refreshDisplayTable()
         guard !cgSnapshot.captureFailed, !cgSnapshot.boundsByWindowID.isEmpty, !displayTable.displays.isEmpty else {
             pendingCGDisplayKeys.removeAll()
             return false
@@ -803,9 +812,7 @@ final class AppTracker: ObservableObject {
     /// 화면 구성 변경 시 표를 교체하고 보이는 좌석의 저장된 AX 프레임으로 귀속 재계산.
     /// 계산할 수 없으면 기존 키 유지. AX 조회·CG 촬영은 수행하지 않음.
     private func handleScreenParametersChanged() {
-        let nextTable = displayTableProvider()
-        if nextTable != displayTable { pendingCGDisplayKeys.removeAll() }
-        displayTable = nextTable
+        refreshDisplayTable()
         let now = Date()
         var changed = false
         for pid in appOrder {
