@@ -441,6 +441,13 @@ final class WindowLiftAvoidanceController {
         let selfPID = pid_t(ProcessInfo.processInfo.processIdentifier)
         let modes = modes
         let trackedKeys = Set(states.keys)
+        // 이전 전체 조회가 끝나면 관리 중이거나 조정을 보류한 창의 관찰 세대만 유지.
+        if observationWatermarks.count > trackedKeys.count + suppressedFrames.count {
+            observationWatermarks = WindowLiftAvoidance.prunedStates(
+                observationWatermarks,
+                liveWindowKeys: trackedKeys.union(suppressedFrames.keys)
+            )
+        }
         scanTask = Task.detached { [weak self] in
             let result = WindowLiftCGWindowProbe.capture(
                 on: contexts,
