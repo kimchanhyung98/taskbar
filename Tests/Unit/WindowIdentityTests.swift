@@ -1,0 +1,813 @@
+import CoreGraphics
+import XCTest
+
+final class WindowIdentityTests: XCTestCase {
+    func testObservationKindMergePrefersActionableState() {
+        var merged: SystemObservation.ObservationKind?
+
+        for kind in [
+            SystemObservation.ObservationKind.unchanged,
+            .unhidden,
+            .minimized,
+            .hidden,
+        ] {
+            merged = ObservationKindMergeRule.preferred(merged, kind)
+        }
+
+        XCTAssertEqual(merged, .hidden)
+    }
+
+    func testObservationKindMergeKeepsMinimizedOverUnchanged() {
+        let merged = ObservationKindMergeRule.preferred(.minimized, .unchanged)
+        XCTAssertEqual(merged, .minimized)
+    }
+
+    func testAdmissionGateRejectsUnknownAXOnlyCandidate() {
+        let gate = ObservationAdmissionGate()
+        let now = Date()
+        let observation = observation(
+            timestamp: now,
+            source: .accessibility,
+            pid: 2001,
+            title: "Unknown AX Window",
+            bounds: CGRect(x: 100, y: 100, width: 500, height: 400)
+        )
+
+        gate.beginRound(at: now)
+        let decision = gate.decide(observation: observation, snapshot: .empty)
+
+        XCTAssertEqual(decision.kind, .rejected)
+        XCTAssertEqual(decision.reason, "accessibility-orphan-inventory-required")
+    }
+
+    func testAdmissionGateAcceptsInventoryCandidate() {
+        let gate = ObservationAdmissionGate()
+        let now = Date()
+        let observation = observation(
+            timestamp: now,
+            source: .appWindowInventory,
+            pid: 2101,
+            title: "Inventory Window",
+            bounds: CGRect(x: 100, y: 100, width: 500, height: 400)
+        )
+
+        gate.beginRound(at: now)
+        let decision = gate.decide(observation: observation, snapshot: .empty)
+
+        XCTAssertEqual(decision.kind, .accepted)
+        XCTAssertEqual(decision.reason, "app-window-inventory")
+    }
+
+    func testAdmissionGateRejectsCGOrphanWhenInventoryMainlineIsAvailable() {
+        let gate = ObservationAdmissionGate()
+        let now = Date()
+        let observation = observation(
+            timestamp: now,
+            source: .coreGraphics,
+            pid: 2201,
+            cgWindowID: 9001,
+            title: "CG Orphan",
+            bounds: CGRect(x: 100, y: 100, width: 500, height: 400)
+        )
+
+        gate.beginRound(at: now, inventoryMainlineAvailable: true)
+        let decision = gate.decide(observation: observation, snapshot: .empty)
+
+        XCTAssertEqual(decision.kind, .rejected)
+        XCTAssertEqual(decision.reason, "cg-orphan-inventory-required")
+    }
+
+    func testAdmissionGateAcceptsCGWhenInventoryMainlineIsUnavailable() {
+        let gate = ObservationAdmissionGate()
+        let now = Date()
+        let observation = observation(
+            timestamp: now,
+            source: .coreGraphics,
+            pid: 2301,
+            cgWindowID: 9002,
+            title: "CG Fallback",
+            bounds: CGRect(x: 100, y: 100, width: 500, height: 400)
+        )
+
+        gate.beginRound(at: now, inventoryMainlineAvailable: false)
+        let decision = gate.decide(observation: observation, snapshot: .empty)
+
+        XCTAssertEqual(decision.kind, .accepted)
+        XCTAssertEqual(decision.reason, "cg-permission-fallback")
+    }
+
+    func testAdmissionGateAcceptsCGWhenItMatchesExistingInventoryWindow() {
+        let gate = ObservationAdmissionGate()
+        let now = Date()
+        let id = WindowID(rawValue: "inventory-window")
+        let snapshot = DockSnapshot(
+            windows: [
+                id: WindowRecord(
+                    id: id,
+                    appID: AppID(rawValue: "com.example.app"),
+                    pid: 2401,
+                    bundleIdentifier: "com.example.app",
+                    title: "Existing",
+                    bounds: CGRect(x: 100, y: 100, width: 500, height: 400),
+                    status: .inactive
+                )
+            ],
+            orderedWindowIDs: [id]
+        )
+        let observation = observation(
+            timestamp: now,
+            source: .coreGraphics,
+            pid: 2401,
+            cgWindowID: 9003,
+            title: "Existing",
+            bounds: CGRect(x: 104, y: 103, width: 500, height: 400)
+        )
+
+        gate.beginRound(at: now, inventoryMainlineAvailable: true)
+        let decision = gate.decide(observation: observation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.kind, .accepted)
+        XCTAssertEqual(decision.reason, "matches-existing-window")
+    }
+
+    func testIdentityBindsCGToExistingInventoryWindow() {
+        let identity = WindowIdentityEngine()
+        let now = Date()
+        let inventory = observation(
+            timestamp: now,
+            source: .appWindowInventory,
+            pid: 2501,
+            title: "Editor",
+            bounds: CGRect(x: 100, y: 100, width: 500, height: 400)
+        )
+        let inventoryDecision = identity.identify(observation: inventory)
+
+        let cg = observation(
+            timestamp: now.addingTimeInterval(0.1),
+            source: .coreGraphics,
+            pid: 2501,
+            cgWindowID: 9101,
+            title: "Editor",
+            bounds: CGRect(x: 106, y: 104, width: 500, height: 400)
+        )
+        let cgDecision = identity.identify(observation: cg)
+
+        XCTAssertEqual(cgDecision.windowID, inventoryDecision.windowID)
+        XCTAssertEqual(cgDecision.reason, "cg-bound-to-inventory")
+    }
+
+    func testIdentityDoesNotGuessCGBindingForAmbiguousSameTitleWindows() {
+        let identity = WindowIdentityEngine()
+        let now = Date()
+        let first = observation(
+            timestamp: now,
+            source: .appWindowInventory,
+            pid: 2601,
+            title: "zsh",
+            bounds: CGRect(x: 100, y: 100, width: 500, height: 400)
+        )
+        let second = observation(
+            timestamp: now.addingTimeInterval(0.01),
+            source: .appWindowInventory,
+            pid: 2601,
+            title: "zsh",
+            bounds: CGRect(x: 160, y: 160, width: 500, height: 400)
+        )
+        _ = identity.identify(observation: first)
+        _ = identity.identify(observation: second)
+
+        let cg = observation(
+            timestamp: now.addingTimeInterval(0.1),
+            source: .coreGraphics,
+            pid: 2601,
+            cgWindowID: 9102,
+            title: "zsh",
+            bounds: CGRect(x: 130, y: 130, width: 500, height: 400)
+        )
+        let cgDecision = identity.identify(observation: cg)
+
+        XCTAssertEqual(cgDecision.windowID, WindowID(rawValue: "cg-9102"))
+        XCTAssertEqual(cgDecision.reason, "cg-window-id")
+    }
+
+    func testIdentityMatchesRetainedMinimizedWindowAfterLongGap() {
+        let identity = WindowIdentityEngine()
+        let retainedID = WindowID(rawValue: "cg-retained-minimized")
+        let bounds = CGRect(x: 100, y: 120, width: 700, height: 500)
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: retainedID,
+                pid: 2701,
+                bundleIdentifier: "com.example.editor",
+                title: "Quarterly.ai",
+                bounds: bounds,
+                status: .minimized
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(12 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2701,
+            bundleIdentifier: "com.example.editor",
+            title: "Quarterly.ai",
+            bounds: CGRect(x: 108, y: 124, width: 700, height: 500),
+            isMinimized: true
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.windowID, retainedID)
+        XCTAssertEqual(decision.kind, .knownWindow)
+        XCTAssertEqual(decision.reason, "retained-seat-title-frame")
+    }
+
+    func testIdentityMatchesRetainedWindowByUniqueFrameWhenTitleChanged() {
+        let identity = WindowIdentityEngine()
+        let retainedID = WindowID(rawValue: "cg-retained-renamed")
+        let bounds = CGRect(x: 80, y: 90, width: 640, height: 420)
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: retainedID,
+                pid: 2702,
+                bundleIdentifier: "com.example.design",
+                title: "Draft.ai",
+                bounds: bounds,
+                status: .disappeared
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(8 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2702,
+            bundleIdentifier: "com.example.design",
+            title: "Draft.ai @ 125%",
+            bounds: CGRect(x: 82, y: 92, width: 640, height: 420)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.windowID, retainedID)
+        XCTAssertEqual(decision.kind, .knownWindow)
+        XCTAssertEqual(decision.reason, "retained-seat-frame")
+    }
+
+    func testIdentityDoesNotGuessRetainedWindowWhenFrameCandidatesAreAmbiguous() {
+        let identity = WindowIdentityEngine()
+        let firstID = WindowID(rawValue: "cg-retained-first")
+        let secondID = WindowID(rawValue: "cg-retained-second")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: firstID,
+                pid: 2703,
+                bundleIdentifier: "com.example.notes",
+                title: "Old A",
+                bounds: CGRect(x: 100, y: 100, width: 600, height: 400),
+                status: .minimized
+            ),
+            windowRecord(
+                id: secondID,
+                pid: 2703,
+                bundleIdentifier: "com.example.notes",
+                title: "Old B",
+                bounds: CGRect(x: 112, y: 108, width: 600, height: 400),
+                status: .hidden
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(8 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2703,
+            bundleIdentifier: "com.example.notes",
+            title: "Renamed",
+            bounds: CGRect(x: 106, y: 104, width: 600, height: 400)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertNotEqual(decision.windowID, firstID)
+        XCTAssertNotEqual(decision.windowID, secondID)
+        XCTAssertEqual(decision.kind, .newWindow)
+    }
+
+    func testIdentityDoesNotMatchRetainedWindowFromDifferentProcess() {
+        let identity = WindowIdentityEngine()
+        let retainedID = WindowID(rawValue: "cg-retained-other-process")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: retainedID,
+                pid: 2704,
+                bundleIdentifier: "com.example.editor",
+                title: "Same Title",
+                bounds: CGRect(x: 100, y: 100, width: 600, height: 400),
+                status: .minimized
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(8 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2705,
+            bundleIdentifier: "com.example.editor",
+            title: "Same Title",
+            bounds: CGRect(x: 100, y: 100, width: 600, height: 400)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertNotEqual(decision.windowID, retainedID)
+        XCTAssertEqual(decision.kind, .newWindow)
+    }
+
+    func testIdentityDoesNotMatchClosedPendingRetainedWindow() {
+        let identity = WindowIdentityEngine()
+        let retainedID = WindowID(rawValue: "cg-retained-closed")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: retainedID,
+                pid: 2706,
+                bundleIdentifier: "com.example.editor",
+                title: "Closed Title",
+                bounds: CGRect(x: 100, y: 100, width: 600, height: 400),
+                status: .closedPending
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(8 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2706,
+            bundleIdentifier: "com.example.editor",
+            title: "Closed Title",
+            bounds: CGRect(x: 100, y: 100, width: 600, height: 400)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertNotEqual(decision.windowID, retainedID)
+        XCTAssertEqual(decision.kind, .newWindow)
+    }
+
+    func testIdentityMatchesRetainedWindowByUniqueTitleWhenFrameMoved() {
+        let identity = WindowIdentityEngine()
+        let retainedID = WindowID(rawValue: "cg-retained-moved")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: retainedID,
+                pid: 2707,
+                bundleIdentifier: "com.example.photo",
+                title: "Poster.psd",
+                bounds: CGRect(x: 0, y: 490, width: 2500, height: 1410),
+                status: .minimized
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(8 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2707,
+            bundleIdentifier: "com.example.photo",
+            title: "Poster.psd",
+            bounds: CGRect(x: 0, y: 30, width: 2500, height: 1410)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.windowID, retainedID)
+        XCTAssertEqual(decision.kind, .knownWindow)
+        XCTAssertEqual(decision.reason, "retained-seat-title")
+    }
+
+    func testIdentityDoesNotGuessRetainedTitleOnlyWhenAmbiguous() {
+        let identity = WindowIdentityEngine()
+        let firstID = WindowID(rawValue: "cg-retained-title-first")
+        let secondID = WindowID(rawValue: "cg-retained-title-second")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: firstID,
+                pid: 2708,
+                bundleIdentifier: "com.example.finderlike",
+                title: "Downloads",
+                bounds: CGRect(x: 100, y: 100, width: 700, height: 500),
+                status: .minimized
+            ),
+            windowRecord(
+                id: secondID,
+                pid: 2708,
+                bundleIdentifier: "com.example.finderlike",
+                title: "Downloads",
+                bounds: CGRect(x: 900, y: 100, width: 700, height: 500),
+                status: .hidden
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(8 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2708,
+            bundleIdentifier: "com.example.finderlike",
+            title: "Downloads",
+            bounds: CGRect(x: 500, y: 500, width: 700, height: 500)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertNotEqual(decision.windowID, firstID)
+        XCTAssertNotEqual(decision.windowID, secondID)
+        XCTAssertEqual(decision.kind, .newWindow)
+    }
+
+    func testIdentityMatchesActiveWindowFromSnapshotAfterLongGap() {
+        let identity = WindowIdentityEngine()
+        let existingID = WindowID(rawValue: "ax-existing-active")
+        let bounds = CGRect(x: 120, y: 140, width: 900, height: 700)
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: existingID,
+                pid: 2710,
+                bundleIdentifier: "com.example.browser",
+                title: "Inbox",
+                bounds: bounds,
+                status: .active
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(10 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2710,
+            bundleIdentifier: "com.example.browser",
+            title: "Inbox",
+            bounds: CGRect(x: 130, y: 146, width: 900, height: 700)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.windowID, existingID)
+        XCTAssertEqual(decision.kind, .knownWindow)
+        XCTAssertEqual(decision.reason, "snapshot-seat-title-frame")
+    }
+
+    func testIdentityMatchesActiveWindowByUniqueFrameWhenTitleChanged() {
+        let identity = WindowIdentityEngine()
+        let existingID = WindowID(rawValue: "ax-existing-renamed")
+        let bounds = CGRect(x: 220, y: 240, width: 1000, height: 760)
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: existingID,
+                pid: 2711,
+                bundleIdentifier: "com.example.design",
+                title: "Draft.ai @ 50%",
+                bounds: bounds,
+                status: .inactive
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(9 * 60 * 60),
+            kind: .titleChanged,
+            source: .appWindowInventory,
+            pid: 2711,
+            bundleIdentifier: "com.example.design",
+            title: "Final.ai @ 125%",
+            bounds: CGRect(x: 224, y: 244, width: 1000, height: 760)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.windowID, existingID)
+        XCTAssertEqual(decision.kind, .knownWindow)
+        XCTAssertEqual(decision.reason, "snapshot-seat-frame")
+    }
+
+    func testIdentityMatchesActiveWindowByUniqueTitleWhenFrameMoved() {
+        let identity = WindowIdentityEngine()
+        let existingID = WindowID(rawValue: "ax-existing-moved")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: existingID,
+                pid: 2715,
+                bundleIdentifier: "com.example.finder",
+                title: "Downloads",
+                bounds: CGRect(x: 1170, y: 705, width: 1034, height: 436),
+                status: .active
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(9 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2715,
+            bundleIdentifier: "com.example.finder",
+            title: "Downloads",
+            bounds: CGRect(x: 1446, y: 661, width: 1034, height: 436)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.windowID, existingID)
+        XCTAssertEqual(decision.kind, .knownWindow)
+        XCTAssertEqual(decision.reason, "snapshot-seat-title")
+    }
+
+    func testIdentityDoesNotGuessActiveWindowWhenFrameCandidatesAreAmbiguous() {
+        let identity = WindowIdentityEngine()
+        let firstID = WindowID(rawValue: "ax-existing-first")
+        let secondID = WindowID(rawValue: "ax-existing-second")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: firstID,
+                pid: 2712,
+                bundleIdentifier: "com.example.terminal",
+                title: "Old A",
+                bounds: CGRect(x: 300, y: 320, width: 600, height: 420),
+                status: .active
+            ),
+            windowRecord(
+                id: secondID,
+                pid: 2712,
+                bundleIdentifier: "com.example.terminal",
+                title: "Old B",
+                bounds: CGRect(x: 308, y: 328, width: 600, height: 420),
+                status: .inactive
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(9 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2712,
+            bundleIdentifier: "com.example.terminal",
+            title: "Renamed",
+            bounds: CGRect(x: 304, y: 324, width: 600, height: 420)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertNotEqual(decision.windowID, firstID)
+        XCTAssertNotEqual(decision.windowID, secondID)
+        XCTAssertEqual(decision.kind, .newWindow)
+    }
+
+    func testIdentityDoesNotGuessActiveTitleOnlyWhenAmbiguous() {
+        let identity = WindowIdentityEngine()
+        let firstID = WindowID(rawValue: "ax-existing-title-first")
+        let secondID = WindowID(rawValue: "ax-existing-title-second")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: firstID,
+                pid: 2716,
+                bundleIdentifier: "com.example.browser",
+                title: "Inbox",
+                bounds: CGRect(x: 100, y: 100, width: 900, height: 700),
+                status: .active
+            ),
+            windowRecord(
+                id: secondID,
+                pid: 2716,
+                bundleIdentifier: "com.example.browser",
+                title: "Inbox",
+                bounds: CGRect(x: 1200, y: 100, width: 900, height: 700),
+                status: .inactive
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(9 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2716,
+            bundleIdentifier: "com.example.browser",
+            title: "Inbox",
+            bounds: CGRect(x: 600, y: 600, width: 900, height: 700)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertNotEqual(decision.windowID, firstID)
+        XCTAssertNotEqual(decision.windowID, secondID)
+        XCTAssertEqual(decision.kind, .newWindow)
+    }
+
+    func testIdentityBindsCGToExistingActiveSnapshotAfterLongGap() {
+        let identity = WindowIdentityEngine()
+        let existingID = WindowID(rawValue: "ax-existing-cg")
+        let bounds = CGRect(x: 420, y: 440, width: 1100, height: 800)
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: existingID,
+                pid: 2713,
+                bundleIdentifier: "com.example.editor",
+                title: "Notes",
+                bounds: bounds,
+                status: .inactive
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(11 * 60 * 60),
+            kind: .unchanged,
+            source: .coreGraphics,
+            pid: 2713,
+            bundleIdentifier: "com.example.editor",
+            cgWindowID: 9301,
+            title: "Notes",
+            bounds: CGRect(x: 424, y: 442, width: 1100, height: 800)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertEqual(decision.windowID, existingID)
+        XCTAssertEqual(decision.kind, .knownWindow)
+        XCTAssertEqual(decision.reason, "snapshot-seat-title-frame")
+    }
+
+    func testIdentityDoesNotTreatAppLevelFallbackAsLiveWindowSeat() {
+        let identity = WindowIdentityEngine()
+        let appLevelID = WindowID(rawValue: "app-com.example.chat")
+        let snapshot = retainedSnapshot(
+            windowRecord(
+                id: appLevelID,
+                pid: 2714,
+                bundleIdentifier: "com.example.chat",
+                title: "Chat",
+                bounds: CGRect(x: 520, y: 540, width: 700, height: 500),
+                status: .active
+            )
+        )
+        let returningObservation = observation(
+            timestamp: Date().addingTimeInterval(8 * 60 * 60),
+            kind: .unchanged,
+            source: .appWindowInventory,
+            pid: 2714,
+            bundleIdentifier: "com.example.chat",
+            title: "Chat",
+            bounds: CGRect(x: 520, y: 540, width: 700, height: 500)
+        )
+
+        let decision = identity.identify(observation: returningObservation, snapshot: snapshot)
+
+        XCTAssertNotEqual(decision.windowID, appLevelID)
+        XCTAssertEqual(decision.kind, .newWindow)
+    }
+
+    func testRoundAnomalyFuseRejectsCandidateExplosion() {
+        let fuse = ObservationRoundAnomalyFuse()
+        let snapshot = snapshot(windowCount: 2)
+        var observations: [SystemObservation] = []
+
+        for index in 0..<60 {
+            observations.append(
+                observation(
+                    source: .accessibility,
+                    pid: Int32(3000 + index),
+                    title: "System Surface \(index)",
+                    bounds: CGRect(
+                        x: CGFloat(index * 10),
+                        y: CGFloat(index * 8),
+                        width: 180,
+                        height: 120
+                    )
+                )
+            )
+        }
+
+        let decision = fuse.decide(observations: observations, snapshot: snapshot)
+
+        XCTAssertEqual(decision.kind, ObservationRoundAdmissionKind.rejected)
+        XCTAssertEqual(decision.reason, "count-spike")
+        XCTAssertEqual(decision.baselineCount, 2)
+        XCTAssertEqual(decision.candidateCount, 60)
+    }
+
+    func testRoundAnomalyFuseAcceptsPlausibleRound() {
+        let fuse = ObservationRoundAnomalyFuse()
+        let snapshot = snapshot(windowCount: 2)
+        var observations: [SystemObservation] = []
+
+        for index in 0..<5 {
+            observations.append(
+                observation(
+                    source: .accessibility,
+                    pid: Int32(4000 + index),
+                    title: "Real Window \(index)",
+                    bounds: CGRect(
+                        x: CGFloat(index * 20),
+                        y: CGFloat(index * 16),
+                        width: 500,
+                        height: 400
+                    )
+                )
+            )
+        }
+
+        let decision = fuse.decide(observations: observations, snapshot: snapshot)
+
+        XCTAssertEqual(decision.kind, ObservationRoundAdmissionKind.accepted)
+        XCTAssertEqual(decision.reason, "plausible-round")
+    }
+
+    func testFeishuFallbackRetentionKeepsRunningAppLevelItem() {
+        let record = WindowRecord(
+            id: WindowID(rawValue: "app-com.electron.lark"),
+            appID: AppID(rawValue: "com.electron.lark"),
+            pid: 5001,
+            bundleIdentifier: "com.electron.lark",
+            title: "飞书",
+            bounds: nil,
+            status: .inactive
+        )
+
+        XCTAssertTrue(
+            AppFallbackRetentionPolicy.shouldRetainMissingFallback(
+                record: record,
+                isProcessAlive: true
+            )
+        )
+        XCTAssertFalse(
+            AppFallbackRetentionPolicy.shouldRetainMissingFallback(
+                record: record,
+                isProcessAlive: false
+            )
+        )
+    }
+
+    private func snapshot(windowCount: Int) -> DockSnapshot {
+        var windows: [WindowID: WindowRecord] = [:]
+        var orderedWindowIDs: [WindowID] = []
+
+        for index in 0..<windowCount {
+            let windowID = WindowID(rawValue: "cg-baseline-\(index)")
+            orderedWindowIDs.append(windowID)
+            windows[windowID] = WindowRecord(
+                id: windowID,
+                appID: AppID(rawValue: "com.example.baseline"),
+                pid: Int32(1000 + index),
+                bundleIdentifier: "com.example.baseline",
+                title: "Baseline \(index)",
+                bounds: CGRect(
+                    x: CGFloat(index * 20),
+                    y: CGFloat(index * 20),
+                    width: 500,
+                    height: 400
+                ),
+                status: .inactive
+            )
+        }
+
+        return DockSnapshot(windows: windows, orderedWindowIDs: orderedWindowIDs)
+    }
+
+    private func retainedSnapshot(_ records: WindowRecord...) -> DockSnapshot {
+        DockSnapshot(
+            windows: Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) }),
+            orderedWindowIDs: records.map(\.id)
+        )
+    }
+
+    private func windowRecord(
+        id: WindowID,
+        pid: Int32,
+        bundleIdentifier: String,
+        title: String,
+        bounds: CGRect,
+        status: WindowStatus
+    ) -> WindowRecord {
+        WindowRecord(
+            id: id,
+            appID: AppID(rawValue: bundleIdentifier),
+            pid: pid,
+            bundleIdentifier: bundleIdentifier,
+            title: title,
+            bounds: bounds,
+            status: status
+        )
+    }
+
+    private func observation(
+        timestamp: Date = Date(),
+        kind: SystemObservation.ObservationKind = .appeared,
+        source: SystemObservation.ObservationSource,
+        pid: Int32,
+        bundleIdentifier: String? = "com.example.app",
+        cgWindowID: UInt32? = nil,
+        title: String?,
+        appName: String? = "Example",
+        bounds: CGRect?,
+        isMinimized: Bool = false,
+        isFocusedWindow: Bool = false
+    ) -> SystemObservation {
+        SystemObservation(
+            timestamp: timestamp,
+            kind: kind,
+            source: source,
+            pid: pid,
+            bundleIdentifier: bundleIdentifier,
+            cgWindowID: cgWindowID,
+            title: title,
+            appName: appName,
+            bounds: bounds,
+            isMinimized: isMinimized,
+            isFocusedWindow: isFocusedWindow
+        )
+    }
+}

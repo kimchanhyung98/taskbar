@@ -47,7 +47,7 @@ sources:
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift
     title: 종료 시 overlay Space 해제
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/FullscreenClassificationTests.swift, Tests/Unit/FullscreenIntentDecisionTests.swift 및 Tests/Unit/AppSettingsStoreTests.swift
+    resource: taskbar 저장소의 Tests/Unit/FullscreenClassificationTests.swift, FullscreenIntentDecisionTests.swift, PanelVisibilityStateTests.swift 및 AppSettingsStoreTests.swift
     title: 전체 화면 분류·입력·전환 상태의 회귀 조건
 ---
 
@@ -463,4 +463,4 @@ AX 전체 화면 속성 없이 프레임 일치로 `fullscreen`이 된 경우에
 [^overlay-host]: [OverlaySpaceHost](/Platform/CoreGraphics/OverlaySpaceHost.swift).
 [^panel-behavior]: [NonConstrainingPanel](/App/Entry/NonConstrainingPanel.swift).
 [^termination]: [AppDelegate](/App/Entry/AppDelegate.swift).
-[^tests]: [FullscreenClassificationTests](/Tests/Unit/FullscreenClassificationTests.swift), [FullscreenIntentDecisionTests](/Tests/Unit/FullscreenIntentDecisionTests.swift), [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift).
+[^tests]: [FullscreenClassificationTests](/Tests/Unit/FullscreenClassificationTests.swift), [FullscreenIntentDecisionTests](/Tests/Unit/FullscreenIntentDecisionTests.swift), [PanelVisibilityStateTests](/Tests/Unit/PanelVisibilityStateTests.swift), [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift).

@@ -29,7 +29,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/TaskbarPerDisplaySeedController.swift
     title: 화면 UUID 확인 재시도
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/TaskbarScreenPlacementTests.swift, TaskbarPerDisplaySeedControllerTests.swift, StripDisplayFilterTests.swift, AppTrackerDisplayAttributionTests.swift, WindowDisplayMoveTests.swift 및 WindowLiftAvoidanceTests.swift
+    resource: taskbar 저장소의 Tests/Unit/TaskbarScreenPlacementTests.swift, TaskbarPerDisplaySeedControllerTests.swift, StripDisplayFilterTests.swift, AppTrackerDisplayAttributionTests.swift, WindowDisplayMoveTests.swift, WindowLiftAvoidanceTests.swift, WindowLiftAvoidanceTests+Session.swift 및 WindowLiftCGWindowProbeTests.swift
     title: 화면 배치와 이동의 회귀 조건
   - id: avoidance
     resource: taskbar 저장소의 Core/Support/WindowLiftAvoidance.swift, App/Composition/WindowLiftAvoidanceController.swift 및 App/Entry/PanelCoordinator.swift
@@ -444,4 +444,4 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 [^topology]: [DisplayTopologyStore](/App/Composition/DisplayTopologyStore.swift), [TaskbarDisplaySet](/Core/Support/TaskbarDisplaySet.swift), [DisplayIdentity](/Platform/CoreGraphics/DisplayIdentity.swift).
 [^panel]: [PanelCoordinator+Visibility](/App/Entry/PanelCoordinator+Visibility.swift), [PanelCoordinator](/App/Entry/PanelCoordinator.swift).
 [^seed-controller]: [TaskbarPerDisplaySeedController](/Core/Support/TaskbarPerDisplaySeedController.swift).
-[^tests]: [TaskbarScreenPlacementTests](/Tests/Unit/TaskbarScreenPlacementTests.swift), [TaskbarPerDisplaySeedControllerTests](/Tests/Unit/TaskbarPerDisplaySeedControllerTests.swift), [StripDisplayFilterTests](/Tests/Unit/StripDisplayFilterTests.swift), [AppTrackerDisplayAttributionTests](/Tests/Unit/AppTrackerDisplayAttributionTests.swift), [WindowDisplayMoveTests](/Tests/Unit/WindowDisplayMoveTests.swift), [WindowLiftAvoidanceTests](/Tests/Unit/WindowLiftAvoidanceTests.swift), [WindowLiftCGWindowProbeTests](/Tests/Unit/WindowLiftCGWindowProbeTests.swift).
+[^tests]: [TaskbarScreenPlacementTests](/Tests/Unit/TaskbarScreenPlacementTests.swift), [TaskbarPerDisplaySeedControllerTests](/Tests/Unit/TaskbarPerDisplaySeedControllerTests.swift), [StripDisplayFilterTests](/Tests/Unit/StripDisplayFilterTests.swift), [AppTrackerDisplayAttributionTests](/Tests/Unit/AppTrackerDisplayAttributionTests.swift), [WindowDisplayMoveTests](/Tests/Unit/WindowDisplayMoveTests.swift), [WindowLiftAvoidanceTests](/Tests/Unit/WindowLiftAvoidanceTests.swift), [조정 세션 전이 테스트](/Tests/Unit/WindowLiftAvoidanceTests+Session.swift), [WindowLiftCGWindowProbeTests](/Tests/Unit/WindowLiftCGWindowProbeTests.swift).

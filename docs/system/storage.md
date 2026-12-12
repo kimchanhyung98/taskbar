@@ -22,6 +22,9 @@ sources:
   - id: storage-tests
     resource: taskbar 저장소의 Tests/Unit/AppSettingsStoreTests.swift, InstallLineageTests.swift, KeptAppStoreTests.swift, KeptAppPositionTests.swift, DrawerStoreMigrationTests.swift
     title: 저장·복원 경계 테스트
+  - id: native-dock
+    resource: taskbar 저장소의 App/Composition/NativeDockPreferencesService.swift, SettingsCoordinator.swift 및 Tests/Unit/NativeDockRestoreTests.swift
+    title: 시스템 Dock 설정 복원
   - id: update-storage
     resource: taskbar 저장소의 Core/Support/ScheduledUpdatePresentation.swift 및 App/Composition/SparkleUpdateService.swift
     title: 베타 업데이트 참여 저장
@@ -347,7 +350,7 @@ JSON에는 이 해시·시스템 설정·실제 사용 기록·진단 공유 동
 [^storage-tests]: [AppSettingsStoreTests](/Tests/Unit/AppSettingsStoreTests.swift), [InstallLineageTests](/Tests/Unit/InstallLineageTests.swift), [KeptAppStoreTests](/Tests/Unit/KeptAppStoreTests.swift), [KeptAppPositionTests](/Tests/Unit/KeptAppPositionTests.swift), [DrawerStoreMigrationTests](/Tests/Unit/DrawerStoreMigrationTests.swift).
 [^app-usage]: [RecentAppStore](/App/Composition/RecentAppStore.swift), [FrequentAppUsage](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests](/Tests/Unit/RecentAppStoreTests.swift).
 
-[^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^native-dock]: [Dock 설정 서비스](/App/Composition/NativeDockPreferencesService.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [복원 테스트](/Tests/Unit/NativeDockRestoreTests.swift).
 [^diagnostic-storage]: [TelemetryRecorder](/App/Composition/TelemetryRecorder.swift), [TaskbarIdentity](/Core/Support/TaskbarIdentity.swift).
 
 [^update-storage]: [업데이트 선택 저장](/Core/Support/ScheduledUpdatePresentation.swift), [Sparkle 서비스](/App/Composition/SparkleUpdateService.swift).

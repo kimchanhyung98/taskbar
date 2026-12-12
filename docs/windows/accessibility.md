@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 Platform/Finder/FinderNewWindowOpener.swift 및 Core/Support/FinderNewWindowTarget.swift
     title: 창 없는 Finder의 새 창 요청
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/AXWindowReaderResultTests.swift, AXElementCacheTests.swift, FinderP0Tests.swift 및 MinimizeHandoffTargetTests.swift
+    resource: taskbar 저장소의 Tests/Unit/AXWindowReaderResultTests.swift, AppTrackerReadSemanticsTests.swift, ActionExecutionSwitchesTests.swift, WindowPreviewActionPlanTests.swift, AXElementCacheTests.swift, WindowActionTests.swift, WindowEligibilityTests.swift 및 MinimizeHandoffTargetTests.swift
     title: 결과 구분·핸들 선택·포커스 인계 회귀 테스트
 ---
 
@@ -368,9 +368,13 @@ SkyLight 반환 코드는 실제 성공 판정에 반영하지 않으므로 호�
 
 ## 검증 범위
 
-`AXWindowReaderResultTests`는 성공한 빈 목록과 읽기 실패, 제목 보존, 세 핸들 경로 순서, Finder 숨김 해제 예외 검증.
+`AXWindowReaderResultTests`는 성공한 빈 목록과 읽기 실패, 제목의 빈 값과 읽기 오류 구분 검증.
+`AppTrackerReadSemanticsTests`는 같은 창의 제목 보존과 탭 교체·분리 시 이전 제목을 상속하지 않는 조건 검증.
+`ActionExecutionSwitchesTests`는 CG 창 번호 일치 조건, 세 핸들 경로 순서와 숨김 해제 직후의 예외 검증.
+`WindowPreviewActionPlanTests`는 대상 변경 시 실행 중단과 선택한 핸들에만 요청하는 동작 검증.
 `AXElementCacheTests`는 PID·CG ID 키, 잘못된 ID 거부, CG 소멸 기준 제거 검증.
-`FinderP0Tests`는 최소화 복원 전 사전 활성화 허용 조건과 창 적격 규칙 검증.
+`WindowActionTests`는 전면 창 확인과 최소화 복원 전 사전 활성화 허용 조건 검증.
+`WindowEligibilityTests`는 창의 역할·크기·투명도에 따른 적격 규칙 검증.
 `MinimizeHandoffTargetTests`는 바로 뒤 형제·다른 앱·미등록 창·대상 누락의 선택 검증.[^tests]
 `BrowserMenuCommandTests`는 지원 번들·단축키·파일 메뉴 판별·비활성·중복·사용자 키 충돌 조건 검증.[^browser]
 순수 판단 테스트와 실제 macOS AX 응답은 별도 검증 대상.
@@ -383,4 +387,4 @@ SkyLight 반환 코드는 실제 성공 판정에 반영하지 않으므로 호�
 [^browser]: [브라우저 명령](/Platform/Accessibility/BrowserMenuCommand.swift), [명령 선택 테스트](/Tests/Unit/BrowserMenuCommandTests.swift).
 [^handoff]: [MinimizeHandoffTarget](/Core/Support/MinimizeHandoffTarget.swift).
 [^finder]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [FinderNewWindowTarget](/Core/Support/FinderNewWindowTarget.swift).
-[^tests]: [AXWindowReaderResultTests](/Tests/Unit/AXWindowReaderResultTests.swift), [AXElementCacheTests](/Tests/Unit/AXElementCacheTests.swift), [FinderP0Tests](/Tests/Unit/FinderP0Tests.swift), [MinimizeHandoffTargetTests](/Tests/Unit/MinimizeHandoffTargetTests.swift).
+[^tests]: [AXWindowReaderResultTests](/Tests/Unit/AXWindowReaderResultTests.swift), [AppTrackerReadSemanticsTests](/Tests/Unit/AppTrackerReadSemanticsTests.swift), [ActionExecutionSwitchesTests](/Tests/Unit/ActionExecutionSwitchesTests.swift), [WindowPreviewActionPlanTests](/Tests/Unit/WindowPreviewActionPlanTests.swift), [AXElementCacheTests](/Tests/Unit/AXElementCacheTests.swift), [WindowActionTests](/Tests/Unit/WindowActionTests.swift), [WindowEligibilityTests](/Tests/Unit/WindowEligibilityTests.swift), [MinimizeHandoffTargetTests](/Tests/Unit/MinimizeHandoffTargetTests.swift).

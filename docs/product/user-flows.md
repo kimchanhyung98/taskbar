@@ -38,7 +38,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/SparkleUpdateService.swift 및 Resources/Info.plist
     title: 업데이트 실행 조건
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/WelcomeGuideDecisionTests.swift, LaunchGateDecisionTests.swift, StartMenuInteractionTests.swift, StripDisplayFilterTests.swift 및 SettingsCoordinatorTests.swift
+    resource: taskbar 저장소의 Tests/Unit/WelcomeGuideDecisionTests.swift, LaunchGateDecisionTests.swift, StartMenuInteractionTests.swift, StripDisplayFilterTests.swift, SettingsCoordinatorTests.swift 및 SettingsCoordinatorTests+NativeDock.swift
     title: 사용자 흐름의 분기·상태·실패 계약 테스트
 ---
 
@@ -291,4 +291,4 @@ Dock 설정 적용에는 Dock 재시작 포함.[^settings]
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [진단 수집](/App/Composition/AppComposition.swift).
 [^visibility]: [작업표시줄 표시·숨김](/App/Entry/PanelCoordinator+Visibility.swift), [전체 화면 처리](/App/Entry/PanelCoordinator+Fullscreen.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [업데이트 초기 설정](/Resources/Info.plist).
-[^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [시작 메뉴 앱 드롭 테스트](/Tests/Unit/StartMenuInteractionTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^tests]: [최초 안내 테스트](/Tests/Unit/WelcomeGuideDecisionTests.swift), [실행 대기 테스트](/Tests/Unit/LaunchGateDecisionTests.swift), [시작 메뉴 입력 테스트](/Tests/Unit/StartMenuInteractionTests.swift), [화면별 표시 테스트](/Tests/Unit/StripDisplayFilterTests.swift), [설정 조정 테스트](/Tests/Unit/SettingsCoordinatorTests.swift), [Dock 적용 테스트](/Tests/Unit/SettingsCoordinatorTests+NativeDock.swift).
