@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/StripWheelScroll.swift 및 App/Scenes/StripWheelScrollInterceptor.swift
     title: 세로 입력의 가로 스크롤 변환
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/FinderP0Tests.swift 및 MinimizeSettleGateTests.swift 및 FeedbackTickPolicyTests.swift 및 WindowListMenuPlanTests.swift 및 StripWheelScrollTests.swift
+    resource: taskbar 저장소의 Tests/Unit/WindowActionTests.swift 및 MinimizeSettleGateTests.swift 및 FeedbackTickPolicyTests.swift 및 WindowListMenuPlanTests.swift 및 StripWheelScrollTests.swift
     title: 카드 동작과 피드백 회귀 테스트
 ---
 
@@ -271,7 +271,7 @@ Finder의 고정 아이콘과 창 카드에는 앱 종료·강제 종료 항목�
 
 | 테스트 | 확인 범위 |
 |---|---|
-| `FinderP0Tests` | 실제 포커스·가림 확인, 비동기 조회의 최신 창 대조·취소, 예상 상태와 재시작 피드백 |
+| `WindowActionTests` | 포커스·가림 판단, 비동기 조회의 최신 창 대조·취소, 예상 상태와 재시작 피드백 |
 | `MinimizeSettleGateTests` | 확인 즉시 실행, 1초 상한, 2초 선행 요청 정보 |
 | `FeedbackTickPolicyTests` | 늦은 실행 결과 차단, 표시·실행 수명 분리, 상태 정정·만료·타이머 조건 |
 | `WindowListMenuPlanTests` | 그룹 병합, 대체 항목 제외, 최소화 표시 조건 |
@@ -288,4 +288,4 @@ Finder의 고정 아이콘과 창 카드에는 앱 종료·강제 종료 항목�
 [^optimistic]: [WindowModels의 OptimisticWindowState](/Core/Model/WindowModels.swift), [AppComposition](/App/Composition/AppComposition.swift).
 [^feedback]: [IntentPipeline](/App/Composition/IntentPipeline/IntentPipeline.swift).
 [^scroll]: [StripWheelScroll](/Core/Support/StripWheelScroll.swift), [StripWheelScrollInterceptor](/App/Scenes/StripWheelScrollInterceptor.swift).
-[^tests]: [FinderP0Tests](/Tests/Unit/FinderP0Tests.swift), [MinimizeSettleGateTests](/Tests/Unit/MinimizeSettleGateTests.swift), [FeedbackTickPolicyTests](/Tests/Unit/FeedbackTickPolicyTests.swift), [WindowListMenuPlanTests](/Tests/Unit/WindowListMenuPlanTests.swift), [StripWheelScrollTests](/Tests/Unit/StripWheelScrollTests.swift).
+[^tests]: [WindowActionTests](/Tests/Unit/WindowActionTests.swift), [MinimizeSettleGateTests](/Tests/Unit/MinimizeSettleGateTests.swift), [FeedbackTickPolicyTests](/Tests/Unit/FeedbackTickPolicyTests.swift), [WindowListMenuPlanTests](/Tests/Unit/WindowListMenuPlanTests.swift), [StripWheelScrollTests](/Tests/Unit/StripWheelScrollTests.swift).
