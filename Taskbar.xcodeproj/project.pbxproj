@@ -187,6 +187,8 @@
 		9A54F231B27846CFA4C44B31 /* AppWindowInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2FAD75598047CD808C2F66 /* AppWindowInventory.swift */; };
 		B73000000000000000000002 /* AppWindowObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000068 /* AppWindowObserver.swift */; };
 		B73000000000000000000003 /* AccessibilitySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000F /* AccessibilitySource.swift */; };
+		4A12661FA04E4A50AB962691 /* AccessibilityWindowActionExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63909C7AE94D49B1BE76CA41 /* AccessibilityWindowActionExecutor.swift */; };
+		83551912276841679FD48F5A /* PlatformActionExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E11CBACA29E4D638C3073C1 /* PlatformActionExecutor.swift */; };
 		A000000000000000000019A1 /* LauncherChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000019B1 /* LauncherChip.swift */; };
 		F1D0A0000000000000000018 /* LauncherChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000019B1 /* LauncherChip.swift */; };
 		C90000000000000000000002 /* ChipPressFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000001 /* ChipPressFeedback.swift */; };
@@ -227,6 +229,8 @@
 		C90000000000000000000004 /* AXElementCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000003 /* AXElementCache.swift */; };
 		C9000000000000000000000B /* AXElementCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90000000000000000000003 /* AXElementCache.swift */; };
 		A0000000000000000000100F /* AccessibilitySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000F /* AccessibilitySource.swift */; };
+		B33469D506034A80902AEB6A /* AccessibilityWindowActionExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63909C7AE94D49B1BE76CA41 /* AccessibilityWindowActionExecutor.swift */; };
+		4A21CEA44B17496BBBD40E5E /* PlatformActionExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E11CBACA29E4D638C3073C1 /* PlatformActionExecutor.swift */; };
 		A00000000000000000001010 /* CoreGraphicsSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000010 /* CoreGraphicsSource.swift */; };
 		A00000000000000000001030 /* DockWindowEligibilityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000061 /* DockWindowEligibilityPolicy.swift */; };
 		A00000000000000000001032 /* ObservationAdmissionGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000062 /* ObservationAdmissionGate.swift */; };
@@ -687,6 +691,8 @@
 		A00000000000000000000054 /* AXWindowReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AXWindowReader.swift; sourceTree = "<group>"; };
 		C90000000000000000000003 /* AXElementCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AXElementCache.swift; sourceTree = "<group>"; };
 		A0000000000000000000000F /* AccessibilitySource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilitySource.swift; sourceTree = "<group>"; };
+		63909C7AE94D49B1BE76CA41 /* AccessibilityWindowActionExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityWindowActionExecutor.swift; sourceTree = "<group>"; };
+		7E11CBACA29E4D638C3073C1 /* PlatformActionExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformActionExecutor.swift; sourceTree = "<group>"; };
 		A00000000000000000000010 /* CoreGraphicsSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreGraphicsSource.swift; sourceTree = "<group>"; };
 		A00000000000000000000061 /* DockWindowEligibilityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockWindowEligibilityPolicy.swift; sourceTree = "<group>"; };
 		A00000000000000000000062 /* ObservationAdmissionGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObservationAdmissionGate.swift; sourceTree = "<group>"; };
@@ -1185,6 +1191,8 @@
 				C90000000000000000000003 /* AXElementCache.swift */,
 					A00000000000000000000064 /* AXWindowMatchPolicy.swift */,
 					A0000000000000000000000F /* AccessibilitySource.swift */,
+					63909C7AE94D49B1BE76CA41 /* AccessibilityWindowActionExecutor.swift */,
+					7E11CBACA29E4D638C3073C1 /* PlatformActionExecutor.swift */,
 					A000000000000000000019B3 /* DockBadgeReader.swift */,
 				);
 			path = Accessibility;
@@ -1719,6 +1727,8 @@
 					C90000000000000000000004 /* AXElementCache.swift in Sources */,
 					A00000000000000000001037 /* AXWindowMatchPolicy.swift in Sources */,
 					A0000000000000000000100F /* AccessibilitySource.swift in Sources */,
+					B33469D506034A80902AEB6A /* AccessibilityWindowActionExecutor.swift in Sources */,
+					4A21CEA44B17496BBBD40E5E /* PlatformActionExecutor.swift in Sources */,
 				A00000000000000000001010 /* CoreGraphicsSource.swift in Sources */,
 				A00000000000000000001030 /* DockWindowEligibilityPolicy.swift in Sources */,
 				A0000000000000000000101B /* FinderWindowRules.swift in Sources */,
@@ -1783,6 +1793,7 @@
 					A0000000000000000000101D /* AXWindowReader.swift in Sources */,
 					A00000000000000000001038 /* AXWindowMatchPolicy.swift in Sources */,
 					A0000000000000000000100F /* AccessibilitySource.swift in Sources */,
+					B33469D506034A80902AEB6A /* AccessibilityWindowActionExecutor.swift in Sources */,
 					F1D0A0000000000000000016 /* FinderNewWindowOpener.swift in Sources */,
 					F1D0A0000000000000000017 /* FinderNewWindowTarget.swift in Sources */,
 				A00000000000000000001010 /* CoreGraphicsSource.swift in Sources */,
@@ -1961,6 +1972,8 @@
 					A00000000000000000009E12 /* WindowInventoryAnomalyLogTests.swift in Sources */,
 					A00000000000000000009E13 /* AXWindowReader.swift in Sources */,
 					B73000000000000000000003 /* AccessibilitySource.swift in Sources */,
+					4A12661FA04E4A50AB962691 /* AccessibilityWindowActionExecutor.swift in Sources */,
+					83551912276841679FD48F5A /* PlatformActionExecutor.swift in Sources */,
 					F1D0A0000000000000000015 /* FinderNewWindowOpener.swift in Sources */,
 					B73000000000000000000002 /* AppWindowObserver.swift in Sources */,
 					B73000000000000000000001 /* AppTracker.swift in Sources */,
