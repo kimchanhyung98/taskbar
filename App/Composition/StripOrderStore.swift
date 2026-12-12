@@ -90,32 +90,35 @@ final class StripOrderStore: ObservableObject {
         appKeyOf: [String: String] = [:],
         groupTasksByApp: Bool = false
     ) -> [String] {
+        let orders = retainedOrders(at: now())
         var merged = stickyAppKeys
+        for id in orders.expired.keys { merged.removeValue(forKey: id) }
         merged.merge(appKeyOf) { _, new in new }
         let currentSet = Set(current)
-        let anchors = absentRankAnchors(current: currentSet, now: now())
+        let anchors = orders.live.filter { !currentSet.contains($0) }
         let effectiveCurrent = current + anchors
         backfillPlaceholderAppKeys(&merged, ids: effectiveCurrent)
         var ordered = StripOrdering.reconcile(
-            remembered: liveOrder,
+            remembered: orders.live,
             current: effectiveCurrent,
             appKeyOf: merged,
             stableKeptRanks: stableKeptRanks
         )
         if groupTasksByApp {
-            ordered = groupedOrder(current: ordered, appKeyOf: merged)
+            ordered = groupedOrder(remembered: orders.grouped, current: ordered, appKeyOf: merged)
         }
-        let anchorSet = Set(anchors)
-        return ordered.filter { !anchorSet.contains($0) }
+        return ordered.filter(currentSet.contains)
     }
 
-    /// 사라진 지 5초 이내인 작업을 표시하지 않는 순위 기준점으로 유지.
-    private func absentRankAnchors(current: Set<String>, now: Date) -> [String] {
-        liveOrder.filter { id in
-            guard !current.contains(id) else { return false }
-            guard let t = absentSince[id] else { return true }
-            return now.timeIntervalSince(t) <= Self.rankRetentionGrace
-        }
+    /// 같은 ID가 돌아온 시점이 첫 갱신이어도 5초가 지난 순위는 두 목록에서 모두 제외.
+    private func retainedOrders(at now: Date) -> (live: [String], grouped: [String], expired: [String: Date]) {
+        let expired = absentSince.filter { now.timeIntervalSince($0.value) > Self.rankRetentionGrace }
+        guard !expired.isEmpty else { return (liveOrder, groupedLiveOrder, expired) }
+        return (
+            liveOrder.filter { expired[$0] == nil },
+            groupedLiveOrder.filter { expired[$0] == nil },
+            expired
+        )
     }
 
     /// 스냅샷에서 사라진 앱 대체 슬롯도 ID에서 앱 키를 복원해 위치 계승에 사용.
@@ -141,30 +144,8 @@ final class StripOrderStore: ObservableObject {
             lastProjectionSample = projectionSample
         }
         syncStableKeptMembership()
-        stickyAppKeys.merge(appKeyOf) { _, new in new }
-
-        let currentSet = Set(current)
-
-        // 다시 나타난 작업은 유예를 해제하고 처음 사라진 작업만 기준 시각 기록.
-        for id in current { absentSince.removeValue(forKey: id) }
-        for id in liveOrder where !currentSet.contains(id) && absentSince[id] == nil {
-            absentSince[id] = now
-        }
-        let anchors = absentRankAnchors(current: currentSet, now: now)
-        let effectiveCurrent = current + anchors
-        backfillPlaceholderAppKeys(&stickyAppKeys, ids: effectiveCurrent)
-        let expiredMemory = absentSince.filter {
-            now.timeIntervalSince($0.value) > Self.rankRetentionGrace
-        }
-        let reconcileResult = StripOrdering.reconcileWithTrace(
-            remembered: liveOrder,
-            current: effectiveCurrent,
-            appKeyOf: stickyAppKeys,
-            stableKeptRanks: stableKeptRanks
-        )
-        let next = reconcileResult.order
-        absentSince = absentSince.filter { now.timeIntervalSince($0.value) <= Self.rankRetentionGrace }
-        for (chipID, since) in expiredMemory {
+        let orders = retainedOrders(at: now)
+        for (chipID, since) in orders.expired {
             inventoryLog.record(
                 .orderMemoryDropped(
                     InventoryOrderMemoryDroppedPayload(
@@ -175,10 +156,30 @@ final class StripOrderStore: ObservableObject {
                     )
                 )
             )
+            absentSince.removeValue(forKey: chipID)
+            stickyAppKeys.removeValue(forKey: chipID)
         }
-        let currentSetForLog = Set(current)
-        let visibleNextForLog = next.filter(currentSetForLog.contains)
-        for placement in reconcileResult.placements where currentSetForLog.contains(placement.chipID) {
+        stickyAppKeys.merge(appKeyOf) { _, new in new }
+
+        let currentSet = Set(current)
+
+        // 다시 나타난 작업은 유예를 해제하고 처음 사라진 작업만 기준 시각 기록.
+        for id in current { absentSince.removeValue(forKey: id) }
+        let anchors = orders.live.filter { !currentSet.contains($0) }
+        for id in anchors where absentSince[id] == nil {
+            absentSince[id] = now
+        }
+        let effectiveCurrent = current + anchors
+        backfillPlaceholderAppKeys(&stickyAppKeys, ids: effectiveCurrent)
+        let reconcileResult = StripOrdering.reconcileWithTrace(
+            remembered: orders.live,
+            current: effectiveCurrent,
+            appKeyOf: stickyAppKeys,
+            stableKeptRanks: stableKeptRanks
+        )
+        let next = reconcileResult.order
+        let visibleNextForLog = next.filter(currentSet.contains)
+        for placement in reconcileResult.placements where currentSet.contains(placement.chipID) {
             inventoryLog.record(
                 .orderChipPlaced(
                     InventoryOrderChipPlacedPayload(
@@ -198,12 +199,12 @@ final class StripOrderStore: ObservableObject {
             updateStableKeptOrder(from: liveOrder)
         }
         // 묶음 순서를 한 번 저장한 경우에만 별도로 동기화하여 일반 순서와 독립 유지.
-        if !groupedLiveOrder.isEmpty {
-            let groupedNext = groupedOrder(current: next, appKeyOf: stickyAppKeys)
-            if groupedNext != groupedLiveOrder {
-                groupedLiveOrder = groupedNext
-                persistGroupedLiveOrder()
-            }
+        let groupedNext =
+            orders.grouped.isEmpty
+            ? [] : groupedOrder(remembered: orders.grouped, current: next, appKeyOf: stickyAppKeys)
+        if groupedNext != groupedLiveOrder {
+            groupedLiveOrder = groupedNext
+            persistGroupedLiveOrder()
         }
 
         let aliveKeys = currentSet.union(Set(liveOrder))
@@ -219,16 +220,24 @@ final class StripOrderStore: ObservableObject {
         appKeyOf: [String: String] = [:],
         groupTasksByApp: Bool = false
     ) {
-        stickyAppKeys.merge(appKeyOf) { _, new in new }
-        if groupTasksByApp {
-            let anchors = absentRankAnchors(current: Set(current), now: now())
-            let base = StripOrdering.reconcile(
+        let base: [String]
+        if absentSince.isEmpty {
+            stickyAppKeys.merge(appKeyOf) { _, new in new }
+            let currentSet = Set(current)
+            let anchors = liveOrder.filter { !currentSet.contains($0) }
+            base = StripOrdering.reconcile(
                 remembered: liveOrder,
                 current: current + anchors,
                 appKeyOf: stickyAppKeys,
-                stableKeptRanks: stableKeptRanks
+                stableKeptRanks: groupTasksByApp ? stableKeptRanks : [:]
             )
-            let grouped = groupedOrder(current: base, appKeyOf: stickyAppKeys)
+        } else {
+            // 드롭이 화면 갱신보다 먼저 도착하면 만료된 순위를 제외한 동기화 결과를 사용.
+            sync(current: current, appKeyOf: appKeyOf)
+            base = liveOrder
+        }
+        if groupTasksByApp {
+            let grouped = groupedOrder(remembered: groupedLiveOrder, current: base, appKeyOf: stickyAppKeys)
             let next = StripOrdering.reorderingGrouped(
                 grouped,
                 move: draggedID,
@@ -242,12 +251,6 @@ final class StripOrderStore: ObservableObject {
             persistGroupedLiveOrder()
             return
         }
-        let anchors = absentRankAnchors(current: Set(current), now: now())
-        let base = StripOrdering.reconcile(
-            remembered: liveOrder,
-            current: current + anchors,
-            appKeyOf: stickyAppKeys
-        )
         let next = StripOrdering.reordering(base, move: draggedID, relativeTo: targetID, after: after)
         if next != liveOrder {
             liveOrder = next
@@ -257,12 +260,11 @@ final class StripOrderStore: ObservableObject {
     }
 
     /// 별도 묶음 순서가 없으면 현재 일반 순서를 기준으로 앱별 인접 배치.
-    private func groupedOrder(current: [String], appKeyOf: [String: String]) -> [String] {
-        let remembered = groupedLiveOrder.isEmpty ? current : groupedLiveOrder
-        return StripOrdering.groupingByApp(
-            StripOrdering.reconcile(remembered: remembered, current: current, appKeyOf: appKeyOf),
-            appKeyOf: appKeyOf
-        )
+    private func groupedOrder(remembered: [String], current: [String], appKeyOf: [String: String]) -> [String] {
+        let base =
+            remembered.isEmpty
+            ? current : StripOrdering.reconcile(remembered: remembered, current: current, appKeyOf: appKeyOf)
+        return StripOrdering.groupingByApp(base, appKeyOf: appKeyOf)
     }
 
     /// 복원 가능한 묶음 작업 ID와 해당 부팅 시각을 함께 저장.

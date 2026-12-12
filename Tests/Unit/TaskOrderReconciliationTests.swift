@@ -112,6 +112,82 @@ final class TaskOrderReconciliationTests: XCTestCase {
         XCTAssertEqual(store.liveOrder, ["n1", "m1"])
     }
 
+    func testReturningIDUsesGraceDeadlineEvenWithoutAnIntermediateSync() {
+        let manual = ["app-a", "app-b", "app-c"]
+        let grouped = ["app-c", "app-a", "app-b"]
+        let keys = ["app-a": "a", "app-b": "b", "app-c": "c"]
+        let current = ["app-b", "app-c", "app-a"]
+        for delay in [5.0, 5.001] {
+            let time = TimeBox(Date())
+            let defaults = groupedDefaults(manualOrder: manual)
+            defaults.set(grouped, forKey: "stripGroupedLiveOrder")
+            let store = StripOrderStore(defaults: defaults, now: { time.time }, bootTimeProvider: { 100 })
+            store.sync(current: ["app-b", "app-c"], appKeyOf: keys)
+            time.time = time.time.addingTimeInterval(delay)
+
+            let expected = delay == 5 ? manual : current
+            let expectedGrouped = delay == 5 ? grouped : ["app-c", "app-b", "app-a"]
+            XCTAssertEqual(store.reconciled(current: current, appKeyOf: keys), expected)
+            XCTAssertEqual(
+                store.reconciled(current: current, appKeyOf: keys, groupTasksByApp: true),
+                expectedGrouped
+            )
+            XCTAssertEqual(store.liveOrder, manual)
+            XCTAssertEqual(store.groupedLiveOrder, grouped)
+
+            store.sync(current: current, appKeyOf: keys)
+            XCTAssertEqual(store.liveOrder, expected)
+            XCTAssertEqual(store.groupedLiveOrder, expectedGrouped)
+            XCTAssertEqual(defaults.stringArray(forKey: "stripLiveOrder"), expected)
+            XCTAssertEqual(defaults.stringArray(forKey: "stripGroupedLiveOrder"), expectedGrouped)
+        }
+    }
+
+    func testExpiredGroupDoesNotOverrideStablePinnedOrderOrCreateANewSavedGroup() {
+        let time = TimeBox(Date())
+        let defaults = groupedDefaults(manualOrder: ["tabgrp-a1", "tabgrp-b1"])
+        defaults.set(["tabgrp-b1", "tabgrp-a1"], forKey: "stripGroupedLiveOrder")
+        let store = StripOrderStore(
+            defaults: defaults,
+            now: { time.time },
+            stableKeptOrderProvider: { ["a", "b"] },
+            bootTimeProvider: { 100 }
+        )
+        store.sync(current: ["tabgrp-a1", "tabgrp-b1"], appKeyOf: groupedAppKeys)
+        store.sync(current: [])
+        time.time = time.time.addingTimeInterval(6)
+        store.sync(current: ["tabgrp-b1", "tabgrp-a1"], appKeyOf: groupedAppKeys)
+        XCTAssertEqual(store.liveOrder, ["tabgrp-a1", "tabgrp-b1"])
+        XCTAssertTrue(store.groupedLiveOrder.isEmpty)
+    }
+
+    func testDropBeforeSyncKeepsNewPositionOfReturningIDAfterGrace() {
+        for grouped in [false, true] {
+            let time = TimeBox(Date())
+            let store = makeStore(timeBox: time)
+            let keys = ["a": "app-a", "b": "app-b", "c": "app-c"]
+            store.sync(current: ["a", "b", "c"], appKeyOf: keys)
+            store.sync(current: ["b", "c"], appKeyOf: keys)
+            time.time = time.time.addingTimeInterval(6)
+
+            let current = ["b", "c", "a"]
+            store.reorder(
+                draggedID: "c",
+                relativeTo: "b",
+                after: false,
+                current: current,
+                appKeyOf: keys,
+                groupTasksByApp: grouped
+            )
+            store.sync(current: current, appKeyOf: keys)
+            XCTAssertEqual(store.liveOrder, grouped ? current : ["c", "b", "a"])
+            XCTAssertEqual(
+                store.reconciled(current: current, appKeyOf: keys, groupTasksByApp: grouped),
+                ["c", "b", "a"]
+            )
+        }
+    }
+
     func testManualReorderPreservesBrieflyAbsentWindowUntilItReturns() {
         let timeBox = TimeBox(Date())
         let store = makeStore(timeBox: timeBox)
