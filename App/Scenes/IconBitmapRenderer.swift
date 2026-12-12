@@ -67,6 +67,8 @@ final class IconBitmapCache {
     /// 렌더링 중지 시 대체 크기를 찾기 위한 아이콘별 완료 픽셀 크기.
     private var renderedSizes: [String: [Int]] = [:]
 
+    var cachedNames: Set<String> { Set(bitmaps.keys.map(\.name)) }
+
     /// 아이콘 갱신 시 모든 크기·외형의 비트맵과 대체 크기 목록 제거.
     func removeAll(name: String) {
         let keys = bitmaps.keys.filter { $0.name == name }

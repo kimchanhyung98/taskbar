@@ -4,24 +4,21 @@ title: 앱 보존과 배치
 description: 작업표시줄·시작 메뉴 고정의 상태 전이, 실행 아이콘·프로세스 추적과 저장 규칙.
 tags: [apps, membership, launcher]
 sources:
-  - id: membership
-    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
-    title: 앱 소속 변경과 표시 조건
   - id: kept
-    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift
-    title: 앱 보존 저장과 초기 등록
+    resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
+    title: 작업표시줄과 시작 메뉴의 고정 목록·순서
   - id: projection
-    resource: taskbar 저장소의 App/Scenes/DockStripView+Projection.swift 및 App/Scenes/DockStripView.swift 및 Core/Support/FinderTaskbarPolicy.swift
+    resource: taskbar 저장소의 App/Scenes/DockStripView+Projection.swift, DockStripView.swift, StripProjection.swift 및 Core/Support/FinderTaskbarPolicy.swift
     title: 고정 앱의 작업표시줄 투영
   - id: menus
-    resource: taskbar 저장소의 App/Scenes/LauncherMembershipItem.swift 및 Core/Support/LauncherMenuPlan.swift
+    resource: taskbar 저장소의 App/Scenes/LauncherMembershipItem.swift, StartMenuView.swift 및 Core/Support/LauncherMenuPlan.swift
     title: 소속 메뉴와 실행 아이콘 메뉴
   - id: click
     resource: taskbar 저장소의 App/Scenes/LauncherChip.swift
     title: 실행 아이콘 클릭과 Finder 예외
   - id: names
-    resource: taskbar 저장소의 App/Scenes/LauncherChip.swift 및 Core/Support/AppDisplayNameCache.swift
-    title: 앱 표시 이름과 이름 캐시
+    resource: taskbar 저장소의 App/Scenes/AppPresentationResolver.swift, AppIconFreshness.swift, Core/Support/AppDisplayNameCache.swift 및 Tests/Unit/AppDisplayNameCacheTests.swift
+    title: 앱 표시 이름과 아이콘 캐시
   - id: running-state
     resource: taskbar 저장소의 App/Composition/RunningApplicationStore.swift 및 Core/Support/RunningStateSweepDecision.swift
     title: 실행 프로세스·숨김 상태의 세대별 추적
@@ -44,7 +41,7 @@ sources:
     resource: taskbar 저장소의 App/Scenes/ChipBadgeView.swift 및 ChipView.swift 및 LauncherChip.swift
     title: 배지와 강조 표시
   - id: badge-settings
-    resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift 및 App/Scenes/SettingsWindowView.swift
+    resource: taskbar 저장소의 App/Composition/AppSettingsStore.swift, TaskbarTheme.swift, SettingsCoordinator.swift 및 App/Scenes/TaskbarSettingsView.swift
     title: 독립된 배지와 강조 설정
   - id: badge-tests
     resource: taskbar 저장소의 Tests/Unit/BadgeReadPlanTests.swift 및 BadgeStoreTests.swift
@@ -65,8 +62,7 @@ sources:
 
 시작 메뉴의 전체 앱은 설치 카탈로그, 고정 격자는 `DrawerStore`의 순서 있는 목록 사용.
 작업표시줄은 실제 창·창 없는 실행 앱의 대체 카드·보존 앱의 아이콘으로 구성.[^projection]
-시작 메뉴 고정·해제·재정렬은 `DrawerStore`, 작업표시줄 고정은 `KeptAppStore`로 처리.
-앱 메뉴의 고정·해제 명령은 `KeptAppStore`에 직접 전달.[^membership]
+시작 메뉴 고정·해제·재정렬은 `DrawerStore`, 작업표시줄 고정·해제·재정렬은 `KeptAppStore`로 처리.[^kept]
 
 ## 상태 변경과 메뉴
 
@@ -77,22 +73,20 @@ sources:
 | 작업 카드 재정렬 | 작업 순서만 변경 | 유지 |
 | 시작 메뉴 고정 앱 재정렬 | 유지 | 순서만 변경 |
 
-작업표시줄 앱 메뉴와 시작 메뉴는 Pin to Taskbar 제공.
-시작 메뉴 고정은 Pin to Start menu로 별도 변경.
+작업표시줄 앱 메뉴와 시작 메뉴에서 ‘작업표시줄에 고정’ 선택.
+시작 메뉴의 앱 메뉴에서 ‘시작 메뉴에 고정’을 별도로 선택.[^menus]
 Finder에도 같은 고정 선택 적용.
-고정 앱의 설치가 없어지면 시작 메뉴에서 실행만 비활성화.
+설치되지 않은 시작 메뉴 고정 앱은 고정 해제와 순서 변경만 가능.
 세부 입력·저장 규칙은 [시작 메뉴](/docs/apps/start-menu.md) 참조.
-
-내부 재정렬은 해당 영역의 순서만 바꾸며 고정 여부와 시작 메뉴 목록을 변경하지 않음.[^projection]
 
 ## 보존 앱의 실행 아이콘
 
 고정 앱 아이콘은 실행 중이거나 실제 창이 있어도 고정 영역에 유지.
 결합을 끄면 같은 앱의 창도 작업 영역에 별도 표시.
-결합하면 고정 아이콘이 해당 화면의 창들을 대표하며 창 선택 메뉴 제공.
-실행 앱의 창 없는 항목은 작업 영역에 표시하되, Finder의 창 없는 항목은 고정 여부와 관계없이 제외.[^projection]
+결합하면 고정 아이콘이 해당 화면의 작업을 대표하며, 작업이 여러 개일 때 클릭하면 창 선택 메뉴 표시.
+창 없는 실행 앱도 같은 결합 규칙을 따르며, Finder의 창 없는 항목은 고정 여부와 관계없이 작업 목록에서 제외.[^projection]
 
-앱 실행은 `AppRuntime.openApplication`과 `AppLaunchController`로 전달.
+고정 아이콘에 결합된 작업이 없으면 클릭을 `AppRuntime.openApplication`에 전달.[^click]
 선호 앱 경로 검증·실행 세션·활성화·새 창 생성의 세부 조건은 [상호작용](/docs/taskbar/interaction.md) 참조.
 
 ## 앱 표시 이름
@@ -114,11 +108,12 @@ Finder에도 같은 고정 선택 적용.
 번역 파일이 새로 생기거나 삭제되어 현지화 이름이 달라져도 디스크값을 우선.[^names]
 아이콘은 설치 경로가 지정되면 경로별로 캐시하고, 지정되지 않으면 번들 ID별로 캐시.[^names]
 파일 상태 변경을 확인하면 해당 원본 아이콘과 크기별 비트맵 캐시를 함께 무효화.[^names]
+설치 경로가 없어 기본 아이콘을 표시한 앱은 해당 앱의 활성화 알림에서 번들 ID로 저장한 기본 아이콘과 비트맵을 지우고 다시 조회.[^names]
 
 ## 설치 앱 카탈로그
 
 `StartMenuCatalog`는 설치 앱의 조회·검색을 제공하는 독립 컴포넌트.[^catalog]
-AppDelegate가 런타임 시작 때 `start()`로 감시를 시작하고 권한 상실·종료 때 `stop()` 호출.
+AppDelegate가 런타임 시작 때 `start()`로 감시를 시작하고 일시 정지·권한 상실·종료 때 `stop()` 호출.
 같은 카탈로그를 화면별 시작 메뉴에 공유.
 
 - 기본 조회 순서: `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities`, 사용자의 `Applications` 폴더.
@@ -169,7 +164,7 @@ AppDelegate가 런타임 시작 때 `start()`로 감시를 시작하고 권한 �
 시작 시 workspace의 실행 프로세스를 수집하고 시작·활성화·종료·숨김·숨김 해제 알림 구독.[^running-state]
 시작·활성화 알림의 `.regular` 프로세스는 즉시 등록 또는 숨김 상태 갱신.[^running-state]
 처음에는 일반 앱이 아니지만 세대와 번들 ID를 읽을 수 있으면 실행 정책 재확인 시작.[^running-state]
-숨김·해제 알림은 같은 세대의 상태만 갱신.[^running-state]
+숨김·해제 알림은 미등록 일반 앱을 추가하고 이미 추적 중인 앱은 같은 세대일 때만 상태 갱신.[^running-state]
 해당 알림에서 일반 앱 자격이나 세대를 확보하지 못하면 그 PID의 추적값 제거.[^running-state]
 
 일반 앱으로 추적한 인스턴스는 `activationPolicy` KVO도 구독.[^running-state]
@@ -226,38 +221,31 @@ Finder는 한 번만 보존 목록에 기본 등록.[^kept]
 신규 설치이며 `com.apple.apps.launcher`가 설치되어 있으면 시스템 앱 실행기도 보존.[^kept]
 기존 설치에는 시스템 앱 실행기를 자동 추가하지 않으며, Launchpad를 대체 항목으로 추가하지 않음.[^kept]
 
-Finder도 시작 메뉴에 고정할 수 있음.[^membership]
+Finder도 시작 메뉴에 고정할 수 있음.[^menus]
 Finder의 모든 창이 닫히면 작업 영역의 앱 단위 항목을 숨기고, 고정한 아이콘만 유지.
 실제 Finder 창의 추적과 표시는 계속 유지.[^projection]
 
 ## 저장과 호환 조건
 
 `KeptAppStore`는 고정 ID와 표시 순서를 `keptAppBundleIDsV3`에 함께 저장.
-기존 V3의 순서는 `taskbarPinOrderMigratedV1` 표시로 한 번만 이전.[^kept]
 화면 순서 계약은 [순서와 드래그](/docs/taskbar/ordering.md), 저장소 전체 구성은 [로컬 저장](/docs/system/storage.md) 참조.
 
-- 현재 보존 키가 있으면 빈 배열이어도 기존 저장값으로 인정하고 재이관하지 않음.[^kept]
-- 현재 보존 키가 없고 V2 키가 있으면 V2 목록과 메신저 목록을 합쳐 초기화.[^kept]
-- V2 키도 없으면 V1·이전 고정·서랍·메신저 목록을 합쳐 초기화.[^kept]
-- 메신저 V2 키가 있으면 빈 배열이어도 이전 메신저 키보다 우선.[^kept]
-- 이전 보존·고정 키는 읽기 전용으로 유지.[^kept]
-- 번들 ID 앞뒤 공백 제거와 중복 제거 후 저장.[^kept]
-- Finder의 일회 등록 여부는 별도 키 `keptAppFinderSeededV1`로 관리.[^kept]
-
-이관 입력 키의 우선순위와 결합 순서는 다음과 같음.[^kept]
+이전 키는 읽기 전용으로 유지하고, 빈 배열도 저장값으로 인정.[^kept]
 
 | 조건 | 보존 목록 초기값 |
 |---|---|
-| `keptAppBundleIDsV3` 존재 | V3만 정리하여 사용 |
-| V3 없음·`keptAppBundleIDsV2` 존재 | V2 뒤에 권위 있는 메신저 목록 추가 |
+| `keptAppBundleIDsV3` 존재 | V3에 있는 앱만 유지하고 아래 순서 이전 규칙 적용 |
+| V3 없음·`keptAppBundleIDsV2` 존재 | V2 뒤에 메신저 목록 추가 |
 | V3·V2 없음 | `keptAppBundleIDs` → `pinnedAppBundleIDs` → `drawerBundleIDs` → 메신저 목록 순서로 결합 |
 
-권위 있는 메신저 목록은 `messagingBundleIDsV2` 존재 시 해당 값, 없을 때만 `messagingBundleIDs` 사용.[^kept]
+메신저 목록은 `messagingBundleIDsV2`가 있으면 그 값을 사용하고, 없을 때만 `messagingBundleIDs` 사용.[^kept]
 현재 키가 있지만 문자열 배열로 읽지 못하면 해당 경로의 입력을 빈 배열로 처리.[^kept]
 결합한 목록은 앞뒤 공백 제거, 빈 값 제거, 첫 등장만 유지 순서로 정리.[^kept]
+기존 V3에서 `taskbarPinOrderMigratedV1`이 참이 아니면 메신저 목록 → `stripKeptAppOrderV1` → 나머지 V3 순서로 한 번만 재정렬.
+V3에 없는 앱은 추가하지 않으며, 순서 이전을 마쳤거나 V3를 처음 만들면 `taskbarPinOrderMigratedV1`을 참으로 저장.[^kept]
 V3 최초 이관은 결과가 비어 있어도 키를 저장하여 이관 완료 표시.[^kept]
 이관 완료 후 Finder 일회 등록을 적용하므로 이관 결과와 최종 보존 목록은 다를 수 있음.[^kept]
-Finder 등록은 완료 표시를 먼저 저장하고, 아직 없는 Finder만 목록 끝에 추가.[^kept]
+Finder 등록은 `keptAppFinderSeededV1`을 먼저 저장하고, 아직 없는 Finder만 목록 끝에 추가.[^kept]
 보존 추가는 이미 있으면 쓰기 생략, 제거는 실제 개수가 바뀔 때만 쓰기 수행.[^kept]
 
 ## 구성 요소와 회귀 테스트
@@ -278,11 +266,13 @@ Finder 등록은 완료 표시를 먼저 저장하고, 아직 없는 Finder만 �
 
 ### 조회 대상과 표시 위치
 
-각 작업표시줄은 최종 표시 목록의 앱 ID를 등록한다.
-조회 대상은 논리적으로 보이는 표면의 표시 앱과 실행 앱의 교집합이다.
+각 작업표시줄은 고정 앱과 화면·데스크톱 필터를 통과한 작업의 번들 ID를 등록한다.
+스크롤 영역 밖이나 더 보기 메뉴에 있는 작업도 포함한다.
+이 중 보이는 작업표시줄에 등록된 실행 앱을 조회한다.
 여러 화면에 같은 앱이 표시되어도 읽기는 중복하지 않는다.[^badge-scope]
 
-- 같은 화면에서는 앱의 가장 왼쪽 작업 카드 또는 실행 아이콘 한 곳에만 표시한다.
+- 고정 앱은 고정 아이콘에, 그 밖의 앱은 해당 화면의 첫 작업 카드에만 표시한다.
+  더 보기 메뉴의 항목에는 배지를 표시하지 않는다.[^projection]
 - 작업표시줄에 표시되지 않거나 실행 중이 아닌 앱은 조회하지 않는다.
   시작 메뉴 고정 여부는 조회 자격에 영향을 주지 않는다.
 - 화면별 목록은 [화면 배치](/docs/windows/displays.md)의 표시 범위를 따른다.
@@ -330,8 +320,8 @@ AX 통신 제한 시간은 0.25초이다.
 ### 새 알림 강조
 
 배지 표시와 강조는 독립 설정이다.
-배지는 기본으로 표시하고, 저장된 강조 설정이 없으면 강조를 끈다.
-설정 초기화만으로 강조 값을 새로 저장하지 않는다.[^badge-settings]
+기존 설치에서 각 설정의 저장값이 없으면 배지 표시는 켜고 강조는 끈다.
+새 설치, 테마 적용, 설정 초기화 시에는 세 테마 모두 배지 표시와 강조를 켠다.[^badge-settings]
 
 첫 조회는 기준값으로만 사용한다.
 이후 백그라운드 앱에 배지가 새로 생기거나 정수 개수가 증가하면 두 번 점멸한 뒤 강조를 유지한다.
@@ -356,12 +346,11 @@ AX 통신 제한 시간은 0.25초이다.
 제어된 reader를 사용하는 테스트이므로 실제 앱의 Dock 배지 제공 여부까지 보장하지 않는다.[^badge-tests]
 
 
-[^membership]: [KeptAppStore.swift](/App/Composition/KeptAppStore.swift).
-[^kept]: [KeptAppStore.swift](/App/Composition/KeptAppStore.swift).
-[^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
-[^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
+[^kept]: [KeptAppStore.swift](/App/Composition/KeptAppStore.swift), [DrawerStore.swift](/App/Composition/DrawerStore.swift).
+[^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [StripProjection.swift](/App/Scenes/StripProjection.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
+[^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
 [^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).
-[^names]: [AppPresentationResolver.swift](/App/Scenes/AppPresentationResolver.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift).
+[^names]: [AppPresentationResolver.swift](/App/Scenes/AppPresentationResolver.swift), [AppIconFreshness.swift](/App/Scenes/AppIconFreshness.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift), [AppDisplayNameCacheTests.swift](/Tests/Unit/AppDisplayNameCacheTests.swift).
 [^running-state]: [RunningApplicationStore.swift](/App/Composition/RunningApplicationStore.swift), [RunningStateSweepDecision.swift](/Core/Support/RunningStateSweepDecision.swift).
 [^catalog]: [StartMenuCatalog.swift](/App/Composition/StartMenuCatalog.swift), [DirectoryWatcher.swift](/Core/Support/DirectoryWatcher.swift), [StartMenuCatalogTests.swift](/Tests/Unit/StartMenuCatalogTests.swift).
 [^running-tests]: [RunningStateSweepDecisionTests.swift](/Tests/Unit/RunningStateSweepDecisionTests.swift).
@@ -370,5 +359,5 @@ AX 통신 제한 시간은 0.25초이다.
 [^badge-scope]: [DockStripView](/App/Scenes/DockStripView.swift), [TaskbarScreenOrchestrator](/App/Entry/TaskbarScreenOrchestrator.swift), [AppDelegate](/App/Entry/AppDelegate.swift).
 [^badge-reader]: [BadgeStore](/App/Composition/BadgeStore.swift), [BadgeReadPlan](/Core/Support/BadgeReadPlan.swift), [DockBadgeReader](/Platform/Accessibility/DockBadgeReader.swift).
 [^badge-view]: [ChipBadgeView](/App/Scenes/ChipBadgeView.swift), [ChipView](/App/Scenes/ChipView.swift), [LauncherChip](/App/Scenes/LauncherChip.swift).
-[^badge-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [SettingsWindowView](/App/Scenes/SettingsWindowView.swift).
+[^badge-settings]: [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [TaskbarTheme](/App/Composition/TaskbarTheme.swift), [SettingsCoordinator](/App/Composition/SettingsCoordinator.swift), [TaskbarSettingsView](/App/Scenes/TaskbarSettingsView.swift).
 [^badge-tests]: [BadgeReadPlanTests](/Tests/Unit/BadgeReadPlanTests.swift), [BadgeStoreTests](/Tests/Unit/BadgeStoreTests.swift).
