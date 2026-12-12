@@ -372,8 +372,13 @@
 		B10000000000000000000006 /* ScanProbeGateDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000104 /* ScanProbeGateDecision.swift */; };
 		A00000000000000000009E1B /* ScanAdmissionDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009E06 /* ScanAdmissionDecisionTests.swift */; };
 		A00000000000000000009A01 /* WindowLiftAvoidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009A00 /* WindowLiftAvoidance.swift */; };
+		45B314115C344C83BB88E8C5 /* WindowLiftAvoidance+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = F824862F44FF460C9B8EC045 /* WindowLiftAvoidance+Session.swift */; };
+		68B8E220A2EF42A78FE40DDB /* WindowLiftAvoidance+Restoration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E8F041EB08C4BE1911BE94C /* WindowLiftAvoidance+Restoration.swift */; };
 		A00000000000000000009A02 /* WindowLiftAvoidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009A00 /* WindowLiftAvoidance.swift */; };
+		F1EAA9C3EF1549CBB6B99EC5 /* WindowLiftAvoidance+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = F824862F44FF460C9B8EC045 /* WindowLiftAvoidance+Session.swift */; };
+		9244AC64880848D9A6853FF9 /* WindowLiftAvoidance+Restoration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E8F041EB08C4BE1911BE94C /* WindowLiftAvoidance+Restoration.swift */; };
 		A00000000000000000009A11 /* WindowLiftAvoidanceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009A10 /* WindowLiftAvoidanceController.swift */; };
+		CC80FA5F089B4F8680ABCEC2 /* WindowLiftAvoidanceController+Accessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE31E88D6B144DF8CE6BB81 /* WindowLiftAvoidanceController+Accessibility.swift */; };
 		A00000000000000000009A21 /* WindowLiftAvoidanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009A20 /* WindowLiftAvoidanceTests.swift */; };
 		BEF27F2299DA4A3DBD64054D /* WindowLiftAvoidanceTests+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = B79B54AD4A7A459DB93A1AE3 /* WindowLiftAvoidanceTests+Session.swift */; };
 		A00000000000000000009A31 /* FrontmostWindowGeometryObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000009A30 /* FrontmostWindowGeometryObserver.swift */; };
@@ -603,7 +608,10 @@
 		F1A0000000000000000000E0 /* HotKeyGlyphsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyGlyphsTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009F10 /* GlobalHotKeyMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKeyMonitorTests.swift; sourceTree = "<group>"; };
 		A00000000000000000009A00 /* WindowLiftAvoidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowLiftAvoidance.swift; sourceTree = "<group>"; };
+		F824862F44FF460C9B8EC045 /* WindowLiftAvoidance+Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WindowLiftAvoidance+Session.swift"; sourceTree = "<group>"; };
+		8E8F041EB08C4BE1911BE94C /* WindowLiftAvoidance+Restoration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WindowLiftAvoidance+Restoration.swift"; sourceTree = "<group>"; };
 		A00000000000000000009A10 /* WindowLiftAvoidanceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowLiftAvoidanceController.swift; sourceTree = "<group>"; };
+		AAE31E88D6B144DF8CE6BB81 /* WindowLiftAvoidanceController+Accessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WindowLiftAvoidanceController+Accessibility.swift"; sourceTree = "<group>"; };
 		A00000000000000000009A20 /* WindowLiftAvoidanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowLiftAvoidanceTests.swift; sourceTree = "<group>"; };
 		B79B54AD4A7A459DB93A1AE3 /* WindowLiftAvoidanceTests+Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WindowLiftAvoidanceTests+Session.swift"; sourceTree = "<group>"; };
 		A00000000000000000009A30 /* FrontmostWindowGeometryObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrontmostWindowGeometryObserver.swift; sourceTree = "<group>"; };
@@ -932,6 +940,7 @@
 				A00000000000000000009030 /* PanelVisibilityState.swift */,
 				A00000000000000000009080 /* PanelGeometry.swift */,
 				A00000000000000000009A10 /* WindowLiftAvoidanceController.swift */,
+				AAE31E88D6B144DF8CE6BB81 /* WindowLiftAvoidanceController+Accessibility.swift */,
 				A00000000000000000009A30 /* FrontmostWindowGeometryObserver.swift */,
 				A000000000000000000019B2 /* BadgeStore.swift */,
 				A00000000000000000009500 /* KeptAppStore.swift */,
@@ -1055,6 +1064,8 @@
 				A00000000000000000000C100 /* ScheduledUpdatePresentation.swift */,
 				3900505FC4B8FAD1F0921FA7 /* TaskbarIdentity.swift */,
 				A00000000000000000009A00 /* WindowLiftAvoidance.swift */,
+				F824862F44FF460C9B8EC045 /* WindowLiftAvoidance+Session.swift */,
+				8E8F041EB08C4BE1911BE94C /* WindowLiftAvoidance+Restoration.swift */,
 				A00000000000000000009E07 /* BuildProvenance.swift */,
 				D10000000000000000000006 /* AccessoryWindowPresentation.swift */,
 				D10000000000000000000041 /* StripContextMenuZone.swift */,
@@ -1641,8 +1652,11 @@
 					A00000000000000000009031 /* PanelVisibilityState.swift in Sources */,
 					A00000000000000000009081 /* PanelGeometry.swift in Sources */,
 					A00000000000000000009A11 /* WindowLiftAvoidanceController.swift in Sources */,
+					CC80FA5F089B4F8680ABCEC2 /* WindowLiftAvoidanceController+Accessibility.swift in Sources */,
 					A00000000000000000009A31 /* FrontmostWindowGeometryObserver.swift in Sources */,
 					A00000000000000000009A01 /* WindowLiftAvoidance.swift in Sources */,
+					45B314115C344C83BB88E8C5 /* WindowLiftAvoidance+Session.swift in Sources */,
+					68B8E220A2EF42A78FE40DDB /* WindowLiftAvoidance+Restoration.swift in Sources */,
 				A00000000000000000009E1C /* BuildProvenance.swift in Sources */,
 					A00000000000000000008021 /* StatusMenuController.swift in Sources */,
 					B77000000000000000000001 /* SparkleUpdateService.swift in Sources */,
@@ -1976,6 +1990,8 @@
 					A00000000000000000009E1E /* BuildProvenanceTests.swift in Sources */,
 					A00000000000000000009E24 /* LaunchAtLoginServiceTests.swift in Sources */,
 					A00000000000000000009A02 /* WindowLiftAvoidance.swift in Sources */,
+					F1EAA9C3EF1549CBB6B99EC5 /* WindowLiftAvoidance+Session.swift in Sources */,
+					9244AC64880848D9A6853FF9 /* WindowLiftAvoidance+Restoration.swift in Sources */,
 					A00000000000000000009A21 /* WindowLiftAvoidanceTests.swift in Sources */,
 					BEF27F2299DA4A3DBD64054D /* WindowLiftAvoidanceTests+Session.swift in Sources */,
 					A00000000000000000009811 /* CGWindowSnapshot.swift in Sources */,
