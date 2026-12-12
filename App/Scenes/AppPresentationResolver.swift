@@ -46,9 +46,21 @@ enum AppIconResolver {
             forName: NSWorkspace.didActivateApplicationNotification,
             object: nil,
             queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { freshnessChecker.requestCheck() }
+        ) { notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                if let bundleID = app?.bundleIdentifier { invalidatePlaceholder(for: bundleID) }
+                freshnessChecker.requestCheck()
+            }
         }
+    }
+
+    /// 설치 경로가 없어 파일 상태를 확인할 수 없던 앱은 활성화 시 기본 아이콘을 버리고 다시 조회.
+    static func invalidatePlaceholder(for bundleID: String) {
+        guard let cached = cache[bundleID], cached.path == nil else { return }
+        cache.removeValue(forKey: bundleID)
+        bitmaps.removeAll(name: bundleID)
+        AppIconRevision.shared.advance()
     }
 
     /// 현재 외형과 points × displayScale 픽셀 크기에 맞춘 칩 아이콘 반환.
