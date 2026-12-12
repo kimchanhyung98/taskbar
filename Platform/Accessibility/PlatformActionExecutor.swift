@@ -49,6 +49,15 @@ enum WindowPreviewActionPlan {
 }
 
 enum WindowHandleCapturePlan {
+    static func requiredCGWindowID(
+        requestKind: PlatformActionRequest.ActionKind,
+        justUnhid: Bool,
+        cgWindowID: CGWindowID?
+    ) -> CGWindowID? {
+        if requestKind == .closeWindow || (justUnhid && requestKind == .minimizeWindow) { return cgWindowID }
+        return nil
+    }
+
     /// 캐시·창 ID(100ms)·제목과 프레임(500ms) 순으로 탐색. 숨김을 방금 해제한 앱은 전환 중인 요소를 피해 마지막 경로 사용.
     static func capture<Handle>(
         cachedEnabled: Bool,
@@ -263,7 +272,11 @@ struct PlatformActionExecutor {
             pid: record.pid,
             title: record.title,
             bounds: record.bounds,
-            requiredCGWindowID: request.kind == .closeWindow ? record.cgWindowID : nil
+            requiredCGWindowID: WindowHandleCapturePlan.requiredCGWindowID(
+                requestKind: request.kind,
+                justUnhid: justUnhid,
+                cgWindowID: record.cgWindowID
+            )
         )
         // 숨김 해제 직후에는 AX 요소가 전환 중일 수 있어 캐시·창 ID 경로를 건너뛰고 재시도 가능한 탐색 사용.
         var captureTier = "none"
