@@ -318,6 +318,12 @@ struct PlatformActionExecutor {
             return executeAppFallback(request: request, record: record)
         }
 
+        func recaptureAfterUnhide() -> AccessibilityWindowActionExecutor.WindowHandle? {
+            guard justUnhid else { return nil }
+            usleep(100_000)
+            return windowExecutor.captureHandle(for: target, attempts: 2, retryIntervalMicroseconds: 100_000)
+        }
+
         switch request.kind {
         case .activateWindow:
             return windowExecutor.activate(
@@ -339,31 +345,22 @@ struct PlatformActionExecutor {
             )
             let preSwitched = handoff.preSwitched
 
-            func finishSuccessfulMinimize(_ exec: AccessibilityWindowActionExecutor.ActionExecution) -> Bool {
-                finishHandoff(handoff)
+            func finishMinimize(_ exec: AccessibilityWindowActionExecutor.ActionExecution) -> Bool {
+                if exec.success { finishHandoff(handoff) }
                 if switches.chipProbeEnabled {
                     Self.chipProbeLogger.info(
                         "minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(exec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(exec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: exec.verifiedMinimized), privacy: .public)"
                     )
                 }
-                return true
+                return exec.success
             }
 
             let minExec = windowExecutor.minimize(handle)
             if minExec.success {
-                return finishSuccessfulMinimize(minExec)
+                return finishMinimize(minExec)
             }
-            if justUnhid {
-                usleep(100_000)
-                if let h = windowExecutor.captureHandle(for: target, attempts: 2, retryIntervalMicroseconds: 100_000) {
-                    let retryExec = windowExecutor.minimize(h)
-                    if switches.chipProbeEnabled {
-                        Self.chipProbeLogger.info(
-                            "minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(retryExec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(retryExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: retryExec.verifiedMinimized), privacy: .public)"
-                        )
-                    }
-                    return retryExec.success
-                }
+            if let retryHandle = recaptureAfterUnhide() {
+                return finishMinimize(windowExecutor.minimize(retryHandle))
             }
             // 복원 애니메이션 중 앱이 최소화 속성 쓰기와 버튼 요청을 무시할 수 있어 실패한 경우만 120ms 간격으로 최대 8회 재시도.
             // 약 887ms인 Finder 복원 애니메이션도 포함. 끝까지 실패하면 낙관적 상태 해제.
@@ -377,16 +374,11 @@ struct PlatformActionExecutor {
                         )
                     }
                     if retryExec.success {
-                        return finishSuccessfulMinimize(retryExec)
+                        return finishMinimize(retryExec)
                     }
                 }
             }
-            if switches.chipProbeEnabled {
-                Self.chipProbeLogger.info(
-                    "minimize-exec-result windowID=\(request.windowID?.rawValue ?? "nil", privacy: .public) success=\(minExec.success, privacy: .public) preSwitched=\(preSwitched, privacy: .public) mechanism=\(minExec.mechanism, privacy: .public) verifiedMinimized=\(String(describing: minExec.verifiedMinimized), privacy: .public)"
-                )
-            }
-            return false
+            return finishMinimize(minExec)
         case .closeWindow:
             // 전면 창 닫기에도 최소화와 같은 인계 절차 적용. AppKit이 같은 앱의 다음 창을 먼저 올리는 상황 방지.
             let handoff = beginHandoff(
@@ -396,17 +388,11 @@ struct PlatformActionExecutor {
                 onHandoffActivePrediction: onHandoffActivePrediction,
                 patience: .close
             )
-            if windowExecutor.close(handle) {
-                finishHandoff(handoff)
-                return true
+            if !windowExecutor.close(handle) {
+                guard let retryHandle = recaptureAfterUnhide(), windowExecutor.close(retryHandle) else { return false }
             }
-            if justUnhid {
-                usleep(100_000)
-                if let h = windowExecutor.captureHandle(for: target, attempts: 2, retryIntervalMicroseconds: 100_000) {
-                    return windowExecutor.close(h)
-                }
-            }
-            return false
+            finishHandoff(handoff)
+            return true
         case .hideApp, .quitApp:
             return executeAppFallback(request: request, record: record)
         case .newWindow:
