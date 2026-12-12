@@ -46,7 +46,7 @@ jobs:
 
       - name: Unit tests
         env:
-          # Xcode 테스트 프로세스에도 CI 상태를 전달해 기존 화면 의존 검사 조건 적용.
+          # 테스트 프로세스에 CI 상태를 전달. 화면 의존 검사는 실제 화면과 세션 상태로 판단.
           TEST_RUNNER_CI: "true"
         run: |
           set -o pipefail

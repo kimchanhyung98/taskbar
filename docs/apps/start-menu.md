@@ -5,10 +5,10 @@ description: 설치 앱 검색·고정·최근 앱과 파일·키보드 탐색·
 tags: [apps, start-menu, launcher]
 sources:
   - id: view
-    resource: taskbar 저장소의 App/Scenes/StartMenuView.swift, App/Entry/PanelCoordinator+StartMenu.swift 및 TaskbarScreenOrchestrator.swift
+    resource: taskbar 저장소의 App/Scenes/StartMenuView.swift, StartMenuSettingsView.swift, App/Entry/PanelCoordinator+StartMenu.swift, PanelCoordinator+Layout.swift, TaskbarScreenOrchestrator.swift 및 AppDelegate.swift
     title: 시작 메뉴 표시와 입력
   - id: storage
-    resource: taskbar 저장소의 App/Composition/DrawerStore.swift
+    resource: taskbar 저장소의 App/Composition/DrawerStore.swift, KeptAppStore.swift 및 TaskbarTheme.swift
     title: 시작 메뉴 고정 목록·순서 이관
   - id: launch-state
     resource: taskbar 저장소의 App/Composition/AppLaunchController.swift 및 App/Composition/AppComposition.swift
@@ -29,7 +29,7 @@ sources:
 
 # 시작 메뉴
 
-시작 버튼으로 설치 앱 목록·검색·고정 앱 격자·최근 앱 목록을 열고 닫음.
+시작 버튼으로 메뉴를 열고 닫음.
 시작 메뉴 고정과 작업표시줄 고정은 독립이며, 시작 메뉴에 고정해도 창 카드를 숨기지 않음.[^view]
 
 ## 테마별 배치
@@ -40,12 +40,13 @@ sources:
 
 | 테마 | 기본 정렬 | 배율 100%의 크기 | 빈 검색의 구성 |
 |---|---|---|---|
-| 추천 기본 설정 | 왼쪽 | 640×650pt | 왼쪽 전체 앱, 오른쪽 위 고정·아래 최근 앱 |
+| 추천 설정 | 왼쪽 | 640×650pt | 왼쪽 전체 앱, 오른쪽 위 고정·아래 최근 앱 |
 | Windows 10 | 왼쪽 | 640×650pt | 왼쪽 자주 쓰는 앱·전체 앱, 오른쪽 고정 타일 |
 | Windows 11 | 가운데 | 600×650pt | 고정·최근 항목과 전체 앱 페이지 전환 |
 
 정렬은 테마와 별도로 바꿀 수 있으며 메뉴도 선택한 정렬을 따름.
-메뉴가 화면의 가용 영역을 넘으면 위치·크기를 제한하고 목록을 내부에서 스크롤.[^view][^input]
+배율을 바꾸면 실제 패널과 내부 아이콘·행 크기를 함께 조절.
+작업표시줄 위쪽의 화면 가용 영역(`visibleFrame`) 안에 메뉴를 배치하고, 좁은 작업표시줄 폭으로 메뉴 너비를 제한하지 않음.[^view][^input]
 
 ## 목록·검색·고정
 
@@ -56,26 +57,27 @@ sources:
   다른 스타일은 이름순 목록과 머리글을 사용.
 - Windows 10 스타일은 왼쪽에 자주 쓰는 앱 최대 3개와 전체 앱 목록, 오른쪽에 고정 타일 표시.
   자주 쓰는 앱의 표시는 최근 앱 표시와 별도 저장.
-- 양쪽 영역의 기본 비율은 전체 앱 40%, 오른쪽 60%. 고정·최근 영역은 기본 65%·35%이며 각각 독립 스크롤.
+- 좌우 영역의 기본 비율은 전체 앱 40%, 오른쪽 60%.
+  고정·최근 영역은 기본 65%·35%이며 각각 독립 스크롤.
   Windows 11에서 최근 앱·파일이 모두 없거나 최근 표시를 끄면 고정 영역이 남은 공간 사용.
 - 설정 → 시작 메뉴에서 고정·전체 앱 표시, 영역 잠금, 비율 초기화를 조절.
   잠금을 끄면 구분선을 드래그해 전체 앱 영역 25–70%, 고정 영역 20–85% 범위에서 조절.
-- 메뉴 배율은 70–150%(기본 100%), 글꼴은 10–18pt(기본 13pt), 고정 격자는 3–6열(기본 5열). 좁은 폭과 미설치 문구에 맞춰 실제 열 수 감소.
+- 메뉴 배율은 70–150%(기본 100%), 글꼴은 10–18pt(기본 13pt).
+  고정 앱의 최대 열 수는 3–6열로 설정하며, Windows 10의 기본값은 3열, 나머지 테마는 5열.
+  가용 폭과 미설치 문구에 맞춰 실제 열 수 감소.[^storage][^view]
 - 설치되지 않은 고정 앱은 자리를 유지하고 실행은 비활성화.
   고정 해제와 순서 이동은 가능.
-- 앱 오른쪽 메뉴에서 시작 메뉴 고정과 작업표시줄 고정을 각각 변경.
-  최근 항목에는 최근 기록에서 개별 제거하는 명령도 제공.
+- 앱을 오른쪽 클릭해 시작 메뉴 고정과 작업표시줄 고정을 각각 변경.
+  최근 앱 행에서만 해당 앱을 최근 기록에서 제거하는 명령 제공.
 - 고정 앱끼리 드래그하면 전체 고정 배열에서 대상이 있던 위치로 이동.
   비동기 드롭 데이터는 해당 드래그 토큰과 일치할 때만 적용.[^view]
 
-설치 폴더 감시는 앱 런타임 시작 때 켜고 권한 상실·앱 종료 때 중지.
+설치 폴더 감시는 작업표시줄 시작 때 켜고 일시 정지·권한 상실·앱 종료 때 중지.
 메뉴를 열 때도 카탈로그 갱신 요청.
 카탈로그의 목록·검색·감시 계약은 [앱 구성](/docs/apps/membership.md#설치-앱-카탈로그) 참조.[^view]
 
 ## 표시 영역과 시작 아이콘
 
-각 목록은 독립적으로 스크롤.
-영역 크기를 잠그면 구분선 드래그를 막고, 영역 크기 복원은 기본 비율을 적용.
 Windows 11의 전체 앱은 번들의 `LSApplicationCategoryType`에 따라 개발 도구·생산성·디자인·엔터테인먼트·유틸리티·커뮤니케이션·게임으로 분류.
 분류 정보가 없거나 지원 범주가 아니면 기타 앱에 표시하며 앱 이름으로 추정하지 않음.
 
@@ -90,7 +92,8 @@ PNG는 5MiB 이하·각 변 8192픽셀 이하만 허용하고 긴 변을 최대 
 
 설정의 시작 메뉴 영역에 있는 시작 메뉴 열기에서 전역 단축키를 지정.
 기본값은 미설정이며, 같은 단축키로 메뉴를 열고 닫음.
-다른 화면에 메뉴가 열려 있으면 먼저 닫고, 열린 메뉴가 없으면 포인터가 있는 작업표시줄에서 열기.[^view]
+어느 화면이든 열린 메뉴가 있으면 닫기만 수행.
+열린 메뉴가 없으면 포인터가 있는 화면의 작업표시줄에서 열고, 해당 화면에 작업표시줄이 없으면 첫 작업표시줄 사용.[^view]
 단축키 해제를 선택하면 등록과 저장값 제거.
 자동 숨김 전환과 같은 조합은 거절하고, 등록 실패 시 이전 저장값 유지.
 기록 취소·등록 수명과 기존 조합 복원의 한계는 [입력과 초기 안내](/docs/system/input.md) 참조.
@@ -109,13 +112,10 @@ IME 조합 중 방향키·Tab·Enter·Escape는 입력기에 위임.
 메뉴 내부 클릭은 유지.
 시작 버튼의 일반 왼쪽 클릭은 버튼 자체 토글에 위임.
 바깥 클릭, 시작 버튼의 보조 클릭, 다른 앱의 클릭은 메뉴 종료.
-다른 화면에서 메뉴 열기, 레이아웃 조절, 전체 화면 전환, 권한 상실도 닫기 경계.[^view]
+다른 화면에서 메뉴를 열거나 테마·구성 파일 적용, 전체 화면 전환, 일시 정지, 권한 상실 시 메뉴 종료.
+메뉴 배율·정렬이나 작업표시줄 높이만 바꾸면 열린 메뉴를 다시 배치.[^view]
 설정 창을 열 때는 모든 화면의 시작 메뉴를 먼저 닫아 설정 창을 가리거나 삭제 전 기록을 계속 표시하지 않도록 처리.
-열린 동안 자동숨김을 억제하고, 닫을 때 로컬·전역 클릭 감시와 호스팅 콘텐츠를 해제.
-100% 배율의 기본 크기는 Windows 11에서 600×650pt, 다른 스타일에서 640×650pt. 배율 변경은 실제 패널 크기와 내부 컨트롤에 함께 적용하며 현재 화면 `visibleFrame`의 작업표시줄 위 공간 안으로 제한.
-좁은 작업표시줄의 폭으로 메뉴 너비를 제한하지 않음.[^view][^input]
-시작 버튼은 본체에 포함.
-메뉴는 바 정렬 설정에 맞춰 왼쪽 또는 가운데에 배치하며 화면 사용 가능 영역 안으로 제한.[^view]
+열린 동안 자동 숨김을 억제하고, 닫을 때 로컬·전역 클릭 감시와 호스팅 콘텐츠를 해제.[^view]
 
 ## 앱 열기와 실행 세션
 
@@ -195,8 +195,8 @@ OS 완료 콜백에는 반환된 앱·프로세스 세대·명시적 오류 여�
 이전 즐겨찾기 키는 이관 후 제거.
 저장 순서에 없는 고정 앱은 목록 끝에 추가.[^storage]
 
-두 목록이 모두 없을 때만 macOS Dock의 앱 타일을 순서대로 가져옴.
-앱 시작 때 작업표시줄 고정 이관을 먼저 완료하므로 새 Dock 목록과 시작 메뉴 고정은 작업표시줄 고정으로 복사되지 않음.[^view]
+`drawerBundleIDs`와 `launchFavoriteBundleIDs`를 모두 읽을 수 없을 때만 macOS Dock의 앱 타일을 순서대로 가져옴.
+앱 시작 때 작업표시줄 고정 목록을 먼저 이전하므로 이후에 가져온 Dock 앱과 이전 즐겨찾기는 작업표시줄에 추가되지 않음.[^view][^storage]
 Dock을 읽지 못하면 저장하지 않아 다음 시작 때 재시도.
 읽은 빈 배열은 초기화 완료로 저장.
 사용자가 직접 비운 목록은 다음 실행에서도 비어 있는 상태 유지.
@@ -207,12 +207,13 @@ Dock을 읽지 못하면 저장하지 않아 다음 시작 때 재시도.
 
 `RecentAppStore`는 작업표시줄 런타임과 함께 일반 앱의 실행·활성화 알림 구독 시작.
 기록 여부와 표시 개수는 구독 시작 전에 저장된 설정을 적용하고 이후 변경도 즉시 반영.
-권한 상실·앱 종료 때 설정 구독을 해제하고 최근 앱 감시를 중지.
+일시 정지·권한 상실·앱 종료 때 설정 구독을 해제하고 최근 앱 감시를 중지.
 모든 화면의 메뉴와 설정은 같은 스토어 사용.[^view][^history]
 
 최근 앱 표시는 기본 켜기.
 표시 가능한 최근 앱은 설치 카탈로그로 해석하고 검색 후보에도 포함.
-시작 메뉴 설정에서 최근 표시, 표시 개수, 기록 수집, 전체 기록 삭제를 제어.
+추천 설정과 Windows 11에서는 최근 항목의 표시 여부와 개수를 조절하고, Windows 10에서는 자주 쓰는 앱의 표시 여부를 조절.
+기록 수집과 전체 기록 삭제는 모든 테마에서 사용 가능.[^view]
 표시 숨김과 기록 중지는 독립이며, 기록을 꺼도 기존 목록은 유지.
 전체 삭제는 확인 후 최근·빈도 기록만 지우고 시작 메뉴·작업표시줄 고정은 유지.
 기록이 켜져 있으면 이후 실행·전환부터 다시 누적.
@@ -283,9 +284,9 @@ SwiftUI 렌더 결과의 최근 제목 중복과 전체 앱 페이지의 키보�
 이 단위 테스트만으로 실제 OS 활성화 알림부터 메뉴 표시까지의 전체 경로를 검증한 것은 아님.
 실제 앱 실행, 다른 화면·Space와 물리 입력은 별도 [실행 검증](/docs/development/verification.md) 대상.
 
-[^view]: [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift), [AppDelegate.swift](/App/Entry/AppDelegate.swift).
+[^view]: [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [StartMenuSettingsView.swift](/App/Scenes/StartMenuSettingsView.swift), [PanelCoordinator+StartMenu.swift](/App/Entry/PanelCoordinator+StartMenu.swift), [PanelCoordinator+Layout.swift](/App/Entry/PanelCoordinator+Layout.swift), [TaskbarScreenOrchestrator.swift](/App/Entry/TaskbarScreenOrchestrator.swift), [AppDelegate.swift](/App/Entry/AppDelegate.swift).
 [^input]: [StartMenuInteraction.swift](/Core/Support/StartMenuInteraction.swift), [StartMenuSearchField.swift](/App/Scenes/StartMenuSearchField.swift), [StartMenuInteractionTests.swift](/Tests/Unit/StartMenuInteractionTests.swift).
-[^storage]: [DrawerStore.swift](/App/Composition/DrawerStore.swift), [DrawerStoreMigrationTests.swift](/Tests/Unit/DrawerStoreMigrationTests.swift).
+[^storage]: [DrawerStore.swift](/App/Composition/DrawerStore.swift), [KeptAppStore.swift](/App/Composition/KeptAppStore.swift), [TaskbarTheme.swift](/App/Composition/TaskbarTheme.swift), [DrawerStoreMigrationTests.swift](/Tests/Unit/DrawerStoreMigrationTests.swift).
 [^launch-state]: [AppLaunchController.swift](/App/Composition/AppLaunchController.swift), [AppComposition.swift](/App/Composition/AppComposition.swift), [WindowListMenuPlan.swift](/Core/Support/WindowListMenuPlan.swift).
 [^launch-target]: [AppLaunchTargetDecision.swift](/Core/Support/AppLaunchTargetDecision.swift), [AppLaunchTargetDecisionTests.swift](/Tests/Unit/AppLaunchTargetDecisionTests.swift).
 [^history]: [RecentAppStore.swift](/App/Composition/RecentAppStore.swift), [FrequentAppUsage.swift](/App/Composition/FrequentAppUsage.swift), [RecentAppStoreTests.swift](/Tests/Unit/RecentAppStoreTests.swift), [AppSettingsStoreTests.swift](/Tests/Unit/AppSettingsStoreTests.swift), [SettingsCoordinatorTests.swift](/Tests/Unit/SettingsCoordinatorTests.swift).

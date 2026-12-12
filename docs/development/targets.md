@@ -22,9 +22,9 @@ sources:
 
 | 타깃 | App | Core | Platform | UI | Tests | Tools | 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 앱 | 92 | 61 | 39 | 1 | 0 | 0 | 193 |
-| 검사 | 54 | 59 | 33 | 1 | 98 | 2 | 247 |
-| WindowLab | 0 | 20 | 11 | 0 | 0 | 4 | 35 |
+| 앱 | 93 | 63 | 42 | 1 | 0 | 0 | 199 |
+| 검사 | 54 | 61 | 36 | 1 | 111 | 2 | 265 |
+| WindowLab | 0 | 20 | 12 | 0 | 0 | 4 | 36 |
 
 각 타깃에서 같은 소스를 직접 컴파일하는 구성.[^project]
 디렉토리별 Swift 패키지나 공통 framework로 자동 분리되는 구조는 아님.
@@ -34,14 +34,14 @@ sources:
 
 `App/`, `Core/`, `Platform/`, `UI/` 아래 현재 저장소에 등록된 모든 `.swift`·`.m` 파일 포함.
 이 네 경로 안에서 제외되는 해당 확장자 파일 없음.[^project]
-헤더·리소스·테스트·WindowLab 소스는 이 193개 목록에 포함하지 않음.
+헤더·리소스·테스트·WindowLab 소스는 이 199개 목록에 포함하지 않음.
 컴파일 포함 여부와 실제 UI 실행 경로는 별도로 확인.
 `ContentView`는 Debug 설정창의 Debug Console 버튼에서 `AppDelegate.showDebugConsole`과 `DebugConsoleView`를 거쳐 열림.[^debug-console]
 
 ## 검사 타깃
 
 1. 앱 소스 집합을 기준으로 아래 제외 목록 제거.
-2. `Tests/`의 모든 `.swift` 파일 98개 추가.
+2. `Tests/`의 모든 `.swift` 파일 111개 추가.
 3. 아래 WindowLab 지원 파일 2개 추가.
 
 추가 지원 파일:
@@ -61,6 +61,7 @@ App/Composition/SparkleUpdateService.swift
 App/Composition/SystemArrowCursor.swift
 App/Composition/TaskbarDebugSnapshot.swift
 App/Composition/WindowLiftAvoidanceController.swift
+App/Composition/WindowLiftAvoidanceController+Accessibility.swift
 App/Entry/AppDelegate.swift
 App/Entry/ConfigurationCommand.swift
 App/Entry/PanelCoordinator+Fullscreen.swift
@@ -108,7 +109,7 @@ OS 작업의 대역·주입 경계는 각 테스트에서 결정.
 
 ## WindowLab 타깃
 
-다음 35개 파일만 포함.[^project]
+다음 36개 파일만 포함.[^project]
 CLI 전용 `main.swift` 사용.
 
 ```text
@@ -136,6 +137,7 @@ Platform/Accessibility/AXElementCache.swift
 Platform/Accessibility/AXWindowMatchPolicy.swift
 Platform/Accessibility/AXWindowReader.swift
 Platform/Accessibility/AccessibilitySource.swift
+Platform/Accessibility/AccessibilityWindowActionExecutor.swift
 Platform/AppTracking/ProcessLiveness.swift
 Platform/CoreGraphics/CoreGraphicsSource.swift
 Platform/CoreGraphics/DockWindowEligibilityPolicy.swift

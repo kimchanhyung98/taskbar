@@ -31,6 +31,9 @@ sources:
   - id: app-entry
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift
     title: 권한과 앱 실행 연결
+  - id: lift-controller
+    resource: taskbar 저장소의 App/Composition/WindowLiftAvoidanceController.swift
+    title: 권한 회복·앱 종료 시 창 복원
   - id: permission-tests
     resource: taskbar 저장소의 Tests/Unit/PermissionOnboardingTests.swift
     title: 설치 위치, 권한 상실과 복구 순서 테스트
@@ -63,9 +66,10 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 
 - macOS 14 이상에서 설정 → 작업표시줄 → 창 미리보기 표시를 켜면 화면 기록 권한 상태 표시.
 - 화면 진입·앱 활성화에서는 기존 권한만 확인하며 토글·호버에서 권한을 요청하지 않음.
-- 화면 기록 허용 버튼을 눌렀을 때만 `CGRequestScreenCaptureAccess()` 호출.
-- 권한이 없으면 시스템 설정 열기 버튼으로 해당 설정에 접근.
-- 거부 뒤에는 시스템 설정에서 Taskbar를 허용하도록 안내하고, 허용 후에도 썸네일이 없으면 앱 종료·재실행 안내.
+- 화면 기록 허용 버튼을 누르면 권한을 다시 확인하고, 권한이 없을 때만 `CGRequestScreenCaptureAccess()` 호출.
+- 권한이 없을 때는 시스템 설정 버튼을 표시.
+- 같은 화면에서 한 번 요청한 뒤에는 허용 버튼을 숨김.
+- 권한이 확인되지 않으면 시스템 설정에서 Taskbar를 허용하고, 허용 후에도 썸네일이 없으면 앱을 다시 실행하도록 안내.
 - 시스템 설정 열기에 실패하면 개인정보 보호 및 보안 → 화면 기록 경로 표시.[^screen-recording]
 
 캡처 시작과 단발 캡처 전후에 권한 확인.
@@ -89,7 +93,6 @@ macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버�
 - 다른 인스턴스 종료·전역 단축키 등록·자동 업데이트 시작 생략.[^app-entry]
 - 이동 후 안정된 위치의 앱을 다시 실행해야 정상 시작 가능.[^permission-decision]
 
-`/Applications`와 사용자 `~/Applications`를 설치 위치로 인식.
 그 밖의 쓰기 가능한 위치도 권한 요청 허용 대상.
 볼륨 정보를 읽지 못해 nil이면 `other`로 허용하며 읽기 전용으로 추정하지 않음.[^permission-decision]
 개발 산출물 실행은 별도로 프로젝트의 서명 규칙 적용.[^project-rules]
@@ -109,11 +112,12 @@ macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버�
 신뢰 조회는 `PermissionService.queryTrust()`의 전용 직렬 큐에서 수행.
 진행 중인 조회가 있으면 활성화·버튼·타이머 요청은 같은 Task를 공유.
 시작 즉시 한 번 확인하며 최초 폴링 기준 시각은 유지.
-허용 확인 시 타이머 중단과 한 번의 성공 콜백 후 콜백 제거.
+허용 확인 시 타이머를 중단하고 성공 콜백을 모델에서 제거한 뒤 한 번 호출.
 같은 모델에서 시스템 요청과 성공 알림은 각각 최대 한 번.
 중지한 모델은 다시 시작하지 않으며 취소 뒤 도착한 응답은 상태·콜백에 반영하지 않음.[^permission-model]
 이 대기 시간은 기존 권한 기록이 손상됐다는 판정이 아님.[^permission-decision]
-최초 권한 부여 성공 시 현재 프로세스에서 바로 작업표시줄 시작.[^permission-recovery]
+최초 권한을 받으면 현재 프로세스에서 앱 실행과 권한 감시를 시작.
+Taskbar가 일시 정지 상태이면 작업표시줄·전역 단축키는 중단 상태를 유지하고, 다시 켤 때 권한을 재확인.[^permission-recovery][^app-entry]
 지연 안내에서는 실행 중인 앱의 번들 경로를 표시.
 시스템 설정의 더하기 버튼으로 해당 사본을 선택하고 권한을 켜도록 안내.[^permission-view]
 지연 상태에 처음 진입하면 안내 창 크기도 갱신.[^permission-recovery]
@@ -154,8 +158,9 @@ macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버�
 
 ## Finder 자동화
 
-Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
-이벤트 결과가 실패가 아니면 반환하며, 실패하거나 해당 경로를 사용하지 않으면 Finder 설정의 대상 폴더를 여는 경로 사용.
+Finder 재열기 경로에서는 사용자 상호작용과 자동화 동의 요청을 막고 `kAEReopenApplication` 이벤트를 전송.
+응답 대기 시간이 지나도 Finder가 처리할 수 있으므로 시간 초과 시에는 추가 열기 요청을 보내지 않음.
+명시적으로 실패하거나 재열기 경로를 사용하지 않으면 Finder 설정의 대상 폴더 또는 홈 폴더 열기.
 이 함수와 호출자는 새 창 생성 여부를 별도로 확인하지 않음.[^finder-permission]
 자동화 권한 설명과 Apple Events entitlement는 이 기능에 맞게 유지.
 폴더 내용 미리보기용 권한 확인·요청과 진단 상태 수집은 제공하지 않음.[^finder-permission]
@@ -244,7 +249,7 @@ Finder 새 창 열기에서 `kAEReopenApplication` 이벤트를 전송.
 
 재실행 실패 시 단축키 등록 결과는 복구 상태기에 다시 전달하지 않음.
 따라서 실패 안내 상태에서 전역 단축키가 반드시 동작한다는 보장은 없음.
-단축키 등록 수명과 이벤트 탭 실패 처리 상세는 [입력과 초기 안내](/docs/system/input.md) 참조.[^app-entry]
+단축키 등록 수명은 [입력과 초기 안내](/docs/system/input.md), 이벤트 탭 실패 처리는 [전체 화면](/docs/windows/fullscreen.md) 참조.[^app-entry]
 
 ## 테스트가 확인하는 계약
 

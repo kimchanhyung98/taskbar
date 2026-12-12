@@ -41,10 +41,10 @@ Carbon modifiers는 optionKey·shiftKey·cmdKey의 비트 OR.
 HotKeyID는 signature `0x54734272`, 숨김 전환 id `1`, 시작 메뉴 id `2`.
 사용자 조합으로 바꿔도 signature와 id 유지.[^hotkey-monitor]
 
-정상 설치 위치에서 권한 안내보다 먼저 등록.
-Carbon 단축키 등록은 AX 권한 부여를 기다리지 않음.
-임시 실행 위치에서는 모니터를 만들지 않음.
-등록 실패 시 경고 로그를 남기고 메뉴 제목에서 단축키 안내 생략.[^input-lifecycle]
+정상 설치 위치에서 Taskbar가 활성화돼 있으면 손쉬운 사용 권한 안내 전에 등록 시도.
+일시 정지 상태로 시작하면 다시 켤 때까지 등록을 미루고, 임시 실행 위치에서는 모니터를 만들지 않음.
+시작 시 등록에 실패하면 경고 로그를 남기고 저장한 조합은 유지.
+설정 창에 표시되는 조합만으로는 실제 등록 성공 여부를 알 수 없음.[^input-lifecycle]
 
 숨김 전환 단축키는 현재 delay가 -1이면 마지막 숨김 지연으로 복원하고 그 외에는 -1로 변경.
 숨김 모드 전환이 즉시 패널 숨김을 뜻하지 않으며 기존 idle·마우스 조건 적용.
@@ -61,8 +61,8 @@ Carbon 단축키 등록은 AX 권한 부여를 기다리지 않음.
    기록 중에는 두 전역 단축키 임시 해제.
 2. modifiers를 누르면 현재 modifier 문자열 표시.
 3. 주 키를 누르면 표시 문자열 생성.
-4. 기록 종료 후 기존 조합을 복원하고 새 조합 검증·등록 요청.
-5. 등록 성공 시 사용자 조합 저장.[^hotkey-input][^settings-apply]
+4. 기록 종료 후 기존 조합 복원을 시도하고 새 조합 검증.
+5. Taskbar가 활성화돼 있으면 등록 성공 후, 일시 정지 중에는 등록 없이 검증 후 저장.[^hotkey-input][^settings-apply]
 
 Tab으로 포커스만 옮기면 기록을 시작하지 않음.
 기록 중 다시 클릭·접근성 누르기·Esc·포커스 상실·설정 창 비활성화·영역 전환·컨트롤 제거 시 저장 없이 취소.
@@ -90,7 +90,7 @@ Tab으로 포커스만 옮기면 기록을 시작하지 않음.
 시작 메뉴와 숨김 전환은 keyCode·modifiers가 같은 조합을 양방향으로 거절.
 숨김 전환의 기본값 복원도 같은 검사 적용.
 Control+Option+Command는 위 예약 조합 조건에 걸리지 않음.
-기본 조합 복원은 저장 사전 nil 요청으로 처리하며 기본 조합 등록 성공 후 키 제거.
+기본 조합 복원은 `nil` 요청으로 처리하며, 활성화 상태에서는 기본 조합 등록에 성공해야 사용자 키 제거.
 현재 저장 사전 형식 검사와 사용자 입력 조합 검사는 서로 다른 단계.[^hotkey-input][^settings-apply]
 
 ## 등록과 해제 상태
@@ -129,7 +129,8 @@ stop 이전 또는 다른 등록 세대에서 예약한 동작은 무시.
 
 ## 프로세스 환경
 
-`TaskbarApp.init()`에서 `ProcessEnvironmentScrub.apply()` 실행.
+`TaskbarEntry.main()`에서 CLI 명령과 앱 실행으로 분기하기 전에 `ProcessEnvironmentScrub.apply()` 실행.
+앱 실행 경로에서는 `TaskbarApp.init()`에서도 같은 정리를 수행.
 다른 앱을 시작하기 전에 현재 프로세스의 선택된 환경변수를 `unsetenv`로 제거.
 변수 값이 아닌 키 이름으로 판정하며 일치한 키를 정렬 후 제거.[^process-environment]
 
@@ -150,7 +151,9 @@ value 종류는 문자열 원문을 각 소비자가 해석.
 
 ## 초기 안내의 표시 조건
 
-최초 자동 안내는 AX 허용 후 작업표시줄 런타임 시작과 Dock 세션 준비가 모두 끝난 뒤 판정.
+최초 자동 안내는 손쉬운 사용 권한을 받고 작업표시줄 실행과 Dock 세션 준비가 끝난 뒤 판정.
+권한 대기 중 보류한 Dock 숨김 요청이 있으면 먼저 적용을 시도하고, 그 뒤의 시스템 상태로 안내 여부를 결정.
+새 설치에서 기본 숨김 적용에 성공해 자동 숨김이 켜진 경우에는 첫 테마 선택만 표시.
 이후 테마 변경은 일반 영역의 프리셋 적용, 시스템 Dock 변경은 Dock 영역에서 수행.
 안내 창이 이미 있으면 새 창 생성 없이 기존 창 활성화.[^input-lifecycle]
 
@@ -170,7 +173,7 @@ value 종류는 문자열 원문을 각 소비자가 해석.
 
 ### 선택과 적용
 
-추천 기본 선택은 hidesDock·usesScaleMinimizeEffect·minimizesIntoAppIcon 모두 true.
+Dock 권장 옵션이 보일 때만 `hidesDock`·`usesScaleMinimizeEffect`·`minimizesIntoAppIcon`의 초기값이 모두 `true`.
 각 항목은 독립적으로 해제 가능.
 Dock 옵션만 있는 안내는 세 항목이 모두 false이면 적용 버튼 비활성화.
 첫 테마 선택에서는 Dock 옵션을 모두 해제해도 테마 적용 가능.[^welcome-input]

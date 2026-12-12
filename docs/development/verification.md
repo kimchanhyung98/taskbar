@@ -100,14 +100,14 @@ Debug 번들 ID와 서명을 검증한 뒤 실행.
 | `--telemetry` | 앱 실행 후 Debug·Release 번들 ID의 로컬 로그 서브시스템 스트리밍 |
 | `--launch-trace` | 앱 실행 추적을 `/tmp/launch-trace.log`에 기록 |
 | `--verify` | 빌드·서명·실행 후 프로세스 존재 확인 |
-| `--lab-replay` | WindowLab 관찰 시나리오 재생 |
-| `--lab-placement` | WindowLab 배치 시나리오 재생 |
-| `--lab-transition` | WindowLab 상태 전이 시나리오 재생 |
+| `--lab` | WindowLab에 인자를 그대로 전달. 인자가 없으면 현재 창을 관측 |
+| `--lab-minimize`, `--lab-close` | 선택한 실제 창을 최소화·복원하거나 닫음 |
+| `--lab-replay`, `--lab-placement`, `--lab-transition` | 관찰·배치·상태 전이 시나리오를 각각 재생 |
 
 모드 정의의 근거는 실행 스크립트.[^runner]
 `--telemetry`는 여기서 로컬 로그 명령의 이름.[^runner]
 `--verify`의 성공은 실제 창 전환·다중 화면 동작 검증과 별개.[^runner]
-WindowLab과 실제 앱의 연결 차이는 [아키텍처](/docs/development/architecture.md) 참조.
+실제 창을 조작하는 명령과 JSON 재생 명령의 인자·기본값은 [WindowLab](/docs/development/window-lab.md#명령과-부작용) 참조.
 
 ## 변경 검증
 
@@ -129,7 +129,7 @@ CI는 `main` push와 `main` 대상 PR에서 아래 개별 검사 단계 실행.[
 | Unit tests | `xcodebuild test` |
 | Cross-version conformance check | `python3 Scripts/check_availability_warnings.py build/xcodebuild-test.log` |
 
-CI의 단위 테스트 단계는 파이프라인 실패를 전달하고 전체 `TEST SUCCEEDED` 표식 확인.[^ci]
+CI의 단위 테스트 단계는 `build/DerivedData`를 사용하며 파이프라인 실패를 전달하고 전체 `TEST SUCCEEDED` 표식 확인.[^ci]
 CI 여부만으로 테스트를 제외하지 않음.
 WindowServer의 클릭 대상 검사는 화면 없음·잠금·디스플레이 절전·비콘솔 세션에서만 건너뜀.
 세부 조건은 아래 도메인별 검증 경계의 `ManualPanelHostTests` 참조.
@@ -150,9 +150,9 @@ WindowServer의 클릭 대상 검사는 화면 없음·잠금·디스플레이 �
 | 일반 창의 겹침 방지 | `WindowLiftAvoidanceTests` | 최대화·분할 창과 독립된 설정, 실제 겹침 판정, 사용자 크기 변경 보존 | 드래그를 마친 실제 창의 높이 조정과 옵션을 끌 때의 복원 |
 | 주 디스플레이 | `TaskbarScreenPlacementTests` | 주 화면 순서 변경·분리·재연결 시 단일 패널의 대상 선택 | macOS에서 주 모니터를 바꿀 때 실제 작업표시줄 이동 |
 | Dock 설정 복원 | `NativeDockRestoreTests`, `SettingsCoordinatorTests` | 원래 값·키 부재 복원, 외부 변경 보존, 중단 후 재시도, 명시한 지연 재적용 | 실제 Dock의 종료 복원과 다음 실행 시 설정 적용 |
-| 첫 실행과 테마 전환 | `WelcomeGuideDecisionTests`, `AppSettingsStoreTests`, `SettingsCoordinatorTests`, `RecentAppStoreTests` | 최초 선택 대기 상태 복원, 기존 개별 설정 유지, 추천 기본 설정·Windows 10·Windows 11의 기본값, 단축키 복원 실패 처리, 고정·최근 앱 보존과 별도 전체 초기화에서의 Dock 고정 복원 | 첫 실행에서 추천 설정 적용·닫기, Windows 선택 후 초기화 확인·취소, 설정에서 테마 전환·복원 확인, 언어별 확인 창과 화면 배치 |
+| 첫 실행과 테마 전환 | `WelcomeGuideDecisionTests`, `AppSettingsStoreTests`, `SettingsCoordinatorTests`, `RecentAppStoreTests` | 최초 선택 대기 상태 복원, 기존 개별 설정 유지, 추천 설정·Windows 10·Windows 11의 기본값, 단축키 복원 실패 처리, 고정·최근 앱 보존과 별도 전체 초기화에서의 Dock 고정 복원 | 첫 실행에서 추천 설정 적용·닫기, Windows 선택 후 초기화 확인·취소, 설정에서 테마 전환·복원 확인, 언어별 확인 창과 화면 배치 |
 | 고정·시작 메뉴 | `KeptAppStoreTests`, `StartMenuCatalogTests`, `StartMenuInteractionTests` | 고정 목록·앱 수집·검색 선택, Windows 10·11 메뉴의 기본 크기·배율·화면 내 배치 | 두 스타일의 실제 표시와 스크롤, 포커스와 실행 대상 |
-| 창 작업 정렬 | `TaskOrderReconciliationTests` | 수동 정렬 중 5초 이내에 돌아온 창의 자리 보존, 앱 안팎의 드래그, 같은 부팅에서 두 순서의 독립 복원 | 여러 모니터 사이에서 창 하나를 끌었을 때 해당 창만 이동하는지 |
+| 창 작업 정렬 | `TaskOrderReconciliationTests` | 5초 이내에 돌아온 창의 자리 보존과 중간 갱신 없이 5초를 초과한 순위의 만료, 앱 안팎의 드래그, 같은 부팅에서 두 순서의 독립 복원 | 여러 모니터 사이에서 창 하나를 끌었을 때 해당 창만 이동하는지 |
 | 진단 요약 공유 | [집계 테스트](/Tests/Unit/TelemetryRecorderTests.swift), [전송 테스트](/Tests/Unit/PostHogTelemetryTransportTests.swift), [로컬 문제 로그 테스트](/Tests/Unit/IssueLogTests.swift) | 격리 저장소·가상 시계·`URLProtocol` 대역으로 동의 전 파일·세션 생성 차단, 철회 후 취소·폐기, 일별 중복 억제·총횟수, 허용 필드, 대기열·재시도 상한 확인 | 공용 PostHog 프로젝트의 실제 수신과 대시보드 표시는 별도 확인 대상 |
 | 화면 이동 | `WindowDisplayMoveTests` | 화면 기준 좌표·크기 계산과 목표 화면 판정 | OS가 실제 창 위치 쓰기를 허용하는지 |
 | 권한 복구 | `PermissionOnboardingTests` | 설치 위치·권한 변화·오래된 결과·재실행 상태 전이 | 시스템 권한 UI와 서명·TCC 상태 |

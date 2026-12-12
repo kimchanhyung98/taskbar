@@ -212,7 +212,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.finishNativeDockStartupAfterPermission()
             }
 
-            // 상태 메뉴가 단축키 등록 결과를 읽으므로 메뉴 생성 전에 등록.
             let shortcut =
                 settingsStore.edgeToggleShortcut.map(GlobalHotKeyShortcut.init(stored:))
                 ?? .edgeAutoHideMode

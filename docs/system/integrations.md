@@ -4,9 +4,6 @@ title: 외부 연동과 업데이트
 description: 업데이트 피드의 시작 조건과 동의한 진단 요약의 전송 계약.
 tags: [integrations, updates]
 sources:
-  - id: project-rules
-    resource: 오너가 지정한 taskbar 프로젝트 방침
-    title: 릴리스와 외부 전송 제약
   - id: updater
     resource: taskbar 저장소의 Resources/Info.plist, App/Composition/SparkleUpdateService.swift 및 Core/Support/ScheduledUpdatePresentation.swift
     title: 업데이트 피드와 상태 관리
@@ -21,15 +18,14 @@ sources:
     title: 동의한 요약의 전송 경계
   - id: integration-tests
     resource: taskbar 저장소의 Tests/Unit/ScheduledUpdatePresentationTests.swift 및 SettingsCoordinatorTests.swift
-    title: 요청·응답·상태 전이의 단위 테스트
+    title: 업데이트 선택·상태 전이의 단위 테스트
+  - id: telemetry-tests
+    resource: taskbar 저장소의 Tests/Unit/PostHogTelemetryTransportTests.swift 및 TelemetryRecorderTests.swift
+    title: 진단 전송·응답·재시도의 단위 테스트
 ---
 
 # 외부 연동과 업데이트
 
-upstream 라이선스·이메일 구독·피드백 전송 기능을 제거한 상태.
-업데이트는 배포 번들의 유효한 피드·공개키가 있을 때만 시작.[^updater][^settings-flow]
-공개 릴리스는 별도 결정 사항.
-진단 요약은 사용자가 명시적으로 공유에 동의했을 때만 PostHog로 전송.[^telemetry]
 아래 내용은 현재 코드의 계약이며 공개 업데이트 서버의 운영 상태를 보장하지 않음.
 제품 결정 범위는 [제품 개요](/docs/product/overview.md) 참조.
 
@@ -37,9 +33,11 @@ upstream 라이선스·이메일 구독·피드백 전송 기능을 제거한 �
 
 | 구성 요소 | 목적지·처리 | 사용자 입구 |
 |---|---|---|
-| `SparkleUpdateService` | 배포 번들의 유효한 HTTPS 피드·32바이트 공개키가 있을 때만 시작 | 설정의 정보 영역, 메뉴 막대 아이콘의 업데이트 표시 점 |
+| `SparkleUpdateService` | 배포 번들의 HTTPS 피드·32바이트 공개키를 확인한 뒤 업데이트 시작 | 설정 → 정보 → 업데이트 확인, 메뉴 막대 아이콘에 대기 버전이 있으면 점 표시 |
+| `TelemetryRecorder`·`PostHogTelemetryTransport` | 동의한 경우에만 진단 요약을 PostHog를 통해 개발자에게 전송 | 설정 → 정보 → 개발자와 진단 정보 공유 |
 
-`SettingsCoordinator`는 각 서비스를 주입받아 메뉴와 설정 창에 결과 제공.[^settings-flow]
+`AppDelegate`는 업데이트 서비스를 `SettingsCoordinator`에 주입해 메뉴 막대와 설정 창에서 상태를 공유.
+진단 기록기는 설정 창에 직접 전달.[^app-entry][^settings-flow]
 
 ## 진단 전송
 
@@ -51,7 +49,8 @@ Debug 또는 버전에 `dev`가 포함된 개발 빌드는 `TASKBAR_POSTHOG_TEST
 사용자 동의 이후에만 전용 세션 생성.
 쿠키·자격증명 저장소·캐시를 비활성화하고 리다이렉트를 거부.
 요청 제한 시간은 10초.
-200 응답도 이벤트별 성공·재시도·거부를 구분하며, 404·408·429·5xx와 네트워크 오류는 제한된 재시도 대상으로 처리.
+HTTP 200 응답은 이벤트별로 `ok`·`warning`을 성공으로, `retry`를 재시도 대상으로 처리하고 나머지는 폐기.
+HTTP 404·408·429·5xx와 취소를 제외한 네트워크 오류도 재시도 대상.
 공유를 끄면 진행 요청을 취소하고 이전 세대의 응답을 무시.[^telemetry]
 
 전송 항목·횟수·보존 제한은 [진단과 로그](/docs/system/diagnostics.md) 참조.
@@ -66,11 +65,13 @@ Debug 또는 버전에 `dev`가 포함된 개발 빌드는 `TASKBAR_POSTHOG_TEST
 
 현재 `Info.plist`의 초기값은 `SUEnableAutomaticChecks: true`, `SUAutomaticallyUpdate: true`, `SUScheduledCheckInterval: 21600`초.
 사용자의 이후 선택은 Sparkle에서 보관하며 `AppSettingsStore`에 중복 저장하지 않음.[^updater]
-자동 확인을 끄면 설정 창의 자동 다운로드 항목 비활성화.
+자동 확인을 끄면 설정 창의 `자동 다운로드 및 설치` 항목 비활성화.
 이때 저장된 자동 다운로드 선택 자체를 지우거나 이미 준비된 설치를 취소하는 별도 코드는 없음.
+
 - 설정 → 정보 → 업데이트 확인을 선택하면 Sparkle의 수동 확인 화면 표시.
 - 설치 준비가 끝나면 같은 버튼이 재시작하여 업데이트로 변경.
 - `canCheckForUpdates`가 `false`이면 버튼 비활성화.[^settings-flow]
+
 상태를 비동기로 반영하기 전의 연속 요청은 Sparkle까지 전달될 수 있음.
 실제 중복 업데이트 세션의 시작은 Sparkle이 차단.[^updater]
 
@@ -136,7 +137,6 @@ Debug는 배포 설정 유무와 관계없이 비활성화.
 
 테스트는 업데이트 선택과 서비스 전달을 확인하며 실제 외부 서버 성공을 보장하지 않음.[^integration-tests]
 
-[^project-rules]: 오너가 지정한 taskbar 프로젝트 방침.
 [^updater]: [Info.plist](/Resources/Info.plist), [SparkleUpdateService](/App/Composition/SparkleUpdateService.swift), [ScheduledUpdatePresentation](/Core/Support/ScheduledUpdatePresentation.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^settings-flow]: [업데이트 상태와 명령](/App/Composition/SettingsCoordinator.swift), [정보 설정](/App/Scenes/InformationSettingsView.swift), [메뉴 막대 표시](/App/Entry/StatusMenuController.swift).

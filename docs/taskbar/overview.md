@@ -11,7 +11,7 @@ sources:
     resource: taskbar 저장소의 UI/ReadModel/StripItem.swift
     title: 카드 식별과 대표 창
   - id: chip
-    resource: taskbar 저장소의 App/Scenes/ChipView.swift 및 App/Scenes/DockStripView.swift
+    resource: taskbar 저장소의 App/Scenes/ChipView.swift, DockStripView.swift, TaskbarSettingsView.swift, App/Composition/TaskbarTheme.swift 및 Resources/Localizable.xcstrings
     title: 카드 상태와 제목 표시
   - id: title-trim
     resource: taskbar 저장소의 Core/Support/StripSharedAffixTrim.swift
@@ -36,7 +36,7 @@ sources:
 ## 화면 구성
 
 바는 화면 하단 전체 폭 사용.
-추천 기본 설정·Windows 10은 왼쪽, Windows 11은 가운데 정렬이며 설정에서 변경 가능.
+추천 설정·Windows 10은 왼쪽, Windows 11은 가운데 정렬이며 설정에서 변경 가능.
 기본 높이는 추천·Windows 10이 30pt, Windows 11이 40pt.
 제목을 켠 작업 버튼의 기본 폭은 171pt, 글꼴은 12pt이며 바 높이와 독립적으로 조절.
 [테마와 설정](/docs/system/settings.md#테마-프리셋과-기본값-복원) 참조.
@@ -70,10 +70,6 @@ Finder 휴지통 창도 일반 창 카드로 표시.
 `StripItem.id`는 카드의 표시 그룹 식별자.
 `actionWindowID`는 현재 조작할 대표 창 식별자.
 탭 전환으로 동작 대상이 바뀌어도 표시 그룹이 같으면 카드 식별자 유지.[^strip-item]
-
-대표 창은 활성 창 우선 선택.
-활성 창이 없으면 최소화·숨김 상태가 아닌 창 우선 선택.
-그마저 없으면 CG 창 ID를 기준으로 안정적인 대표 선택.[^strip-item]
 
 추적 계층의 창 포함 조건과 네이티브 탭 병합 근거는 [창 추적](/docs/windows/tracking.md)에서 정의.
 위치가 겹친다는 이유만으로 표시 계층에서 독립 창을 합치지 않음.[^strip-item]
@@ -126,10 +122,10 @@ CG 창 ID가 없는 창은 마지막 비교에서 최댓값으로 취급.[^strip
 
 ## 결합과 넘침
 
-결합은 항상·가득 찰 때·안 함 중 선택.
-가득 찰 때는 펼친 작업 수와 슬롯 너비가 작업 영역을 넘는지로 판단.
-결합 멤버는 해당 화면에 표시하는 작업만 포함하며 각 창은 메뉴에서 선택 가능.
-결합 메뉴에서 창을 닫을 때 슬롯·대표 창이 여전히 같은지 확인하고 해당 슬롯의 현재 탭을 모두 닫음.[^chip]
+‘같은 앱의 창 묶기’는 ‘항상’·‘공간이 부족할 때’·‘안 함’ 중 선택.
+세 테마의 기본값은 모두 ‘항상’이며 창 제목은 숨김.[^chip]
+‘공간이 부족할 때’는 펼친 작업 수와 슬롯 너비의 곱이 작업 영역 너비를 초과할 때만 결합.
+현재 화면과 데스크톱의 표시 조건을 통과한 작업만 결합하며, 같은 앱의 작업이 2개 이상이면 [창 선택·닫기 메뉴](/docs/taskbar/interaction.md#오른쪽-클릭-메뉴) 제공.[^chip]
 결합과 같은 앱 인접 배치 설정은 작업의 원래 수동 순서를 보존.[^projection]
 
 넘침은 가로 스크롤 또는 더 보기 메뉴로 처리.
@@ -189,8 +185,8 @@ CG 창 ID가 없는 창은 마지막 비교에서 최댓값으로 취급.[^strip
 예: `mio: Notifications`와 `mio: New Tab`의 공통 `N`은 제거하지 않고 콜론 경계까지만 제거.[^title-trim]
 외부 창 제목과 앱 이름이 `Taskbar`여도 번역하지 않고 원문 유지.[^strip-item]
 
-공통 부분은 현재 화면에 실제 표시할 작업 카드끼리 비교.
-표시용 제목을 정리해도 창 추적용 제목, 메뉴의 창 제목, 시스템 툴팁의 전체 제목은 유지.[^projection][^chip]
+공통 부분은 화면·데스크톱 필터를 통과한 작업끼리 비교하며, 더 보기 메뉴로 넘어갈 작업도 포함.
+표시용 제목을 정리해도 창 추적용 제목, 메뉴의 창 제목, 작업표시줄 툴팁의 전체 제목은 유지.[^projection][^chip]
 
 ## 반복 변경 제목
 
@@ -230,7 +226,7 @@ CG 창 ID가 없는 창은 마지막 비교에서 최댓값으로 취급.[^strip
 
 [^projection]: [DockStripView+Projection](/App/Scenes/DockStripView+Projection.swift), [StripProjection](/App/Scenes/StripProjection.swift).
 [^strip-item]: [StripItem](/UI/ReadModel/StripItem.swift).
-[^chip]: [ChipView](/App/Scenes/ChipView.swift), [DockStripView](/App/Scenes/DockStripView.swift).
+[^chip]: [ChipView](/App/Scenes/ChipView.swift), [DockStripView](/App/Scenes/DockStripView.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift), [테마 기본값](/App/Composition/TaskbarTheme.swift), [설정 문구](/Resources/Localizable.xcstrings).
 [^title-trim]: [StripSharedAffixTrim](/Core/Support/StripSharedAffixTrim.swift).
 [^title-settle]: [WindowTitleSettle](/Core/Support/WindowTitleSettle.swift), [AppComposition](/App/Composition/AppComposition.swift).
 [^front-window]: [FrontWindowIndicatorDecision](/Core/Support/FrontWindowIndicatorDecision.swift).

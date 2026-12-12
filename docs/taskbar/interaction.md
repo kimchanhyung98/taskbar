@@ -8,7 +8,7 @@ sources:
     resource: taskbar 저장소의 Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift
     title: 클릭 의도에서 OS 동작 선택
   - id: chip-menu
-    resource: taskbar 저장소의 App/Scenes/ChipView.swift 및 Core/Support/WindowListMenuPlan.swift 및 App/Scenes/AppMenuFragments.swift
+    resource: taskbar 저장소의 App/Scenes/ChipView.swift, LauncherChip.swift, DockStripView.swift, WindowTitleTooltip.swift, AppMenuFragments.swift 및 Core/Support/WindowListMenuPlan.swift
     title: 작업 카드 메뉴와 창 목록
   - id: runtime
     resource: taskbar 저장소의 App/Composition/AppComposition.swift
@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/StripWheelScroll.swift 및 App/Scenes/StripWheelScrollInterceptor.swift
     title: 세로 입력의 가로 스크롤 변환
   - id: tests
-    resource: taskbar 저장소의 Tests/Unit/WindowActionTests.swift 및 MinimizeSettleGateTests.swift 및 FeedbackTickPolicyTests.swift 및 WindowListMenuPlanTests.swift 및 StripWheelScrollTests.swift
+    resource: taskbar 저장소의 Tests/Unit/WindowActionTests.swift, MinimizeSettleGateTests.swift, FeedbackTickPolicyTests.swift, WindowListMenuPlanTests.swift, WindowTitleTooltipTests.swift 및 StripWheelScrollTests.swift
     title: 카드 동작과 피드백 회귀 테스트
 ---
 
@@ -44,7 +44,10 @@ sources:
 | 실제 창 | 다른 창·앱이 전면 | 대상 창 활성화 |
 | 실제 창 | 최소화 또는 앱 숨김 상태 | 대상 창 활성화 |
 | 앱 단위 대체 카드 | 전면 여부와 관계없음 | 앱 활성화 |
+| 결합 버튼 | 현재 화면에 표시할 작업이 같은 앱에 2개 이상 | 창 선택·닫기 메뉴 표시 |
 
+결합 버튼이 작업 하나만 대표하면 해당 작업의 기본 클릭 규칙 적용.
+고정 영역에서 작업을 대표하는 버튼도 같은 규칙 사용.[^chip-menu]
 실제 창의 활성 여부와 앱의 전면 여부를 함께 확인.
 활성 창 토글은 메인 스레드 밖에서 AX 포커스 창 ID와 현재 CG 화면 목록을 읽어 가림 여부까지 확인.
 조회 전후에 앱 전면 상태를 확인하며, 조회 후 현재 PID·CG ID가 다르거나 닫힘·소멸 상태이면 요청 폐기.
@@ -69,20 +72,18 @@ sources:
 
 ## 창 미리보기
 
-추천 기본 설정은 미리보기를 끄고 Windows 10·11은 켬.
+추천 설정은 미리보기를 끄고 Windows 10·11은 켬.
 설정 → 작업표시줄 → 창 미리보기 표시에서 변경하며 macOS 14 이상은 화면 기록 권한이 있을 때 썸네일 표시.
 macOS 12·13 또는 캡처 불가 상태에서는 아이콘·제목의 카드 사용.
 실제 창은 이미지 로딩 여부와 관계없이 같은 카드 크기를 유지하며, 창 없는 앱만 작은 카드로 표시.
 
-포인터 진입 0.4초 뒤 첫 이미지, 0.8초 뒤 추가 이미지, 1.4초 뒤 최대 5fps 라이브 캡처 요청.
-캡처가 늦으면 2초 뒤 이미지 없는 카드를 먼저 표시하고 이미지가 도착하면 교체.
 포인터를 올리는 동작은 창의 포커스를 바꾸지 않음.
 
 설정의 미리보기 배치에서 가로 카드형과 단일 카드형 선택.
 기본 가로 카드형은 화면 폭에 맞춰 최대 3개 창을 표시하며, 나머지는 이전·다음 버튼으로 페이지 전환.
 단일 카드형은 같은 버튼으로 창 하나씩 전환.
 가로 카드에 포인터를 올리면 해당 창의 라이브 캡처를 선택.
-각 카드의 본문 클릭은 해당 창을 활성화하고 빨간 버튼은 그 창만 닫음.
+각 카드의 본문 클릭은 해당 창을 활성화하고 빨간 버튼은 해당 대표 창 하나만 닫음.
 저장하지 않은 변경 사항이 있으면 대상 앱이 저장 여부를 물을 수 있음.
 창 없는 일반 앱의 빨간 버튼은 창 부재를 다시 확인한 뒤 앱 종료 요청.
 Finder·Taskbar는 제외.
@@ -167,7 +168,8 @@ OS 실행 결과와 이후 스냅샷을 받아 다시 조정.[^runtime][^feedbac
 | Close Window | 카드가 대표하는 창 닫기 |
 | Quit | Finder를 제외한 해당 앱 종료 |
 
-메뉴는 오른쪽 클릭 시점의 상태와 설정으로 다시 구성.
+오른쪽 클릭과 Control+왼쪽 클릭은 같은 네이티브 메뉴 경로 사용.
+메뉴를 열 때 현재 상태와 설정을 다시 확인.
 막 최소화한 카드를 오른쪽 클릭하면 예상 상태를 사용해 복원 항목 선택.[^chip-menu]
 
 앱 단위 대체 카드에는 창 최소화·창 닫기 대신 앱 표시·숨기기와 종료 제공.
@@ -175,11 +177,13 @@ OS 실행 결과와 이후 스냅샷을 받아 다시 조정.[^runtime][^feedbac
 
 실행 중인 Finder의 고정 아이콘과 창 카드에는 폴더 이동·서버 연결 명령 제공.
 Finder의 고정 아이콘과 창 카드에는 앱 종료·강제 종료 항목을 표시하지 않음.
-앱 보존 메뉴은 [앱 구성](/docs/apps/membership.md)에서 정의.[^chip-menu]
+앱 고정·해제는 [앱 구성](/docs/apps/membership.md)에서 정의.[^chip-menu]
 
-오른쪽 클릭과 Control+왼쪽 클릭은 같은 네이티브 메뉴 경로 사용.[^chip-menu]
-창 카드 메뉴의 순서는 앱 대표 진입점의 창 목록, Finder 전용 항목, 새 창, 브라우저 전용 항목, 최소화·복원, 숨김·표시, 소속, 창 닫기, 앱 종료.[^chip-menu]
-앱 단위 대체 카드에서는 새 창·최소화·창 닫기 부분을 생략하되 브라우저 전용 명령은 유지.[^chip-menu]
+작업을 2개 이상 대표하는 결합 버튼은 기본 클릭과 같은 창 선택·닫기 메뉴에 Finder·브라우저 전용 명령과 고정·해제 항목을 추가.
+창 선택 시 표시 슬롯과 대표 창 ID·CG 창 번호·PID가 여전히 같은지 확인.
+닫기 하위 메뉴에서도 같은 대상을 확인하고 선택한 슬롯의 현재 구성 창 모두에 닫기 요청.
+여러 PID가 섞인 결합 버튼에서는 앱 종료·강제 종료를 제공하지 않음.[^chip-menu]
+
 브라우저 명령은 카드의 PID를 전달해 해당 프로세스에만 요청.
 대상이 이미 종료됐으면 다른 인스턴스로 전환하지 않음.
 지원 앱과 메뉴 탐색·권한·실패 조건은 [브라우저 메뉴 명령](/docs/windows/accessibility.md#브라우저-메뉴-명령) 참조.
@@ -187,13 +191,13 @@ Finder의 고정 아이콘과 창 카드에는 앱 종료·강제 종료 항목�
 번들 ID가 없거나 Taskbar 자신의 번들 ID이면 강제 종료 대체 항목 없음.[^chip-menu]
 작업 카드의 강제 종료는 선택한 카드의 PID와 번들 ID가 일치할 때만 제공.[^chip-menu]
 메뉴를 열 때 저장한 프로세스 시작 시각을 선택 시 다시 확인하고, 이미 종료됐거나 PID가 재사용됐으면 요청하지 않음.
-고정 앱 아이콘은 기존처럼 해당 앱의 실행 인스턴스 전체에 강제 종료 요청.[^chip-menu]
+작업을 대표하지 않는 고정 실행 아이콘(`LauncherChip`)은 메뉴를 열 때 확인한 해당 앱의 일반 실행 인스턴스 전체에 강제 종료 요청.[^chip-menu]
 이 강제 종료는 창별 `IntentPipeline` 대기·피드백 경로를 거치지 않음.[^chip-menu]
 
 ## 앱 아이콘의 창 목록
 
-앱 전체를 대표하는 진입점에서는 해당 앱의 창 목록 제공.
-구체적인 창 카드 자체에는 같은 창 목록을 다시 표시하지 않음.[^chip-menu]
+실행 중인 앱의 `LauncherChip`과 앱 단위 대체 카드는 같은 번들 ID의 창 목록을 제공.
+결합 버튼의 창 선택 메뉴는 현재 작업표시줄에 표시하는 작업만 대상으로 구성.[^chip-menu]
 
 - 같은 네이티브 탭 그룹은 목록 한 행으로 병합.
 - 앱 단위 대체 항목, 닫기 처리 중 항목, 사라진 항목은 제외.
@@ -213,17 +217,12 @@ Finder의 고정 아이콘과 창 카드에는 앱 종료·강제 종료 항목�
 
 ## 카드가 화면 폭을 넘을 때
 
-가로 스크롤로 가려진 작업 확인.
-내용이 실제로 넘치는 경우에만 세로 스크롤 입력을 작업표시줄의 가로 이동으로 변환.[^scroll]
+작업 영역은 설정에 따라 가로 스크롤 또는 ‘더 많은 창’ 메뉴 사용.
+메뉴의 단일 작업을 선택하면 창을 활성화하고, 여러 작업을 묶은 항목에서는 하위 메뉴로 창 선택·닫기 제공.
+고정 앱 영역은 항상 가로 스크롤 사용.[^chip-menu]
 
-가로 성분이 더 크거나 두 성분이 같으면 기본 가로 스크롤 처리에 맡김.
-트랙패드·연속 스크롤 입력은 델타를 그대로 사용.
-불연속 마우스 휠은 한 단위당 56pt로 환산하고, 한 이벤트의 이동량은 최대 120pt로 제한.[^scroll]
-
-자연스러운 스크롤 방향은 이벤트에 포함된 장치별 방향값 사용.[^scroll]
-
-입력값은 `deltaX`, `deltaY`, 연속 델타 여부, 장치 방향 반전 여부.[^scroll]
-세로 값이 0이거나 `|deltaY| ≤ |deltaX|`이면 변환 결과 없음.[^scroll]
+가로 스크롤 영역에서 내용이 넘칠 때만 세로 입력을 가로 이동으로 변환.
+세로 값이 0이거나 `|deltaY| ≤ |deltaX|`이면 기본 스크롤 처리에 위임.[^scroll]
 부호는 장치 방향 반전이면 -1, 그 외에는 +1.[^scroll]
 연속 입력의 가로 이동량은 `부호 × deltaY`, 불연속 입력은 `clamp(부호 × deltaY × 56, -120, 120)`.[^scroll]
 스크롤 위치는 `현재 X + 이동량`을 0부터 최대 가로 넘침 범위 안으로 제한.[^scroll]
@@ -272,6 +271,7 @@ Finder의 고정 아이콘과 창 카드에는 앱 종료·강제 종료 항목�
 | 테스트 | 확인 범위 |
 |---|---|
 | `WindowActionTests` | 포커스·가림 판단, 비동기 조회의 최신 창 대조·취소, 예상 상태와 재시작 피드백 |
+| `WindowTitleTooltipTests` | 대표 창 교체 감지, 결합 메뉴에서 현재 탭 전체 닫기 대상 선택 |
 | `MinimizeSettleGateTests` | 확인 즉시 실행, 1초 상한, 2초 선행 요청 정보 |
 | `FeedbackTickPolicyTests` | 늦은 실행 결과 차단, 표시·실행 수명 분리, 상태 정정·만료·타이머 조건 |
 | `WindowListMenuPlanTests` | 그룹 병합, 대체 항목 제외, 최소화 표시 조건 |
@@ -282,10 +282,10 @@ Finder의 고정 아이콘과 창 카드에는 앱 종료·강제 종료 항목�
 실제 앱의 권한·포커스·애니메이션 결과는 [실행 검증](/docs/development/verification.md)의 별도 확인 대상.[^tests]
 
 [^actions]: [LifecycleActionPlanner](/Core/Lifecycle/ActionPlanning/LifecycleActionPlanner.swift).
-[^chip-menu]: [ChipView](/App/Scenes/ChipView.swift), [WindowListMenuPlan](/Core/Support/WindowListMenuPlan.swift), [AppMenuFragments](/App/Scenes/AppMenuFragments.swift).
+[^chip-menu]: [ChipView](/App/Scenes/ChipView.swift), [LauncherChip](/App/Scenes/LauncherChip.swift), [DockStripView](/App/Scenes/DockStripView.swift), [WindowPreviewTarget](/App/Scenes/WindowTitleTooltip.swift), [WindowListMenuPlan](/Core/Support/WindowListMenuPlan.swift), [AppMenuFragments](/App/Scenes/AppMenuFragments.swift).
 [^runtime]: [AppComposition](/App/Composition/AppComposition.swift).
 [^settle]: [MinimizeSettleGate](/Core/Support/MinimizeSettleGate.swift).
 [^optimistic]: [WindowModels의 OptimisticWindowState](/Core/Model/WindowModels.swift), [AppComposition](/App/Composition/AppComposition.swift).
 [^feedback]: [IntentPipeline](/App/Composition/IntentPipeline/IntentPipeline.swift).
 [^scroll]: [StripWheelScroll](/Core/Support/StripWheelScroll.swift), [StripWheelScrollInterceptor](/App/Scenes/StripWheelScrollInterceptor.swift).
-[^tests]: [WindowActionTests](/Tests/Unit/WindowActionTests.swift), [MinimizeSettleGateTests](/Tests/Unit/MinimizeSettleGateTests.swift), [FeedbackTickPolicyTests](/Tests/Unit/FeedbackTickPolicyTests.swift), [WindowListMenuPlanTests](/Tests/Unit/WindowListMenuPlanTests.swift), [StripWheelScrollTests](/Tests/Unit/StripWheelScrollTests.swift).
+[^tests]: [WindowActionTests](/Tests/Unit/WindowActionTests.swift), [MinimizeSettleGateTests](/Tests/Unit/MinimizeSettleGateTests.swift), [FeedbackTickPolicyTests](/Tests/Unit/FeedbackTickPolicyTests.swift), [WindowListMenuPlanTests](/Tests/Unit/WindowListMenuPlanTests.swift), [WindowTitleTooltipTests](/Tests/Unit/WindowTitleTooltipTests.swift), [StripWheelScrollTests](/Tests/Unit/StripWheelScrollTests.swift).
