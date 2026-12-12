@@ -40,5 +40,17 @@
       <taskbar:sha256>fb89895586c5fe142cdcb45c615c1ea2f8ec92cb367ec301eae46b9b78640729</taskbar:sha256>
       <enclosure url="https://github.com/kimchanhyung98/taskbar/releases/download/v1.0.0-beta.3/Taskbar-1.0.0-beta.3.dmg" length="7396327" type="application/octet-stream" sparkle:edSignature="Wkj5ZK2zl4e0yRFv77hoFkpU3+eSZVP56t3tMgBGnlBbVnFJTSBOVYIktIhjBkykbNGrZekpoGokTY1KwYhMBQ==" />
     </item>
+    <item>
+      <title>Taskbar 1.0.0-beta.4</title>
+      <pubDate>Sat, 12 Dec 2026 03:43:50 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>66</sparkle:version>
+      <sparkle:shortVersionString>1.0.0-beta.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/kimchanhyung98/taskbar/releases/tag/v1.0.0-beta.4</sparkle:fullReleaseNotesLink>
+      <taskbar:publicKey>vHgo4UgoxoDhvTyH4lILvyas0nmUbnH6oOV7e1I3WLY=</taskbar:publicKey>
+      <taskbar:sha256>4203a6e23db6ca4036e99f218f71e5f17b56bc04e54f619f6a10c00d7cf1b4bc</taskbar:sha256>
+      <enclosure url="https://github.com/kimchanhyung98/taskbar/releases/download/v1.0.0-beta.4/Taskbar-1.0.0-beta.4.dmg" length="7400419" type="application/octet-stream" sparkle:edSignature="CBbZkHY/gEVhUdNdiw3p3gP9gmH0n0h5NFmNV2vwbnKR65D2Wm9AztZNXScDMRKgl+5Wf4Y5kHZyqoylTF32Dw==" />
+    </item>
   </channel>
 </rss>
