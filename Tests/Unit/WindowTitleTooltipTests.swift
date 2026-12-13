@@ -407,6 +407,37 @@ final class WindowTitleTooltipTests: XCTestCase {
         }
     }
 
+    func testPreviewUsesSelectedWindowsVisibilityWithoutChangingItsIdentity() throws {
+        let first = StripItem(record: previewRecord("a", cgWindowID: 11, groupID: "a"))
+        func request(_ status: WindowStatus) throws -> WindowTitleTooltipRequest {
+            let other = StripItem(record: previewRecord("b", cgWindowID: 12, groupID: "b", status: status))
+            let request = try XCTUnwrap(
+                WindowTitleTooltipRequest.candidate(
+                    item: first,
+                    title: "A",
+                    previewTitle: "A",
+                    anchorVisibleRect: CGRect(x: 0, y: 10, width: 100, height: 30),
+                    isHovered: false,
+                    previewsEnabled: true,
+                    groupMembers: [first, other],
+                    needsTextTooltip: { false }
+                )
+            )
+            XCTAssertFalse(request.isMinimizedOrHidden)
+            XCTAssertEqual(previewRequest(other)?.isMinimizedOrHidden, other.isMinimizedOrHidden)
+            return request
+        }
+        for state in [WindowStatus.minimized, .hidden] {
+            let group = try request(state)
+            let selected = try XCTUnwrap(group.selecting(group.groupMembers[1].target))
+            XCTAssertTrue(selected.isMinimizedOrHidden)
+            let restored = try request(.inactive).retainingSelection(from: selected)
+            XCTAssertFalse(restored.isMinimizedOrHidden)
+            XCTAssertEqual(restored.previewTarget, selected.previewTarget)
+            XCTAssertNotEqual(restored, selected)
+        }
+    }
+
     func testPreviewCandidateTracksAnchorChangesWhenPointerMovesIntoPanel() throws {
         let item = StripItem(record: previewRecord("window"))
         let before = try XCTUnwrap(previewRequest(item))

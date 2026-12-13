@@ -18,6 +18,26 @@ final class WindowPreviewCaptureTests: XCTestCase {
         )
     }
 
+    func testOffScreenWindowSizeRequiresBothWindowNumberAndOwner() {
+        let rect = CGRect(x: -20, y: 80, width: 450, height: 800)
+        let info: [String: Any] = [
+            kCGWindowNumber as String: 55,
+            kCGWindowOwnerPID as String: 42,
+            kCGWindowBounds as String: rect.dictionaryRepresentation,
+            kCGWindowIsOnscreen as String: false,
+        ]
+        let size = WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 55) { ids in
+            XCTAssertEqual(CFArrayGetCount(ids), 1)
+            XCTAssertEqual(UInt(bitPattern: CFArrayGetValueAtIndex(ids, 0)), 55)
+            return [info]
+        }
+        XCTAssertEqual(size, rect.size)
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 43, windowID: 55) { _ in [info] })
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 56) { _ in [info] })
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 55) { _ in [] })
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 55) { _ in nil })
+    }
+
     func testFitsWidthOrHeightAndAppliesThePanelScaleOnce() {
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 1600, height: 900), scale: 2),
