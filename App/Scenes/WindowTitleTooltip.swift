@@ -115,6 +115,8 @@ extension WindowPreviewTarget {
 struct WindowPreviewMember: Equatable {
     let target: WindowPreviewTarget
     let title: String
+    var isMinimizedOrHidden = false
+    var windowSize: CGSize?
 }
 
 struct WindowTitleTooltipRequest: Equatable {
@@ -124,12 +126,16 @@ struct WindowTitleTooltipRequest: Equatable {
     var previewTarget: WindowPreviewTarget? = nil
     var previewTitle: String? = nil
     var groupMembers: [WindowPreviewMember] = []
+    var isMinimizedOrHidden = false
+    var windowSize: CGSize?
 
     func selecting(_ target: WindowPreviewTarget?) -> Self? {
         guard let target, let member = groupMembers.first(where: { $0.target == target }) else { return nil }
         var request = self
         request.previewTarget = target
         request.previewTitle = member.title
+        request.isMinimizedOrHidden = member.isMinimizedOrHidden
+        request.windowSize = member.windowSize
         return request
     }
 
@@ -163,7 +169,9 @@ struct WindowTitleTooltipRequest: Equatable {
                     title: WindowDisplayTitle.resolve(
                         rawTitle: $0.isAppLevelFallback ? nil : $0.title,
                         fallbackName: appName ?? $0.bundleIdentifier ?? $0.appID
-                    )
+                    ),
+                    isMinimizedOrHidden: $0.isMinimizedOrHidden,
+                    windowSize: $0.bounds?.size
                 )
             }
         return Self(
@@ -172,7 +180,9 @@ struct WindowTitleTooltipRequest: Equatable {
             anchorVisibleRect: anchorVisibleRect,
             previewTarget: target,
             previewTitle: target == nil ? nil : previewTitle,
-            groupMembers: members
+            groupMembers: members,
+            isMinimizedOrHidden: target?.cgWindowID != nil && item.isMinimizedOrHidden,
+            windowSize: target?.cgWindowID == nil ? nil : item.bounds?.size
         )
     }
 }

@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 Platform/CoreGraphics/FullscreenIntentMonitor.swift
     title: 전체 화면 전환 의도 관찰
   - id: screen-recording
-    resource: taskbar 저장소의 Platform/AppTracking/WindowPreviewCapture.swift 및 App/Scenes/TaskbarSettingsView.swift
+    resource: taskbar 저장소의 Platform/AppTracking/WindowPreviewCapture.swift, App/Composition/WindowPreviewSession.swift 및 App/Scenes/TaskbarSettingsView.swift
     title: 미리보기 권한 조회와 명시적 요청
   - id: app-entry
     resource: taskbar 저장소의 App/Entry/AppDelegate.swift
@@ -74,8 +74,9 @@ Debug·Release는 별도 번들 ID를 사용하며 각각의 권한 상태를 �
 
 캡처 시작과 단발 캡처 전후에 권한 확인.
 라이브 중에는 새 프레임이 없어도 초당 한 번 확인.
-여러 창의 정지 이미지를 표시하는 동안에도 초당 한 번 확인하며, 다른 창의 캡처가 대기 중이어도 유지.
-권한 상실·캡처 중단 시 저장한 이미지도 폐기하고 이미지 없는 카드로 전환.
+최소화·숨김 창의 정지 이미지나 묶음의 정지 이미지를 표시하는 동안에도 초당 한 번 확인.
+화면 기록 권한 상실을 감지하면 모든 이미지를 폐기하고 아이콘과 제목으로 전환.
+권한을 유지한 채 창 하나의 캡처만 중단되면 현재 페이지의 다른 유효한 창의 이미지는 유지.
 macOS 12·13에서는 권한 요청 버튼 없이 아이콘·제목·닫기 버튼 카드 사용.
 자세한 수명과 검증 경계는 [창 미리보기](/docs/taskbar/panels.md#창-미리보기) 참조.[^screen-recording]
 
@@ -276,7 +277,7 @@ Finder 재열기 경로에서는 사용자 상호작용과 자동화 동의 요�
 [^permission-view]: [PermissionOnboardingView](/App/Scenes/PermissionOnboardingView.swift).
 [^finder-permission]: [FinderNewWindowOpener](/Platform/Finder/FinderNewWindowOpener.swift), [권한 설명](/Resources/InfoPlist.xcstrings).
 [^event-monitors]: [FullscreenIntentMonitor](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
-[^screen-recording]: [창 캡처](/Platform/AppTracking/WindowPreviewCapture.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift).
+[^screen-recording]: [창 캡처](/Platform/AppTracking/WindowPreviewCapture.swift), [미리보기 세션](/App/Composition/WindowPreviewSession.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift).
 [^app-entry]: [AppDelegate](/App/Entry/AppDelegate.swift).
 [^lift-controller]: [WindowLiftAvoidanceController](/App/Composition/WindowLiftAvoidanceController.swift).
 [^permission-tests]: [PermissionOnboardingTests](/Tests/Unit/PermissionOnboardingTests.swift).

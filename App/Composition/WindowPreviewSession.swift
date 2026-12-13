@@ -36,7 +36,7 @@ final class WindowPreviewSession {
     private var visibleGroupTargets: [WindowPreviewTarget] = []
     private var attemptedGroupTargets: Set<WindowPreviewTarget> = []
     private var groupSource: (any WindowPreviewSource)?
-    private var groupPermissionTask: Task<Void, Never>?
+    private var stillPermissionTask: Task<Void, Never>?
     private let makeSource: (Request) -> (any WindowPreviewSource)?
     private let onPresent: (Request, CGImage?, TargetValidation) -> Void
     private let onDismiss: (String) -> Void
@@ -51,7 +51,7 @@ final class WindowPreviewSession {
     private var pending: Stage?
     private var source: (any WindowPreviewSource)?
     private var presented = false
-    private var pointerInPanel = false
+    private(set) var pointerInPanel = false
     private var image: CGImage?
     private var heldSurfaceID: String?
     private var stageTask: Task<Void, Never>?
@@ -93,7 +93,7 @@ final class WindowPreviewSession {
         exitTask?.cancel()
         captureTask?.cancel()
         firstImageTask?.cancel()
-        groupPermissionTask?.cancel()
+        stillPermissionTask?.cancel()
     }
 
     /// 같은 대상의 제목·좌표 변경은 대기 시간을 유지하고 이미 받은 이미지만 재배치.
@@ -110,10 +110,7 @@ final class WindowPreviewSession {
             && current?.tooltip.chipID == tooltip.chipID
         pointerInPanel = switchingMember
         if let previous = current, sameTarget(previous, request) {
-            current = request
-            let hasNewMembers = reconcileGroupImages(for: request)
-            if presented, previous != request { onPresent(request, image, .required) }
-            if current == request, presented, hasNewMembers { restartForNewGroupMembers() }
+            updateMetadata(from: previous, to: request)
             captureIfReady()
             return
         }
@@ -146,7 +143,7 @@ final class WindowPreviewSession {
         schedule(.first, version: version)
     }
 
-    /// 제목·좌표 변경은 대기를 보존하고 새로 보이는 창만 캡처를 갱신. 대표 창 교체는 즉시 폐기.
+    /// 대표 창이 교체되면 이전 대상을 즉시 폐기.
     func refreshMetadata(_ tooltip: WindowTitleTooltipRequest, surfaceID: String) {
         guard let previous = current, previous.surfaceID == surfaceID,
             previous.tooltip.chipID == tooltip.chipID
@@ -156,11 +153,22 @@ final class WindowPreviewSession {
             return
         }
         let request = Request(tooltip: tooltip, surfaceID: surfaceID, scale: previous.scale)
+        updateMetadata(from: previous, to: request)
+    }
+
+    /// 제목·좌표 변경은 대기를 보존하고 최소화·숨김 전환 시에만 같은 창의 캡처 방식을 변경.
+    private func updateMetadata(from previous: Request, to request: Request) {
         guard previous != request else { return }
         current = request
         let hasNewMembers = reconcileGroupImages(for: request)
+        let modeChanged = previous.tooltip.isMinimizedOrHidden != request.tooltip.isMinimizedOrHidden
         if presented { onPresent(request, image, .required) }
-        if current == request, presented, hasNewMembers { restartForNewGroupMembers() }
+        guard current == request, (presented && hasNewMembers) || (modeChanged && (presented || source != nil)) else {
+            return
+        }
+        invalidatePending()
+        if presented { enteredAt = now() }
+        schedule(.first, version: generation)
     }
 
     private func reconcileGroupImages(for request: Request) -> Bool {
@@ -169,12 +177,6 @@ final class WindowPreviewSession {
         visibleGroupTargets = targets
         groupImages = groupImages.filter { targets.contains($0.key) }
         return hasNewMembers
-    }
-
-    private func restartForNewGroupMembers() {
-        invalidatePending()
-        enteredAt = now()
-        schedule(.first, version: generation)
     }
 
     /// 이전 화면이나 카드에서 늦게 도착한 이탈은 현재 세션에 적용하지 않음.
@@ -259,8 +261,8 @@ final class WindowPreviewSession {
         source = nil
         groupSource?.close()
         groupSource = nil
-        groupPermissionTask?.cancel()
-        groupPermissionTask = nil
+        stillPermissionTask?.cancel()
+        stillPermissionTask = nil
         attemptedGroupTargets.removeAll()
         captureTask?.cancel()
     }
@@ -291,7 +293,7 @@ final class WindowPreviewSession {
 
     /// 카드 진입 시각을 기준으로 권한 확인과 직전 캡처에 걸린 시간을 대기에서 제외.
     private func schedule(_ stage: Stage, version: UInt64) {
-        if stage == .first { watchGroupPermission(version: version) }
+        if stage == .first { watchStillPermission(version: version) }
         let deadline = enteredAt + (stage == .first && warm ? 0 : stage.rawValue)
         let now = now
         let sleep = sleep
@@ -365,8 +367,8 @@ final class WindowPreviewSession {
                 return
             }
             if stage == .live {
-                self?.groupPermissionTask?.cancel()
-                self?.groupPermissionTask = nil
+                self?.stillPermissionTask?.cancel()
+                self?.stillPermissionTask = nil
                 for await frame in source.liveFrames() {
                     // 종료 통지와 함께 도착한 마지막 버퍼도 표시 전에 폐기.
                     guard source.canPresentLiveFrame else { break }
@@ -375,32 +377,14 @@ final class WindowPreviewSession {
                     if let target = request.tooltip.previewTarget { self?.groupImages[target] = frame }
                     self?.onPresent(request, frame, .verified)
                 }
-                // 서비스가 권한 철회나 캡처 중단을 알리면 마지막 이미지도 제거.
-                if let request = self?.validRequest(version) { self?.presentFallback(request) }
+                await self?.selectedCaptureFailed(version: version)
             } else {
                 let frame = await source.image()
-                guard let self, let request = self.validRequest(version) else { return }
                 guard let frame else {
-                    if stage == .first,
-                        self.groupTargets(request).contains(where: { $0 != request.tooltip.previewTarget }),
-                        await self.isPermitted(), let current = self.validRequest(version)
-                    {
-                        self.firstImageTask?.cancel()
-                        self.firstImageTask = nil
-                        self.source?.close()
-                        self.source = nil
-                        self.presented = true
-                        self.warm = true
-                        self.image = nil
-                        if let target = current.tooltip.previewTarget { self.groupImages[target] = nil }
-                        self.onPresent(current, nil, .required)
-                        await self.captureGroupImages(version: version)
-                        return
-                    }
-                    guard let current = self.validRequest(version) else { return }
-                    self.presentFallback(current)
+                    await self?.selectedCaptureFailed(version: version)
                     return
                 }
+                guard let self, let request = self.validRequest(version) else { return }
                 self.firstImageTask?.cancel()
                 self.firstImageTask = nil
                 self.presented = true
@@ -409,7 +393,14 @@ final class WindowPreviewSession {
                 if let target = request.tooltip.previewTarget { self.groupImages[target] = frame }
                 self.onPresent(request, frame, .required)
                 guard self.generation == version else { return }
-                self.watchGroupPermission(version: version)
+                if request.tooltip.isMinimizedOrHidden {
+                    source.close()
+                    self.source = nil
+                    self.watchStillPermission(version: version)
+                    await self.captureGroupImages(version: version)
+                    return
+                }
+                if self.groupTargets(request).count > 1 { self.watchStillPermission(version: version) }
                 let nextStage: Stage = stage == .first ? .refresh : .live
                 self.schedule(nextStage, version: version)
                 await self.captureGroupImages(
@@ -418,6 +409,29 @@ final class WindowPreviewSession {
                 )
             }
         }
+    }
+
+    /// 선택한 창의 캡처만 중단됐으면 권한과 대상이 유효한 다른 창은 계속 표시.
+    private func selectedCaptureFailed(version: UInt64) async {
+        guard let request = validRequest(version) else { return }
+        guard groupTargets(request).contains(where: { $0 != request.tooltip.previewTarget }),
+            await isPermitted()
+        else {
+            if let current = validRequest(version) { presentFallback(current) }
+            return
+        }
+        guard let current = validRequest(version) else { return }
+        firstImageTask?.cancel()
+        firstImageTask = nil
+        source?.close()
+        source = nil
+        presented = true
+        warm = true
+        image = nil
+        groupImages = groupImages.filter { $0.key != current.tooltip.previewTarget && isMemberCurrent($0.key) }
+        onPresent(current, nil, .required)
+        watchStillPermission(version: version)
+        await captureGroupImages(version: version)
     }
 
     private func captureGroupImages(version: UInt64, before deadline: TimeInterval? = nil) async {
@@ -443,20 +457,23 @@ final class WindowPreviewSession {
             if let frame, isMemberCurrent(target), groupTargets(current).contains(target) {
                 groupImages[target] = frame
                 onPresent(current, image, .required)
-                watchGroupPermission(version: version)
+                watchStillPermission(version: version)
             }
         }
     }
 
-    private func watchGroupPermission(version: UInt64) {
-        guard generation == version, groupPermissionTask == nil, !groupImages.isEmpty,
-            let request = current, groupTargets(request).count > 1
-        else { return }
+    private func watchStillPermission(version: UInt64) {
+        guard generation == version, stillPermissionTask == nil, image != nil || !groupImages.isEmpty else { return }
         let sleep = sleep
-        groupPermissionTask = Task { @MainActor [weak self] in
+        stillPermissionTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do { try await sleep(1) } catch { return }
-                guard let self, self.validRequest(version) != nil, !self.groupImages.isEmpty else { return }
+                guard let self, self.validRequest(version) != nil else { return }
+                guard self.image != nil || !self.groupImages.isEmpty else {
+                    // 보조 창의 이미지가 뒤늦게 도착하면 권한 감시를 다시 시작할 수 있게 함.
+                    self.stillPermissionTask = nil
+                    return
+                }
                 let permitted = await self.isPermitted()
                 guard let request = self.validRequest(version) else { return }
                 if !permitted {

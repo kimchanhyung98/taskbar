@@ -3,6 +3,59 @@ import XCTest
 
 @MainActor
 final class WindowPreviewPanelTests: XCTestCase {
+    private func image(_ width: Int, _ height: Int) throws -> CGImage {
+        let context = try XCTUnwrap(
+            CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    func testCardFollowsLiveAspectRatioWithoutMovingTheBottomEdge() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let panel = WindowPreviewPanel()
+        panel.alphaValue = 0
+        defer { panel.dismiss() }
+        let anchor = CGRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.minY, width: 40, height: 30)
+        let target = WindowPreviewTarget(slotID: "a", actionWindowID: "a", cgWindowID: 1, pid: 10)
+        for (width, height, expected) in [
+            (160, 90, CGSize(width: 264, height: 176)),
+            (90, 160, CGSize(width: 160, height: 288)),
+            (100, 100, CGSize(width: 264, height: 288)),
+            (160, 40, CGSize(width: 264, height: 96)),
+            (320, 1, CGSize(width: 264, height: 64)),
+        ] {
+            panel.present(
+                target: target,
+                image: try image(width, height),
+                title: "A",
+                anchorVisibleRect: anchor,
+                on: screen,
+                level: .floating,
+                onOpen: {},
+                onClose: {},
+                onHover: { _ in }
+            )
+            let content = try XCTUnwrap(panel.contentView)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertEqual(panel.frame.size, expected)
+            XCTAssertEqual(panel.frame.minY, anchor.maxY + 4)
+            XCTAssertEqual(content.bounds.size, expected)
+            let buttons = content.subviews.compactMap { $0 as? NSButton }
+            XCTAssertEqual(buttons.first?.frame, content.bounds)
+            XCTAssertEqual(buttons.last?.frame, CGRect(x: expected.width - 29, y: 2, width: 24, height: 24))
+        }
+    }
+
     func testOpenPreviewChangesMaterialAndCornersWithoutReplacingControls() {
         let content = WindowPreviewContent(
             frame: CGRect(x: 0, y: 0, width: 180, height: 36),
@@ -233,10 +286,11 @@ final class WindowPreviewPanelTests: XCTestCase {
         let second = WindowPreviewTarget(slotID: "B", actionWindowID: "B", cgWindowID: 2, pid: 10)
         var opened: [WindowPreviewTarget] = []
         var closed: [WindowPreviewTarget] = []
-        func present(_ target: WindowPreviewTarget, title: String, image: CGImage) {
+        func present(_ target: WindowPreviewTarget, title: String, image: CGImage, pointerInPanel: Bool = false) {
             panel.present(
                 target: target,
                 image: image,
+                pointerInPanel: pointerInPanel,
                 title: title,
                 anchorVisibleRect: anchor,
                 on: screen,
@@ -329,7 +383,7 @@ final class WindowPreviewPanelTests: XCTestCase {
         let currentClose = try XCTUnwrap(currentButtons.last)
         let previousSize = panel.frame.size
         let narrowImage = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: 0, width: 50, height: 100)))
-        present(second, title: "B", image: narrowImage)
+        present(second, title: "B", image: narrowImage, pointerInPanel: true)
         XCTAssertEqual(panel.frame.size, previousSize)
         XCTAssertTrue(panel.contentView === currentContent)
         XCTAssertEqual(currentBody.frame, currentContent.bounds)
@@ -345,6 +399,71 @@ final class WindowPreviewPanelTests: XCTestCase {
         XCTAssertNil(panel.contentView)
         XCTAssertTrue(panel.title.isEmpty)
         XCTAssertFalse(currentBody.accessibilityPerformPress())
+    }
+
+    func testHorizontalCardsUseEachWindowsShapeAndKeepButtonsInPlaceWhileHovering() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        try XCTSkipIf(WindowPreviewPanel.capacity(layout: .horizontal, width: screen.visibleFrame.width) < 2)
+        let panel = WindowPreviewPanel()
+        panel.alphaValue = 0
+        defer { panel.dismiss() }
+        let a = WindowPreviewTarget(slotID: "a", actionWindowID: "a", cgWindowID: 11, pid: 10)
+        let b = WindowPreviewTarget(slotID: "b", actionWindowID: "b", cgWindowID: 12, pid: 10)
+        let members = [
+            WindowPreviewMember(target: a, title: "A"),
+            WindowPreviewMember(target: b, title: "B", windowSize: CGSize(width: 900, height: 1600)),
+        ]
+        let landscape = try image(160, 90)
+        let portrait = try image(90, 160)
+        var closed: [WindowPreviewTarget] = []
+        func show(_ target: WindowPreviewTarget, images: [WindowPreviewTarget: CGImage], hovering: Bool) {
+            panel.present(
+                target: target,
+                image: images[target],
+                pointerInPanel: hovering,
+                title: target.slotID,
+                anchorVisibleRect: CGRect(
+                    x: screen.visibleFrame.midX,
+                    y: screen.visibleFrame.minY,
+                    width: 40,
+                    height: 30
+                ),
+                on: screen,
+                level: .floating,
+                groupMembers: members,
+                layout: .horizontal,
+                groupImages: images,
+                onCloseMember: { closed.append($0) },
+                onOpen: {},
+                onClose: {},
+                onHover: { _ in }
+            )
+            panel.contentView?.layoutSubtreeIfNeeded()
+        }
+        show(a, images: [a: landscape], hovering: false)
+        let content = try XCTUnwrap(panel.contentView as? WindowPreviewGroupContent)
+        let cards = content.subviews.compactMap { $0 as? WindowPreviewContent }.sorted { $0.frame.minX < $1.frame.minX }
+        let frames = [CGRect(x: 0, y: 112, width: 264, height: 176), CGRect(x: 268, y: 0, width: 160, height: 288)]
+        XCTAssertEqual(panel.frame.size, CGSize(width: 428, height: 288))
+        XCTAssertEqual(cards.map(\.frame), frames)
+        let firstFrame = panel.frame
+        show(b, images: [a: portrait, b: landscape], hovering: true)
+        XCTAssertEqual(panel.frame, firstFrame)
+        XCTAssertEqual(cards.map(\.frame), frames)
+        for card in cards {
+            let close = try XCTUnwrap(card.subviews.compactMap { $0 as? NSButton }.last)
+            let point = close.convert(CGPoint(x: close.bounds.midX, y: close.bounds.midY), to: content.superview)
+            XCTAssertTrue(content.hitTest(point) === close)
+            XCTAssertTrue(close.accessibilityPerformPress())
+        }
+        XCTAssertEqual(closed, [a, b])
+        show(b, images: [a: portrait, b: landscape], hovering: false)
+        XCTAssertEqual(
+            cards.map(\.frame),
+            [
+                CGRect(x: 0, y: 0, width: 160, height: 288), CGRect(x: 164, y: 112, width: 264, height: 176),
+            ]
+        )
     }
 
     func testHorizontalCardsKeepSizeAcrossLoadingAndPagesAndRouteEveryWindowAction() throws {

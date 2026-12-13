@@ -89,12 +89,32 @@ enum WindowPreviewCapture {
         }
     }
 
-    /// 미리보기의 최대 출력은 256×160pt. 비정상 배율로 큰 비트맵을 만들지 않도록 4배로 제한.
+    /// 최소화·숨김 창도 조회하되 번호가 재사용되면 다른 프로세스의 창은 거부.
+    static func windowSize(
+        ownerPID: pid_t,
+        windowID: CGWindowID,
+        readDescriptions: (CFArray) -> [[String: Any]]? = {
+            CGWindowListCreateDescriptionFromArray($0) as? [[String: Any]]
+        }
+    ) -> CGSize? {
+        // Core Graphics는 콜백이 없는 CFArray에 포인터 크기의 창 번호를 요구.
+        var value = UnsafeRawPointer(bitPattern: UInt(windowID))
+        guard let ids = CFArrayCreate(nil, &value, 1, nil), let info = readDescriptions(ids)?.first,
+            (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID,
+            (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == ownerPID,
+            let bounds = info[kCGWindowBounds as String] as? [String: Any],
+            let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+        else { return nil }
+        return rect.size
+    }
+
+    static let maximumSide: CGFloat = 256
+
+    /// 창의 긴 변을 기준으로 가로·세로 전환을 지원하고 비정상 배율은 4배로 제한.
     static func maximumPixelSize(scale: CGFloat) -> CGSize? {
         guard scale.isFinite, scale > 0 else { return nil }
-        let scale = min(scale, 4)
-        let size = CGSize(width: (256 * scale).rounded(.down), height: (160 * scale).rounded(.down))
-        return size.width >= 1 && size.height >= 1 ? size : nil
+        let side = (maximumSide * min(scale, 4)).rounded(.down)
+        return side >= 1 ? CGSize(width: side, height: side) : nil
     }
 
     static func pixelSize(for points: CGSize, scale: CGFloat) -> CGSize? {
@@ -177,12 +197,8 @@ private final class NativeTarget: WindowPreviewCapture.PreparedTarget {
         config.queueDepth = 3
         return await NativeTarget(filter: filter, configuration: config, liveSize: liveSize) {
             // SCContentFilter.contentRect는 창을 리사이즈해도 처음 크기를 유지.
-            guard let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]],
-                let info = rows.first, (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == ownerPID,
-                let bounds = info[kCGWindowBounds as String] as? [String: Any],
-                let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-            else { return nil }
-            return WindowPreviewCapture.pixelSize(for: rect.size, scale: scale)
+            guard let size = WindowPreviewCapture.windowSize(ownerPID: ownerPID, windowID: windowID) else { return nil }
+            return WindowPreviewCapture.pixelSize(for: size, scale: scale)
         }
     }
 

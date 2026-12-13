@@ -18,6 +18,26 @@ final class WindowPreviewCaptureTests: XCTestCase {
         )
     }
 
+    func testOffScreenWindowSizeRequiresBothWindowNumberAndOwner() {
+        let rect = CGRect(x: -20, y: 80, width: 450, height: 800)
+        let info: [String: Any] = [
+            kCGWindowNumber as String: 55,
+            kCGWindowOwnerPID as String: 42,
+            kCGWindowBounds as String: rect.dictionaryRepresentation,
+            kCGWindowIsOnscreen as String: false,
+        ]
+        let size = WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 55) { ids in
+            XCTAssertEqual(CFArrayGetCount(ids), 1)
+            XCTAssertEqual(UInt(bitPattern: CFArrayGetValueAtIndex(ids, 0)), 55)
+            return [info]
+        }
+        XCTAssertEqual(size, rect.size)
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 43, windowID: 55) { _ in [info] })
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 56) { _ in [info] })
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 55) { _ in [] })
+        XCTAssertNil(WindowPreviewCapture.windowSize(ownerPID: 42, windowID: 55) { _ in nil })
+    }
+
     func testFitsWidthOrHeightAndAppliesThePanelScaleOnce() {
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 1600, height: 900), scale: 2),
@@ -25,7 +45,7 @@ final class WindowPreviewCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 600, height: 1000), scale: 1.5),
-            CGSize(width: 144, height: 240)
+            CGSize(width: 230, height: 383)
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 40, height: 30), scale: 2),
@@ -36,7 +56,7 @@ final class WindowPreviewCaptureTests: XCTestCase {
     func testPixelDimensionsStayValidForExtremeAspectRatiosAndScales() {
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 1, height: 100_000), scale: 2),
-            CGSize(width: 1, height: 320)
+            CGSize(width: 1, height: 512)
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 2560, height: 1600), scale: .greatestFiniteMagnitude),
@@ -54,15 +74,19 @@ final class WindowPreviewCaptureTests: XCTestCase {
     }
 
     func testLiveCanvasCanFitAResizedWindowAtThePanelResolution() {
-        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 2), CGSize(width: 512, height: 320))
-        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 8), CGSize(width: 1024, height: 640))
+        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 2), CGSize(width: 512, height: 512))
+        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 8), CGSize(width: 1024, height: 1024))
+        XCTAssertEqual(
+            WindowPreviewCapture.pixelSize(for: CGSize(width: 900, height: 1600), scale: 2),
+            CGSize(width: 288, height: 512)
+        )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 500, height: 16), scale: 2),
             CGSize(width: 500, height: 16)
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 16, height: 500), scale: 2),
-            CGSize(width: 10, height: 313)
+            CGSize(width: 16, height: 500)
         )
     }
 

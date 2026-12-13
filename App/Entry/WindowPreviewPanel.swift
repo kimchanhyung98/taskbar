@@ -2,10 +2,8 @@ import AppKit
 
 @MainActor
 final class WindowPreviewPanel: NonConstrainingPanel {
-    fileprivate static let padding: CGFloat = 4
-    fileprivate static let headerHeight: CGFloat = 28
-    fileprivate static let pagerHeight: CGFloat = 28
-    private var presentedTarget: WindowPreviewTarget?
+    private var presentedTargets: [WindowPreviewTarget] = []
+    private var cardSizes: [CGSize] = []
     private var presentedImage: CGImage?
 
     override var canBecomeKey: Bool { false }
@@ -28,6 +26,8 @@ final class WindowPreviewPanel: NonConstrainingPanel {
     func present(
         target: WindowPreviewTarget,
         image: CGImage?,
+        windowSize: CGSize? = nil,
+        pointerInPanel: Bool = false,
         icon: NSImage? = nil,
         title: String,
         anchorVisibleRect: CGRect,
@@ -59,10 +59,23 @@ final class WindowPreviewPanel: NonConstrainingPanel {
         )
         let pageSize = min(max(1, groupMembers.count), Self.capacity(layout: layout, width: screen.visibleFrame.width))
         let hasPager = selectedIndex != nil && (layout == .single || visible.count < groupMembers.count)
+        let horizontal = layout == .horizontal && selectedIndex != nil
+        let targets = horizontal ? visible.map(\.target) : [target]
+        let sameCards = presentedTargets == targets
+        var images = groupImages
+        if horizontal { images[target] = image }
+        // 패널 위에서는 새 프레임이나 뒤늦게 도착한 보조 이미지가 클릭 위치를 바꾸지 않음.
+        if !pointerInPanel || !sameCards {
+            cardSizes =
+                horizontal
+                ? visible.map { WindowPreviewGeometry.cardSize(image: images[$0.target], windowSize: $0.windowSize) }
+                : [WindowPreviewGeometry.cardSize(image: image, windowSize: windowSize)]
+        }
         let targetFrame =
             target.cgWindowID != nil || selectedIndex != nil
-            ? Self.cardFrame(
-                count: pageSize,
+            ? WindowPreviewGeometry.panelFrame(
+                sizes: cardSizes,
+                pageSize: pageSize,
                 hasPager: hasPager,
                 anchor: anchorVisibleRect,
                 on: geometry
@@ -82,7 +95,7 @@ final class WindowPreviewPanel: NonConstrainingPanel {
         if self.level != targetLevel { self.level = targetLevel }
         if frameChanged { setFrame(frame, display: false) }
         if self.title != title { self.title = title }
-        if layout == .horizontal, selectedIndex != nil {
+        if horizontal {
             let group: WindowPreviewGroupContent
             if let existing = contentView as? WindowPreviewGroupContent {
                 group = existing
@@ -90,13 +103,12 @@ final class WindowPreviewPanel: NonConstrainingPanel {
                 group = WindowPreviewGroupContent(frame: CGRect(origin: .zero, size: frame.size))
                 contentView = group
             }
-            var images = groupImages
-            images[target] = image
             group.configure(
                 members: groupMembers,
                 visible: visible,
                 selected: target,
                 pageSize: pageSize,
+                cardSizes: cardSizes,
                 images: images,
                 icon: icon,
                 theme: theme,
@@ -107,7 +119,7 @@ final class WindowPreviewPanel: NonConstrainingPanel {
                 onHover: onHover
             )
         } else {
-            if presentedTarget == target, let view = contentView as? WindowPreviewContent {
+            if sameCards, let view = contentView as? WindowPreviewContent {
                 view.update(
                     image: presentedImage === image ? nil : image.map { NSImage(cgImage: $0, size: .zero) },
                     replacesImage: presentedImage !== image,
@@ -136,7 +148,7 @@ final class WindowPreviewPanel: NonConstrainingPanel {
             )
         }
         updateSurface(theme: theme, usesGlass: usesGlass)
-        presentedTarget = target
+        presentedTargets = targets
         presentedImage = image
         if !isVisible { orderFrontRegardless() }
         if frameChanged { invalidateShadow() }
@@ -163,21 +175,10 @@ final class WindowPreviewPanel: NonConstrainingPanel {
     }
 
     static func capacity(layout: WindowPreviewLayout, width: CGFloat) -> Int {
-        layout == .single
-            ? 1 : min(3, max(1, Int((width - 2 * PanelGeometry.windowTitleTooltipScreenMargin + 4) / 268)))
-    }
-
-    static func cardFrame(count: Int, hasPager: Bool, anchor: CGRect, on screen: PanelScreenGeometry) -> CGRect? {
-        let bounds = screen.visibleFrame.insetBy(dx: PanelGeometry.windowTitleTooltipScreenMargin, dy: 0)
-        let anchor = anchor.intersection(screen.frame)
-        let bottom = max(anchor.maxY + 4, bounds.minY)
-        let width = min(bounds.width, CGFloat(count) * 264 + CGFloat(count - 1) * 4)
-        let height = min(192 + (hasPager ? pagerHeight : 0), screen.topUsableY - bottom)
-        guard !anchor.isEmpty, width >= 100, height >= headerHeight + 36 + (hasPager ? pagerHeight : 0) else {
-            return nil
-        }
-        let left = min(max(anchor.midX - width / 2, bounds.minX), bounds.maxX - width)
-        return CGRect(x: left, y: bottom, width: width, height: height)
+        guard layout == .horizontal else { return 1 }
+        let gap = WindowPreviewGeometry.padding
+        let available = width - 2 * PanelGeometry.windowTitleTooltipScreenMargin
+        return min(3, max(1, Int((available + gap) / (WindowPreviewGeometry.maximumWidth + gap))))
     }
 
     static func compactFrame(title: String, canClose: Bool, anchor: CGRect, on screen: PanelScreenGeometry) -> CGRect? {
@@ -194,7 +195,8 @@ final class WindowPreviewPanel: NonConstrainingPanel {
 
     /// 숨긴 패널에 이미지나 대상 창의 콜백을 남기지 않음.
     func dismiss() {
-        presentedTarget = nil
+        presentedTargets.removeAll()
+        cardSizes.removeAll()
         presentedImage = nil
         contentView = nil
         title = ""
@@ -312,7 +314,7 @@ final class WindowPreviewContent: NSVisualEffectView {
 
     override func layout() {
         super.layout()
-        let footer = pager == nil ? 0 : WindowPreviewPanel.pagerHeight
+        let footer = pager == nil ? 0 : WindowPreviewGeometry.pagerHeight
         let body = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - footer))
         artwork.frame = bounds
         artwork.footerHeight = footer
@@ -367,7 +369,7 @@ final class WindowPreviewContent: NSVisualEffectView {
 final class WindowPreviewGroupContent: NSView {
     private var cards: [WindowPreviewTarget: WindowPreviewContent] = [:]
     private var targets: [WindowPreviewTarget] = []
-    private var pageSize = 1
+    private var cardSizes: [CGSize] = []
     private var images: [WindowPreviewTarget: CGImage] = [:]
     private var pager: WindowPreviewPager?
     private var onHover: (Bool) -> Void = { _ in }
@@ -379,6 +381,7 @@ final class WindowPreviewGroupContent: NSView {
         visible: [WindowPreviewMember],
         selected: WindowPreviewTarget,
         pageSize: Int,
+        cardSizes: [CGSize],
         images: [WindowPreviewTarget: CGImage],
         icon: NSImage?,
         theme: TaskbarTheme,
@@ -389,10 +392,10 @@ final class WindowPreviewGroupContent: NSView {
         onHover: @escaping (Bool) -> Void
     ) {
         let targets = visible.map(\.target)
-        let layoutChanged = self.targets != targets || self.pageSize != pageSize
+        let layoutChanged = self.targets != targets || self.cardSizes != cardSizes
         let hadPager = pager != nil
         self.onHover = onHover
-        self.pageSize = pageSize
+        self.cardSizes = cardSizes
         self.targets = targets
         for target in Array(cards.keys) where !targets.contains(target) {
             cards.removeValue(forKey: target)?.removeFromSuperview()
@@ -472,16 +475,18 @@ final class WindowPreviewGroupContent: NSView {
     override func layout() {
         super.layout()
         guard !targets.isEmpty else { return }
-        let footer = pager == nil ? 0 : WindowPreviewPanel.pagerHeight
-        let width = (bounds.width - CGFloat(pageSize - 1) * 4) / CGFloat(pageSize)
-        let left = (bounds.width - CGFloat(targets.count) * width - CGFloat(targets.count - 1) * 4) / 2
-        for (index, target) in targets.enumerated() {
+        let footer = pager == nil ? 0 : WindowPreviewGeometry.pagerHeight
+        let bottom = bounds.height - footer
+        var left = max(0, (bounds.width - WindowPreviewGeometry.rowWidth(cardSizes)) / 2)
+        for (target, size) in zip(targets, cardSizes) {
+            let height = min(bottom, size.height)
             cards[target]?.frame = CGRect(
-                x: left + CGFloat(index) * (width + 4),
-                y: 0,
-                width: width,
-                height: bounds.height - footer
+                x: left,
+                y: bottom - height,
+                width: min(size.width, bounds.width),
+                height: height
             )
+            left += size.width + WindowPreviewGeometry.padding
         }
         pager?.frame = CGRect(x: 0, y: bounds.height - footer, width: bounds.width, height: footer)
     }
@@ -620,11 +625,20 @@ private final class WindowPreviewArtwork: NSView {
             NSBezierPath(ovalIn: dot).fill()
         }
 
+        let padding = WindowPreviewGeometry.padding
+        let header = WindowPreviewGeometry.headerHeight
+        let availableHeight = body.height - header - padding
         guard let image else {
             if !compact {
                 let placeholder = icon ?? NSImage(named: NSImage.applicationIconName)
+                let side = min(48, availableHeight)
                 placeholder?.draw(
-                    in: CGRect(x: body.midX - 24, y: body.midY - 10, width: 48, height: 48),
+                    in: CGRect(
+                        x: body.midX - side / 2,
+                        y: header + (availableHeight - side) / 2,
+                        width: side,
+                        height: side
+                    ),
                     from: .zero,
                     operation: .sourceOver,
                     fraction: 0.6,
@@ -634,16 +648,11 @@ private final class WindowPreviewArtwork: NSView {
             }
             return
         }
-        let padding = WindowPreviewPanel.padding
-        let header = WindowPreviewPanel.headerHeight
-        let scale = min(
-            (bounds.width - 2 * padding) / image.size.width,
-            (body.height - header - padding) / image.size.height
-        )
+        let scale = min((bounds.width - 2 * padding) / image.size.width, availableHeight / image.size.height)
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let rect = CGRect(
             x: bounds.midX - size.width / 2,
-            y: header + (body.height - header - padding - size.height) / 2,
+            y: header + (availableHeight - size.height) / 2,
             width: size.width,
             height: size.height
         )

@@ -111,6 +111,90 @@ final class WindowPreviewSessionTests: XCTestCase {
         }
     }
 
+    func testMinimizedOrHiddenWindowUsesOneStillAndDropsItOnPermissionLoss() async throws {
+        let fixture = fixture()
+        fixture.enter("a", isMinimizedOrHidden: true)
+        await fixture.advance(0.4)
+        let image = makeImage()
+        await fixture.complete(0, image: image)
+        let source = try XCTUnwrap(fixture.capturer.sources.first)
+        await fixture.advance(3)
+        XCTAssertEqual(fixture.capturer.requests.count, 1)
+        XCTAssertEqual(source.liveStarts, 0)
+        XCTAssertEqual(source.closeCalls, 1)
+        XCTAssertTrue(fixture.presentations.last?.image === image)
+        fixture.permitted = false
+        await fixture.advance(1)
+        XCTAssertNil(fixture.presentations.last?.image)
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+    }
+
+    func testRestoreDuringFirstStillDiscardsLateCaptureWithoutRepeatingDwell() async {
+        let fixture = fixture()
+        fixture.enter("a", isMinimizedOrHidden: true)
+        await fixture.advance(0.4)
+        fixture.enter("a")
+        await fixture.complete(0, image: makeImage())
+        XCTAssertTrue(fixture.presentations.isEmpty)
+        XCTAssertEqual(fixture.capturer.cancelledAtCompletion, [true])
+        XCTAssertEqual(fixture.capturer.requests.count, 2)
+        let fresh = makeImage()
+        await fixture.complete(1, image: fresh)
+        XCTAssertTrue(fixture.presentations.last?.image === fresh)
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
+    func testLiveToStillToLiveWhileHoveringKeepsTheSameWindow() async throws {
+        let fixture = fixture()
+        let source = try await fixture.showLive("a", image: makeImage())
+        var request = try XCTUnwrap(fixture.presentations.last?.request.tooltip)
+        fixture.session.enterPanel(surfaceID: "left")
+        request.isMinimizedOrHidden = true
+        fixture.session.refreshMetadata(request, surfaceID: "left")
+        source.yield(makeImage())
+        await fixture.settle()
+        XCTAssertEqual(source.closeCalls, 1)
+        let still = makeImage()
+        await fixture.complete(2, image: still)
+        await fixture.advance(2)
+        XCTAssertTrue(fixture.presentations.last?.image === still)
+        XCTAssertEqual(fixture.capturer.requests.count, 3)
+        request.isMinimizedOrHidden = false
+        fixture.session.refreshMetadata(request, surfaceID: "left")
+        await fixture.settle()
+        await fixture.complete(3, image: makeImage())
+        await fixture.advance(0.8)
+        await fixture.complete(4, image: makeImage())
+        await fixture.advance(0.6)
+        XCTAssertEqual(fixture.capturer.sources.map(\.liveStarts), [1, 0, 1])
+        XCTAssertEqual(fixture.capturer.maximumActive, 1)
+        XCTAssertTrue(fixture.dismissals.isEmpty)
+    }
+
+    func testSuspensionBeforeMinimizeNotificationRecapturesOnceAndRestoresFromChip() async throws {
+        let fixture = fixture()
+        let source = try await fixture.showLive("a", image: makeImage())
+        var request = try XCTUnwrap(fixture.presentations.last?.request.tooltip)
+        source.finish()
+        await fixture.settle()
+        XCTAssertNil(fixture.presentations.last?.image)
+        request.isMinimizedOrHidden = true
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.settle()
+        await fixture.complete(2, image: makeImage())
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.advance(2)
+        XCTAssertEqual(fixture.capturer.requests.count, 3)
+        XCTAssertNotNil(fixture.presentations.last?.image)
+        request.isMinimizedOrHidden = false
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        await fixture.settle()
+        XCTAssertEqual(fixture.capturer.requests.count, 4)
+        await fixture.complete(3, image: makeImage())
+        await fixture.advance(1.5)
+        XCTAssertEqual(fixture.capturer.sources.last?.liveStarts, 1)
+    }
+
     func testGroupSelectionDropsOldFrameAndKeepsThePanelDuringCapture() async throws {
         let fixture = fixture()
         await fixture.show("a", image: makeImage())
@@ -355,6 +439,59 @@ final class WindowPreviewSessionTests: XCTestCase {
         XCTAssertTrue(fixture.session.groupImages.isEmpty)
         XCTAssertNil(fixture.presentations.last?.image)
         XCTAssertEqual(fixture.capturer.maximumActive, 1)
+    }
+
+    func testSelectedRefreshOrLiveFailureKeepsSiblingsUntilPermissionLoss() async throws {
+        for duringLive in [false, true] {
+            let fixture = fixture()
+            let request = fixture.groupRequest(["a", "b"])
+            let sibling = request.groupMembers[1].target
+            let image = makeImage()
+            fixture.session.enter(request, surfaceID: "left", scale: 1)
+            await fixture.advance(0.4)
+            await fixture.complete(0, image: makeImage())
+            await fixture.complete(1, image: image)
+            await fixture.advance(0.4)
+            if duringLive {
+                await fixture.complete(2, image: makeImage())
+                await fixture.advance(0.6)
+                let source = try XCTUnwrap(fixture.capturer.sources.first)
+                XCTAssertEqual(source.liveStarts, 1)
+                source.finish()
+                await fixture.settle()
+            } else {
+                await fixture.complete(2, image: nil)
+            }
+            XCTAssertNil(fixture.presentations.last?.image)
+            XCTAssertEqual(fixture.session.groupImages.count, 1)
+            XCTAssertTrue(fixture.session.groupImages[sibling] === image)
+            await fixture.advance(2)
+            XCTAssertTrue(fixture.session.groupImages[sibling] === image)
+            XCTAssertEqual(fixture.capturer.requests.count, 3)
+            fixture.permitted = false
+            await fixture.advance(1)
+            XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        }
+    }
+
+    func testPermissionWatchResumesAfterRefreshFailureAndSlowSiblingCapture() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        // 첫 이미지가 늦게 도착하면 보조 창보다 선택한 창의 갱신을 먼저 시도.
+        await fixture.advance(0.4)
+        await fixture.advance(0.5)
+        await fixture.complete(0, image: makeImage())
+        XCTAssertEqual(fixture.capturer.requests.last?.tooltip.previewTarget, request.previewTarget)
+        await fixture.complete(1, image: nil)
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        await fixture.advance(1)
+        let sibling = makeImage()
+        await fixture.complete(2, image: sibling)
+        XCTAssertTrue(fixture.session.groupImages[request.groupMembers[1].target] === sibling)
+        fixture.permitted = false
+        await fixture.advance(1)
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
     }
 
     func testPermissionLossAfterFirstFailureDoesNotCaptureSiblingWindows() async {
@@ -1311,7 +1448,8 @@ final class WindowPreviewSessionTests: XCTestCase {
             windowID: CGWindowID? = nil,
             scale: CGFloat = 1,
             hasTarget: Bool = true,
-            captureAvailable: Bool = true
+            captureAvailable: Bool = true,
+            isMinimizedOrHidden: Bool = false
         ) {
             let target = WindowPreviewTarget(
                 slotID: id,
@@ -1325,7 +1463,8 @@ final class WindowPreviewSessionTests: XCTestCase {
                     title: title ?? id,
                     anchorVisibleRect: CGRect(x: x, y: 10, width: 100, height: 30),
                     previewTarget: hasTarget ? target : nil,
-                    previewTitle: title ?? id
+                    previewTitle: title ?? id,
+                    isMinimizedOrHidden: isMinimizedOrHidden
                 ),
                 surfaceID: surface,
                 scale: scale
