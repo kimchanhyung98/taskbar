@@ -375,32 +375,14 @@ final class WindowPreviewSession {
                     if let target = request.tooltip.previewTarget { self?.groupImages[target] = frame }
                     self?.onPresent(request, frame, .verified)
                 }
-                // 서비스가 권한 철회나 캡처 중단을 알리면 마지막 이미지도 제거.
-                if let request = self?.validRequest(version) { self?.presentFallback(request) }
+                await self?.selectedCaptureFailed(version: version)
             } else {
                 let frame = await source.image()
-                guard let self, let request = self.validRequest(version) else { return }
                 guard let frame else {
-                    if stage == .first,
-                        self.groupTargets(request).contains(where: { $0 != request.tooltip.previewTarget }),
-                        await self.isPermitted(), let current = self.validRequest(version)
-                    {
-                        self.firstImageTask?.cancel()
-                        self.firstImageTask = nil
-                        self.source?.close()
-                        self.source = nil
-                        self.presented = true
-                        self.warm = true
-                        self.image = nil
-                        if let target = current.tooltip.previewTarget { self.groupImages[target] = nil }
-                        self.onPresent(current, nil, .required)
-                        await self.captureGroupImages(version: version)
-                        return
-                    }
-                    guard let current = self.validRequest(version) else { return }
-                    self.presentFallback(current)
+                    await self?.selectedCaptureFailed(version: version)
                     return
                 }
+                guard let self, let request = self.validRequest(version) else { return }
                 self.firstImageTask?.cancel()
                 self.firstImageTask = nil
                 self.presented = true
@@ -418,6 +400,29 @@ final class WindowPreviewSession {
                 )
             }
         }
+    }
+
+    /// 선택한 창의 캡처만 중단됐으면 권한과 대상이 유효한 다른 창은 계속 표시.
+    private func selectedCaptureFailed(version: UInt64) async {
+        guard let request = validRequest(version) else { return }
+        guard groupTargets(request).contains(where: { $0 != request.tooltip.previewTarget }),
+            await isPermitted()
+        else {
+            if let current = validRequest(version) { presentFallback(current) }
+            return
+        }
+        guard let current = validRequest(version) else { return }
+        firstImageTask?.cancel()
+        firstImageTask = nil
+        source?.close()
+        source = nil
+        presented = true
+        warm = true
+        image = nil
+        groupImages = groupImages.filter { $0.key != current.tooltip.previewTarget && isMemberCurrent($0.key) }
+        onPresent(current, nil, .required)
+        watchGroupPermission(version: version)
+        await captureGroupImages(version: version)
     }
 
     private func captureGroupImages(version: UInt64, before deadline: TimeInterval? = nil) async {

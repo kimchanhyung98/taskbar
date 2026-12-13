@@ -357,6 +357,39 @@ final class WindowPreviewSessionTests: XCTestCase {
         XCTAssertEqual(fixture.capturer.maximumActive, 1)
     }
 
+    func testSelectedRefreshOrLiveFailureKeepsSiblingsUntilPermissionLoss() async throws {
+        for duringLive in [false, true] {
+            let fixture = fixture()
+            let request = fixture.groupRequest(["a", "b"])
+            let sibling = request.groupMembers[1].target
+            let image = makeImage()
+            fixture.session.enter(request, surfaceID: "left", scale: 1)
+            await fixture.advance(0.4)
+            await fixture.complete(0, image: makeImage())
+            await fixture.complete(1, image: image)
+            await fixture.advance(0.4)
+            if duringLive {
+                await fixture.complete(2, image: makeImage())
+                await fixture.advance(0.6)
+                let source = try XCTUnwrap(fixture.capturer.sources.first)
+                XCTAssertEqual(source.liveStarts, 1)
+                source.finish()
+                await fixture.settle()
+            } else {
+                await fixture.complete(2, image: nil)
+            }
+            XCTAssertNil(fixture.presentations.last?.image)
+            XCTAssertEqual(fixture.session.groupImages.count, 1)
+            XCTAssertTrue(fixture.session.groupImages[sibling] === image)
+            await fixture.advance(2)
+            XCTAssertTrue(fixture.session.groupImages[sibling] === image)
+            XCTAssertEqual(fixture.capturer.requests.count, 3)
+            fixture.permitted = false
+            await fixture.advance(1)
+            XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        }
+    }
+
     func testPermissionLossAfterFirstFailureDoesNotCaptureSiblingWindows() async {
         let fixture = fixture()
         let request = fixture.groupRequest(["a", "b"])
