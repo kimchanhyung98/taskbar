@@ -74,6 +74,56 @@ struct PanelScreenGeometry: Equatable {
     }
 }
 
+enum WindowPreviewGeometry {
+    static let padding: CGFloat = 4
+    static let headerHeight: CGFloat = 28
+    static let pagerHeight: CGFloat = 28
+    static let maximumWidth = WindowPreviewCapture.maximumSide + 2 * padding
+    private static let minimumWidth: CGFloat = 160
+    private static let minimumHeight: CGFloat = 64
+
+    /// 이미지가 도착하기 전에는 관측한 창 크기로 제목과 버튼 위치를 미리 결정.
+    static func cardSize(image: CGImage?, windowSize: CGSize?) -> CGSize {
+        guard let size = image.map({ CGSize(width: $0.width, height: $0.height) }) ?? windowSize,
+            size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0
+        else { return CGSize(width: maximumWidth, height: 192) }
+        let side = max(size.width, size.height)
+        let width = (size.width / side * WindowPreviewCapture.maximumSide).rounded()
+        let height = (size.height / side * WindowPreviewCapture.maximumSide).rounded()
+        return CGSize(
+            width: max(minimumWidth, width + 2 * padding),
+            height: max(minimumHeight, headerHeight + height + padding)
+        )
+    }
+
+    static func rowWidth(_ sizes: [CGSize]) -> CGFloat {
+        sizes.reduce(0) { $0 + $1.width } + CGFloat(sizes.count - 1) * padding
+    }
+
+    static func panelFrame(
+        sizes: [CGSize],
+        pageSize: Int,
+        hasPager: Bool,
+        anchor: CGRect,
+        on screen: PanelScreenGeometry
+    ) -> CGRect? {
+        let bounds = screen.visibleFrame.insetBy(dx: PanelGeometry.windowTitleTooltipScreenMargin, dy: 0)
+        let anchor = anchor.intersection(screen.frame)
+        let bottom = max(anchor.maxY + padding, bounds.minY)
+        let footer = hasPager ? pagerHeight : 0
+        let height = min((sizes.map(\.height).max() ?? 0) + footer, screen.topUsableY - bottom)
+        // 가장자리에서도 이전·다음 버튼은 페이지별 카드 너비와 관계없이 같은 중심을 사용.
+        let pageWidth = CGFloat(pageSize) * (maximumWidth + padding) - padding
+        let reserved = min(bounds.width, hasPager ? pageWidth : rowWidth(sizes))
+        let width = hasPager && pageSize == 1 ? min(reserved, rowWidth(sizes)) : reserved
+        guard !anchor.isEmpty, width >= (hasPager ? minimumWidth : 100), height >= minimumHeight + footer else {
+            return nil
+        }
+        let center = min(max(anchor.midX, bounds.minX + reserved / 2), bounds.maxX - reserved / 2)
+        return CGRect(x: center - width / 2, y: bottom, width: width, height: height)
+    }
+}
+
 enum PanelGeometry {
     static let windowTitleTooltipScreenMargin: CGFloat = 8
     static let windowTitleTooltipShadowPadding: CGFloat = 8

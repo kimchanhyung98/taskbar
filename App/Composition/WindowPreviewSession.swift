@@ -51,7 +51,7 @@ final class WindowPreviewSession {
     private var pending: Stage?
     private var source: (any WindowPreviewSource)?
     private var presented = false
-    private var pointerInPanel = false
+    private(set) var pointerInPanel = false
     private var image: CGImage?
     private var heldSurfaceID: String?
     private var stageTask: Task<Void, Never>?

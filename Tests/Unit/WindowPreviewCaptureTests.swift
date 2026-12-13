@@ -45,7 +45,7 @@ final class WindowPreviewCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 600, height: 1000), scale: 1.5),
-            CGSize(width: 144, height: 240)
+            CGSize(width: 230, height: 383)
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 40, height: 30), scale: 2),
@@ -56,7 +56,7 @@ final class WindowPreviewCaptureTests: XCTestCase {
     func testPixelDimensionsStayValidForExtremeAspectRatiosAndScales() {
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 1, height: 100_000), scale: 2),
-            CGSize(width: 1, height: 320)
+            CGSize(width: 1, height: 512)
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 2560, height: 1600), scale: .greatestFiniteMagnitude),
@@ -74,15 +74,19 @@ final class WindowPreviewCaptureTests: XCTestCase {
     }
 
     func testLiveCanvasCanFitAResizedWindowAtThePanelResolution() {
-        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 2), CGSize(width: 512, height: 320))
-        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 8), CGSize(width: 1024, height: 640))
+        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 2), CGSize(width: 512, height: 512))
+        XCTAssertEqual(WindowPreviewCapture.maximumPixelSize(scale: 8), CGSize(width: 1024, height: 1024))
+        XCTAssertEqual(
+            WindowPreviewCapture.pixelSize(for: CGSize(width: 900, height: 1600), scale: 2),
+            CGSize(width: 288, height: 512)
+        )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 500, height: 16), scale: 2),
             CGSize(width: 500, height: 16)
         )
         XCTAssertEqual(
             WindowPreviewCapture.pixelSize(for: CGSize(width: 16, height: 500), scale: 2),
-            CGSize(width: 10, height: 313)
+            CGSize(width: 16, height: 500)
         )
     }
 

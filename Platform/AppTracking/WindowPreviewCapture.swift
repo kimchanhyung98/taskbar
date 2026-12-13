@@ -108,12 +108,13 @@ enum WindowPreviewCapture {
         return rect.size
     }
 
-    /// 미리보기의 최대 출력은 256×160pt. 비정상 배율로 큰 비트맵을 만들지 않도록 4배로 제한.
+    static let maximumSide: CGFloat = 256
+
+    /// 창의 긴 변을 기준으로 가로·세로 전환을 지원하고 비정상 배율은 4배로 제한.
     static func maximumPixelSize(scale: CGFloat) -> CGSize? {
         guard scale.isFinite, scale > 0 else { return nil }
-        let scale = min(scale, 4)
-        let size = CGSize(width: (256 * scale).rounded(.down), height: (160 * scale).rounded(.down))
-        return size.width >= 1 && size.height >= 1 ? size : nil
+        let side = (maximumSide * min(scale, 4)).rounded(.down)
+        return side >= 1 ? CGSize(width: side, height: side) : nil
     }
 
     static func pixelSize(for points: CGSize, scale: CGFloat) -> CGSize? {

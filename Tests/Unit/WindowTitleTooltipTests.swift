@@ -410,7 +410,9 @@ final class WindowTitleTooltipTests: XCTestCase {
     func testPreviewUsesSelectedWindowsVisibilityWithoutChangingItsIdentity() throws {
         let first = StripItem(record: previewRecord("a", cgWindowID: 11, groupID: "a"))
         func request(_ status: WindowStatus) throws -> WindowTitleTooltipRequest {
-            let other = StripItem(record: previewRecord("b", cgWindowID: 12, groupID: "b", status: status))
+            var record = previewRecord("b", cgWindowID: 12, groupID: "b", status: status)
+            record.bounds = CGRect(x: 30, y: -10, width: 900, height: 1600)
+            let other = StripItem(record: record)
             let request = try XCTUnwrap(
                 WindowTitleTooltipRequest.candidate(
                     item: first,
@@ -425,12 +427,14 @@ final class WindowTitleTooltipTests: XCTestCase {
             )
             XCTAssertFalse(request.isMinimizedOrHidden)
             XCTAssertEqual(previewRequest(other)?.isMinimizedOrHidden, other.isMinimizedOrHidden)
+            XCTAssertEqual(previewRequest(other)?.windowSize, other.bounds?.size)
             return request
         }
         for state in [WindowStatus.minimized, .hidden] {
             let group = try request(state)
             let selected = try XCTUnwrap(group.selecting(group.groupMembers[1].target))
             XCTAssertTrue(selected.isMinimizedOrHidden)
+            XCTAssertEqual(selected.windowSize, CGSize(width: 900, height: 1600))
             let restored = try request(.inactive).retainingSelection(from: selected)
             XCTAssertFalse(restored.isMinimizedOrHidden)
             XCTAssertEqual(restored.previewTarget, selected.previewTarget)

@@ -50,6 +50,8 @@ extension PanelCoordinator {
         panel.present(
             target: target,
             image: image,
+            windowSize: request.windowSize,
+            pointerInPanel: previewSession.pointerInPanel,
             icon: NSRunningApplication(processIdentifier: target.pid)?.icon,
             title: request.previewTitle ?? request.title,
             anchorVisibleRect: request.anchorVisibleRect,
