@@ -474,6 +474,26 @@ final class WindowPreviewSessionTests: XCTestCase {
         }
     }
 
+    func testPermissionWatchResumesAfterRefreshFailureAndSlowSiblingCapture() async {
+        let fixture = fixture()
+        let request = fixture.groupRequest(["a", "b"])
+        fixture.session.enter(request, surfaceID: "left", scale: 1)
+        // 첫 이미지가 늦게 도착하면 보조 창보다 선택한 창의 갱신을 먼저 시도.
+        await fixture.advance(0.4)
+        await fixture.advance(0.5)
+        await fixture.complete(0, image: makeImage())
+        XCTAssertEqual(fixture.capturer.requests.last?.tooltip.previewTarget, request.previewTarget)
+        await fixture.complete(1, image: nil)
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+        await fixture.advance(1)
+        let sibling = makeImage()
+        await fixture.complete(2, image: sibling)
+        XCTAssertTrue(fixture.session.groupImages[request.groupMembers[1].target] === sibling)
+        fixture.permitted = false
+        await fixture.advance(1)
+        XCTAssertTrue(fixture.session.groupImages.isEmpty)
+    }
+
     func testPermissionLossAfterFirstFailureDoesNotCaptureSiblingWindows() async {
         let fixture = fixture()
         let request = fixture.groupRequest(["a", "b"])

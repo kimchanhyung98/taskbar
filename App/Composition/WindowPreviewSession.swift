@@ -468,7 +468,10 @@ final class WindowPreviewSession {
         stillPermissionTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do { try await sleep(1) } catch { return }
-                guard let self, self.validRequest(version) != nil, self.image != nil || !self.groupImages.isEmpty else {
+                guard let self, self.validRequest(version) != nil else { return }
+                guard self.image != nil || !self.groupImages.isEmpty else {
+                    // 보조 창의 이미지가 뒤늦게 도착하면 권한 감시를 다시 시작할 수 있게 함.
+                    self.stillPermissionTask = nil
                     return
                 }
                 let permitted = await self.isPermitted()
