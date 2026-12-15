@@ -437,22 +437,23 @@ final class WindowLiftAvoidanceController {
         let generation = scanGeneration
         nextGeneration &+= 1
         let observationGeneration = nextGeneration
-        let tracked = !states.isEmpty || !suppressedFrames.isEmpty
         let selfPID = pid_t(ProcessInfo.processInfo.processIdentifier)
         let modes = modes
         let trackedKeys = Set(states.keys)
+        // 소멸 정리는 관리 중이거나 조정을 보류한 창에만 적용되므로 이 창들의 ID만 생존 조회.
+        let liveWindowCandidates = trackedKeys.union(suppressedFrames.keys)
         // 이전 전체 조회가 끝나면 관리 중이거나 조정을 보류한 창의 관찰 세대만 유지.
         if observationWatermarks.count > trackedKeys.count + suppressedFrames.count {
             observationWatermarks = WindowLiftAvoidance.prunedStates(
                 observationWatermarks,
-                liveWindowKeys: trackedKeys.union(suppressedFrames.keys)
+                liveWindowKeys: liveWindowCandidates
             )
         }
         scanTask = Task.detached { [weak self] in
             let result = WindowLiftCGWindowProbe.capture(
                 on: contexts,
                 excludingPID: selfPID,
-                includeLiveWindowKeys: tracked,
+                liveWindowCandidates: liveWindowCandidates,
                 modes: modes,
                 trackedKeys: trackedKeys
             )
@@ -461,6 +462,7 @@ final class WindowLiftAvoidanceController {
                 self?.handleScanResult(
                     result,
                     contexts: contexts,
+                    liveCheckedKeys: liveWindowCandidates,
                     scanGeneration: generation,
                     observationGeneration: observationGeneration
                 )
@@ -798,6 +800,7 @@ final class WindowLiftAvoidanceController {
     private func handleScanResult(
         _ result: WindowLiftCGScanResult,
         contexts: [WindowLiftAvoidanceContext],
+        liveCheckedKeys: Set<WindowLiftAvoidance.WindowKey>,
         scanGeneration: UInt64,
         observationGeneration: UInt64
     ) {
@@ -814,6 +817,7 @@ final class WindowLiftAvoidanceController {
         if let liveWindowKeys = result.liveWindowKeys {
             pruneDeadWindowStates(
                 liveWindowKeys: liveWindowKeys,
+                checkedKeys: liveCheckedKeys,
                 observationGeneration: observationGeneration
             )
         }
@@ -1391,10 +1395,12 @@ final class WindowLiftAvoidanceController {
 
     private func pruneDeadWindowStates(
         liveWindowKeys: Set<WindowLiftAvoidance.WindowKey>,
+        checkedKeys: Set<WindowLiftAvoidance.WindowKey>,
         observationGeneration: UInt64
     ) {
         let deadKeys = WindowLiftAvoidance.prunableDeadWindowKeys(
             tracked: Set(states.keys).union(suppressedFrames.keys),
+            checked: checkedKeys,
             live: liveWindowKeys,
             observationGeneration: observationGeneration,
             observationWatermarks: observationWatermarks
@@ -1488,7 +1494,7 @@ final class WindowLiftAvoidanceController {
                 for: Set(items.keys),
                 mouseIsDown: { CGEventSource.buttonState(.combinedSessionState, button: .left) }
             ) { [weak self] keys in
-                let liveWindowKeys = WindowLiftCGWindowProbe.liveWindowKeys()
+                let liveWindowKeys = WindowLiftCGWindowProbe.liveWindowKeys(among: keys)
                 var deferred: [WindowLiftAvoidance.WindowKey: WindowLiftAvoidance.RestoreOutcome] = [:]
                 for key in keys {
                     guard let request = items[key] else { continue }

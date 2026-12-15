@@ -540,14 +540,16 @@ extension WindowLiftAvoidance {
         tracked.subtracting(live)
     }
 
-    /// 늦게 도착한 전체 목록이 최신 개별 관찰에서 살아 있던 창을 지우지 않도록 관찰 세대 비교.
+    /// 늦게 도착한 생존 조회가 최신 개별 관찰에서 살아 있던 창을 지우지 않도록 관찰 세대 비교.
+    /// 생존 조회는 `checked`에 있는 창 ID만 확인하므로 조회 시작 뒤 관리하기 시작한 창은 다음 조회까지 유지.
     static func prunableDeadWindowKeys(
         tracked: Set<WindowKey>,
+        checked: Set<WindowKey>,
         live: Set<WindowKey>,
         observationGeneration: UInt64,
         observationWatermarks: [WindowKey: UInt64]
     ) -> Set<WindowKey> {
-        deadWindowKeys(tracked: tracked, live: live).filter {
+        deadWindowKeys(tracked: tracked.intersection(checked), live: live).filter {
             observationGeneration > (observationWatermarks[$0] ?? 0)
         }
     }
