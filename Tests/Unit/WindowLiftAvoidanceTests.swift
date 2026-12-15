@@ -843,6 +843,23 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         )
     }
 
+    func testDeadWindowPruningIgnoresWindowsTrackedAfterLiveQueryStarted() {
+        let checked = WindowLiftAvoidance.WindowKey(pid: 100, cgWindowID: 7)
+        let trackedAfterQuery = WindowLiftAvoidance.WindowKey(pid: 100, cgWindowID: 8)
+
+        // 생존 조회는 시작 시점의 관리 창만 확인하므로 이후 추가된 창은 다음 조회까지 유지.
+        XCTAssertEqual(
+            WindowLiftAvoidance.prunableDeadWindowKeys(
+                tracked: [checked, trackedAfterQuery],
+                checked: [checked],
+                live: [],
+                observationGeneration: 6,
+                observationWatermarks: [:]
+            ),
+            [checked]
+        )
+    }
+
     func testOlderGlobalDeadSnapshotCannotOverrideNewerTrackedObservation() {
         let tracked = WindowLiftAvoidance.WindowKey(pid: 100, cgWindowID: 7)
         let watermarks: [WindowLiftAvoidance.WindowKey: UInt64] = [tracked: 5]
@@ -850,6 +867,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         XCTAssertEqual(
             WindowLiftAvoidance.prunableDeadWindowKeys(
                 tracked: [tracked],
+                checked: [tracked],
                 live: [],
                 observationGeneration: 4,
                 observationWatermarks: watermarks
@@ -859,6 +877,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         XCTAssertEqual(
             WindowLiftAvoidance.prunableDeadWindowKeys(
                 tracked: [tracked],
+                checked: [tracked],
                 live: [],
                 observationGeneration: 6,
                 observationWatermarks: watermarks

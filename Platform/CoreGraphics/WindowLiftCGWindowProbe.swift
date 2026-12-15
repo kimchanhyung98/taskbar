@@ -10,6 +10,7 @@ struct WindowLiftCGScanResult {
     /// 화면 순서대로 묶은 후보 목록. 각 화면 안에서는 앞쪽 창부터 정렬.
     let candidatesByScreenIndex: [[WindowLiftCGCandidate]]
     let onScreenFrames: [WindowLiftAvoidance.WindowKey: CGRect]
+    /// 생존을 확인한 후보 중 아직 있는 창. 확인 후보가 없거나 조회에 실패하면 nil.
     let liveWindowKeys: Set<WindowLiftAvoidance.WindowKey>?
 }
 
@@ -29,11 +30,11 @@ enum WindowLiftCGWindowProbe {
         return frontmostLargeWindow(in: list, on: screenCGFrame, excludingPID: selfPID)
     }
 
-    /// 화면에 보이는 창은 한 번 조회하고, 세션 정리에 필요한 경우에만 전체 창 목록도 수집.
+    /// 화면에 보이는 창은 한 번 조회하고, 세션 정리에 필요한 경우에만 `liveWindowCandidates`의 생존 여부도 확인.
     static func capture(
         on contexts: [WindowLiftAvoidanceContext],
         excludingPID selfPID: pid_t,
-        includeLiveWindowKeys: Bool,
+        liveWindowCandidates: Set<WindowLiftAvoidance.WindowKey>,
         modes: WindowLiftAvoidance.Modes,
         trackedKeys: Set<WindowLiftAvoidance.WindowKey>
     ) -> WindowLiftCGScanResult {
@@ -51,17 +52,8 @@ enum WindowLiftCGWindowProbe {
             onScreenFrames[key] = bounds
         }
 
-        let liveWindowKeys: Set<WindowLiftAvoidance.WindowKey>?
-        if includeLiveWindowKeys,
-            let fullList = CGWindowListCopyWindowInfo(
-                [.optionAll, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]]
-        {
-            liveWindowKeys = Set(fullList.compactMap(windowKey(in:)))
-        } else {
-            liveWindowKeys = nil
-        }
+        // 관리 중이거나 조정을 보류한 창이 없으면 정리할 대상이 없으므로 생존 조회 생략.
+        let liveWindowKeys = liveWindowCandidates.isEmpty ? nil : liveWindowKeys(among: liveWindowCandidates)
 
         // 같은 CG 목록에서 화면별 조정 후보를 추출. 전체 화면 감지용 함수는 화면 너비 70% 기준을 별도로 사용.
         let candidates = contexts.map { context in
@@ -80,17 +72,19 @@ enum WindowLiftCGWindowProbe {
         )
     }
 
-    /// 다른 Space·최소화 창도 포함해 생존 키 확인. 조회 실패와 빈 목록을 구분.
-    static func liveWindowKeys() -> Set<WindowLiftAvoidance.WindowKey>? {
-        guard
-            let list = CGWindowListCopyWindowInfo(
-                [.optionAll, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]]
-        else {
-            return nil
+    /// 지정한 창 ID만 조회해 생존 키 확인. 다른 Space·최소화·숨김 창도 포함하고 PID가 다른 같은 ID는 제외.
+    /// 조회 실패는 nil, 대상 창이 모두 닫힌 경우는 빈 집합으로 구분.
+    static func liveWindowKeys(
+        among keys: Set<WindowLiftAvoidance.WindowKey>,
+        readDescriptions: (CFArray) -> [[String: Any]]? = {
+            CGWindowListCreateDescriptionFromArray($0) as? [[String: Any]]
         }
-        return Set(list.compactMap(windowKey(in:)))
+    ) -> Set<WindowLiftAvoidance.WindowKey>? {
+        let ids = Set(keys.map(\.cgWindowID)).filter { $0 != kCGNullWindowID }
+        // 창 번호가 없는 키는 CG 목록에 나타날 수 없으므로 조회 없이 닫힌 창으로 판정.
+        guard !ids.isEmpty else { return [] }
+        guard let list = descriptions(of: ids, readDescriptions: readDescriptions) else { return nil }
+        return Set(list.compactMap(windowKey(in:))).intersection(keys)
     }
 
     /// 추적 중인 창 ID만 한 번에 조회. 창 순서와 관계없이 PID까지 일치하는 프레임만 반영.
@@ -101,12 +95,8 @@ enum WindowLiftCGWindowProbe {
         }
     ) -> [WindowLiftAvoidance.WindowKey: CGRect] {
         let ids = Set(keys.map(\.cgWindowID)).filter { $0 != kCGNullWindowID }
-        guard !ids.isEmpty else { return [:] }
-
-        // CGWindowID 배열은 NSNumber가 아닌 포인터 크기의 정수 값 사용. 객체 retain/release 콜백 제외.
-        var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
-        guard let windowIDs = CFArrayCreate(nil, &values, values.count, nil),
-            let list = readDescriptions(windowIDs)
+        guard !ids.isEmpty,
+            let list = descriptions(of: ids, readDescriptions: readDescriptions)
         else { return [:] }
 
         var frames: [WindowLiftAvoidance.WindowKey: CGRect] = [:]
@@ -178,6 +168,16 @@ enum WindowLiftCGWindowProbe {
             if !modes.general { break }
         }
         return candidates
+    }
+
+    /// CGWindowID 배열은 NSNumber가 아닌 포인터 크기의 정수 값 사용. 객체 retain/release 콜백 제외.
+    private static func descriptions(
+        of ids: Set<CGWindowID>,
+        readDescriptions: (CFArray) -> [[String: Any]]?
+    ) -> [[String: Any]]? {
+        var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        guard let windowIDs = CFArrayCreate(nil, &values, values.count, nil) else { return nil }
+        return readDescriptions(windowIDs)
     }
 
     private static func windowKey(in info: [String: Any]) -> WindowLiftAvoidance.WindowKey? {
