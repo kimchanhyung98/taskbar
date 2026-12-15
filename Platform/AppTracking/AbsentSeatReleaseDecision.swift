@@ -158,9 +158,10 @@ struct LiveAbsentSeatProber: AbsentSeatProbing {
     }
 
     // 테스트 타깃이 FullscreenIntentMonitor를 빌드하지 않으므로 필요한 SkyLight 심볼만 독립 로드.
+    // Copy 함수의 반환 배열은 호출자 소유이므로 Unmanaged로 받아 조회마다 해제.
     private typealias MainConnectionIDFn = @convention(c) () -> Int32
-    private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> CFArray?
-    private typealias CopyManagedDisplaySpacesFn = @convention(c) (Int32) -> CFArray?
+    private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias CopyManagedDisplaySpacesFn = @convention(c) (Int32) -> Unmanaged<CFArray>?
 
     private static let symbols: (cid: Int32, forWindows: CopySpacesForWindowsFn, managed: CopyManagedDisplaySpacesFn)? =
         {
@@ -179,14 +180,16 @@ struct LiveAbsentSeatProber: AbsentSeatProbing {
     /// Dock과 같은 0x7 선택자로 모든 Space 조회. nil은 소속 없음이 아닌 조회 실패.
     private static func spaceIDs(of cgWindowID: CGWindowID) -> [Int]? {
         guard cgWindowID > 0, let symbols,
-            let raw = symbols.forWindows(symbols.cid, 0x7, [NSNumber(value: cgWindowID)] as CFArray) as? [NSNumber]
+            let raw = symbols.forWindows(symbols.cid, 0x7, [NSNumber(value: cgWindowID)] as CFArray)?
+                .takeRetainedValue() as? [NSNumber]
         else { return nil }
         return raw.map(\.intValue)
     }
 
     /// 연결된 화면의 현재 Space 집합 조회. 읽을 수 있는 ID가 없으면 미확정으로 반환.
     private static func currentSpaceIDs() -> Set<Int>? {
-        guard let symbols, let displays = symbols.managed(symbols.cid) as? [[String: Any]] else { return nil }
+        guard let symbols, let displays = symbols.managed(symbols.cid)?.takeRetainedValue() as? [[String: Any]]
+        else { return nil }
         let ids = displays.compactMap { display -> Int? in
             guard let current = display["Current Space"] as? [String: Any] else { return nil }
             return (current["ManagedSpaceID"] as? Int) ?? (current["id64"] as? Int)
