@@ -23,6 +23,29 @@ enum WindowPreviewLayout: String, CaseIterable, Codable {
     }
 }
 
+/// 단계형 마우스 휠 한 칸의 가로 이동 배율. 기본값은 기존 56pt 이동 유지.
+enum StripWheelSpeed: String, CaseIterable, Codable {
+    case slow
+    case normal
+    case fast
+
+    var multiplier: CGFloat {
+        switch self {
+        case .slow: return 0.5
+        case .normal: return 1
+        case .fast: return 2
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .slow: return String(localized: "Slow")
+        case .normal: return String(localized: "Normal")
+        case .fast: return String(localized: "Fast")
+        }
+    }
+}
+
 enum TaskbarTheme: String, CaseIterable, Identifiable, Codable {
     case recommended
     case windows10
@@ -88,6 +111,10 @@ struct TaskbarThemePreferences: Equatable, Codable {
     let frequentApps: Bool
     let windowLift: Bool
     let fullscreenIntent: Bool
+    /// 이전 구성 파일과 호환되도록 선택값으로 저장. 누락은 켜기로 적용.
+    let frontClickMinimizes: Bool?
+    /// 이전 구성 파일과 호환되도록 선택값으로 저장. 누락은 기본 속도로 적용.
+    let wheelSpeed: StripWheelSpeed?
     let lastEdgeDelay: Double
     let edgeDelay: Double
 
@@ -126,6 +153,8 @@ struct TaskbarThemePreferences: Equatable, Codable {
         frequentApps = theme == .windows10
         windowLift = true
         fullscreenIntent = true
+        frontClickMinimizes = true
+        wheelSpeed = .normal
         lastEdgeDelay = AppSettingsStore.defaultEnabledEdgeAutoHideDelay
         edgeDelay = AppSettingsStore.firstRunEdgeAutoHideDelay
     }
@@ -161,6 +190,8 @@ struct TaskbarThemePreferences: Equatable, Codable {
         frequentApps = store.showFrequentApps
         windowLift = store.windowLiftEnabled
         fullscreenIntent = store.fullscreenIntentEnabled
+        frontClickMinimizes = store.minimizesFrontWindowOnClick
+        wheelSpeed = store.stripWheelSpeed
         lastEdgeDelay = store.lastEnabledEdgeAutoHideDelay
         edgeDelay = store.edgeAutoHideDelay
     }

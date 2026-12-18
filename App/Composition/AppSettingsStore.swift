@@ -111,6 +111,9 @@ final class AppSettingsStore: ObservableObject {
     @Published private(set) var windowPreviewsEnabled: Bool
     @Published private(set) var windowPreviewLayout: WindowPreviewLayout
     @Published private(set) var fullscreenIntentEnabled: Bool
+    /// 전면에 있는 단일 창 버튼·고정 아이콘을 다시 누를 때 최소화할지 여부. 끄면 활성화만 다시 요청.
+    @Published private(set) var minimizesFrontWindowOnClick: Bool
+    @Published private(set) var stripWheelSpeed: StripWheelSpeed
     @Published private(set) var edgeToggleShortcut: StoredHotKeyShortcut?
     @Published private(set) var startMenuShortcut: StoredHotKeyShortcut?
     /// 저장값이 없거나 알 수 없는 값이면 시스템 화면 모양 사용.
@@ -178,6 +181,7 @@ final class AppSettingsStore: ObservableObject {
             Keys.showRecentApps: true,
             Keys.recordsAppUsage: true,
             Keys.fullscreenIntentEnabled: true,
+            Keys.minimizesFrontWindowOnClick: true,
             Keys.nativeDockAutoHideDelay: Self.defaultNativeDockAutoHideDelay,
             // 등록 기본값은 상시 표시. 자동 숨김 복원용 초기값은 별도의 유한 지연값 사용.
             Keys.edgeAutoHideDelay: Self.firstRunEdgeAutoHideDelay,
@@ -233,6 +237,8 @@ final class AppSettingsStore: ObservableObject {
         // 등록 기본값 없이, 키가 없으면 아직 안내를 보지 않은 상태.
         hasSeenWelcome = defaults.bool(forKey: Keys.hasSeenWelcome)
         fullscreenIntentEnabled = defaults.bool(forKey: Keys.fullscreenIntentEnabled)
+        minimizesFrontWindowOnClick = defaults.bool(forKey: Keys.minimizesFrontWindowOnClick)
+        stripWheelSpeed = StripWheelSpeed(rawValue: defaults.string(forKey: Keys.stripWheelSpeed) ?? "") ?? .normal
         edgeToggleShortcut = Self.storedHotKeyShortcut(defaults.dictionary(forKey: Keys.edgeToggleShortcut))
         startMenuShortcut = Self.storedHotKeyShortcut(defaults.dictionary(forKey: Keys.startMenuShortcut))
         // 키가 없다는 의미를 시스템 따르기로 유지하도록 초기화 시 화면 모양을 다시 저장하지 않음.
@@ -737,6 +743,9 @@ final class AppSettingsStore: ObservableObject {
         setShowFrequentApps(preset.frequentApps)
         setWindowLiftEnabled(preset.windowLift)
         setFullscreenIntentEnabled(preset.fullscreenIntent)
+        // 이 항목이 없는 이전 구성 파일은 기존 동작인 최소화로 복원.
+        setMinimizesFrontWindowOnClick(preset.frontClickMinimizes ?? true)
+        setStripWheelSpeed(preset.wheelSpeed ?? .normal)
         lastEnabledEdgeAutoHideDelay = preset.lastEdgeDelay
         defaults.set(lastEnabledEdgeAutoHideDelay, forKey: Keys.edgeAutoHideLastEnabledDelay)
         setEdgeAutoHideDelay(preset.edgeDelay)
@@ -777,6 +786,18 @@ final class AppSettingsStore: ObservableObject {
         guard fullscreenIntentEnabled != value else { return }
         fullscreenIntentEnabled = value
         defaults.set(value, forKey: Keys.fullscreenIntentEnabled)
+    }
+
+    func setMinimizesFrontWindowOnClick(_ value: Bool) {
+        guard minimizesFrontWindowOnClick != value else { return }
+        minimizesFrontWindowOnClick = value
+        defaults.set(value, forKey: Keys.minimizesFrontWindowOnClick)
+    }
+
+    func setStripWheelSpeed(_ value: StripWheelSpeed) {
+        guard stripWheelSpeed != value else { return }
+        stripWheelSpeed = value
+        defaults.set(value.rawValue, forKey: Keys.stripWheelSpeed)
     }
 
     func setLaunchAtLogin(_ value: Bool) {
@@ -995,6 +1016,9 @@ private enum Keys {
     static let windowPreviewsEnabled = "io.github.kimchanhyung98.taskbar.windowPreviewsEnabled"
     static let generalWindowLiftEnabled = "io.github.kimchanhyung98.taskbar.generalWindowLiftEnabled"
     static let fullscreenIntentEnabled = "io.github.kimchanhyung98.taskbar.fullscreenIntentEnabled"
+    static let minimizesFrontWindowOnClick = "io.github.kimchanhyung98.taskbar.minimizesFrontWindowOnClick"
+    /// slow, normal, fast 중 하나를 저장. 누락·알 수 없는 값은 normal 사용.
+    static let stripWheelSpeed = "io.github.kimchanhyung98.taskbar.stripWheelSpeed"
     /// 사용자 단축키 사전: keyCode / modifiers / glyphs. 키가 없으면 기본 ⌥⇧⌘D 사용.
     static let edgeToggleShortcut = "io.github.kimchanhyung98.taskbar.hotKey.edgeAutoHideMode"
     static let startMenuShortcut = "io.github.kimchanhyung98.taskbar.hotKey.startMenu"

@@ -25,7 +25,8 @@ enum StripWheelScroll {
     }
 
     /// 가로 이동 거리(pt)를 반환. 양수는 뒤쪽으로 이동하며 nil은 기본 스크롤에 위임.
-    static func horizontalStep(for input: Input) -> CGFloat? {
+    /// `wheelMultiplier`는 단계형 휠 한 칸의 이동 거리에만 곱하며 이벤트당 상한과 연속 입력은 바꾸지 않음.
+    static func horizontalStep(for input: Input, wheelMultiplier: CGFloat = 1) -> CGFloat? {
         guard input.deltaY != 0 else { return nil }
         // 가로 이동이 우세하거나 두 축이 같으면 관성과 탄성을 기본 스크롤에 위임.
         guard abs(input.deltaY) > abs(input.deltaX) else { return nil }
@@ -36,7 +37,7 @@ enum StripWheelScroll {
             let step = sign * input.deltaY
             return step == 0 ? nil : step
         }
-        let raw = sign * input.deltaY * wheelSpeed
+        let raw = sign * input.deltaY * wheelSpeed * wheelMultiplier
         let step = min(max(raw, -maxStep), maxStep)
         return step == 0 ? nil : step
     }
