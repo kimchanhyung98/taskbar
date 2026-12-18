@@ -6,11 +6,16 @@ import UniformTypeIdentifiers
 // MARK: - 마우스 휠 가로 스크롤
 
 struct WheelScrollInterceptorRepresentable: NSViewRepresentable {
+    let wheelMultiplier: CGFloat
+
     func makeNSView(context: Context) -> WheelScrollInterceptorView {
-        WheelScrollInterceptorView()
+        let view = WheelScrollInterceptorView()
+        view.wheelMultiplier = wheelMultiplier
+        return view
     }
 
     func updateNSView(_ nsView: WheelScrollInterceptorView, context: Context) {
+        nsView.wheelMultiplier = wheelMultiplier
         nsView.resolveScrollViewIfNeeded()
     }
 }
@@ -20,6 +25,8 @@ final class WheelScrollInterceptorView: NSView {
 
     private weak var scrollView: NSScrollView?
     private var reportedMissingScrollView = false
+    /// 단계형 휠 한 칸의 이동 배율. 연속 입력에는 적용하지 않음.
+    var wheelMultiplier: CGFloat = 1
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
@@ -40,7 +47,7 @@ final class WheelScrollInterceptorView: NSView {
         guard super.hitTest(point) != nil,
             let event = NSApp.currentEvent,
             event.type == .scrollWheel,
-            StripWheelScroll.horizontalStep(for: Self.input(from: event)) != nil,
+            StripWheelScroll.horizontalStep(for: Self.input(from: event), wheelMultiplier: wheelMultiplier) != nil,
             overflowExtent() > 0
         else {
             return nil
@@ -51,7 +58,7 @@ final class WheelScrollInterceptorView: NSView {
     /// 변환한 휠 이동량을 콘텐츠의 가로 범위로 제한하여 적용.
     override func scrollWheel(with event: NSEvent) {
         let input = Self.input(from: event)
-        guard let delta = StripWheelScroll.horizontalStep(for: input),
+        guard let delta = StripWheelScroll.horizontalStep(for: input, wheelMultiplier: wheelMultiplier),
             let scrollView = resolveScrollViewIfNeeded(),
             let documentView = scrollView.documentView
         else {

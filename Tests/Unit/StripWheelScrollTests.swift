@@ -65,6 +65,52 @@ final class StripWheelScrollTests: XCTestCase {
         )
     }
 
+    /// 속도 설정은 단계형 휠 한 칸의 거리만 바꾸고 방향 반전은 한 번만 적용하며 상한은 유지.
+    func testWheelMultiplierScalesOnlyDiscreteStepsWithinTheSameCap() {
+        for speed in StripWheelSpeed.allCases {
+            let m = speed.multiplier
+            let table: [(dy: CGFloat, inverted: Bool, expected: CGFloat)] = [
+                (1, false, 56 * m), (-1, false, -56 * m),
+                (1, true, -56 * m), (-1, true, 56 * m),
+            ]
+            for row in table {
+                XCTAssertEqual(
+                    StripWheelScroll.horizontalStep(
+                        for: input(dy: row.dy, precise: false, inverted: row.inverted),
+                        wheelMultiplier: m
+                    ),
+                    row.expected,
+                    "speed=\(speed) dy=\(row.dy) inverted=\(row.inverted)"
+                )
+            }
+            XCTAssertEqual(
+                StripWheelScroll.horizontalStep(
+                    for: input(dy: 10, precise: false, inverted: false),
+                    wheelMultiplier: m
+                ),
+                StripWheelScroll.maxStep
+            )
+            XCTAssertEqual(
+                StripWheelScroll.horizontalStep(for: input(dy: 7, precise: true, inverted: true), wheelMultiplier: m),
+                -7
+            )
+            // 가로 입력이 더 크거나 두 축이 같으면 설정과 관계없이 기본 스크롤에 위임.
+            XCTAssertNil(
+                StripWheelScroll.horizontalStep(
+                    for: input(dx: 3, dy: 1, precise: false, inverted: false),
+                    wheelMultiplier: m
+                )
+            )
+            XCTAssertNil(
+                StripWheelScroll.horizontalStep(
+                    for: input(dx: 1, dy: 1, precise: false, inverted: false),
+                    wheelMultiplier: m
+                )
+            )
+        }
+        XCTAssertEqual(StripWheelSpeed.normal.multiplier, 1)
+    }
+
     // MARK: - 연속 스크롤 이동량 처리
 
     /// 연속 이벤트의 delta는 이미 포인트 단위. wheelSpeed 배율과 상한 없이 1:1 전달해 관성 유지.

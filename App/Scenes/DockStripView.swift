@@ -235,7 +235,12 @@ struct DockStripView: View {
                                 onActivateWindow: { runtime.activate(windowID: $0) },
                                 membershipItems: LauncherMembershipItem.items(bundleID: bid, store: keptAppStore),
                                 badgeText: settingsStore.showsBadges ? badgeStore.badgesByBundleID[bid] : nil,
-                                onOpen: { runtime.openApplication(bid, toggleFrontWindow: $0) }
+                                onOpen: {
+                                    runtime.openApplication(
+                                        bid,
+                                        toggleFrontWindow: $0 && settingsStore.minimizesFrontWindowOnClick
+                                    )
+                                }
                             )
                             .onDrag {
                                 dragController.begin(
@@ -258,7 +263,10 @@ struct DockStripView: View {
         .compatLeadingScrollAnchor()
         .frame(width: width, height: height)
         .contentShape(Rectangle())
-        .overlay(WheelScrollInterceptorRepresentable().frame(maxWidth: .infinity, maxHeight: .infinity))
+        .overlay(
+            WheelScrollInterceptorRepresentable(wheelMultiplier: settingsStore.stripWheelSpeed.multiplier)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        )
         .coordinateSpace(name: StripDragArea.pinned)
         .onPreferenceChange(ChipFramePreferenceKey.self) { frames in
             HoverTrace.stripInput("pinFrames", surface: stripSurfaceID, changed: frames != pinnedFrames)
@@ -306,7 +314,8 @@ struct DockStripView: View {
         .contentShape(Rectangle())
         .overlay {
             if settingsStore.taskbarOverflowMode == .scroll {
-                WheelScrollInterceptorRepresentable().frame(maxWidth: .infinity, maxHeight: .infinity)
+                WheelScrollInterceptorRepresentable(wheelMultiplier: settingsStore.stripWheelSpeed.multiplier)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .coordinateSpace(name: StripDragArea.tasks)

@@ -57,6 +57,32 @@ final class TaskbarConfigurationTests: XCTestCase {
         }
     }
 
+    func testOlderConfigurationWithoutClickAndWheelChoicesRestoresDefaults() throws {
+        try withStore { store, _ in
+            store.setMinimizesFrontWindowOnClick(false)
+            store.setStripWheelSpeed(.slow)
+            let config = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+            XCTAssertEqual(config.preferences.frontClickMinimizes, false)
+            XCTAssertEqual(config.preferences.wheelSpeed, .slow)
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: config.encoded()) as? [String: Any])
+            var preferences = try XCTUnwrap(json["preferences"] as? [String: Any])
+            preferences.removeValue(forKey: "frontClickMinimizes")
+            preferences.removeValue(forKey: "wheelSpeed")
+            json["preferences"] = preferences
+            store.applyConfiguration(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
+            XCTAssertTrue(store.minimizesFrontWindowOnClick)
+            XCTAssertEqual(store.stripWheelSpeed, .normal)
+
+            store.applyConfiguration(config)
+            XCTAssertFalse(store.minimizesFrontWindowOnClick)
+            XCTAssertEqual(store.stripWheelSpeed, .slow)
+
+            preferences["wheelSpeed"] = "unknown"
+            json["preferences"] = preferences
+            XCTAssertThrowsError(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
+        }
+    }
+
     func testImportWithoutPNGRemovesPreviousImageFromMemoryStorageAndExport() throws {
         try withStore { store, defaults in
             store.applyThemeDefaults(.recommended)
