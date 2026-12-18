@@ -56,7 +56,7 @@ struct LauncherChip: View {
         .buttonStyle(LauncherButtonStyle())
         .nativeContextMenu { buildLauncherMenu() }
         .accessibilityLabel(Text(verbatim: name))
-        .accessibilityValue(Text(verbatim: badgeText ?? ""))
+        .modifier(ChipLaunchFeedback(isLaunching: isLaunching, badgeText: badgeText))
         .help(badgeText.map { "\(name) · \($0)" } ?? name)
     }
 

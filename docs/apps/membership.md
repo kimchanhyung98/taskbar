@@ -17,7 +17,7 @@ sources:
     resource: taskbar 저장소의 App/Scenes/LauncherMembershipItem.swift, StartMenuView.swift 및 Core/Support/LauncherMenuPlan.swift
     title: 소속 메뉴와 실행 아이콘 메뉴
   - id: click
-    resource: taskbar 저장소의 App/Scenes/LauncherChip.swift
+    resource: taskbar 저장소의 App/Scenes/LauncherChip.swift, ChipView.swift 및 ChipPressFeedback.swift
     title: 실행 아이콘 클릭과 Finder 예외
   - id: names
     resource: taskbar 저장소의 App/Scenes/AppPresentationResolver.swift, AppIconFreshness.swift, Core/Support/AppDisplayNameCache.swift 및 Tests/Unit/AppDisplayNameCacheTests.swift
@@ -103,6 +103,9 @@ Finder에도 같은 고정 선택 적용.
 
 고정 아이콘에 결합된 작업이 없으면 클릭을 `AppRuntime.openApplication`에 전달.[^click]
 앱의 전면 창을 최소화할지는 작업표시줄 설정의 `전면 창의 버튼을 클릭하면 최소화` 선택을 따르며, 끄면 활성화만 요청.
+실행 대기 중에는 아이콘에 움직이지 않는 테두리를 표시하고 중복 클릭을 차단.
+창 없는 실행 앱이 고정 아이콘에 결합돼도 테두리와 VoiceOver 안내, 중복 클릭 차단을 유지.
+이미 열린 실제 창이 결합된 버튼은 대기 중에도 창 전환과 선택 메뉴를 그대로 제공.[^click]
 선호 앱 경로 검증·실행 세션·활성화·새 창 생성의 세부 조건은 [상호작용](/docs/taskbar/interaction.md) 참조.
 
 ## 앱 표시 이름
@@ -366,7 +369,7 @@ AX 통신 제한 시간은 0.25초이다.
 [^dock-import]: [Dock 앱 목록](/App/Composition/DrawerStore.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift).
 [^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [StripProjection.swift](/App/Scenes/StripProjection.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
 [^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
-[^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).
+[^click]: [LauncherChip](/App/Scenes/LauncherChip.swift), [ChipView](/App/Scenes/ChipView.swift), [ChipLaunchFeedback](/App/Scenes/ChipPressFeedback.swift).
 [^names]: [AppPresentationResolver.swift](/App/Scenes/AppPresentationResolver.swift), [AppIconFreshness.swift](/App/Scenes/AppIconFreshness.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift), [AppDisplayNameCacheTests.swift](/Tests/Unit/AppDisplayNameCacheTests.swift).
 [^running-state]: [RunningApplicationStore.swift](/App/Composition/RunningApplicationStore.swift), [RunningStateSweepDecision.swift](/Core/Support/RunningStateSweepDecision.swift).
 [^catalog]: [StartMenuCatalog.swift](/App/Composition/StartMenuCatalog.swift), [DirectoryWatcher.swift](/Core/Support/DirectoryWatcher.swift), [StartMenuCatalogTests.swift](/Tests/Unit/StartMenuCatalogTests.swift).

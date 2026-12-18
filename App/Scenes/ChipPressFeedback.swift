@@ -1,5 +1,30 @@
 import SwiftUI
 
+/// 실행 아이콘이 창 없는 앱의 결합 버튼으로 바뀌어도 테두리와 VoiceOver 안내를 유지.
+struct ChipLaunchFeedback: ViewModifier {
+    let isLaunching: Bool
+    let badgeText: String?
+
+    var accessibilityStatus: String {
+        guard isLaunching else { return badgeText ?? "" }
+        let message = String(localized: "Preparing to open")
+        return badgeText.map { "\($0), \(message)" } ?? message
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isLaunching {
+                    RoundedRectangle(cornerRadius: 3)
+                        .strokeBorder(Color.primary.opacity(0.4), lineWidth: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityValue(Text(verbatim: accessibilityStatus))
+    }
+}
+
 enum ChipPressDecision {
     static let pressedScale: CGFloat = 0.93
 

@@ -205,6 +205,7 @@ struct DockStripView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(projection.pinnedBundleIDs, id: \.self) { bid in
+                    let isLaunching = buttons.isPinnedAppLaunching(bid, launchingBundleIDs: runtime.launchingBundleIDs)
                     Group {
                         if let members = buttons.membersByApp[bid], let item = members.first {
                             ChipView(
@@ -218,14 +219,15 @@ struct DockStripView: View {
                                 onDrag: pinnedDrag(bid),
                                 badgeText: settingsStore.showsBadges ? badgeStore.badgesByBundleID[bid] : nil,
                                 groupMembers: members,
-                                isPinnedSlot: true
+                                isPinnedSlot: true,
+                                isLaunching: isLaunching
                             )
                         } else {
                             LauncherChip(
                                 bundleID: bid,
                                 isRunning: runningApplicationStore.isRunning(bid),
                                 isHidden: runningApplicationStore.isHidden(bid),
-                                isLaunching: runtime.launchingBundleIDs.contains(bid),
+                                isLaunching: isLaunching,
                                 scale: scale,
                                 windowEntriesProvider: {
                                     WindowListMenuPlan.entries(

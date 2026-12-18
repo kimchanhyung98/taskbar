@@ -169,6 +169,35 @@ final class StripProjectionTests: XCTestCase {
         XCTAssertTrue(afterQuit.tasks.isEmpty)
     }
 
+    func testPinnedLaunchFeedbackSurvivesWindowlessCombinationUntilLaunchEnds() {
+        let id = "editor"
+        let fallback = item("app-editor", app: id)
+        for mode in TaskbarCombineMode.allCases {
+            let buttons = StripButtons(
+                projection: project([fallback], pins: [id]),
+                mode: mode,
+                taskAreaWidth: 20,
+                taskSlot: 40
+            )
+            XCTAssertTrue(buttons.isPinnedAppLaunching(id, launchingBundleIDs: [id]))
+            XCTAssertFalse(buttons.isPinnedAppLaunching(id, launchingBundleIDs: ["other"]))
+        }
+    }
+
+    func testExistingGroupedWindowsRemainSelectableWhileAnotherWindowOpens() {
+        let id = "editor"
+        let first = item("one", app: id)
+        for windows in [[first], [first, item("two", app: id)]] {
+            let buttons = StripButtons(
+                projection: project(windows, pins: [id]),
+                mode: .always,
+                taskAreaWidth: 500,
+                taskSlot: 40
+            )
+            XCTAssertFalse(buttons.isPinnedAppLaunching(id, launchingBundleIDs: [id]))
+        }
+    }
+
     func testEachDisplayKeepsAllPinsAndUsesTheSameGlobalTaskOrder() {
         let items = [
             item("a", app: "editor", display: "A"), item("b", app: "editor", display: "B"),

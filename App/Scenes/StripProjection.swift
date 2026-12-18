@@ -64,6 +64,11 @@ struct StripButtons {
     func members(of item: StripItem) -> [StripItem] {
         membersByApp[item.bundleIdentifier ?? item.appID] ?? []
     }
+
+    /// 실행 대기 중에도 기존 실제 창이 결합된 버튼에서는 창 전환과 선택 메뉴를 허용.
+    func isPinnedAppLaunching(_ bundleID: String, launchingBundleIDs: Set<String>) -> Bool {
+        launchingBundleIDs.contains(bundleID) && (membersByApp[bundleID]?.allSatisfy(\.isAppLevelFallback) ?? true)
+    }
 }
 
 struct StripOverflowLayout: Equatable {

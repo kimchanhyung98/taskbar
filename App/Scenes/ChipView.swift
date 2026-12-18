@@ -22,6 +22,7 @@ struct ChipView: View {
     var badgeText: String? = nil
     var groupMembers: [StripItem] = []
     var isPinnedSlot = false
+    var isLaunching = false
 
     private var theme: DockThemeTokens { .resolved(for: colorScheme) }
 
@@ -99,7 +100,7 @@ struct ChipView: View {
         .accessibilityLabel(Text(verbatim: groupMembers.count > 1 ? appName : fullTitle))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { activateButton() }
-        .accessibilityValue(Text(verbatim: badgeText ?? ""))
+        .modifier(ChipLaunchFeedback(isLaunching: isLaunching, badgeText: badgeText))
         .onChange(of: request) { updated in
             if let updated {
                 onWindowTitleTooltipEvent(.update(updated))
@@ -118,6 +119,7 @@ struct ChipView: View {
     }
 
     private func activateButton() {
+        guard !isLaunching else { return }
         guard groupMembers.count > 1 else {
             if settings.minimizesFrontWindowOnClick {
                 runtime.toggle(windowID: item.actionWindowID)

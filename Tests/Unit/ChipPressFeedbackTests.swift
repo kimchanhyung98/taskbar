@@ -67,6 +67,14 @@ final class ChipPressFeedbackTests: XCTestCase {
 
 @MainActor
 final class ChipPressGestureTests: XCTestCase {
+    func testLaunchFeedbackPreservesTheBadgeAndRemovesOnlyTheLaunchMessage() {
+        let message = String(localized: "Preparing to open")
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: true, badgeText: "3").accessibilityStatus, "3, \(message)")
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: true, badgeText: nil).accessibilityStatus, message)
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: false, badgeText: "3").accessibilityStatus, "3")
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: false, badgeText: nil).accessibilityStatus, "")
+    }
+
     private final class GestureState: ObservableObject {
         @Published var isPressed = false
         var activations = 0

@@ -199,6 +199,28 @@
         }
       }
     },
+    "Preparing to open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing to open"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 준비 중"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動準備中"
+          }
+        }
+      }
+    },
     "Preview layout": {
       "extractionState": "manual",
       "localizations": {
