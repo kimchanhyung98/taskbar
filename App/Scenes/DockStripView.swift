@@ -205,7 +205,10 @@ struct DockStripView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(projection.pinnedBundleIDs, id: \.self) { bid in
-                    let isLaunching = buttons.isPinnedAppLaunching(bid, launchingBundleIDs: runtime.launchingBundleIDs)
+                    let isLaunching = buttons.showsPinnedLaunchFeedback(
+                        bid,
+                        launchingBundleIDs: runtime.launchingBundleIDs
+                    )
                     Group {
                         if let members = buttons.membersByApp[bid], let item = members.first {
                             ChipView(

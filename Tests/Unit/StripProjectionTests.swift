@@ -169,32 +169,31 @@ final class StripProjectionTests: XCTestCase {
         XCTAssertTrue(afterQuit.tasks.isEmpty)
     }
 
-    func testPinnedLaunchFeedbackSurvivesWindowlessCombinationUntilLaunchEnds() {
+    func testPinnedLaunchFeedbackEndsWithTheLaunchEvenWhenOnlyAWindowlessAppRemains() {
         let id = "editor"
         let fallback = item("app-editor", app: id)
+        let projection = project([fallback, item("other", app: "browser")], pins: [id])
         for mode in TaskbarCombineMode.allCases {
-            let buttons = StripButtons(
-                projection: project([fallback], pins: [id]),
-                mode: mode,
-                taskAreaWidth: 20,
-                taskSlot: 40
-            )
-            XCTAssertTrue(buttons.isPinnedAppLaunching(id, launchingBundleIDs: [id]))
-            XCTAssertFalse(buttons.isPinnedAppLaunching(id, launchingBundleIDs: ["other"]))
+            let buttons = StripButtons(projection: projection, mode: mode, taskAreaWidth: 20, taskSlot: 40)
+            XCTAssertTrue(buttons.showsPinnedLaunchFeedback(id, launchingBundleIDs: [id]))
+            XCTAssertFalse(buttons.showsPinnedLaunchFeedback(id, launchingBundleIDs: []))
+            XCTAssertFalse(buttons.showsPinnedLaunchFeedback(id, launchingBundleIDs: ["other"]))
         }
     }
 
-    func testExistingGroupedWindowsRemainSelectableWhileAnotherWindowOpens() {
+    func testExistingWindowsKeepTheirButtonsWithoutPinnedLaunchFeedbackInEveryCombineMode() {
         let id = "editor"
         let first = item("one", app: id)
         for windows in [[first], [first, item("two", app: id)]] {
-            let buttons = StripButtons(
-                projection: project(windows, pins: [id]),
-                mode: .always,
-                taskAreaWidth: 500,
-                taskSlot: 40
-            )
-            XCTAssertFalse(buttons.isPinnedAppLaunching(id, launchingBundleIDs: [id]))
+            let projection = project(windows, pins: [id])
+            for mode in TaskbarCombineMode.allCases {
+                for width: CGFloat in [20, 500] {
+                    let buttons = StripButtons(projection: projection, mode: mode, taskAreaWidth: width, taskSlot: 40)
+                    XCTAssertFalse(buttons.showsPinnedLaunchFeedback(id, launchingBundleIDs: [id]), "\(mode), \(width)")
+                    let entries = buttons.combines ? buttons.members(of: first) : buttons.tasks
+                    XCTAssertEqual(entries.map(\.id), windows.map(\.id))
+                }
+            }
         }
     }
 

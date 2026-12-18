@@ -65,9 +65,11 @@ struct StripButtons {
         membersByApp[item.bundleIdentifier ?? item.appID] ?? []
     }
 
-    /// 실행 대기 중에도 기존 실제 창이 결합된 버튼에서는 창 전환과 선택 메뉴를 허용.
-    func isPinnedAppLaunching(_ bundleID: String, launchingBundleIDs: Set<String>) -> Bool {
-        launchingBundleIDs.contains(bundleID) && (membersByApp[bundleID]?.allSatisfy(\.isAppLevelFallback) ?? true)
+    /// 현재 작업표시줄에 해당 앱의 실제 창이 없고 실행을 기다릴 때만 고정 아이콘에 대기 표시.
+    func showsPinnedLaunchFeedback(_ bundleID: String, launchingBundleIDs: Set<String>) -> Bool {
+        guard launchingBundleIDs.contains(bundleID) else { return false }
+        let candidates = membersByApp[bundleID] ?? tasks
+        return !candidates.contains { ($0.bundleIdentifier ?? $0.appID) == bundleID && !$0.isAppLevelFallback }
     }
 }
 
