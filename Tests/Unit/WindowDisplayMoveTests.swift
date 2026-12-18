@@ -13,6 +13,63 @@ final class WindowDisplayMoveTests: XCTestCase {
         visibleCGFrame: CGRect(x: 1000, y: -175, width: 2000, height: 1175)
     )
 
+    func testRestorePreservesPartlyVisibleWindowsEvenBehindTheTaskbarOrMenuBar() {
+        let screen = WindowDisplayAttribution.Display(
+            uuid: "main",
+            cgFrame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            visibleCGFrame: CGRect(x: 0, y: 33, width: 1728, height: 1054)
+        )
+        let table = WindowDisplayAttribution.Table(displays: [screen], primaryUUID: screen.uuid)
+        for origin in [
+            CGPoint(x: 1328, y: 841), CGPoint(x: 403, y: 1085),
+            CGPoint(x: 403, y: 1116), CGPoint(x: 403, y: -639),
+            CGPoint(x: -399, y: 100), CGPoint(x: 1727, y: 1116),
+        ] {
+            let window = CGRect(origin: origin, size: CGSize(width: 400, height: 640))
+            XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: table), "\(window)")
+        }
+    }
+
+    func testRestoreChecksEveryDisplayBeforeCenteringOnThePrimaryDisplay() {
+        let table = WindowDisplayAttribution.Table(displays: [b, a], primaryUUID: a.uuid)
+        for window in [
+            CGRect(x: 1100, y: -100, width: 400, height: 640),
+            CGRect(x: 2999, y: -150, width: 400, height: 640),
+            CGRect(x: 800, y: 200, width: 400, height: 640),
+        ] {
+            XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: table))
+        }
+        for origin in [CGPoint(x: 3000, y: 200), CGPoint(x: 200, y: 800), CGPoint(x: -1200, y: -100)] {
+            let window = CGRect(origin: origin, size: CGSize(width: 400, height: 640))
+            XCTAssertEqual(
+                WindowDisplayMove.recoveryFrame(window: window, table: table),
+                CGRect(x: 300, y: 93, width: 400, height: 640)
+            )
+        }
+    }
+
+    func testRestoreAfterDisplayRemovalPreservesOversizedWindowDimensions() {
+        let window = CGRect(x: 1100, y: -100, width: 1600, height: 900)
+        let connected = WindowDisplayAttribution.Table(displays: [a, b], primaryUUID: a.uuid)
+        XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: connected))
+        let disconnected = WindowDisplayAttribution.Table(displays: [a], primaryUUID: a.uuid)
+        XCTAssertEqual(
+            WindowDisplayMove.recoveryFrame(window: window, table: disconnected),
+            CGRect(x: 0, y: 25, width: 1600, height: 900)
+        )
+    }
+
+    func testRestoreSkipsInvalidOrMissingGeometry() {
+        let window = CGRect(x: -1600, y: 0, width: 400, height: 640)
+        XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: .empty))
+        let table = WindowDisplayAttribution.Table(displays: [a], primaryUUID: a.uuid)
+        XCTAssertNil(WindowDisplayMove.recoveryFrame(window: .zero, table: table))
+        XCTAssertNil(WindowDisplayMove.recoveryFrame(window: .null, table: table))
+        let invalid = WindowDisplayAttribution.Display(uuid: "invalid", cgFrame: .zero)
+        let incomplete = WindowDisplayAttribution.Table(displays: [a, invalid], primaryUUID: a.uuid)
+        XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: incomplete))
+    }
+
     @MainActor
     func testRepeatedDropsWaitForPriorAXWorkAndApplyOnlyLatestResult() async {
         let queue = WindowDisplayMoveQueue()
@@ -33,6 +90,7 @@ final class WindowDisplayMoveTests: XCTestCase {
                 XCTFail("이전 이동 결과가 최신 화면 귀속을 덮어씀")
             }
             await fulfillment(of: [firstStarted], timeout: 2)
+            XCTAssertTrue(queue.hasPendingMove(windowID: 1))
 
             queue.submit(windowID: 1) {
                 XCTAssertEqual(firstFinished.wait(timeout: .now()), .success, "앞선 AX 작업과 복원이 끝나야 함")
@@ -50,6 +108,7 @@ final class WindowDisplayMoveTests: XCTestCase {
             await fulfillment(of: [otherApplied], timeout: 2)
             release.signal()
             await fulfillment(of: [latestApplied], timeout: 2)
+            XCTAssertFalse(queue.hasPendingMove(windowID: 1))
         }
     }
 

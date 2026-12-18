@@ -6,11 +6,17 @@ import OSLog
 struct AccessibilityWindowActionExecutor {
     private let reader: AXWindowReader
     private let chipProbeEnabled: Bool
+    private let onRestore: (@Sendable (pid_t, CGWindowID) -> Void)?
     private static let chipProbeLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "ChipProbe")
 
-    init(reader: AXWindowReader = AXWindowReader(), chipProbeEnabled: Bool = false) {
+    init(
+        reader: AXWindowReader = AXWindowReader(),
+        chipProbeEnabled: Bool = false,
+        onRestore: (@Sendable (pid_t, CGWindowID) -> Void)? = nil
+    ) {
         self.reader = reader
         self.chipProbeEnabled = chipProbeEnabled
+        self.onRestore = onRestore
     }
 
     struct ActionExecution {
@@ -126,7 +132,9 @@ struct AccessibilityWindowActionExecutor {
             }
             guard valid() else { return false }
         }
-        if knownMinimized || reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element) == true {
+        let restoring =
+            knownMinimized || reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element) == true
+        if restoring {
             guard valid(), setMinimized(false, for: handle) else { return false }
             // 다른 Space의 복원 창은 현재 화면에 나타나지 않아도 정확한 ID로 포커스 전환을 계속 시도.
             _ = waitForWindowOnScreen(cgWindowID)
@@ -138,6 +146,7 @@ struct AccessibilityWindowActionExecutor {
         guard valid() else { return false }
         let raised = AXUIElementPerformAction(handle.element, kAXRaiseAction as CFString) == .success
         guard focused || raised else { return false }
+        if restoring, isCurrent() { onRestore?(handle.pid, cgWindowID) }
 
         let deadline = ProcessInfo.processInfo.systemUptime + 0.3
         let appElement = AXUIElementCreateApplication(handle.pid)
@@ -374,7 +383,9 @@ struct AccessibilityWindowActionExecutor {
     ) -> Bool {
         let runningApp = NSRunningApplication(processIdentifier: handle.pid)
         // 스냅샷의 최소화 값이 참이면 AX 왕복을 생략. 거짓일 때는 오래된 값일 수 있어 현재 상태 확인.
-        if knownMinimized || reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element) == true {
+        let restoring =
+            knownMinimized || reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element) == true
+        if restoring {
             // 최소화되지 않은 다른 창이 없을 때만 앱을 먼저 전면 전환. AppKit이 복원 중인 창을 곧바로 키 창으로 지정.
             if preActivateForRestore, let wid = knownCGWindowID {
                 postSkyLightFrontSwitchOnly(pid: handle.pid, windowID: wid)
@@ -398,6 +409,7 @@ struct AccessibilityWindowActionExecutor {
         if !focusedViaSkyLight, runningApp?.isActive != true {
             _ = runningApp?.activate(options: [.activateIgnoringOtherApps])
         }
+        if restoring, let knownCGWindowID { onRestore?(handle.pid, knownCGWindowID) }
 
         if requiresFocusedConfirmation {
             return confirmFocused(

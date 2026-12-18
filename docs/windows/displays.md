@@ -17,8 +17,8 @@ sources:
     resource: taskbar 저장소의 Core/Support/WindowDisplayAttribution.swift, StripDisplayFilter.swift, App/Scenes/DockStripView+Projection.swift, Platform/AppTracking/AppTracker.swift 및 WindowSeatReconciler.swift
     title: 창의 화면 귀속과 목록 필터
   - id: move
-    resource: taskbar 저장소의 App/Composition/AppComposition.swift 및 Core/Support/WindowDisplayMove.swift
-    title: 화면 간 창 이동
+    resource: taskbar 저장소의 App/Composition/AppComposition.swift, Core/Support/WindowDisplayMove.swift, Platform/Accessibility/AccessibilityWindowActionExecutor.swift 및 PlatformActionExecutor.swift
+    title: 화면 간 창 이동과 최소화 해제 후 위치 보정
   - id: desktop-filter
     resource: taskbar 저장소의 Core/Support/StripDisplayFilter.swift, App/Composition/AppComposition.swift 및 Platform/CoreGraphics/FullscreenIntentMonitor.swift
     title: 데스크톱 필터와 Space 소속 조회
@@ -269,6 +269,15 @@ AX 창 핸들을 얻을 수 없는 항목은 대상 화면에 귀속을 유지�
 화면 이동 자체는 창 활성화나 Space 전환을 요청하지 않음.
 실제 창 프레임 쓰기 실패 시 원래 프레임 복원도 OS 응답에 따라 실패할 수 있음.[^move][^attribution]
 
+## 최소화 해제 후 위치 보정
+
+- Taskbar에서 최소화한 창을 복원하면 같은 PID와 CG 창 번호로 실제 창 위치를 다시 확인.[^move]
+- 연결된 모든 화면과 겹치는 면적이 0일 때만 주 화면의 사용 가능 영역 가운데로 이동.
+- 메뉴 막대·Dock·작업표시줄 뒤에 가려져도 화면에 일부라도 걸쳐 있으면 위치 유지.
+- 창 크기는 그대로 두고, 화면보다 큰 방향은 사용 가능 영역의 왼쪽 또는 위쪽에 맞춤.
+- 전체 화면 창, 화면 정보가 불완전한 경우, 사용자가 다른 화면으로 이동 중인 창은 보정하지 않음.
+- [겹침 방지](#창과-작업표시줄의-겹침-방지) 설정과 독립적으로 복원 시점에만 처리.[^move]
+
 ## 창과 작업표시줄의 겹침 방지
 
 설정이 켜져 있고 작업표시줄이 항상 표시되는 동안, 보이는 작업표시줄 위로 대상 창의 아래쪽 경계 조정.
@@ -442,7 +451,7 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 | `StripDisplayFilterTests` | 창 없는 앱·알 수 없는 화면·실행 항목의 표시 위치 |
 | `TaskbarDesktopFilterTests` | 현재 Space 필터, 소속 미상·최소화·숨김·화면 드롭의 처리 |
 | `AppTrackerDisplayAttributionTests` | 최소화·숨김 시 화면 유지, CG 연속 관측과 후보 초기화, 이동 중 이전 읽기 무시 |
-| `WindowDisplayMoveTests` | 상대 위치·축소·대상 화면 도착 판정 |
+| `WindowDisplayMoveTests` | 상대 위치·축소·대상 화면 도착 판정, 복원 시 일부 노출과 화면 이탈 구분 |
 | `WindowLiftAvoidanceTests` | 최대화·분할·일반 창 구분, 아래 경계 조정, 부분 복원·외부 변경·마우스 해제 대기, 다른 화면에서 다시 최대화한 창의 보류 해제 |
 | `WindowLiftCGWindowProbeTests` | 여러 창의 단일 조회, 원시 CG ID 배열, PID·표시 상태 확인과 조회 실패, 화면 밖 창의 생존 판정과 빈 결과·조회 실패의 구분 |
 
@@ -458,7 +467,7 @@ AX 호출·재시도 시간 때문에 설정한 애니메이션 시간이 전체
 [^seed]: [TaskbarPerDisplaySeed](/Core/Support/TaskbarPerDisplaySeed.swift), [AppSettingsStore](/App/Composition/AppSettingsStore.swift), [테마 기본값](/App/Composition/TaskbarTheme.swift).
 [^orchestration]: [TaskbarScreenOrchestrator](/App/Entry/TaskbarScreenOrchestrator.swift).
 [^attribution]: [화면 귀속 판정](/Core/Support/WindowDisplayAttribution.swift), [StripDisplayFilter](/Core/Support/StripDisplayFilter.swift), [작업표시줄 표시 구성](/App/Scenes/DockStripView+Projection.swift), [AppTracker](/Platform/AppTracking/AppTracker.swift), [AX 창 단위 갱신](/Platform/AppTracking/WindowSeatReconciler.swift).
-[^move]: [AppComposition](/App/Composition/AppComposition.swift), [WindowDisplayMove](/Core/Support/WindowDisplayMove.swift).
+[^move]: [AppComposition](/App/Composition/AppComposition.swift), [WindowDisplayMove](/Core/Support/WindowDisplayMove.swift), [창 복원](/Platform/Accessibility/AccessibilityWindowActionExecutor.swift), [위치 보정](/Platform/Accessibility/PlatformActionExecutor.swift).
 [^desktop-filter]: [TaskbarDesktopFilter](/Core/Support/StripDisplayFilter.swift), [AppComposition](/App/Composition/AppComposition.swift), [Space 소속 조회](/Platform/CoreGraphics/FullscreenIntentMonitor.swift).
 [^avoidance]: [겹침 판정](/Core/Support/WindowLiftAvoidance.swift), [세션 상태 전이](/Core/Support/WindowLiftAvoidance+Session.swift), [애니메이션과 복원](/Core/Support/WindowLiftAvoidance+Restoration.swift).
 [^lift-controller]: [WindowLiftAvoidanceController](/App/Composition/WindowLiftAvoidanceController.swift), [AX 검증과 복원](/App/Composition/WindowLiftAvoidanceController+Accessibility.swift), [WindowLiftCGWindowProbe](/Platform/CoreGraphics/WindowLiftCGWindowProbe.swift), [AX 창 역할 판정](/Platform/CoreGraphics/DockWindowEligibilityPolicy.swift), [WindowLiftFrameWriter](/Platform/Accessibility/WindowLiftFrameWriter.swift), [PanelCoordinator](/App/Entry/PanelCoordinator.swift).

@@ -10,6 +10,20 @@ enum WindowDisplayMove {
         case failed(previous: String?)
     }
 
+    /// 메뉴 막대·Dock·작업표시줄 뒤를 포함해 어느 화면에든 일부가 걸쳐 있으면 위치 유지.
+    static func recoveryFrame(window: CGRect, table: WindowDisplayAttribution.Table) -> CGRect? {
+        guard WindowLiftAvoidance.isValid(frame: window),
+            table.displays.allSatisfy({
+                WindowLiftAvoidance.isValid(frame: $0.cgFrame) && window.intersection($0.cgFrame).isEmpty
+            }),
+            let target = table.displays.first(where: { $0.uuid == table.primaryUUID }) ?? table.displays.first,
+            WindowLiftAvoidance.isValid(frame: target.visibleCGFrame)
+        else { return nil }
+        // 화면보다 큰 창도 크기는 유지하고 왼쪽 위에서 제목 막대에 접근할 수 있게 배치.
+        let centered = targetFrame(window: window, from: nil, to: target)
+        return CGRect(origin: centered.origin, size: window.size)
+    }
+
     /// AX에서 읽은 프레임으로 원본 화면을 정하고, 위치 쓰기가 일부만 적용되면 크기와 위치 복원을 시도.
     static func perform(
         window: CGRect,
@@ -69,9 +83,13 @@ enum WindowDisplayMove {
 final class WindowDisplayMoveQueue {
     private var pending: [CGWindowID: (id: UUID, task: Task<Void, Never>)] = [:]
 
+    func hasPendingMove(windowID: CGWindowID) -> Bool {
+        pending[windowID] != nil
+    }
+
     func submit<Result: Sendable>(
         windowID: CGWindowID,
-        perform: @escaping @Sendable () -> Result,
+        perform: @escaping @Sendable () async -> Result,
         apply: @escaping @MainActor (Result) -> Void
     ) {
         let id = UUID()
@@ -80,7 +98,7 @@ final class WindowDisplayMoveQueue {
         let task = Task.detached(priority: .userInitiated) {
             // 취소된 요청도 이미 시작한 AX 쓰기가 끝날 때까지 기다려 다음 쓰기와 겹치지 않게 함.
             await previous?.value
-            let result = Task.isCancelled ? nil : perform()
+            let result = Task.isCancelled ? nil : await perform()
             await MainActor.run {
                 guard self.pending[windowID]?.id == id else { return }
                 self.pending.removeValue(forKey: windowID)

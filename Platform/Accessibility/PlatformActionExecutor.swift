@@ -127,9 +127,53 @@ struct PlatformActionExecutor {
     private static let chipProbeLogger = Logger(subsystem: TaskbarIdentity.bundleID, category: "ChipProbe")
     private static let postMinimizeActivateDelayMicroseconds: useconds_t = 50_000
 
-    init(switches: ActionExecutionSwitches = ActionExecutionSwitches()) {
+    init(
+        switches: ActionExecutionSwitches = ActionExecutionSwitches(),
+        onRestore: (@Sendable (pid_t, CGWindowID) -> Void)? = nil
+    ) {
         self.switches = switches
-        windowExecutor = AccessibilityWindowActionExecutor(chipProbeEnabled: switches.chipProbeEnabled)
+        windowExecutor = AccessibilityWindowActionExecutor(
+            chipProbeEnabled: switches.chipProbeEnabled,
+            onRestore: onRestore
+        )
+    }
+
+    /// 복원 애니메이션 중에는 AX 목록에서 창이 잠시 빠질 수 있어 같은 PID와 창 번호로만 다시 조회.
+    static func recoverRestoredWindow(
+        pid: pid_t,
+        windowID: CGWindowID,
+        table: WindowDisplayAttribution.Table
+    ) async -> AXWindowFrameWriteResult? {
+        let reader = AXWindowReader()
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.9
+        repeat {
+            guard !Task.isCancelled else { return nil }
+            if let handle = reader.captureHandle(forPID: pid, cgWindowID: windowID),
+                reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element, maxAttempts: 1) == false,
+                let frame = reader.frame(of: handle.element, messagingTimeout: 0.1)
+            {
+                // 복원 도중 화면이 다시 연결되면 이전 화면 표에 없던 화면과의 겹침도 보호.
+                var displayCount: UInt32 = 0
+                guard let target = WindowDisplayMove.recoveryFrame(window: frame, table: table),
+                    reader.boolAttribute("AXFullScreen" as CFString, from: handle.element, maxAttempts: 1) != true,
+                    reader.matchesCGWindowID(windowID, element: handle.element, messagingTimeout: 0.1) == true,
+                    CGGetDisplaysWithRect(frame, 0, nil, &displayCount) == .success, displayCount == 0,
+                    !Task.isCancelled
+                else { return nil }
+                return reader.setFrame(
+                    target,
+                    for: handle.element,
+                    verificationTolerance: 0,
+                    onlyIfCurrentMatches: frame
+                )
+            }
+            do {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            } catch {
+                return nil
+            }
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        return nil
     }
 
     @discardableResult
