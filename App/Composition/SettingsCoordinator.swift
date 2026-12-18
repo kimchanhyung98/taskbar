@@ -167,6 +167,28 @@ final class SettingsCoordinator: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
+    /// 선택 창을 열 때만 Dock을 읽고, 이미 고정된 앱과 Taskbar 자체는 설치 경로 조회에서 제외.
+    func dockAppsForPinning() async -> [StartMenuApp]? {
+        guard let keptAppStore, let ids = drawerStore.dockAppIDs() else { return nil }
+        let candidates = ids.filter { !keptAppStore.contains($0) && !TaskbarIdentity.isAppBundleID($0) }
+        return await Self.installedDockApps(candidates)
+    }
+
+    private nonisolated static func installedDockApps(_ ids: [String]) async -> [StartMenuApp] {
+        ids.compactMap { StartMenuApp.installed(bundleID: $0) }
+    }
+
+    /// 선택 중 다른 화면에서 바뀐 순서를 보존하고, 확인한 목록의 순서대로 한 번만 저장.
+    func pinDockApps(_ apps: [StartMenuApp], selected: Set<String>) -> Bool {
+        guard let keptAppStore else { return false }
+        let additions = apps.filter { selected.contains($0.bundleID) && !keptAppStore.contains($0.bundleID) }
+        guard !additions.isEmpty else { return true }
+        let next = keptAppStore.bundleIDs + additions.map(\.bundleID)
+        guard TaskbarConfiguration.validPins(next), additions.allSatisfy(\.isStillInstalled) else { return false }
+        keptAppStore.replace(with: next)
+        return true
+    }
+
     func configuration() -> TaskbarConfiguration {
         TaskbarConfiguration(store: store, startPins: drawerStore.bundleIDs, taskbarPins: keptAppStore?.bundleIDs ?? [])
     }

@@ -7,6 +7,9 @@ sources:
   - id: kept
     resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
     title: 작업표시줄과 시작 메뉴의 고정 목록·순서
+  - id: dock-import
+    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, App/Scenes/TaskbarSettingsView.swift 및 Tests/Unit/SettingsCoordinatorTests.swift
+    title: Dock 앱 선택과 작업표시줄 고정 목록 추가
   - id: projection
     resource: taskbar 저장소의 App/Scenes/DockStripView+Projection.swift, DockStripView.swift, StripProjection.swift 및 Core/Support/FinderTaskbarPolicy.swift
     title: 고정 앱의 작업표시줄 투영
@@ -78,6 +81,17 @@ sources:
 Finder에도 같은 고정 선택 적용.
 설치되지 않은 시작 메뉴 고정 앱은 고정 해제와 순서 변경만 가능.
 세부 입력·저장 규칙은 [시작 메뉴](/docs/apps/start-menu.md) 참조.
+
+## Dock에서 작업표시줄로 가져오기
+
+- 설정 → 작업표시줄 → 고정 앱에서 ‘앱 선택…’을 열면 `DrawerStore.dockAppIDs()`가 macOS Dock의 `persistent-apps`를 읽음.
+- 폴더·구분선·중복 ID·기존 고정 앱·Taskbar 자체를 제외하고, 시스템이 같은 번들 ID로 찾은 설치 앱만 표시.[^catalog][^dock-import]
+- 선택한 앱은 ‘작업표시줄에 고정’을 누르는 시점의 고정 목록 뒤에 선택 창에 표시한 순서대로 추가.
+- 이미 추가된 앱은 건너뛰고, 새로 추가할 앱은 저장 직전에 선택한 경로에서 번들 ID와 실행 파일을 다시 확인.
+- 한 앱이라도 사라졌거나 번들 ID가 달라졌거나 실행 파일을 사용할 수 없으면 선택 전체를 저장하지 않고 기존 목록 유지.
+- 읽기 실패·취소·빈 선택·구성 파일의 고정 목록 제한 초과 시에도 기존 목록 유지.
+- 시작 메뉴와 macOS Dock에 쓰지 않으며 이후 Dock 변경을 동기화하지 않음.[^kept][^dock-import]
+- [구성 파일 가져오기](/docs/system/configuration.md)는 파일의 고정 목록으로 교체하므로 적용 범위가 다름.
 
 ## 보존 앱의 실행 아이콘
 
@@ -347,6 +361,7 @@ AX 통신 제한 시간은 0.25초이다.
 
 
 [^kept]: [KeptAppStore.swift](/App/Composition/KeptAppStore.swift), [DrawerStore.swift](/App/Composition/DrawerStore.swift).
+[^dock-import]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift).
 [^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [StripProjection.swift](/App/Scenes/StripProjection.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
 [^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
 [^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).

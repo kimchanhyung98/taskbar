@@ -59,8 +59,21 @@ struct StartMenuApp: Identifiable, Equatable, Sendable {
         return searchTerms.contains { $0.localizedStandardContains(query) } ? 2 : nil
     }
 
-    /// 실행 파일과 번들 메타데이터가 준비된 독립 앱만 허용.
-    static func installed(at url: URL) -> Self? {
+    /// 시스템이 선택한 앱의 실제 번들 ID가 요청한 ID와 일치하는지 확인.
+    static func installed(bundleID: String) -> Self? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID),
+            let app = installed(at: url), app.bundleID == bundleID
+        else { return nil }
+        return app
+    }
+
+    /// 선택 후 같은 경로의 앱이 교체되거나 실행 파일이 사라진 경우를 확인.
+    var isStillInstalled: Bool {
+        Self.installedBundle(at: url)?.id == bundleID
+    }
+
+    /// 실행 가능한 독립 앱인지 확인할 때는 Spotlight 검색어와 표시 이름을 조회하지 않음.
+    private static func installedBundle(at url: URL) -> (id: String, info: [String: Any])? {
         guard url.pathExtension.lowercased() == "app",
             let info = CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any],
             let bundleID = info["CFBundleIdentifier"] as? String,
@@ -72,9 +85,17 @@ struct StartMenuApp: Identifiable, Equatable, Sendable {
                 || (packageType == "FNDR" && FinderTaskbarPolicy.isFinder(bundleID)),
             let executableName = info["CFBundleExecutable"] as? String, !executableName.isEmpty,
             [url.appendingPathComponent("Contents/MacOS"), url].contains(where: {
-                FileManager.default.isExecutableFile(atPath: $0.appendingPathComponent(executableName).path)
+                let path = $0.appendingPathComponent(executableName).path
+                var isDirectory: ObjCBool = false
+                return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+                    && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: path)
             })
         else { return nil }
+        return (bundleID, info)
+    }
+
+    static func installed(at url: URL) -> Self? {
+        guard let (bundleID, info) = installedBundle(at: url) else { return nil }
         let item = MDItemCreateWithURL(nil, url as CFURL)
         guard let name = AppDisplayNameCache.installedDisplayName(at: url, info: info, spotlightItem: item) else {
             return nil
@@ -196,9 +217,7 @@ final class StartMenuCatalog: ObservableObject {
     func application(bundleID: String) -> StartMenuApp? {
         if let app = applications.first(where: { $0.bundleID == bundleID }) { return app }
         if let resolved = resolvedApplications[bundleID] { return resolved.application }
-        let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-            .flatMap { StartMenuApp.installed(at: $0) }
-        let matching = app?.bundleID == bundleID ? app : nil
+        let matching = StartMenuApp.installed(bundleID: bundleID)
         resolvedApplications[bundleID] = StartMenuPin(id: bundleID, application: matching)
         return matching
     }

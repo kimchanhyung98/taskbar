@@ -85,6 +85,14 @@ struct TaskbarConfiguration: Codable, Equatable {
         return try encoder.encode(value)
     }
 
+    /// Dock에서 추가한 목록도 구성 파일로 내보내고 다시 읽을 수 있는 범위로 제한.
+    static func validPins(_ ids: [String]) -> Bool {
+        ids.count <= 1000 && Set(ids).count == ids.count
+            && ids.allSatisfy {
+                !$0.isEmpty && $0.count <= 255 && !$0.contains(where: { $0.isWhitespace || $0.isNewline })
+            }
+    }
+
     /// 부분 적용을 막도록 전체 값을 검사하고, PNG를 축소한 구성 반환.
     @discardableResult
     func validate() throws -> Self {
@@ -104,12 +112,8 @@ struct TaskbarConfiguration: Codable, Equatable {
                 throw ConfigurationError.invalid
             }
         }
-        for ids in [pinnedStartApps, pinnedTaskbarApps] {
-            guard ids.count <= 1000, Set(ids).count == ids.count,
-                ids.allSatisfy({
-                    !$0.isEmpty && $0.count <= 255 && !$0.contains(where: { $0.isWhitespace || $0.isNewline })
-                })
-            else { throw ConfigurationError.invalid }
+        guard Self.validPins(pinnedStartApps), Self.validPins(pinnedTaskbarApps) else {
+            throw ConfigurationError.invalid
         }
         for key in [taskbarShortcut, startMenuShortcut].compactMap({ $0 }) {
             guard key.keyCode <= 0xFFFF, !key.glyphs.isEmpty, key.glyphs.count <= 64,

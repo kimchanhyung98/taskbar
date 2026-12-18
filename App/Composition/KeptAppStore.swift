@@ -164,7 +164,7 @@ final class KeptAppStore: ObservableObject {
         return normalized.isEmpty ? nil : normalized
     }
 
-    /// 검증된 구성 파일의 고정 순서로 교체.
+    /// 검증된 고정 목록을 주어진 순서대로 한 번에 저장.
     func replace(with ids: [String]) {
         bundleIDs = Self.cleaned(ids)
         persist()
