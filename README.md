@@ -178,11 +178,13 @@ Taskbar는 Dock 숨기기를 끄거나 정상 종료할 때 자신이 바꾼 Doc
 2. 설정 → 일반에서 ‘로그인 시 실행’을 끈다.
 3. 메뉴 막대 아이콘 메뉴 또는 시작 버튼 오른쪽 클릭 메뉴에서 ‘종료’를 선택한다.
 4. 터미널에서 Dock 복원 기록이 남아 있는지 확인한다.
-   키를 찾을 수 없다는 오류가 나오면 복원이 끝난 상태다.
-   값이 출력되면 Taskbar를 다시 실행하고 1~3을 반복한다.
+   일반 버전과 디버그 버전은 복원 기록을 따로 저장하므로 두 명령을 모두 실행한다.
+   두 명령 모두 해당 도메인이나 키가 없다고 나오면 남은 복원 기록이 없다.
+   어느 한쪽이라도 값이 출력되면 설정을 지우지 말고 Taskbar를 다시 실행한 뒤 1~4를 반복한다.
 
    ```sh
    defaults read io.github.kimchanhyung98.taskbar io.github.kimchanhyung98.taskbar.autoHide.nativeDock.restoreJournal
+   defaults read io.github.kimchanhyung98.taskbar.debug io.github.kimchanhyung98.taskbar.autoHide.nativeDock.restoreJournal
    ```
 
 5. 앱을 지우기 전에 다음 명령으로 손쉬운 사용·화면 기록·Finder 자동화 권한 기록을 지운다.
