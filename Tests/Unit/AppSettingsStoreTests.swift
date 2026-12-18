@@ -699,6 +699,37 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(AppSettingsStore(defaults: defaults).fullscreenIntentEnabled)
     }
 
+    @MainActor
+    func testFrontWindowClickMinimizesByDefaultPersistsAndReturnsWithThemeDefaults() {
+        let defaults = makeDefaults()
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).minimizesFrontWindowOnClick)
+
+        let store = AppSettingsStore(defaults: defaults)
+        store.setMinimizesFrontWindowOnClick(false)
+        XCTAssertFalse(store.minimizesFrontWindowOnClick)
+        XCTAssertFalse(AppSettingsStore(defaults: defaults).minimizesFrontWindowOnClick)
+
+        store.applyThemeDefaults(.recommended)
+        XCTAssertTrue(store.minimizesFrontWindowOnClick)
+        XCTAssertTrue(AppSettingsStore(defaults: defaults).minimizesFrontWindowOnClick)
+    }
+
+    @MainActor
+    func testStripWheelSpeedDefaultsToNormalPersistsAndIgnoresUnknownValues() {
+        let defaults = makeDefaults()
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).stripWheelSpeed, .normal)
+
+        let store = AppSettingsStore(defaults: defaults)
+        store.setStripWheelSpeed(.fast)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).stripWheelSpeed, .fast)
+
+        store.applyThemeDefaults(.recommended)
+        XCTAssertEqual(store.stripWheelSpeed, .normal)
+
+        defaults.set("unknown", forKey: TaskbarIdentity.releaseID + ".stripWheelSpeed")
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).stripWheelSpeed, .normal)
+    }
+
     func testLegacyDockSizeRawValuesStayReadable() {
         XCTAssertEqual(
             ["small", "medium", "large", "extraLarge"].compactMap {

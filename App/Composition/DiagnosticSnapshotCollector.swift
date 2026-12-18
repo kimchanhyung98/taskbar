@@ -219,6 +219,7 @@ enum DiagnosticSnapshotCollector {
             "displayButtons=\(store.displayButtonScope.rawValue) combine=\(store.taskbarCombineMode.rawValue) alignment=\(store.taskbarAlignment.rawValue)",
             "height=\(store.dockPanelHeight.points) taskWidth=\(store.windowLabelWidth.points) titleSize=\(store.titleFontSize) transparency=\(store.taskbarTransparency)",
             "showsTaskTitles=\(store.showsTaskTitles) overflow=\(store.taskbarOverflowMode.rawValue) windowPreviews=\(store.windowPreviewsEnabled)",
+            "frontClickMinimizes=\(store.minimizesFrontWindowOnClick) wheelSpeed=\(store.stripWheelSpeed.rawValue)",
             "customized=\(store.isThemeCustomized) glass=\(store.usesGlassBackground) badges=\(store.showsBadges) badgeAttention=\(store.badgeAttentionEnabled)",
             "windowLift=\(store.windowLiftEnabled) generalWindowLift=\(store.generalWindowLiftEnabled) fullscreenIntent=\(store.fullscreenIntentEnabled)",
             "theme=\(store.theme.rawValue) scale=\(store.startMenuScale) fontSize=\(store.startMenuFontSize) columns=\(store.startMenuColumns) showRecent=\(store.showRecentApps) recentLimit=\(store.recentAppLimit) showFrequent=\(store.showFrequentApps)",

@@ -119,7 +119,11 @@ struct ChipView: View {
 
     private func activateButton() {
         guard groupMembers.count > 1 else {
-            runtime.toggle(windowID: item.actionWindowID)
+            if settings.minimizesFrontWindowOnClick {
+                runtime.toggle(windowID: item.actionWindowID)
+            } else {
+                runtime.activate(windowID: item.actionWindowID)
+            }
             return
         }
         onWindowTitleTooltipEvent(.removed(chipID: item.id))

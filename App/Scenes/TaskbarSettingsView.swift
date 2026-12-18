@@ -123,12 +123,38 @@ struct TaskbarSettingsPane: View {
                     isOn: Binding(get: { store.marksWindowState }, set: store.setMarksWindowState)
                 )
                 SettingsDivider()
+                SettingsToggle(
+                    title: String(localized: "Minimize the front window when its button is clicked"),
+                    detail: store.minimizesFrontWindowOnClick
+                        ? nil : String(localized: "Clicking brings the window to the front without minimizing it."),
+                    isOn: Binding(
+                        get: { store.minimizesFrontWindowOnClick },
+                        set: store.setMinimizesFrontWindowOnClick
+                    )
+                )
+                SettingsDivider()
                 SettingsRow(title: String(localized: "When window buttons don’t fit")) {
                     Picker(
                         String(localized: "When window buttons don’t fit"),
                         selection: Binding(get: { store.taskbarOverflowMode }, set: store.setTaskbarOverflowMode)
                     ) {
                         ForEach(TaskbarOverflowMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                }
+                SettingsDivider()
+                SettingsRow(
+                    title: String(localized: "Mouse wheel scroll speed"),
+                    detail: String(
+                        localized:
+                            "Applies only to mouse wheels that scroll in steps, not to trackpads or smooth scrolling."
+                    )
+                ) {
+                    Picker(
+                        String(localized: "Mouse wheel scroll speed"),
+                        selection: Binding(get: { store.stripWheelSpeed }, set: store.setStripWheelSpeed)
+                    ) {
+                        ForEach(StripWheelSpeed.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
                     .pickerStyle(.segmented).labelsHidden()
                 }

@@ -110,7 +110,7 @@ Diagnostics는 현재 앱·창·화면 상태를 읽어 보고서를 만들고 �
 | Basic | `app`, `macOS`, hardware model, `language`, `appearance` |
 | 접근성 표시 진단 | `reduceTransparency`, `increaseContrast`의 0/1 |
 | Permissions | `accessibility` Bool |
-| 작업표시줄 설정 | `placement`, `autoHide`, `wakeDelay`, `desktopScope`, `groupTasksByApp`, `displayButtons`, `combine`, `alignment`, `height`, `taskWidth`, `titleSize`, `transparency`, `showsTaskTitles`, `overflow`, `windowPreviews` |
+| 작업표시줄 설정 | `placement`, `autoHide`, `wakeDelay`, `desktopScope`, `groupTasksByApp`, `displayButtons`, `combine`, `alignment`, `height`, `taskWidth`, `titleSize`, `transparency`, `showsTaskTitles`, `overflow`, `windowPreviews`, `frontClickMinimizes`, `wheelSpeed` |
 | 표시·창 설정 | `customized`, `glass`, `badges`, `badgeAttention`, `windowLift`, `generalWindowLift`, `fullscreenIntent` |
 | 시작 메뉴 설정 | `theme`, `scale`, `fontSize`, `columns`, `showRecent`, `recentLimit`, `showFrequent` |
 | 언어·고정 앱 | `language`, `selection`, `kept` |
