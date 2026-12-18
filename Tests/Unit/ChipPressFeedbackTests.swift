@@ -67,6 +67,14 @@ final class ChipPressFeedbackTests: XCTestCase {
 
 @MainActor
 final class ChipPressGestureTests: XCTestCase {
+    func testLaunchFeedbackPreservesTheBadgeAndRemovesOnlyTheLaunchMessage() {
+        let message = String(localized: "Preparing to open")
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: true, badgeText: "3").accessibilityStatus, "3, \(message)")
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: true, badgeText: nil).accessibilityStatus, message)
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: false, badgeText: "3").accessibilityStatus, "3")
+        XCTAssertEqual(ChipLaunchFeedback(isLaunching: false, badgeText: nil).accessibilityStatus, "")
+    }
+
     private final class GestureState: ObservableObject {
         @Published var isPressed = false
         var activations = 0
@@ -75,6 +83,7 @@ final class ChipPressGestureTests: XCTestCase {
 
     private struct GestureProbe: View {
         @ObservedObject var state: GestureState
+        var locked = false
 
         var body: some View {
             Rectangle().fill(Color.blue)
@@ -83,10 +92,12 @@ final class ChipPressGestureTests: XCTestCase {
                 .chipPressGesture(
                     isPressed: $state.isPressed,
                     onTap: { state.activations += 1 },
-                    onDrag: {
-                        state.dragStarts += 1
-                        return NSItemProvider(object: "chip" as NSString)
-                    }
+                    onDrag: locked
+                        ? nil
+                        : {
+                            state.dragStarts += 1
+                            return NSItemProvider(object: "chip" as NSString)
+                        }
                 )
         }
     }
@@ -107,6 +118,85 @@ final class ChipPressGestureTests: XCTestCase {
         assertPressReleased(state)
     }
 
+    func testLockedChipAllowsClickAndDoesNotTreatDraggingAsAClick() throws {
+        let state = GestureState()
+        let window = try makeWindow(content: GestureProbe(state: state, locked: true))
+        defer { window.close() }
+        let start = NSPoint(x: 150, y: 50)
+        let end = NSPoint(x: 190, y: 50)
+        try send(mouseEvent(.leftMouseDown, at: start, in: window))
+        try send(dragEvent(from: start, to: end, in: window))
+        try send(mouseEvent(.leftMouseUp, at: end, in: window))
+        assertPressReleased(state)
+        XCTAssertEqual(state.dragStarts, 0)
+        XCTAssertEqual(state.activations, 0)
+        try send(mouseEvent(.leftMouseDown, at: start, in: window))
+        try send(mouseEvent(.leftMouseUp, at: start, in: window))
+        XCTAssertEqual(state.activations, 1)
+        assertPressReleased(state)
+    }
+
+    func testLockedLauncherRejectsDragsInsideAndBackIntoIconButAllowsClicks() throws {
+        let state = GestureState()
+        let window = try makeWindow(content: launcher(state: state, isLaunching: false))
+        defer { window.close() }
+        let start = NSPoint(x: 140, y: 50)
+        let inside = NSPoint(x: 160, y: 50)
+        let outside = NSPoint(x: 190, y: 50)
+        for point in [inside, outside] {
+            try send(mouseEvent(.leftMouseDown, at: start, in: window))
+            try send(dragEvent(from: start, to: point, in: window))
+            if point == outside { try send(dragEvent(from: outside, to: inside, in: window)) }
+            try send(mouseEvent(.leftMouseUp, at: inside, in: window))
+            XCTAssertEqual(state.activations, 0)
+        }
+        try send(mouseEvent(.leftMouseDown, at: start, in: window))
+        try send(mouseEvent(.leftMouseUp, at: start, in: window))
+        XCTAssertEqual(state.activations, 1)
+    }
+
+    func testLauncherIgnoresClicksWhileLaunching() throws {
+        let state = GestureState()
+        let window = try makeWindow(content: launcher(state: state, isLaunching: true))
+        defer { window.close() }
+        let point = NSPoint(x: 150, y: 50)
+        try send(mouseEvent(.leftMouseDown, at: point, in: window))
+        try send(mouseEvent(.leftMouseUp, at: point, in: window))
+        XCTAssertEqual(state.activations, 0)
+    }
+
+    func testUnlockedLauncherStartsDragWithoutOpeningTheApp() throws {
+        let state = GestureState()
+        let window = try makeWindow(
+            content: launcher(state: state, isLaunching: false) {
+                state.dragStarts += 1
+                return NSItemProvider(object: "chip" as NSString)
+            }
+        )
+        defer { window.close() }
+        try assertDrag(state: state, in: window, tracksPress: false)
+        let point = NSPoint(x: 150, y: 50)
+        try send(mouseEvent(.leftMouseDown, at: point, in: window))
+        try send(mouseEvent(.leftMouseUp, at: point, in: window))
+        XCTAssertEqual(state.activations, 1)
+    }
+
+    private func launcher(state: GestureState, isLaunching: Bool, onDrag: (() -> NSItemProvider)? = nil) -> LauncherChip
+    {
+        LauncherChip(
+            bundleID: FinderTaskbarPolicy.bundleID,
+            isRunning: true,
+            isHidden: false,
+            isLaunching: isLaunching,
+            scale: 1,
+            windowEntriesProvider: { [] },
+            onActivateWindow: { _ in },
+            membershipItems: [],
+            onDrag: onDrag,
+            onOpen: { _ in state.activations += 1 }
+        )
+    }
+
     func testDragStartsWithoutActivatingAndReleasesPress() throws {
         let state = GestureState()
         let window = try makeWindow(content: GestureProbe(state: state))
@@ -114,12 +204,12 @@ final class ChipPressGestureTests: XCTestCase {
         try assertDrag(state: state, in: window)
     }
 
-    private func assertDrag(state: GestureState, in window: NSWindow) throws {
+    private func assertDrag(state: GestureState, in window: NSWindow, tracksPress: Bool = true) throws {
         let app = NSApplication.shared
         let start = NSPoint(x: 150, y: 50)
         let end = NSPoint(x: 190, y: 50)
         try send(mouseEvent(.leftMouseDown, at: start, in: window))
-        XCTAssertTrue(state.isPressed)
+        if tracksPress { XCTAssertTrue(state.isPressed) }
         let drag = try dragEvent(from: start, to: end, in: window)
         var releasePosted = false
         // 드래그를 처리할 시간을 준 뒤 네이티브 추적 루프에 마우스 업을 전달합니다.
@@ -152,7 +242,7 @@ final class ChipPressGestureTests: XCTestCase {
 
         XCTAssertEqual(state.dragStarts, 1)
         XCTAssertEqual(state.activations, 0)
-        assertPressReleased(state)
+        if tracksPress { assertPressReleased(state) }
     }
 
     private func dragEvent(from start: NSPoint, to end: NSPoint, in window: NSWindow) throws -> NSEvent {
@@ -191,7 +281,7 @@ final class ChipPressGestureTests: XCTestCase {
         )
         window.isReleasedWhenClosed = false
         window.alphaValue = 0
-        let host = NSHostingView(rootView: content)
+        let host = NSHostingView(rootView: content.frame(width: 300, height: 100))
         window.contentView = host
         window.orderBack(nil)
         host.layoutSubtreeIfNeeded()

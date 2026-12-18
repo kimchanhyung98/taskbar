@@ -17,7 +17,7 @@ sources:
     resource: taskbar 저장소의 App/Scenes/LauncherMembershipItem.swift, StartMenuView.swift 및 Core/Support/LauncherMenuPlan.swift
     title: 소속 메뉴와 실행 아이콘 메뉴
   - id: click
-    resource: taskbar 저장소의 App/Scenes/LauncherChip.swift
+    resource: taskbar 저장소의 App/Scenes/LauncherChip.swift, ChipView.swift 및 ChipPressFeedback.swift
     title: 실행 아이콘 클릭과 Finder 예외
   - id: names
     resource: taskbar 저장소의 App/Scenes/AppPresentationResolver.swift, AppIconFreshness.swift, Core/Support/AppDisplayNameCache.swift 및 Tests/Unit/AppDisplayNameCacheTests.swift
@@ -90,6 +90,7 @@ Finder에도 같은 고정 선택 적용.
 - 이미 추가된 앱은 건너뛰고, 새로 추가할 앱은 저장 직전에 선택한 경로에서 번들 ID와 실행 파일을 다시 확인.
 - 한 앱이라도 사라졌거나 번들 ID가 달라졌거나 실행 파일을 사용할 수 없으면 선택 전체를 저장하지 않고 기존 목록 유지.
 - 읽기 실패·취소·빈 선택·구성 파일의 고정 목록 제한 초과 시에도 기존 목록 유지.
+- [순서 잠금](/docs/taskbar/ordering.md)은 드래그에만 적용하므로 잠금 중에도 새 앱 추가 가능.
 - 시작 메뉴와 macOS Dock에 쓰지 않으며 이후 Dock 변경을 동기화하지 않음.[^kept][^dock-import]
 - [구성 파일 가져오기](/docs/system/configuration.md)는 파일의 고정 목록으로 교체하므로 적용 범위가 다름.
 
@@ -102,6 +103,9 @@ Finder에도 같은 고정 선택 적용.
 
 고정 아이콘에 결합된 작업이 없으면 클릭을 `AppRuntime.openApplication`에 전달.[^click]
 앱의 전면 창을 최소화할지는 작업표시줄 설정의 `전면 창의 버튼을 클릭하면 최소화` 선택을 따르며, 끄면 활성화만 요청.
+현재 작업표시줄에 해당 앱의 실제 창이 없고 실행을 기다리는 동안 고정 아이콘에 움직이지 않는 테두리를 표시하고 중복 클릭을 차단.
+창 없는 실행 앱이 고정 아이콘에 결합돼도 테두리와 VoiceOver 안내, 중복 클릭 차단을 유지.
+실제 창이 있으면 결합 여부와 관계없이 고정 아이콘의 창 전환을 유지하고, 여러 창이 결합된 버튼은 창 선택 메뉴도 유지.[^click]
 선호 앱 경로 검증·실행 세션·활성화·새 창 생성의 세부 조건은 [상호작용](/docs/taskbar/interaction.md) 참조.
 
 ## 앱 표시 이름
@@ -365,7 +369,7 @@ AX 통신 제한 시간은 0.25초이다.
 [^dock-import]: [Dock 앱 목록](/App/Composition/DrawerStore.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift).
 [^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [StripProjection.swift](/App/Scenes/StripProjection.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
 [^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
-[^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).
+[^click]: [LauncherChip](/App/Scenes/LauncherChip.swift), [ChipView](/App/Scenes/ChipView.swift), [ChipLaunchFeedback](/App/Scenes/ChipPressFeedback.swift).
 [^names]: [AppPresentationResolver.swift](/App/Scenes/AppPresentationResolver.swift), [AppIconFreshness.swift](/App/Scenes/AppIconFreshness.swift), [AppDisplayNameCache.swift](/Core/Support/AppDisplayNameCache.swift), [AppDisplayNameCacheTests.swift](/Tests/Unit/AppDisplayNameCacheTests.swift).
 [^running-state]: [RunningApplicationStore.swift](/App/Composition/RunningApplicationStore.swift), [RunningStateSweepDecision.swift](/Core/Support/RunningStateSweepDecision.swift).
 [^catalog]: [StartMenuCatalog.swift](/App/Composition/StartMenuCatalog.swift), [DirectoryWatcher.swift](/Core/Support/DirectoryWatcher.swift), [StartMenuCatalogTests.swift](/Tests/Unit/StartMenuCatalogTests.swift).

@@ -1,5 +1,30 @@
 import SwiftUI
 
+/// 실행 아이콘이 창 없는 앱의 결합 버튼으로 바뀌어도 테두리와 VoiceOver 안내를 유지.
+struct ChipLaunchFeedback: ViewModifier {
+    let isLaunching: Bool
+    let badgeText: String?
+
+    var accessibilityStatus: String {
+        guard isLaunching else { return badgeText ?? "" }
+        let message = String(localized: "Preparing to open")
+        return badgeText.map { "\($0), \(message)" } ?? message
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isLaunching {
+                    RoundedRectangle(cornerRadius: 3)
+                        .strokeBorder(Color.primary.opacity(0.4), lineWidth: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityValue(Text(verbatim: accessibilityStatus))
+    }
+}
+
 enum ChipPressDecision {
     static let pressedScale: CGFloat = 0.93
 
@@ -31,14 +56,28 @@ extension View {
             .animation(isPressed ? ChipPressAnimation.down : ChipPressAnimation.up, value: isPressed)
     }
 
+    /// 잠근 아이콘에서는 끌기 시작 후 원래 위치에 돌아와도 클릭이 발생하지 않게 함.
+    @ViewBuilder
+    func chipActivation(onTap: @escaping () -> Void, onDrag: (() -> NSItemProvider)?) -> some View {
+        if let onDrag {
+            self.onDrag(onDrag).onTapGesture(perform: onTap)
+        } else {
+            gesture(
+                DragGesture(minimumDistance: 4).exclusively(before: TapGesture())
+                    .onEnded { result in
+                        if case .second = result { onTap() }
+                    }
+            )
+        }
+    }
+
     func chipPressGesture(
         isPressed: Binding<Bool>,
         onTap: @escaping () -> Void,
-        onDrag: @escaping () -> NSItemProvider
+        onDrag: (() -> NSItemProvider)?
     ) -> some View {
         // 드래그와 클릭을 모두 전달하도록 드래그, 탭, 눌림 순서를 유지합니다.
-        self.onDrag(onDrag)
-            .onTapGesture(perform: onTap)
+        chipActivation(onTap: onTap, onDrag: onDrag)
             .modifier(ChipPressGestureModifier(isPressed: isPressed))
     }
 }

@@ -18,10 +18,11 @@ struct ChipView: View {
     let isFrontWindow: Bool
     let tooltipAnchor: CGRect
     let onWindowTitleTooltipEvent: (WindowTitleTooltipEvent) -> Void
-    let onDrag: () -> NSItemProvider
+    let onDrag: (() -> NSItemProvider)?
     var badgeText: String? = nil
     var groupMembers: [StripItem] = []
     var isPinnedSlot = false
+    var isLaunching = false
 
     private var theme: DockThemeTokens { .resolved(for: colorScheme) }
 
@@ -99,7 +100,7 @@ struct ChipView: View {
         .accessibilityLabel(Text(verbatim: groupMembers.count > 1 ? appName : fullTitle))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { activateButton() }
-        .accessibilityValue(Text(verbatim: badgeText ?? ""))
+        .modifier(ChipLaunchFeedback(isLaunching: isLaunching, badgeText: badgeText))
         .onChange(of: request) { updated in
             if let updated {
                 onWindowTitleTooltipEvent(.update(updated))
@@ -118,6 +119,7 @@ struct ChipView: View {
     }
 
     private func activateButton() {
+        guard !isLaunching else { return }
         guard groupMembers.count > 1 else {
             if settings.minimizesFrontWindowOnClick {
                 runtime.toggle(windowID: item.actionWindowID)
@@ -242,7 +244,11 @@ struct ChipView: View {
     private func appendMembershipItems(to menu: NSMenu) {
         guard let bid = item.bundleIdentifier else { return }
         menu.addItem(.separator())
-        for descriptor in LauncherMembershipItem.items(bundleID: bid, store: keptAppStore) {
+        for descriptor in LauncherMembershipItem.items(
+            bundleID: bid,
+            store: keptAppStore,
+            pinnedSlotSettings: isPinnedSlot ? settings : nil
+        ) {
             menu.addItem(AppMenuBuilder.membershipItem(descriptor))
         }
     }

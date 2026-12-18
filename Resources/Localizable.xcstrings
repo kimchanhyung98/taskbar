@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Lock pinned app order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock pinned app order"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정 앱 순서 잠금"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピン留めしたアプリの順序をロック"
+          }
+        }
+      }
+    },
+    "Prevent dragging pinned apps. You can still pin and unpin apps.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prevent dragging pinned apps. You can still pin and unpin apps."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정 앱을 끌어 옮길 수 없게 합니다. 고정과 해제는 계속 사용할 수 있습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピン留めしたアプリのドラッグを無効にします。ピン留めと解除は引き続きできます。"
+          }
+        }
+      }
+    },
     "Mouse wheel scroll speed": {
       "localizations": {
         "en": {
@@ -151,6 +195,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "クリックするとウインドウを最小化せずに前面に表示します。"
+          }
+        }
+      }
+    },
+    "Preparing to open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing to open"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 준비 중"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動準備中"
           }
         }
       }

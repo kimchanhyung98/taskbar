@@ -8,12 +8,27 @@ struct LauncherMembershipItem {
 
     /// 고정 가능한 앱에 현재 체크 상태와 전환 동작 제공.
     @MainActor
-    static func items(bundleID: String, store: KeptAppStore) -> [LauncherMembershipItem] {
+    static func items(
+        bundleID: String,
+        store: KeptAppStore,
+        pinnedSlotSettings: AppSettingsStore?
+    ) -> [LauncherMembershipItem] {
         guard store.canKeep(bundleID) else { return [] }
-        return [
+        var items = [
             LauncherMembershipItem(label: String(localized: "Pin to Taskbar"), isChecked: store.contains(bundleID)) {
                 store.toggle(bundleID)
             }
         ]
+        if let settings = pinnedSlotSettings {
+            items.append(
+                LauncherMembershipItem(
+                    label: String(localized: "Lock pinned app order"),
+                    isChecked: settings.pinnedAppOrderLocked
+                ) {
+                    settings.setPinnedAppOrderLocked(!settings.pinnedAppOrderLocked)
+                }
+            )
+        }
+        return items
     }
 }

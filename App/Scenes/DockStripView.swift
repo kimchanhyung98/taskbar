@@ -139,6 +139,9 @@ struct DockStripView: View {
         }
         .onChange(of: projection.liveOrderIDs) { _ in syncOrder(freshProjection()) }
         .onChange(of: keptAppStore.bundleIDs) { _ in syncOrder(freshProjection()) }
+        .onChange(of: settingsStore.pinnedAppOrderLocked) { locked in
+            if locked, dragController.draggingPayload?.area == .pinned { dragController.cancelDrag() }
+        }
         .onChange(of: dragController.draggingPayload?.id) { _ in
             insertionArea = nil
             insertionX = nil
@@ -188,11 +191,24 @@ struct DockStripView: View {
         .overlay(NativeMenuHost(popUpHandler: onRequestTaskbarMenu, onCreate: onStartButtonCreated))
     }
 
+    private func pinnedDrag(_ bundleID: String) -> (() -> NSItemProvider)? {
+        guard !settingsStore.pinnedAppOrderLocked else { return nil }
+        return {
+            dragController.begin(
+                DragPayload(area: .pinned, id: bundleID, bundleID: bundleID, item: nil, surface: stripSurfaceID)
+            )
+        }
+    }
+
     /// 고정 순서의 앱을 별도 가로 영역에 표시하고 같은 영역의 재정렬만 허용.
     private func pinnedApps(_ projection: StripProjection, buttons: StripButtons, width: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(projection.pinnedBundleIDs, id: \.self) { bid in
+                    let isLaunching = buttons.showsPinnedLaunchFeedback(
+                        bid,
+                        launchingBundleIDs: runtime.launchingBundleIDs
+                    )
                     Group {
                         if let members = buttons.membersByApp[bid], let item = members.first {
                             ChipView(
@@ -203,27 +219,18 @@ struct DockStripView: View {
                                 isFrontWindow: members.contains { projection.frontWindowChipIDs.contains($0.id) },
                                 tooltipAnchor: visibleScreenRect(frame: pinnedFrames[bid], viewport: pinnedViewport),
                                 onWindowTitleTooltipEvent: onWindowTitleTooltipEvent,
-                                onDrag: {
-                                    dragController.begin(
-                                        DragPayload(
-                                            area: .pinned,
-                                            id: bid,
-                                            bundleID: bid,
-                                            item: nil,
-                                            surface: stripSurfaceID
-                                        )
-                                    )
-                                },
+                                onDrag: pinnedDrag(bid),
                                 badgeText: settingsStore.showsBadges ? badgeStore.badgesByBundleID[bid] : nil,
                                 groupMembers: members,
-                                isPinnedSlot: true
+                                isPinnedSlot: true,
+                                isLaunching: isLaunching
                             )
                         } else {
                             LauncherChip(
                                 bundleID: bid,
                                 isRunning: runningApplicationStore.isRunning(bid),
                                 isHidden: runningApplicationStore.isHidden(bid),
-                                isLaunching: runtime.launchingBundleIDs.contains(bid),
+                                isLaunching: isLaunching,
                                 scale: scale,
                                 windowEntriesProvider: {
                                     WindowListMenuPlan.entries(
@@ -233,8 +240,13 @@ struct DockStripView: View {
                                     )
                                 },
                                 onActivateWindow: { runtime.activate(windowID: $0) },
-                                membershipItems: LauncherMembershipItem.items(bundleID: bid, store: keptAppStore),
+                                membershipItems: LauncherMembershipItem.items(
+                                    bundleID: bid,
+                                    store: keptAppStore,
+                                    pinnedSlotSettings: settingsStore
+                                ),
                                 badgeText: settingsStore.showsBadges ? badgeStore.badgesByBundleID[bid] : nil,
+                                onDrag: pinnedDrag(bid),
                                 onOpen: {
                                     runtime.openApplication(
                                         bid,
@@ -242,17 +254,6 @@ struct DockStripView: View {
                                     )
                                 }
                             )
-                            .onDrag {
-                                dragController.begin(
-                                    DragPayload(
-                                        area: .pinned,
-                                        id: bid,
-                                        bundleID: bid,
-                                        item: nil,
-                                        surface: stripSurfaceID
-                                    )
-                                )
-                            }
                         }
                     }
                     .background { ChipAttentionBackground(phase: badgeStore.attentionByBundleID[bid]) }
@@ -483,7 +484,8 @@ struct DockStripView: View {
         return StripReorderDrop(
             accepts: {
                 guard let payload = dragController.draggingPayload, payload.area == area else { return false }
-                return area == .pinned || payload.surface == stripSurfaceID || payload.allowsDisplayMove
+                if area == .pinned { return !settingsStore.pinnedAppOrderLocked }
+                return payload.surface == stripSurfaceID || payload.allowsDisplayMove
             },
             update: { x in
                 guard let x, let target = target(at: x), let frame = frames[target.id] else {
@@ -494,7 +496,13 @@ struct DockStripView: View {
                 insertionX = target.after ? frame.maxX : frame.minX
             },
             commit: { x in
-                dragController.drop(in: area, surface: stripSurfaceID, displayUUID: displayUUID, validIDs: ids) {
+                dragController.drop(
+                    in: area,
+                    surface: stripSurfaceID,
+                    displayUUID: displayUUID,
+                    validIDs: ids,
+                    pinnedOrderLocked: settingsStore.pinnedAppOrderLocked
+                ) {
                     source in
                     guard let hit = target(at: x), source != hit.id else { return }
                     if area == .tasks {

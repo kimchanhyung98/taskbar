@@ -64,6 +64,13 @@ struct StripButtons {
     func members(of item: StripItem) -> [StripItem] {
         membersByApp[item.bundleIdentifier ?? item.appID] ?? []
     }
+
+    /// 현재 작업표시줄에 해당 앱의 실제 창이 없고 실행을 기다릴 때만 고정 아이콘에 대기 표시.
+    func showsPinnedLaunchFeedback(_ bundleID: String, launchingBundleIDs: Set<String>) -> Bool {
+        guard launchingBundleIDs.contains(bundleID) else { return false }
+        let candidates = membersByApp[bundleID] ?? tasks
+        return !candidates.contains { ($0.bundleIdentifier ?? $0.appID) == bundleID && !$0.isAppLevelFallback }
+    }
 }
 
 struct StripOverflowLayout: Equatable {
