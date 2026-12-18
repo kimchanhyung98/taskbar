@@ -173,6 +173,60 @@ Taskbar 실행 중 시스템 설정에서 Dock 표시 설정을 바꾼 경우에
 최소화 효과와 앱 아이콘으로 최소화는 종료 후에도 유지된다.
 [Dock 표시 설정 복원](/docs/system/settings.md#dock-세션과-복원)
 
+## 제거
+
+Taskbar는 Dock 숨기기를 끄거나 정상 종료할 때 자신이 바꾼 Dock 설정만 원래 값으로 되돌린다.
+복원 기록은 앱 설정 안에 있으므로 앱 설정을 지우기 전에 복원이 끝났는지 확인한다.
+
+1. 설정 → Dock에서 ‘macOS Dock 숨기기’를 끄고 Dock이 원래 위치·크기로 돌아왔는지 확인한다.
+   Taskbar가 일시 정지 상태이면 이 설정을 바꿀 수 없으므로 먼저 다시 켠다.
+2. 설정 → 일반에서 ‘로그인 시 실행’을 끈다.
+3. 메뉴 막대 아이콘 메뉴 또는 시작 버튼 오른쪽 클릭 메뉴에서 ‘종료’를 선택한다.
+4. 터미널에서 Dock 복원 기록이 남아 있는지 확인한다.
+   일반 버전과 디버그 버전은 복원 기록을 따로 저장하므로 두 명령을 모두 실행한다.
+   두 명령 모두 해당 도메인이나 키가 없다고 나오면 남은 복원 기록이 없다.
+   어느 한쪽이라도 값이 출력되면 설정을 지우지 말고 Taskbar를 다시 실행한 뒤 1~4를 반복한다.
+
+   ```sh
+   defaults read io.github.kimchanhyung98.taskbar io.github.kimchanhyung98.taskbar.autoHide.nativeDock.restoreJournal
+   defaults read io.github.kimchanhyung98.taskbar.debug io.github.kimchanhyung98.taskbar.autoHide.nativeDock.restoreJournal
+   ```
+
+5. 앱을 지우기 전에 다음 명령으로 손쉬운 사용·화면 기록·Finder 자동화 권한 기록을 지운다.
+   이 명령은 앱 번들을 찾을 수 있을 때만 동작한다.
+   이미 앱을 지웠다면 시스템 설정 → 개인정보 보호 및 보안의 손쉬운 사용, 화면 및 시스템 오디오 녹음(이전 macOS는 화면 기록), 자동화 항목에서 정리한다.
+
+   ```sh
+   tccutil reset All io.github.kimchanhyung98.taskbar
+   ```
+
+6. `/Applications/Taskbar.app`을 휴지통으로 옮긴다.
+7. 설정과 기록도 지우려면 다음 명령을 실행한다.
+   직접 만든 구성 파일 `~/.config/taskbar/settings.json`은 필요할 때만 따로 지운다.
+
+   ```sh
+   defaults delete io.github.kimchanhyung98.taskbar
+   defaults delete io.github.kimchanhyung98.taskbar.telemetry
+   rm -rf ~/Library/Caches/io.github.kimchanhyung98.taskbar \
+     ~/Library/HTTPStorages/io.github.kimchanhyung98.taskbar \
+     ~/Library/Logs/io.github.kimchanhyung98.taskbar \
+     ~/Library/Application\ Support/io.github.kimchanhyung98.taskbar
+   ```
+
+이미 앱을 지웠는데 Dock이 숨겨진 채 남아 있으면 Taskbar를 다시 설치해 실행한 뒤 1~4를 진행한다.
+시작할 때 남은 복원 기록을 먼저 처리하며, 그사이 사용자가 바꾼 Dock 값은 유지한다.
+앱 설정까지 지워 복원 기록이 없으면 원래 값을 알 수 없으므로 시스템 설정의 데스크탑 및 Dock에서 크기·확대·화면에서의 위치·Dock 자동으로 가리기와 보기를 직접 고친다.
+표시 지연은 시스템 설정에 항목이 없으므로 다음 명령으로 macOS 기본값으로 되돌린다.
+이전에 따로 정한 지연값이 있었다면 그 값은 돌아오지 않는다.
+
+```sh
+defaults delete com.apple.dock autohide-delay
+killall Dock
+```
+
+최소화 효과, 앱 아이콘으로 최소화, Dock 숨기기를 끈 상태에서 고른 Dock 위치는 복원 대상이 아니므로 종료 후에도 유지된다.
+필요하면 시스템 설정의 데스크탑 및 Dock에서 직접 바꾼다.
+
 ## 라이선스
 
 Taskbar의 소스 코드는 GNU General Public License v3.0 이상(`GPL-3.0-or-later`)으로 배포합니다.
