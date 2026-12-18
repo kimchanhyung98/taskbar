@@ -16,7 +16,7 @@ enum WindowDisplayMove {
             table.displays.allSatisfy({
                 WindowLiftAvoidance.isValid(frame: $0.cgFrame) && window.intersection($0.cgFrame).isEmpty
             }),
-            let target = table.displays.first(where: { $0.uuid == table.primaryUUID }) ?? table.displays.first,
+            let target = table.displays.first(where: { $0.uuid == table.primaryUUID }),
             WindowLiftAvoidance.isValid(frame: target.visibleCGFrame)
         else { return nil }
         // 화면보다 큰 창도 크기는 유지하고 왼쪽 위에서 제목 막대에 접근할 수 있게 배치.

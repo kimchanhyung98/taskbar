@@ -344,12 +344,12 @@ final class AppRuntime: ObservableObject {
     /// 사용자가 시작한 화면 이동을 우선하고, 복원 직후 화면 밖에 남은 창만 한 번 보정.
     private func recoverRestoredWindow(pid: pid_t, windowID: CGWindowID) {
         guard isRunning, isAccessibilityTrusted(), !displayMoves.hasPendingMove(windowID: windowID) else { return }
-        let table = displayTableProvider()
-        guard table.displays.count == NSScreen.screens.count else { return }
         displayMoves.submit(windowID: windowID) {
-            await PlatformActionExecutor.recoverRestoredWindow(pid: pid, windowID: windowID, table: table)
+            await PlatformActionExecutor.recoverRestoredWindow(pid: pid, windowID: windowID) {
+                DisplayIdentity.topologySnapshot()
+            }
         } apply: { [weak self] result in
-            if case let .failure(reason, _) = result {
+            if Self.displayTraceEnabled, case let .failure(reason, _) = result {
                 self?.displayTraceLogger.notice(
                     "restore position failed pid=\(pid) cg=\(windowID) reason=\(String(describing: reason))"
                 )

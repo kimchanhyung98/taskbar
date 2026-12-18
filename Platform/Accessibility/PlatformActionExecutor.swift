@@ -142,7 +142,7 @@ struct PlatformActionExecutor {
     static func recoverRestoredWindow(
         pid: pid_t,
         windowID: CGWindowID,
-        table: WindowDisplayAttribution.Table
+        currentTopology: @MainActor @Sendable () -> ScreenTopologySnapshot
     ) async -> AXWindowFrameWriteResult? {
         let reader = AXWindowReader()
         let deadline = ProcessInfo.processInfo.systemUptime + 0.9
@@ -152,13 +152,16 @@ struct PlatformActionExecutor {
                 reader.boolAttribute(kAXMinimizedAttribute as CFString, from: handle.element, maxAttempts: 1) == false,
                 let frame = reader.frame(of: handle.element, messagingTimeout: 0.1)
             {
-                // 복원 도중 화면이 다시 연결되면 이전 화면 표에 없던 화면과의 겹침도 보호.
                 var displayCount: UInt32 = 0
-                guard let target = WindowDisplayMove.recoveryFrame(window: frame, table: table),
+                guard CGGetDisplaysWithRect(frame, 0, nil, &displayCount) == .success, displayCount == 0,
                     reader.boolAttribute("AXFullScreen" as CFString, from: handle.element, maxAttempts: 1) != true,
-                    reader.matchesCGWindowID(windowID, element: handle.element, messagingTimeout: 0.1) == true,
-                    CGGetDisplaysWithRect(frame, 0, nil, &displayCount) == .success, displayCount == 0,
-                    !Task.isCancelled
+                    reader.matchesCGWindowID(windowID, element: handle.element, messagingTimeout: 0.1) == true
+                else { return nil }
+                // 복원을 기다리는 중 같은 개수의 화면이 교체되거나 재배치될 수 있어 쓰기 직전에 다시 조회.
+                let snapshot = await currentTopology()
+                guard !Task.isCancelled,
+                    snapshot.physicalDisplayCount == snapshot.attributionTable.displays.count,
+                    let target = WindowDisplayMove.recoveryFrame(window: frame, table: snapshot.attributionTable)
                 else { return nil }
                 return reader.setFrame(
                     target,

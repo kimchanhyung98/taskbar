@@ -59,6 +59,24 @@ final class WindowDisplayMoveTests: XCTestCase {
         )
     }
 
+    func testRestoreUsesTheReplacementDisplayEvenWhenTheScreenCountIsUnchanged() {
+        let window = CGRect(x: 1100, y: 100, width: 400, height: 640)
+        let before = WindowDisplayAttribution.Table(displays: [a], primaryUUID: a.uuid)
+        XCTAssertNotNil(WindowDisplayMove.recoveryFrame(window: window, table: before))
+        let replacement = WindowDisplayAttribution.Display(
+            uuid: "new",
+            cgFrame: CGRect(x: 0, y: 0, width: 1200, height: 900)
+        )
+        let after = WindowDisplayAttribution.Table(displays: [replacement], primaryUUID: replacement.uuid)
+        XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: after))
+        XCTAssertEqual(
+            WindowDisplayMove.recoveryFrame(window: window.offsetBy(dx: 200, dy: 0), table: after),
+            CGRect(x: 400, y: 130, width: 400, height: 640)
+        )
+        let incomplete = WindowDisplayAttribution.Table(displays: [a], primaryUUID: replacement.uuid)
+        XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: incomplete))
+    }
+
     func testRestoreSkipsInvalidOrMissingGeometry() {
         let window = CGRect(x: -1600, y: 0, width: 400, height: 640)
         XCTAssertNil(WindowDisplayMove.recoveryFrame(window: window, table: .empty))

@@ -138,6 +138,8 @@ struct AccessibilityWindowActionExecutor {
             guard valid(), setMinimized(false, for: handle) else { return false }
             // 다른 Space의 복원 창은 현재 화면에 나타나지 않아도 정확한 ID로 포커스 전환을 계속 시도.
             _ = waitForWindowOnScreen(cgWindowID)
+            // 최소화 해제에 성공했다면 이후 포커스 요청 실패와 관계없이 위치를 확인.
+            if isCurrent() { onRestore?(handle.pid, cgWindowID) }
         }
         guard valid() else { return false }
         _ = AXUIElementSetAttributeValue(handle.element, kAXMainAttribute as CFString, kCFBooleanTrue)
@@ -146,7 +148,6 @@ struct AccessibilityWindowActionExecutor {
         guard valid() else { return false }
         let raised = AXUIElementPerformAction(handle.element, kAXRaiseAction as CFString) == .success
         guard focused || raised else { return false }
-        if restoring, isCurrent() { onRestore?(handle.pid, cgWindowID) }
 
         let deadline = ProcessInfo.processInfo.systemUptime + 0.3
         let appElement = AXUIElementCreateApplication(handle.pid)
