@@ -216,6 +216,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
             geometry.suppressionReleasesOnNewFrame(
                 frame,
                 suppressedNative: native,
+                suppressedKind: .general,
                 userEra: userEra,
                 modes: onlyGeneral
             )
@@ -509,10 +510,17 @@ final class WindowLiftAvoidanceTests: XCTestCase {
 
     func testSuppressionReleasesOnANewEligibleFrameOnlyInTheUserEra() {
         let full = tileGeometry.visibleFrame
-        func releases(_ frame: CGRect, native: CGRect, userEra: Bool = true, tiles: Bool = true) -> Bool {
+        func releases(
+            _ frame: CGRect,
+            native: CGRect,
+            suppressedKind: WindowLiftAvoidance.Kind = .tile,
+            userEra: Bool = true,
+            tiles: Bool = true
+        ) -> Bool {
             tileGeometry.suppressionReleasesOnNewFrame(
                 frame,
                 suppressedNative: native,
+                suppressedKind: suppressedKind,
                 userEra: userEra,
                 modes: .init(maximized: true, tiles: tiles, general: false)
             )
@@ -521,7 +529,7 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         // 다른 타일·최대화와 타일 간 전환·여백 변경은 새 사용자 배치로 처리.
         XCTAssertTrue(releases(rightHalf, native: leftHalf))
         XCTAssertTrue(releases(full, native: leftHalf))
-        XCTAssertTrue(releases(leftHalf, native: full))
+        XCTAssertTrue(releases(leftHalf, native: full, suppressedKind: .maximized))
         XCTAssertTrue(releases(leftHalfWithMargins, native: leftHalf))
 
         // 앱이나 창 관리자의 즉각적인 재배치는 원래 프레임 일치 규칙 유지.
@@ -532,13 +540,59 @@ final class WindowLiftAvoidanceTests: XCTestCase {
         XCTAssertFalse(
             releases(
                 CGRect(x: -12, y: 0, width: 1944, height: 1050),
-                native: CGRect(x: 12, y: 0, width: 1896, height: 1050)
+                native: CGRect(x: 12, y: 0, width: 1896, height: 1050),
+                suppressedKind: .maximized
             )
         )
 
         // 배치 대상이 아니거나 타일 기능이 꺼져 있으면 억제 유지.
         XCTAssertFalse(releases(CGRect(x: 300, y: 200, width: 900, height: 600), native: leftHalf))
         XCTAssertFalse(releases(rightHalf, native: leftHalf, tiles: false))
+    }
+
+    func testSuppressionReleasesWhenAMaximizedWindowIsMaximizedOnAnotherScreen() {
+        let screenB = WindowLiftAvoidance.Geometry(
+            screenFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1050),
+            taskbarTop: 72
+        )
+        let nativeOnA = tileGeometry.visibleFrame
+        let maximizedOnB = screenB.visibleFrame
+        func releases(
+            _ frame: CGRect,
+            native: CGRect? = nil,
+            suppressedKind: WindowLiftAvoidance.Kind = .maximized,
+            userEra: Bool,
+            modes: WindowLiftAvoidance.Modes
+        ) -> Bool {
+            screenB.suppressionReleasesOnNewFrame(
+                frame,
+                suppressedNative: native ?? nativeOnA,
+                suppressedKind: suppressedKind,
+                userEra: userEra,
+                modes: modes
+            )
+        }
+
+        // A에서 보류한 사유가 사용자 조작으로 분류되지 않았어도 B에서 다시 최대화되면 조정 재개.
+        for modes in [onlyMaximized, maximizedAndTiles] {
+            for userEra in [false, true] {
+                XCTAssertTrue(
+                    releases(maximizedOnB, userEra: userEra, modes: modes),
+                    "tiles=\(modes.tiles) userEra=\(userEra)"
+                )
+            }
+        }
+
+        // 같은 화면의 재최대화, 이동 중인 일반 크기 창, 분할 창 보류, 최대화 조정 끔은 기존 규칙 유지.
+        XCTAssertFalse(releases(maximizedOnB, native: maximizedOnB, userEra: false, modes: maximizedAndTiles))
+        XCTAssertFalse(
+            releases(CGRect(x: 2300, y: 200, width: 900, height: 600), userEra: true, modes: maximizedAndTiles)
+        )
+        XCTAssertFalse(releases(maximizedOnB, suppressedKind: .tile, userEra: false, modes: maximizedAndTiles))
+        XCTAssertFalse(
+            releases(maximizedOnB, userEra: true, modes: .init(maximized: false, tiles: true, general: false))
+        )
     }
 
     func testLiftCandidateGateAddsTilesAndTrackedWindowsToTheWidthGate() {
