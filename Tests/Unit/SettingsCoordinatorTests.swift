@@ -5,6 +5,109 @@ import XCTest
 
 @MainActor
 final class SettingsCoordinatorTests: XCTestCase {
+    func testDockSelectionAppendsInDockOrderWithoutReplacingStartPinsOrConcurrentChanges() async throws {
+        let suite = "DockPinTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let finder = FinderTaskbarPolicy.bundleID
+        let editor = "com.apple.TextEdit"
+        let calc = "com.apple.calculator"
+        defaults.set(["start.only"], forKey: "drawerBundleIDs")
+        let kept = KeptAppStore(defaults: defaults)
+        kept.replace(with: ["existing", "other"])
+        var tiles: [Any]?
+        let drawer = DrawerStore(defaults: defaults) { tiles }
+        let coordinator = makeCoordinator(drawer: drawer, kept: kept)
+        let unavailable = await coordinator.dockAppsForPinning()
+        XCTAssertNil(unavailable)
+        tiles = []
+        let empty = await coordinator.dockAppsForPinning()
+        XCTAssertEqual(empty, [])
+
+        let ids = [editor, "existing", finder, TaskbarIdentity.bundleID, "missing.example.taskbar", calc, editor]
+        tiles = ids.map { ["tile-type": "file-tile", "tile-data": ["bundle-identifier": $0]] }
+        tiles?.append(["tile-type": "directory-tile"])
+        let result = await coordinator.dockAppsForPinning()
+        let apps = try XCTUnwrap(result)
+        XCTAssertEqual(apps.map(\.id), [editor, finder, calc])
+        XCTAssertEqual(kept.bundleIDs, ["existing", "other"])
+        XCTAssertTrue(coordinator.pinDockApps(apps, selected: []))
+        XCTAssertEqual(kept.bundleIDs, ["existing", "other"])
+
+        kept.reorder(draggedID: "other", relativeTo: "existing", after: false)
+        kept.add("concurrent")
+        let selected: Set<String> = [calc, editor, "not.offered"]
+        for _ in 0..<2 {
+            XCTAssertTrue(coordinator.pinDockApps(apps, selected: selected))
+            XCTAssertEqual(kept.bundleIDs, ["other", "existing", "concurrent", editor, calc])
+        }
+        let remaining = await coordinator.dockAppsForPinning()
+        XCTAssertEqual(remaining?.map(\.id), [finder])
+        XCTAssertEqual(KeptAppStore(defaults: defaults).bundleIDs, kept.bundleIDs)
+        XCTAssertEqual(drawer.bundleIDs, ["start.only"])
+        XCTAssertEqual(defaults.stringArray(forKey: "drawerBundleIDs"), ["start.only"])
+        XCTAssertNil(defaults.object(forKey: "drawerDisplayOrder"))
+    }
+
+    func testDockSelectionRechecksTheSelectedBundleBeforeSavingAnyPins() throws {
+        let suite = "DockPinReplacement.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let kept = KeptAppStore(defaults: defaults)
+        kept.replace(with: ["original"])
+        let coordinator = makeCoordinator(kept: kept)
+        let finder = try XCTUnwrap(StartMenuApp.installed(bundleID: FinderTaskbarPolicy.bundleID))
+        let files = FileManager.default
+        let url = files.temporaryDirectory.appendingPathComponent(suite + ".app")
+        let executable = url.appendingPathComponent("Contents/MacOS/Example")
+        try files.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: url) }
+        try Data().write(to: executable)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        func writeInfo(_ id: String) throws {
+            let info = [
+                "CFBundleIdentifier": id, "CFBundlePackageType": "APPL",
+                "CFBundleName": "Example", "CFBundleExecutable": "Example",
+            ]
+            try PropertyListEncoder().encode(info).write(to: url.appendingPathComponent("Contents/Info.plist"))
+        }
+
+        try writeInfo("example.selected")
+        let app = try XCTUnwrap(StartMenuApp.installed(at: url))
+        let selected: Set<String> = [finder.id, app.id]
+        try writeInfo("example.replacement")
+        XCTAssertFalse(coordinator.pinDockApps([finder, app], selected: selected))
+        XCTAssertEqual(kept.bundleIDs, ["original"])
+
+        try writeInfo(app.id)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: executable.path)
+        XCTAssertFalse(coordinator.pinDockApps([finder, app], selected: selected))
+        try files.removeItem(at: executable)
+        XCTAssertFalse(coordinator.pinDockApps([finder, app], selected: selected))
+        try files.createDirectory(at: executable, withIntermediateDirectories: false)
+        XCTAssertFalse(coordinator.pinDockApps([finder, app], selected: selected))
+        XCTAssertEqual(KeptAppStore(defaults: defaults).bundleIDs, ["original"])
+        XCTAssertTrue(coordinator.pinDockApps([finder, app], selected: [finder.id]))
+        XCTAssertEqual(kept.bundleIDs, ["original", finder.id])
+    }
+
+    func testDockSelectionRejectsMissingAppAndOversizedListWithoutPartialWrites() throws {
+        let suite = "DockPinLimits.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let kept = KeptAppStore(defaults: defaults)
+        kept.replace(with: ["original"])
+        let coordinator = makeCoordinator(kept: kept)
+        let finder = try XCTUnwrap(StartMenuApp.installed(bundleID: FinderTaskbarPolicy.bundleID))
+        let missing = StartMenuApp(bundleID: "missing", name: "Missing", url: URL(fileURLWithPath: "/\(suite).app"))
+        XCTAssertFalse(coordinator.pinDockApps([finder, missing], selected: [finder.id, missing.id]))
+        XCTAssertEqual(kept.bundleIDs, ["original"])
+        let full = (0..<1000).map { "app.\($0)" }
+        kept.replace(with: full)
+        XCTAssertFalse(coordinator.pinDockApps([finder], selected: [finder.id]))
+        XCTAssertEqual(KeptAppStore(defaults: defaults).bundleIDs, full)
+    }
+
     func testOnlyExplicitDockResetReplacesStartMenuPinsAndDisplayOrder() throws {
         let suite = "ThemePinResetTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -1020,6 +1123,7 @@ final class SettingsCoordinatorTests: XCTestCase {
     func makeCoordinator(
         store: AppSettingsStore? = nil,
         drawer: DrawerStore? = nil,
+        kept: KeptAppStore? = nil,
         recent: RecentAppStore? = nil,
         launch: LaunchServiceStub? = nil,
         native: NativeDockPreferencesServicing? = nil,
@@ -1030,6 +1134,7 @@ final class SettingsCoordinatorTests: XCTestCase {
         SettingsCoordinator(
             store: store ?? makeStore(),
             drawerStore: drawer ?? makeDrawer(),
+            keptAppStore: kept,
             recentAppStore: recent,
             launchAtLoginService: launch ?? LaunchServiceStub(state: .off),
             nativeDockPreferencesService: native ?? NativeDockServiceStub(),

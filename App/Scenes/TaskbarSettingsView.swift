@@ -6,6 +6,7 @@ struct TaskbarSettingsPane: View {
     let coordinator: SettingsCoordinator
     @State private var presentedAlert: SettingsAlert?
     @State private var heightToken: UInt64?
+    @State private var showsDockPins = false
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             SettingsSection(title: String(localized: "Appearance and Visibility")) {
@@ -55,6 +56,14 @@ struct TaskbarSettingsPane: View {
                 )
                 SettingsDivider()
                 SettingsRow(title: String(localized: "Toggle auto-hide shortcut")) { hotKeyControls }
+            }
+            SettingsSection(title: String(localized: "Pinned apps")) {
+                SettingsRow(
+                    title: String(localized: "Pin apps from the Dock"),
+                    detail: String(localized: "Add selected apps after your pins in Dock order.")
+                ) {
+                    Button("Choose Apps…") { showsDockPins = true }.buttonStyle(SettingsButtonStyle())
+                }
             }
             SettingsSection(title: String(localized: "Window Buttons")) {
                 SettingsRow(
@@ -179,6 +188,7 @@ struct TaskbarSettingsPane: View {
             coordinator.endTaskbarHeightEditing(token: heightToken)
             heightToken = nil
         }
+        .sheet(isPresented: $showsDockPins) { DockPinSheet(coordinator: coordinator) }
         .alert(item: $presentedAlert) {
             Alert(title: Text($0.title), message: Text($0.message), dismissButton: .default(Text("OK")))
         }
@@ -215,6 +225,105 @@ struct TaskbarSettingsPane: View {
         }
     }
 
+}
+
+/// 선택은 확인 전까지 창 안에서만 유지하고 취소 시 폐기.
+private struct DockPinSheet: View {
+    let coordinator: SettingsCoordinator
+    @Environment(\.dismiss) private var dismiss
+    @State private var apps: [StartMenuApp] = []
+    @State private var selected: Set<String> = []
+    @State private var message: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Pin apps from the Dock").font(.system(size: 14, weight: .semibold))
+                Text(
+                    "Only installed apps that aren’t already pinned are shown. The Dock and Start menu stay unchanged."
+                )
+                .foregroundColor(SettingsPalette.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(18)
+            SettingsDivider()
+            Group {
+                if let message {
+                    Text(message).multilineTextAlignment(.center).padding()
+                } else if apps.isEmpty {
+                    ProgressView().controlSize(.small)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            ForEach(apps) { app in
+                                Toggle(
+                                    isOn: Binding(
+                                        get: { selected.contains(app.id) },
+                                        set: { isOn in
+                                            if isOn { selected.insert(app.id) } else { selected.remove(app.id) }
+                                        }
+                                    )
+                                ) {
+                                    HStack(spacing: 8) {
+                                        Image(nsImage: AppIconResolver.icon(for: app.id, at: app.url))
+                                            .resizable().frame(width: 22, height: 22).accessibilityHidden(true)
+                                        Text(verbatim: app.name).lineLimit(1)
+                                    }
+                                }
+                                .toggleStyle(.checkbox)
+                                .help(app.url.path)
+                            }
+                        }.padding(16)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity).frame(height: 268)
+            SettingsDivider()
+            HStack(spacing: 8) {
+                if !apps.isEmpty && message == nil {
+                    if selected.count == apps.count {
+                        Button("Deselect All") { selected.removeAll() }
+                    } else {
+                        Button("Select All") { selected = Set(apps.map(\.id)) }
+                    }
+                }
+                Spacer()
+                if message != nil {
+                    Button("OK") { dismiss() }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Pin to Taskbar") {
+                        if coordinator.pinDockApps(apps, selected: selected) {
+                            dismiss()
+                        } else {
+                            message = String(localized: "Couldn’t add the selected apps. Your pins are unchanged.")
+                        }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(SettingsButtonStyle(kind: .primary))
+                    .disabled(selected.isEmpty)
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .background(SettingsPalette.subtle)
+        }
+        .font(.system(size: 12.5))
+        .foregroundColor(SettingsPalette.ink)
+        .buttonStyle(SettingsButtonStyle())
+        .frame(width: 440)
+        .background(SettingsPalette.card)
+        .task {
+            guard let candidates = await coordinator.dockAppsForPinning() else {
+                message = String(localized: "Couldn’t read the Dock. Close this window and click “Choose Apps…” again.")
+                return
+            }
+            if candidates.isEmpty {
+                message = String(localized: "No new apps to pin from the Dock.")
+            } else {
+                apps = candidates
+            }
+        }
+    }
 }
 
 private struct WindowPreviewSettingsRow: View {

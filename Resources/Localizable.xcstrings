@@ -4054,6 +4054,204 @@
         }
       }
     },
+    "Pin apps from the Dock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin apps from the Dock"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock에서 앱 가져오기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dockからアプリを追加"
+          }
+        }
+      }
+    },
+    "Add selected apps after your pins in Dock order.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add selected apps after your pins in Dock order."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 앱을 기존 고정 앱 뒤에 Dock 순서대로 추가합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選んだアプリをDockの順に、ピン留めしたアプリの末尾に追加します。"
+          }
+        }
+      }
+    },
+    "Choose Apps…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Apps…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 선택…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリを選択…"
+          }
+        }
+      }
+    },
+    "Only installed apps that aren’t already pinned are shown. The Dock and Start menu stay unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only installed apps that aren’t already pinned are shown. The Dock and Start menu stay unchanged."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치된 앱 중 작업표시줄에 고정하지 않은 앱만 표시합니다. Dock과 시작 메뉴는 변경하지 않습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストール済みでタスクバーにピン留めしていないアプリのみ表示します。Dockとスタートメニューは変更しません。"
+          }
+        }
+      }
+    },
+    "Deselect All": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deselect All"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 선택 해제"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての選択を解除"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select All"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 선택"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて選択"
+          }
+        }
+      }
+    },
+    "Couldn’t add the selected apps. Your pins are unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add the selected apps. Your pins are unchanged."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 앱을 추가하지 못했습니다. 기존 고정 목록을 유지합니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選んだアプリを追加できませんでした。ピン留めしたアプリは変更されていません。"
+          }
+        }
+      }
+    },
+    "Couldn’t read the Dock. Close this window and click “Choose Apps…” again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read the Dock. Close this window and click “Choose Apps…” again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock 목록을 읽지 못했습니다. 이 창을 닫고 ‘앱 선택…’을 다시 눌러 주세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dockの一覧を読み込めませんでした。このウインドウを閉じて「アプリを選択…」をもう一度クリックしてください。"
+          }
+        }
+      }
+    },
+    "No new apps to pin from the Dock.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new apps to pin from the Dock."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock에서 새로 고정할 앱이 없습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dockから新たにピン留めできるアプリはありません。"
+          }
+        }
+      }
+    },
     "Pin to Taskbar": {
       "localizations": {
         "en": {
