@@ -185,13 +185,19 @@ enum WindowLiftAvoidance {
         }
 
         /// 사용자 조작으로 새 분할·일반 창 배치가 생기면 조정 재개. 최대화 창이 다시 최대화된 경우에는 원래 프레임과의 일치를 요구.
+        /// 보류한 최대화 창이 다른 화면에서 다시 최대화되면 이전 화면의 보류 사유와 관계없이 이 화면에서 조정 재개.
         func suppressionReleasesOnNewFrame(
             _ frame: CGRect,
             suppressedNative: CGRect,
+            suppressedKind: Kind,
             userEra: Bool,
             modes: Modes
         ) -> Bool {
-            guard userEra, modes.tiles || modes.general, let kind = liftKind(for: frame, modes: modes) else {
+            let currentKind = liftKind(for: frame, modes: modes)
+            if suppressedKind == .maximized, currentKind == .maximized, !mostlyBelongsToScreen(suppressedNative) {
+                return true
+            }
+            guard userEra, modes.tiles || modes.general, let kind = currentKind else {
                 return false
             }
             return kind != .maximized || !fillsVisibleFrame(suppressedNative)

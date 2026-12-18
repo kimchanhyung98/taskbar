@@ -884,6 +884,7 @@ final class WindowLiftAvoidanceController {
                         || context.geometry.suppressionReleasesOnNewFrame(
                             appKitFrame,
                             suppressedNative: suppressed.nativeAppKit,
+                            suppressedKind: suppressed.kind,
                             userEra: userEraSuppressedKeys.contains(candidate.key),
                             modes: modes
                         )

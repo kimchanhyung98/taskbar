@@ -57,7 +57,11 @@ final class AppRuntime: ObservableObject {
     var diagnosticAdmissions: [pid_t: DiagnosticAdmissionRecord] { tracker.lastAdmissionVerdictByPID }
     private let displayTableProvider: @MainActor () -> WindowDisplayAttribution.Table
     private let intentPipeline = IntentPipeline()
-    private let actionExecutor = PlatformActionExecutor()
+    private lazy var actionExecutor = PlatformActionExecutor { [weak self] pid, windowID in
+        Task { @MainActor [weak self] in
+            self?.recoverRestoredWindow(pid: pid, windowID: windowID)
+        }
+    }
     private let isAccessibilityTrusted: () -> Bool
     private var snapshotSubscription: AnyCancellable?
     private var desktopFilterSubscription: AnyCancellable?
@@ -334,6 +338,22 @@ final class AppRuntime: ObservableObject {
             guard !payload.bundleID.isEmpty else { return }
             noWindowHomeByBundle[payload.bundleID] = uuid
             tracker.noteNoWindowHome(bundleID: payload.bundleID, displayUUID: uuid)
+        }
+    }
+
+    /// 사용자가 시작한 화면 이동을 우선하고, 복원 직후 화면 밖에 남은 창만 한 번 보정.
+    private func recoverRestoredWindow(pid: pid_t, windowID: CGWindowID) {
+        guard isRunning, isAccessibilityTrusted(), !displayMoves.hasPendingMove(windowID: windowID) else { return }
+        displayMoves.submit(windowID: windowID) {
+            await PlatformActionExecutor.recoverRestoredWindow(pid: pid, windowID: windowID) {
+                DisplayIdentity.topologySnapshot()
+            }
+        } apply: { [weak self] result in
+            if Self.displayTraceEnabled, case let .failure(reason, _) = result {
+                self?.displayTraceLogger.notice(
+                    "restore position failed pid=\(pid) cg=\(windowID) reason=\(String(describing: reason))"
+                )
+            }
         }
     }
 
