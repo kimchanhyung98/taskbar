@@ -3,8 +3,10 @@ import SwiftUI
 
 /// 버튼 안에서 끌거나 밖으로 나갔다 돌아온 입력은 창 버튼과 같은 탭 판정으로 제외.
 private struct LauncherButtonStyle: PrimitiveButtonStyle {
+    let onDrag: (() -> NSItemProvider)?
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.onTapGesture { configuration.trigger() }
+        configuration.label.chipActivation(onTap: { configuration.trigger() }, onDrag: onDrag)
     }
 }
 
@@ -20,6 +22,7 @@ struct LauncherChip: View {
     let onActivateWindow: (String) -> Void
     var membershipItems: [LauncherMembershipItem]
     var badgeText: String?
+    var onDrag: (() -> NSItemProvider)?
     let onOpen: (_ toggleFrontWindow: Bool) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -53,7 +56,7 @@ struct LauncherChip: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(LauncherButtonStyle())
+        .buttonStyle(LauncherButtonStyle(onDrag: onDrag))
         .nativeContextMenu { buildLauncherMenu() }
         .accessibilityLabel(Text(verbatim: name))
         .modifier(ChipLaunchFeedback(isLaunching: isLaunching, badgeText: badgeText))

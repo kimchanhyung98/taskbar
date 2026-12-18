@@ -41,8 +41,8 @@ sources:
 
 기본값은 고정 앱 순서 잠금 해제.
 작업표시줄 설정과 고정 아이콘의 오른쪽 클릭 메뉴에서 모든 화면에 같은 잠금 적용.
-잠그면 고정 위치의 `LauncherChip`과 결합된 `ChipView`에 드래그 시작 제스처를 등록하지 않음.
-잠근 아이콘 안에서 끌거나 밖으로 끌었다가 아이콘 위로 돌아와 놓아도 클릭으로 처리하지 않음.
+잠그면 고정 위치의 `LauncherChip`과 결합된 `ChipView`에 재정렬용 `.onDrag`를 등록하지 않음.
+잠근 아이콘에서는 4pt 이상 끌면 탭을 취소하고, 원래 위치로 돌아와 놓아도 클릭으로 처리하지 않음.
 진행 중인 고정 앱 드래그는 잠그는 순간 취소하고 드롭 처리 직전에도 잠금 확인.
 클릭·우클릭·고정·해제·[Dock에서 추가](/docs/apps/membership.md#dock에서-작업표시줄로-가져오기)·작업 카드 이동·시작 메뉴 순서는 그대로 유지.[^drag][^chip-input]
 
@@ -50,7 +50,7 @@ sources:
 `chipPressGesture`는 네이티브 `.onDrag`, 클릭 `.onTapGesture`, 눌림 표시 순서로 적용.[^chip-input]
 `DockStripView`는 원본 영역·ID·앱·화면 정보를 담은 시작 콜백을 전달.
 콜백이 호출되면 `DragController.begin`에 payload를 등록하고 드롭용 provider 반환.
-눌림 제스처가 없는 `LauncherChip`은 바깥 `.onDrag`에서 고정 앱 payload 생성.[^drag][^chip-input]
+`LauncherChip`도 버튼 라벨에 같은 `chipActivation`을 적용해 재정렬용 드래그를 탭보다 먼저 등록.[^drag][^chip-input]
 
 누르는 동안의 축소 표시, 짧은 클릭의 최소 유지 시간과 종료 이벤트 누락에 대비한 해제 타이머 유지.[^chip-input]
 

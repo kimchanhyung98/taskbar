@@ -138,7 +138,7 @@ final class ChipPressGestureTests: XCTestCase {
 
     func testLockedLauncherRejectsDragsInsideAndBackIntoIconButAllowsClicks() throws {
         let state = GestureState()
-        let window = try makeWindow(content: launcher(state: state, isLaunching: false).reorderDrag(nil))
+        let window = try makeWindow(content: launcher(state: state, isLaunching: false))
         defer { window.close() }
         let start = NSPoint(x: 140, y: 50)
         let inside = NSPoint(x: 160, y: 50)
@@ -157,7 +157,7 @@ final class ChipPressGestureTests: XCTestCase {
 
     func testLauncherIgnoresClicksWhileLaunching() throws {
         let state = GestureState()
-        let window = try makeWindow(content: launcher(state: state, isLaunching: true).reorderDrag(nil))
+        let window = try makeWindow(content: launcher(state: state, isLaunching: true))
         defer { window.close() }
         let point = NSPoint(x: 150, y: 50)
         try send(mouseEvent(.leftMouseDown, at: point, in: window))
@@ -168,7 +168,7 @@ final class ChipPressGestureTests: XCTestCase {
     func testUnlockedLauncherStartsDragWithoutOpeningTheApp() throws {
         let state = GestureState()
         let window = try makeWindow(
-            content: launcher(state: state, isLaunching: false).reorderDrag {
+            content: launcher(state: state, isLaunching: false) {
                 state.dragStarts += 1
                 return NSItemProvider(object: "chip" as NSString)
             }
@@ -181,7 +181,8 @@ final class ChipPressGestureTests: XCTestCase {
         XCTAssertEqual(state.activations, 1)
     }
 
-    private func launcher(state: GestureState, isLaunching: Bool) -> LauncherChip {
+    private func launcher(state: GestureState, isLaunching: Bool, onDrag: (() -> NSItemProvider)? = nil) -> LauncherChip
+    {
         LauncherChip(
             bundleID: FinderTaskbarPolicy.bundleID,
             isRunning: true,
@@ -191,6 +192,7 @@ final class ChipPressGestureTests: XCTestCase {
             windowEntriesProvider: { [] },
             onActivateWindow: { _ in },
             membershipItems: [],
+            onDrag: onDrag,
             onOpen: { _ in state.activations += 1 }
         )
     }

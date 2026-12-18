@@ -56,13 +56,18 @@ extension View {
             .animation(isPressed ? ChipPressAnimation.down : ChipPressAnimation.up, value: isPressed)
     }
 
-    /// 잠근 고정 앱은 클릭과 메뉴를 유지하고 드래그 제스처만 등록하지 않음.
+    /// 잠근 아이콘에서는 끌기 시작 후 원래 위치에 돌아와도 클릭이 발생하지 않게 함.
     @ViewBuilder
-    func reorderDrag(_ start: (() -> NSItemProvider)?) -> some View {
-        if let start {
-            onDrag(start)
+    func chipActivation(onTap: @escaping () -> Void, onDrag: (() -> NSItemProvider)?) -> some View {
+        if let onDrag {
+            self.onDrag(onDrag).onTapGesture(perform: onTap)
         } else {
-            self
+            gesture(
+                DragGesture(minimumDistance: 4).exclusively(before: TapGesture())
+                    .onEnded { result in
+                        if case .second = result { onTap() }
+                    }
+            )
         }
     }
 
@@ -72,8 +77,7 @@ extension View {
         onDrag: (() -> NSItemProvider)?
     ) -> some View {
         // 드래그와 클릭을 모두 전달하도록 드래그, 탭, 눌림 순서를 유지합니다.
-        reorderDrag(onDrag)
-            .onTapGesture(perform: onTap)
+        chipActivation(onTap: onTap, onDrag: onDrag)
             .modifier(ChipPressGestureModifier(isPressed: isPressed))
     }
 }

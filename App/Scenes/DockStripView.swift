@@ -246,6 +246,7 @@ struct DockStripView: View {
                                     pinnedSlotSettings: settingsStore
                                 ),
                                 badgeText: settingsStore.showsBadges ? badgeStore.badgesByBundleID[bid] : nil,
+                                onDrag: pinnedDrag(bid),
                                 onOpen: {
                                     runtime.openApplication(
                                         bid,
@@ -253,7 +254,6 @@ struct DockStripView: View {
                                     )
                                 }
                             )
-                            .reorderDrag(pinnedDrag(bid))
                         }
                     }
                     .background { ChipAttentionBackground(phase: badgeStore.attentionByBundleID[bid]) }
