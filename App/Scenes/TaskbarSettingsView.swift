@@ -58,6 +58,12 @@ struct TaskbarSettingsPane: View {
                 SettingsRow(title: String(localized: "Toggle auto-hide shortcut")) { hotKeyControls }
             }
             SettingsSection(title: String(localized: "Pinned apps")) {
+                SettingsToggle(
+                    title: String(localized: "Lock pinned app order"),
+                    detail: String(localized: "Prevent dragging pinned apps. You can still pin and unpin apps."),
+                    isOn: Binding(get: { store.pinnedAppOrderLocked }, set: store.setPinnedAppOrderLocked)
+                )
+                SettingsDivider()
                 SettingsRow(
                     title: String(localized: "Pin apps from the Dock"),
                     detail: String(localized: "Add selected apps after your pins in Dock order.")

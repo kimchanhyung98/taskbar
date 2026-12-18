@@ -20,6 +20,25 @@ final class DragControllerTests: XCTestCase {
         XCTAssertNil(controller.draggingPayload)
     }
 
+    func testLockDuringDragRejectsLatePinDropButStillAllowsTaskReordering() {
+        let controller = DragController()
+        _ = controller.begin(.init(area: .pinned, id: "app", bundleID: "app", item: nil, surface: "A"))
+        XCTAssertFalse(
+            controller.drop(in: .pinned, surface: "B", displayUUID: "B", validIDs: ["app"], pinnedOrderLocked: true) {
+                _ in XCTFail("잠근 뒤 도착한 드롭이 고정 순서를 변경함")
+            }
+        )
+        XCTAssertNil(controller.draggingPayload)
+        _ = controller.begin(.init(area: .tasks, id: "task", bundleID: "app", item: nil, surface: "A"))
+        var moved: String?
+        XCTAssertTrue(
+            controller.drop(in: .tasks, surface: "A", displayUUID: "A", validIDs: ["task"], pinnedOrderLocked: true) {
+                moved = $0
+            }
+        )
+        XCTAssertEqual(moved, "task")
+    }
+
     func testDropOntoEmptyDisplayUsesGlobalInventory() {
         let controller = DragController()
         _ = controller.begin(.init(area: .tasks, id: "task", bundleID: "app", item: nil, surface: "A"))

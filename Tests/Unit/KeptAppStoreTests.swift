@@ -22,6 +22,27 @@ final class KeptAppStoreTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: KeptAppStore.defaultsKey), [])
     }
 
+    func testPinnedSlotMenuCanLockOrderWithoutPreventingExplicitUnpin() throws {
+        let defaults = makeDefaults()
+        let store = KeptAppStore(defaults: defaults)
+        let settings = AppSettingsStore(defaults: defaults)
+        store.add("app")
+        func menu() -> [LauncherMembershipItem] {
+            LauncherMembershipItem.items(bundleID: "app", store: store, pinnedSlotSettings: settings)
+        }
+        XCTAssertEqual(menu().map(\.isChecked), [true, false])
+        try XCTUnwrap(menu().last).action()
+        XCTAssertTrue(settings.pinnedAppOrderLocked)
+        XCTAssertEqual(menu().map(\.isChecked), [true, true])
+        try XCTUnwrap(menu().first).action()
+        XCTAssertTrue(store.bundleIDs.isEmpty)
+        let task = LauncherMembershipItem.items(bundleID: "app", store: store, pinnedSlotSettings: nil)
+        XCTAssertEqual(task.map(\.isChecked), [false])
+        try XCTUnwrap(task.first).action()
+        XCTAssertEqual(store.bundleIDs, ["app"])
+        XCTAssertTrue(settings.pinnedAppOrderLocked)
+    }
+
     // MARK: - Finder 최초 고정
 
     func testFreshInstallSeedsFinderAsKept() {

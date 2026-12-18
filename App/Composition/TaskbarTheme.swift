@@ -115,6 +115,8 @@ struct TaskbarThemePreferences: Equatable, Codable {
     let frontClickMinimizes: Bool?
     /// 이전 구성 파일과 호환되도록 선택값으로 저장. 누락은 기본 속도로 적용.
     let wheelSpeed: StripWheelSpeed?
+    /// 이전 구성 파일은 고정 아이콘을 드래그할 수 있도록 잠금 해제.
+    let pinnedAppOrderLocked: Bool?
     let lastEdgeDelay: Double
     let edgeDelay: Double
 
@@ -155,6 +157,7 @@ struct TaskbarThemePreferences: Equatable, Codable {
         fullscreenIntent = true
         frontClickMinimizes = true
         wheelSpeed = .normal
+        pinnedAppOrderLocked = false
         lastEdgeDelay = AppSettingsStore.defaultEnabledEdgeAutoHideDelay
         edgeDelay = AppSettingsStore.firstRunEdgeAutoHideDelay
     }
@@ -192,6 +195,7 @@ struct TaskbarThemePreferences: Equatable, Codable {
         fullscreenIntent = store.fullscreenIntentEnabled
         frontClickMinimizes = store.minimizesFrontWindowOnClick
         wheelSpeed = store.stripWheelSpeed
+        pinnedAppOrderLocked = store.pinnedAppOrderLocked
         lastEdgeDelay = store.lastEnabledEdgeAutoHideDelay
         edgeDelay = store.edgeAutoHideDelay
     }

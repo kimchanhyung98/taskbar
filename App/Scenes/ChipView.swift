@@ -18,7 +18,7 @@ struct ChipView: View {
     let isFrontWindow: Bool
     let tooltipAnchor: CGRect
     let onWindowTitleTooltipEvent: (WindowTitleTooltipEvent) -> Void
-    let onDrag: () -> NSItemProvider
+    let onDrag: (() -> NSItemProvider)?
     var badgeText: String? = nil
     var groupMembers: [StripItem] = []
     var isPinnedSlot = false
@@ -242,7 +242,11 @@ struct ChipView: View {
     private func appendMembershipItems(to menu: NSMenu) {
         guard let bid = item.bundleIdentifier else { return }
         menu.addItem(.separator())
-        for descriptor in LauncherMembershipItem.items(bundleID: bid, store: keptAppStore) {
+        for descriptor in LauncherMembershipItem.items(
+            bundleID: bid,
+            store: keptAppStore,
+            pinnedSlotSettings: isPinnedSlot ? settings : nil
+        ) {
             menu.addItem(AppMenuBuilder.membershipItem(descriptor))
         }
     }

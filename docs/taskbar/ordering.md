@@ -39,7 +39,14 @@ sources:
 
 ## 드래그 시작과 눌림 피드백
 
-작업 카드와 고정 영역의 `ChipView`는 클릭·드래그 콜백을 `chipPressGesture`에 전달.
+기본값은 고정 앱 순서 잠금 해제.
+작업표시줄 설정과 고정 아이콘의 오른쪽 클릭 메뉴에서 모든 화면에 같은 잠금 적용.
+잠그면 고정 위치의 `LauncherChip`과 결합된 `ChipView`에 드래그 시작 제스처를 등록하지 않음.
+잠근 아이콘 안에서 끌거나 밖으로 끌었다가 아이콘 위로 돌아와 놓아도 클릭으로 처리하지 않음.
+진행 중인 고정 앱 드래그는 잠그는 순간 취소하고 드롭 처리 직전에도 잠금 확인.
+클릭·우클릭·고정·해제·[Dock에서 추가](/docs/apps/membership.md#dock에서-작업표시줄로-가져오기)·작업 카드 이동·시작 메뉴 순서는 그대로 유지.[^drag][^chip-input]
+
+순서 변경이 가능한 작업 카드와 고정 영역의 `ChipView`는 클릭·드래그 콜백을 `chipPressGesture`에 전달.
 `chipPressGesture`는 네이티브 `.onDrag`, 클릭 `.onTapGesture`, 눌림 표시 순서로 적용.[^chip-input]
 `DockStripView`는 원본 영역·ID·앱·화면 정보를 담은 시작 콜백을 전달.
 콜백이 호출되면 `DragController.begin`에 payload를 등록하고 드롭용 provider 반환.
@@ -116,9 +123,9 @@ Finder 최초 고정과 새 설치의 시스템 Apps 추가 조건은 [앱 보�
 | `TaskOrderReconciliationTests` | 일반·묶음 순서의 독립, 묶음 드롭, 잠시 사라진 작업 |
 | `TaskbarPinOrderTests` | 고정 순서·멤버십 보존과 일회 이전 |
 | `StripBlockLandingTests` | 카드·묶음의 삽입 경계 |
-| `DragControllerTests` | 영역 분리, 빈 화면 드롭, 결합 항목 이동 거절, 취소 |
+| `DragControllerTests` | 영역 분리, 빈 화면 드롭, 결합 항목 이동 거절, 잠근 뒤의 드롭 거절, 취소 |
 | `ChipPressFeedbackTests` | 눌림 최소 유지 시간 계산·배율·해제 시간 상한의 관계 |
-| `ChipPressGestureTests` | 앱 내부 `NSEvent`로 클릭·드래그 콜백, 누름 직후의 눌림 상태·해제 |
+| `ChipPressGestureTests` | 앱 내부 `NSEvent`로 클릭·드래그 콜백, 잠금 중 클릭과 끌기 구분, 누름 직후의 눌림 상태·해제 |
 
 정책 단위 테스트는 계산과 상태 전이의 계약을 확인.
 `ChipPressGestureTests`는 제품의 `chipPressGesture`를 `NSHostingView`에 적용하고 앱 내부 합성 `NSEvent`로 클릭·드래그 두 경로 검사.

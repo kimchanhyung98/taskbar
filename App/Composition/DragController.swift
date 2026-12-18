@@ -65,10 +65,13 @@ final class DragController: ObservableObject {
         surface: String,
         displayUUID: String?,
         validIDs: [String],
+        pinnedOrderLocked: Bool = false,
         reorder: (String) -> Void
     ) -> Bool {
         guard let payload = draggingPayload, payload.area == area, validIDs.contains(payload.id) else { return false }
         defer { cancelDrag() }
+        // 드래그를 시작한 뒤 다른 화면이나 설정에서 잠근 경우에도 순서를 보존.
+        if area == .pinned && pinnedOrderLocked { return false }
         if area == .tasks && payload.surface != surface && !payload.allowsDisplayMove { return false }
         reorder(payload.id)
         if area == .tasks, payload.surface != surface, let displayUUID {

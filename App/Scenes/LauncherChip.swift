@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// 버튼 안에서 끌거나 밖으로 나갔다 돌아온 입력은 창 버튼과 같은 탭 판정으로 제외.
+private struct LauncherButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onTapGesture { configuration.trigger() }
+    }
+}
+
 /// 실행 상태와 무관하게 같은 자리에 표시하는 고정 앱.
 struct LauncherChip: View {
     @ObservedObject private var iconRevision = AppIconRevision.shared
@@ -46,7 +53,7 @@ struct LauncherChip: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LauncherButtonStyle())
         .nativeContextMenu { buildLauncherMenu() }
         .accessibilityLabel(Text(verbatim: name))
         .accessibilityValue(Text(verbatim: badgeText ?? ""))

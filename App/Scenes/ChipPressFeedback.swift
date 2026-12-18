@@ -31,13 +31,23 @@ extension View {
             .animation(isPressed ? ChipPressAnimation.down : ChipPressAnimation.up, value: isPressed)
     }
 
+    /// 잠근 고정 앱은 클릭과 메뉴를 유지하고 드래그 제스처만 등록하지 않음.
+    @ViewBuilder
+    func reorderDrag(_ start: (() -> NSItemProvider)?) -> some View {
+        if let start {
+            onDrag(start)
+        } else {
+            self
+        }
+    }
+
     func chipPressGesture(
         isPressed: Binding<Bool>,
         onTap: @escaping () -> Void,
-        onDrag: @escaping () -> NSItemProvider
+        onDrag: (() -> NSItemProvider)?
     ) -> some View {
         // 드래그와 클릭을 모두 전달하도록 드래그, 탭, 눌림 순서를 유지합니다.
-        self.onDrag(onDrag)
+        reorderDrag(onDrag)
             .onTapGesture(perform: onTap)
             .modifier(ChipPressGestureModifier(isPressed: isPressed))
     }

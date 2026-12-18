@@ -57,6 +57,29 @@ final class TaskbarConfigurationTests: XCTestCase {
         }
     }
 
+    func testPinnedOrderLockRoundTripsAndMissingSettingRestoresUnlockedOrder() throws {
+        try withStore { store, defaults in
+            XCTAssertFalse(store.pinnedAppOrderLocked)
+            store.applyThemeDefaults(.windows11)
+            store.setPinnedAppOrderLocked(true)
+            XCTAssertTrue(store.isThemeCustomized)
+            XCTAssertTrue(AppSettingsStore(defaults: defaults).pinnedAppOrderLocked)
+            let data = try TaskbarConfiguration(store: store, startPins: [], taskbarPins: ["app"]).encoded()
+            store.applyThemeDefaults(.recommended)
+            XCTAssertFalse(store.pinnedAppOrderLocked)
+            store.applyConfiguration(try TaskbarConfiguration.decode(data))
+            XCTAssertTrue(store.pinnedAppOrderLocked)
+
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            var preferences = try XCTUnwrap(json["preferences"] as? [String: Any])
+            preferences.removeValue(forKey: "pinnedAppOrderLocked")
+            json["preferences"] = preferences
+            store.applyConfiguration(try TaskbarConfiguration.decode(JSONSerialization.data(withJSONObject: json)))
+            XCTAssertFalse(store.pinnedAppOrderLocked)
+            XCTAssertFalse(AppSettingsStore(defaults: defaults).pinnedAppOrderLocked)
+        }
+    }
+
     func testOlderConfigurationWithoutClickAndWheelChoicesRestoresDefaults() throws {
         try withStore { store, _ in
             store.setMinimizesFrontWindowOnClick(false)
