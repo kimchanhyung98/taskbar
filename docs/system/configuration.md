@@ -44,7 +44,7 @@ OS 등록은 앱 실행·재활성화 때 수행하며, 실패해도 저장한 �
   대상 Mac에 없는 시작 메뉴 고정 앱도 목록에 남으며 설치 후 실행 가능.
   연결되지 않은 고정 디스플레이는 기존 규칙에 따라 주 화면을 임시로 사용한다.
 - 파일 버전은 `1`.
-  `preferences`에 `frontClickMinimizes`, `wheelSpeed`가 빠진 이전 파일은 각 누락 항목에 `true`, `normal`를 적용한다.
+  `preferences`에 `frontClickMinimizes`, `wheelSpeed`가 빠진 이전 파일은 각 누락 항목에 `true`, `normal`을 적용한다.
   키를 정렬한 JSON이며 PNG는 Base64로 저장한다.
   알 수 없는 버전·열거값과 범위 밖 숫자는 거부한다.
   최대 파일 크기는 8MiB다.
