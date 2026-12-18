@@ -8,7 +8,7 @@ sources:
     resource: taskbar 저장소의 App/Composition/KeptAppStore.swift 및 DrawerStore.swift
     title: 작업표시줄과 시작 메뉴의 고정 목록·순서
   - id: dock-import
-    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, App/Scenes/TaskbarSettingsView.swift 및 Tests/Unit/SettingsCoordinatorTests.swift
+    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, DrawerStore.swift, App/Scenes/TaskbarSettingsView.swift 및 Tests/Unit/SettingsCoordinatorTests.swift
     title: Dock 앱 선택과 작업표시줄 고정 목록 추가
   - id: projection
     resource: taskbar 저장소의 App/Scenes/DockStripView+Projection.swift, DockStripView.swift, StripProjection.swift 및 Core/Support/FinderTaskbarPolicy.swift
@@ -361,7 +361,7 @@ AX 통신 제한 시간은 0.25초이다.
 
 
 [^kept]: [KeptAppStore.swift](/App/Composition/KeptAppStore.swift), [DrawerStore.swift](/App/Composition/DrawerStore.swift).
-[^dock-import]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift).
+[^dock-import]: [Dock 앱 목록](/App/Composition/DrawerStore.swift), [설정 조정](/App/Composition/SettingsCoordinator.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift), [SettingsCoordinatorTests](/Tests/Unit/SettingsCoordinatorTests.swift).
 [^projection]: [DockStripView+Projection.swift](/App/Scenes/DockStripView+Projection.swift), [DockStripView.swift](/App/Scenes/DockStripView.swift), [StripProjection.swift](/App/Scenes/StripProjection.swift), [FinderTaskbarPolicy.swift](/Core/Support/FinderTaskbarPolicy.swift).
 [^menus]: [LauncherMembershipItem.swift](/App/Scenes/LauncherMembershipItem.swift), [StartMenuView.swift](/App/Scenes/StartMenuView.swift), [LauncherMenuPlan.swift](/Core/Support/LauncherMenuPlan.swift).
 [^click]: [LauncherChip.swift](/App/Scenes/LauncherChip.swift).

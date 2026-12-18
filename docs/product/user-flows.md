@@ -26,7 +26,7 @@ sources:
     resource: taskbar 저장소의 Core/Support/TaskbarScreenPlacement.swift, StripDisplayFilter.swift, App/Scenes/DisplaySettingsView.swift 및 DockStripView+Projection.swift
     title: 화면 선택과 표시 범위
   - id: settings
-    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, LaunchAtLoginService.swift, App/Entry/StatusMenuController.swift 및 App/Scenes/SettingsWindowView.swift
+    resource: taskbar 저장소의 App/Composition/SettingsCoordinator.swift, LaunchAtLoginService.swift, App/Entry/StatusMenuController.swift, App/Scenes/SettingsWindowView.swift 및 TaskbarSettingsView.swift
     title: 설정 적용과 오류 전달
   - id: diagnostics
     resource: taskbar 저장소의 App/Scenes/SettingsTab.swift, InformationSettingsView.swift 및 App/Composition/DiagnosticSnapshotCollector.swift
@@ -150,7 +150,7 @@ Finder에는 앱 종료 명령을 표시하지 않으며 여러 작업을 결합
 | 사용자 의도 | 동작 | 설정 결과 |
 |---|---|---|
 | 종료 후 작업표시줄에서 접근 | 작업표시줄 고정 켜기 | 실행 아이콘 유지 |
-| Dock에 있는 앱을 한 번에 고정 | 설정 → 작업표시줄 → 고정 앱 → 앱 선택… | 선택한 앱을 기존 목록 뒤에 Dock 순서대로 추가 |
+| Dock에 있는 앱을 한 번에 고정 | 설정 → 작업표시줄 → 고정 앱 → 앱 선택… | 선택한 앱을 기존 목록 뒤에 Dock 순서대로 추가[^settings] |
 | 시작 메뉴에서 빠르게 접근 | 시작 메뉴에 고정 | 실행·설치 여부와 무관하게 자리 유지 |
 | 시작 메뉴 고정 순서 변경 | 고정 앱끼리 드래그 | 고정 순서만 갱신 |
 
@@ -292,7 +292,7 @@ Dock 설정 적용에는 Dock 재시작 포함.[^settings]
 [^membership]: [작업표시줄 고정](/App/Composition/KeptAppStore.swift), [시작 메뉴 고정](/App/Composition/DrawerStore.swift).
 [^files]: [고정 명령](/App/Scenes/LauncherMembershipItem.swift), [내부 드래그](/App/Composition/DragController.swift).
 [^displays]: [화면 모드](/Core/Support/TaskbarScreenPlacement.swift), [화면 필터](/Core/Support/StripDisplayFilter.swift), [화면 설정](/App/Scenes/DisplaySettingsView.swift), [표시 구성](/App/Scenes/DockStripView+Projection.swift).
-[^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift).
+[^settings]: [설정 조정](/App/Composition/SettingsCoordinator.swift), [로그인 항목](/App/Composition/LaunchAtLoginService.swift), [상태 메뉴](/App/Entry/StatusMenuController.swift), [설정 화면](/App/Scenes/SettingsWindowView.swift), [작업표시줄 설정](/App/Scenes/TaskbarSettingsView.swift).
 [^diagnostics]: [설정 세션](/App/Scenes/SettingsTab.swift), [정보 탭](/App/Scenes/InformationSettingsView.swift), [진단 수집](/App/Composition/DiagnosticSnapshotCollector.swift).
 [^visibility]: [작업표시줄 표시·숨김](/App/Entry/PanelCoordinator+Visibility.swift), [전체 화면 처리](/App/Entry/PanelCoordinator+Fullscreen.swift).
 [^integrations]: [업데이트](/App/Composition/SparkleUpdateService.swift), [업데이트 초기 설정](/Resources/Info.plist).

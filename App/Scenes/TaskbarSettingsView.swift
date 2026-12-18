@@ -288,7 +288,7 @@ private struct DockPinSheet: View {
         .background(SettingsPalette.card)
         .task {
             guard let candidates = await coordinator.dockAppsForPinning() else {
-                message = String(localized: "Couldn’t read the Dock. Try again.")
+                message = String(localized: "Couldn’t read the Dock. Close this window and click “Choose Apps…” again.")
                 return
             }
             if candidates.isEmpty {
