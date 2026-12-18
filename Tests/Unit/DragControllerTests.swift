@@ -9,11 +9,13 @@ final class DragControllerTests: XCTestCase {
         XCTAssertTrue(provider.hasItemConformingToTypeIdentifier(StripDragArea.pinned.contentType.identifier))
         XCTAssertFalse(provider.hasItemConformingToTypeIdentifier(StripDragArea.tasks.contentType.identifier))
         XCTAssertFalse(
-            controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: ["app"]) { _ in XCTFail() }
+            controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: ["app"], pinnedOrderLocked: false) {
+                _ in XCTFail()
+            }
         )
         controller.onCrossStripDrop = { _, _ in XCTFail("고정 앱을 다른 화면의 작업으로 이동") }
         XCTAssertTrue(
-            controller.drop(in: .pinned, surface: "B", displayUUID: "B", validIDs: ["app"]) {
+            controller.drop(in: .pinned, surface: "B", displayUUID: "B", validIDs: ["app"], pinnedOrderLocked: false) {
                 XCTAssertEqual($0, "app")
             }
         )
@@ -48,7 +50,8 @@ final class DragControllerTests: XCTestCase {
             destination = display
         }
         XCTAssertTrue(
-            controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: ["task"]) { _ in
+            controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: ["task"], pinnedOrderLocked: false) {
+                _ in
                 XCTAssertNil(StripBlockLanding.target(pointerX: 150, frames: [:]))
             }
         )
@@ -84,12 +87,16 @@ final class DragControllerTests: XCTestCase {
         controller.onCrossStripDrop = { _, _ in XCTFail() }
         _ = controller.begin(group)
         XCTAssertTrue(
-            controller.drop(in: .tasks, surface: "A", displayUUID: "A", validIDs: ["one"]) { XCTAssertEqual($0, "one") }
+            controller.drop(in: .tasks, surface: "A", displayUUID: "A", validIDs: ["one"], pinnedOrderLocked: false) {
+                XCTAssertEqual($0, "one")
+            }
         )
         _ = controller.begin(group)
         XCTAssertFalse(controller.canDropTaskFromAnotherSurface(on: "B"))
         XCTAssertFalse(
-            controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: ["one"]) { _ in XCTFail() }
+            controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: ["one"], pinnedOrderLocked: false) {
+                _ in XCTFail()
+            }
         )
         XCTAssertNil(controller.draggingPayload)
     }
@@ -100,15 +107,21 @@ final class DragControllerTests: XCTestCase {
         controller.onCrossStripDrop = { _, _ in XCTFail() }
         _ = controller.begin(task)
         XCTAssertTrue(
-            controller.drop(in: .tasks, surface: "A", displayUUID: "A", validIDs: ["task"]) {
+            controller.drop(in: .tasks, surface: "A", displayUUID: "A", validIDs: ["task"], pinnedOrderLocked: false) {
                 XCTAssertEqual($0, "task")
             }
         )
         _ = controller.begin(task)
-        XCTAssertFalse(controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: []) { _ in XCTFail() })
+        XCTAssertFalse(
+            controller.drop(in: .tasks, surface: "B", displayUUID: "B", validIDs: [], pinnedOrderLocked: false) { _ in
+                XCTFail()
+            }
+        )
         controller.cancelDrag()
         XCTAssertFalse(
-            controller.drop(in: .tasks, surface: "A", displayUUID: "A", validIDs: ["task"]) { _ in XCTFail() }
+            controller.drop(in: .tasks, surface: "A", displayUUID: "A", validIDs: ["task"], pinnedOrderLocked: false) {
+                _ in XCTFail()
+            }
         )
     }
 }

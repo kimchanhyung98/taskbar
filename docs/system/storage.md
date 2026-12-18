@@ -128,7 +128,7 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | `windowPreviewLayout` | String | `horizontal` | `horizontal`·`single`, 누락·알 수 없는 값은 `horizontal` |
 | `fullscreenIntentEnabled` | Bool | `true` | 등록 기본값 |
 | `minimizesFrontWindowOnClick` | Bool | `true` | 등록 기본값, 끄면 전면 창 버튼·고정 아이콘 클릭 시 최소화 대신 활성화 |
-| `pinnedAppOrderLocked` | Bool | `false` | 모든 화면에서 고정 아이콘의 드래그만 차단 |
+| `pinnedAppOrderLocked` | Bool | `false` | 모든 화면에서 고정 아이콘의 드래그만 차단, 테마를 적용하면 잠금 해제 |
 | `stripWheelSpeed` | String | `normal` | `slow`·`normal`·`fast`, 누락·알 수 없는 값은 `normal`로 사용하고 재저장 없음 |
 | `hotKey.edgeAutoHideMode` | Dictionary | 없음=`⌥⇧⌘D` | `keyCode`, `modifiers`, `glyphs` 판독, 초기화에서 재저장 없음 |
 | `hotKey.startMenu` | Dictionary | 없음=미설정 | 같은 단축키 사전 형식으로 판독, 잘못된 형식은 미설정으로 사용하고 원래 값 유지 |

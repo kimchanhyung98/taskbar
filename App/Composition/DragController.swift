@@ -65,7 +65,7 @@ final class DragController: ObservableObject {
         surface: String,
         displayUUID: String?,
         validIDs: [String],
-        pinnedOrderLocked: Bool = false,
+        pinnedOrderLocked: Bool,
         reorder: (String) -> Void
     ) -> Bool {
         guard let payload = draggingPayload, payload.area == area, validIDs.contains(payload.id) else { return false }
@@ -88,7 +88,13 @@ final class DragController: ObservableObject {
     /// 가운데 정렬로 비어 있는 바 여백에서는 다른 화면의 창만 옮기고 순서를 바꾸지 않는다.
     func dropOnDisplayMargin(surface: String, displayUUID: String, validIDs: [String]) -> Bool {
         guard canDropTaskFromAnotherSurface(on: surface) else { return false }
-        return drop(in: .tasks, surface: surface, displayUUID: displayUUID, validIDs: validIDs) { _ in }
+        return drop(
+            in: .tasks,
+            surface: surface,
+            displayUUID: displayUUID,
+            validIDs: validIDs,
+            pinnedOrderLocked: false
+        ) { _ in }
     }
 
     /// 드롭 완료·취소 뒤 감시 타이머와 임시 드래그 상태를 함께 해제.
