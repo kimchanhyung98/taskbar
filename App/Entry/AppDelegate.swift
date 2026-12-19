@@ -775,6 +775,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             backing: .buffered,
             defer: false
         )
+        window.isReleasedWhenClosed = false
         window.title = String(localized: "Debug Console")
         window.contentView = NSHostingView(
             rootView: DebugConsoleView()
