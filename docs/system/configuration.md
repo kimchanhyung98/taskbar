@@ -46,6 +46,8 @@ OS 등록은 앱 실행·재활성화 때 수행하며, 실패해도 저장한 �
 - 파일 버전은 `1`.
   `preferences`에 `frontClickMinimizes`, `wheelSpeed`, `pinnedAppOrderLocked`가 빠진 이전 파일은 각 누락 항목에 `true`, `normal`, `false`를 적용한다.
   키를 정렬한 JSON이며 PNG는 Base64로 저장한다.
+  `preferences.startIcon`의 `startMenu`는 새 기본 아이콘, `default`는 기존 Taskbar 로고, `apps`는 macOS 앱 아이콘을 가리킨다.
+  `startMenu`를 지원하지 않는 이전 버전으로 설정을 옮길 때는 이전 버전에도 있는 아이콘을 선택한 뒤 내보낸다.
   알 수 없는 버전·열거값과 범위 밖 숫자는 거부한다.
   최대 파일 크기는 8MiB다.
   가져오기·자동 적용·내보내기에는 [시작 아이콘](/docs/system/settings.md#시작-아이콘)과 같은 PNG 제한과 축소 규칙을 적용한다.

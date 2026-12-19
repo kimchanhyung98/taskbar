@@ -129,7 +129,7 @@ struct TaskbarThemePreferences: Equatable, Codable {
         overflow = theme.overflowMode
         columns = theme.pinnedColumns
         switch theme {
-        case .recommended: startIcon = "apps"
+        case .recommended: startIcon = AppSettingsStore.defaultStartIcon
         case .windows10: startIcon = "win10"
         case .windows11: startIcon = "win11"
         }

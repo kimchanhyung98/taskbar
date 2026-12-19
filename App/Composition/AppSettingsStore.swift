@@ -69,6 +69,12 @@ final class AppSettingsStore: ObservableObject {
     nonisolated static let firstRunEdgeAutoHideDelay: Double = AppSettingsStore.neverHideDelay
     nonisolated static let defaultEnabledEdgeAutoHideDelay: Double = 0.1
 
+    /// 이전 설정의 "default"는 메뉴 막대와 같은 Taskbar 로고를 계속 표시한다.
+    nonisolated static let defaultStartIcon = "startMenu"
+    nonisolated static let builtInStartIcons = [
+        defaultStartIcon, "default", "win10", "win11", "launchpad", "grid", "apps", "apple", "menu",
+    ]
+
     @Published private(set) var titleFontSize: Int
     @Published private(set) var taskbarTransparency: Int
     @Published private(set) var taskbarCombineMode: TaskbarCombineMode
@@ -217,7 +223,7 @@ final class AppSettingsStore: ObservableObject {
             defaults.data(forKey: Keys.startMenuPreferences).flatMap {
                 try? JSONDecoder().decode(StartMenuPreferences.self, from: $0)
             }?.sanitized() ?? StartMenuPreferences()
-        startIcon = defaults.string(forKey: Keys.startIcon) ?? "default"
+        startIcon = defaults.string(forKey: Keys.startIcon) ?? Self.defaultStartIcon
         startIconPNG = defaults.data(forKey: Keys.startIconPNG)
         let storedFrequentApps = defaults.object(forKey: Keys.showFrequentApps) as? Bool
         let initialFrequentApps =

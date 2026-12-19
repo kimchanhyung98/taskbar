@@ -295,16 +295,34 @@ final class TaskbarConfigurationTests: XCTestCase {
         XCTAssertThrowsError(try StartIconPNG.normalized(imageData(width: 1, height: 8193)))
     }
 
+    func testBuiltInStartIconsRoundTripWithoutCustomPNG() throws {
+        try withStore { store, defaults in
+            for key in ["startMenu", "default", "win10", "win11", "launchpad", "apps", "grid", "apple", "menu"] {
+                store.setStartIcon(key)
+                let config = TaskbarConfiguration(store: store, startPins: [], taskbarPins: [])
+                let decoded = try TaskbarConfiguration.decode(config.encoded())
+                XCTAssertNil(decoded.startIconPNG)
+                store.setStartIcon(key == "grid" ? "menu" : "grid")
+                store.applyConfiguration(decoded)
+                XCTAssertEqual(AppSettingsStore(defaults: defaults).startIcon, key)
+            }
+            store.setStartIcon("unknown")
+            XCTAssertThrowsError(try TaskbarConfiguration(store: store, startPins: [], taskbarPins: []).encoded())
+        }
+    }
+
     func testChangingStartIconKeepsImportedPNGAvailableAfterReload() throws {
         let suite = "TaskbarConfigurationTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = AppSettingsStore(defaults: defaults)
-        XCTAssertEqual(store.startIcon, "default")
+        XCTAssertEqual(store.startIcon, "startMenu")
         XCTAssertNil(store.startIconPNG)
         let data = try StartIconPNG.normalized(imageData(width: 512, height: 256))
         store.setStartIcon("png", png: data)
-        for key in ["png", "default", "win10", "win11", "launchpad", "apps", "grid", "apple", "menu", "unknown"] {
+        for key in [
+            "png", "startMenu", "default", "win10", "win11", "launchpad", "apps", "grid", "apple", "menu", "unknown",
+        ] {
             store.setStartIcon(key)
             let reloaded = AppSettingsStore(defaults: defaults)
             XCTAssertEqual(reloaded.startIcon, key)

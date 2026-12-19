@@ -10,6 +10,7 @@ struct StartButtonIcon: View {
     /// 선택 목록과 구성 적용 안내에서 같은 아이콘 이름 사용.
     static func title(for key: String) -> String {
         switch key {
+        case "default": return String(localized: "Taskbar Logo")
         case "win10": return "Windows 10"
         case "win11": return "Windows 11"
         case "launchpad": return "Launchpad"
@@ -26,6 +27,8 @@ struct StartButtonIcon: View {
         Group {
             if key == "png", let png, let image = NSImage(data: png) {
                 Image(nsImage: image).resizable().scaledToFit()
+            } else if key == AppSettingsStore.defaultStartIcon {
+                Image("StartMenuIcon").renderingMode(.original).resizable().scaledToFit()
             } else if key == "win10" || key == "win11" {
                 Canvas { context, size in
                     let gap = size.width * 0.065
@@ -78,8 +81,7 @@ struct StartIconPicker: View {
     @State private var error = false
     @State private var hoveredIcon: String?
     // 설치되지 않은 시스템 앱은 선택 목록에서 제외. 가용성 조회는 프로세스당 한 번 수행.
-    private static let options = ["default", "win10", "win11", "launchpad", "grid", "apps", "apple", "menu"].filter {
-        key in
+    private static let options = AppSettingsStore.builtInStartIcons.filter { key in
         switch key {
         case "launchpad":
             return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.launchpad.launcher") != nil
@@ -98,7 +100,10 @@ struct StartIconPicker: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 9), spacing: 6) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: max(9, Self.options.count + 1)),
+                spacing: 6
+            ) {
                 ForEach(Self.options, id: \.self) { key in choice(key, title: StartButtonIcon.title(for: key)) }
                 if store.startIconPNG != nil { choice("png", title: StartButtonIcon.title(for: "png")) }
             }
