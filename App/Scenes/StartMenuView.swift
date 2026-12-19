@@ -246,6 +246,7 @@ struct StartMenuView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if !searching && !historyApps.isEmpty {
                         historyList(historyApps)
+                        if preferences.showsAllApps { Divider().padding(.vertical, 4) }
                     }
                     if searching || preferences.showsAllApps {
                         sectionHeading(String(localized: "All apps"))
@@ -549,7 +550,6 @@ struct StartMenuView: View {
             } else {
                 ForEach(apps) { app in row(app, section: historySection) }
             }
-            Divider().padding(.vertical, 4)
         }
     }
 

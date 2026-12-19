@@ -16,6 +16,29 @@ final class StartMenuInteractionTests: XCTestCase {
         }
     }
 
+    func testHistoryDividerOnlyAppearsBetweenFrequentAndAllApps() throws {
+        let finder = ["com.apple.finder"]
+        for theme in TaskbarTheme.allCases {
+            let (window, host) = makeMenuHost(theme: theme, recentIDs: finder, frequentIDs: finder)
+            defer { window.close() }
+            let settings = host.rootView.settings
+            settings.setUsesGlassBackground(false)
+            var preferences = settings.startMenuPreferences
+            preferences.showsPins = false  // 고정 영역과 최근 항목 사이의 크기 조절선 제외.
+            for showsAllApps in [true, false] {
+                preferences.showsAllApps = showsAllApps
+                settings.setStartMenuPreferences(preferences)
+                let bitmap = try renderedBitmap(host)
+                // 검색창과 모서리를 제외한 오른쪽 여백에는 목록 구분선만 가로로 지나간다.
+                let x = bitmap.pixelsWide - Int(3 * window.backingScaleFactor)
+                let rows = (bitmap.pixelsHigh / 8)..<(bitmap.pixelsHigh * 7 / 8)
+                let background = try XCTUnwrap(bitmap.colorAt(x: x, y: bitmap.pixelsHigh / 2))
+                let hasDivider = rows.contains { bitmap.colorAt(x: x, y: $0) != background }
+                XCTAssertEqual(hasDivider, theme == .windows10 && showsAllApps, "\(theme), all apps: \(showsAllApps)")
+            }
+        }
+    }
+
     func testFileFallbackUsesDownloadsHeadingInActualMenu() throws {
         let query = StartMenuFileQueryStub()
         let files = StartMenuFileStore(metadata: query)
@@ -105,12 +128,17 @@ final class StartMenuInteractionTests: XCTestCase {
         await fulfillment(of: [completed], timeout: 2)
     }
 
-    private func renderedText(_ host: NSView) throws -> [String] {
+    private func renderedBitmap(_ host: NSView) throws -> NSBitmapImageRep {
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         host.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
+        return bitmap
+    }
+
+    private func renderedText(_ host: NSView) throws -> [String] {
+        let bitmap = try renderedBitmap(host)
         let request = VNRecognizeTextRequest()
         request.recognitionLanguages = ["en-US"]
         request.recognitionLevel = .accurate
@@ -127,6 +155,7 @@ final class StartMenuInteractionTests: XCTestCase {
         source: StartMenuRecentSource = .apps,
         fileStore: StartMenuFileStore? = nil,
         recentIDs: [String] = [],
+        frequentIDs: [String] = [],
         onOpen: @escaping (StartMenuApp) -> Void = { _ in }
     ) -> (NSWindow, NSHostingView<StartMenuView>) {
         let suite = "StartMenuRenderingTests.\(UUID().uuidString)"
@@ -147,7 +176,7 @@ final class StartMenuInteractionTests: XCTestCase {
                 taskbarPins: KeptAppStore(defaults: defaults),
                 settings: settings,
                 search: StartMenuSearch(),
-                frequentAppIDs: [],
+                frequentAppIDs: frequentIDs,
                 onOpen: onOpen,
                 onClose: {},
                 files: fileStore ?? StartMenuFileStore()
