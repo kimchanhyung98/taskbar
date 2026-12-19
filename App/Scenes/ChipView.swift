@@ -243,12 +243,14 @@ struct ChipView: View {
     /// 번들 식별자가 있는 앱에만 작업 표시줄 고정 항목 추가.
     private func appendMembershipItems(to menu: NSMenu) {
         guard let bid = item.bundleIdentifier else { return }
-        menu.addItem(.separator())
-        for descriptor in LauncherMembershipItem.items(
+        let items = LauncherMembershipItem.items(
             bundleID: bid,
             store: keptAppStore,
             pinnedSlotSettings: isPinnedSlot ? settings : nil
-        ) {
+        )
+        guard !items.isEmpty else { return }
+        menu.addItem(.separator())
+        for descriptor in items {
             menu.addItem(AppMenuBuilder.membershipItem(descriptor))
         }
     }

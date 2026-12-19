@@ -589,6 +589,7 @@ struct StartMenuView: View {
             Button(String(localized: "Pin to Start menu")) {
                 pins.add(id)
             }
+            .disabled(!pins.canAdd(id))
         }
         Button(taskbarPins.contains(id) ? String(localized: "Unpin from Taskbar") : String(localized: "Pin to Taskbar"))
         {
@@ -598,6 +599,7 @@ struct StartMenuView: View {
                 taskbarPins.add(id)
             }
         }
+        .disabled(!taskbarPins.canKeep(id))
         if recentItem {
             Divider()
             Button(String(localized: "Remove from recents")) { recent.remove(id) }

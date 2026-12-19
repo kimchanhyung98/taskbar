@@ -37,9 +37,15 @@ final class DrawerStore: ObservableObject {
 
         var seen = Set<String>()
         let uniqueMembers = members.filter { !$0.isEmpty && seen.insert($0).inserted }
+        if stored == nil && favorites == nil && !TaskbarConfiguration.validPins(uniqueMembers) { return }
         let savedOrder = defaults.stringArray(forKey: orderKey) ?? []
-        bundleIDs = (savedOrder + uniqueMembers).filter { seen.remove($0) != nil }
-        if stored != uniqueMembers { defaults.set(uniqueMembers, forKey: key) }
+        let ordered = (savedOrder + uniqueMembers).filter { seen.remove($0) != nil }
+        bundleIDs = TaskbarConfiguration.restoredPins(ordered, defaults: defaults, key: key)
+        if bundleIDs.count != ordered.count {
+            persist()
+        } else if stored != uniqueMembers {
+            defaults.set(uniqueMembers, forKey: key)
+        }
         if let favorites {
             defaults.removeObject(forKey: Self.legacyFavoriteKey)
             if !favorites.isEmpty {
@@ -51,7 +57,7 @@ final class DrawerStore: ObservableObject {
     /// 현재 Dock 순서로 고정을 교체. 조회 실패 시 기존 목록 보존.
     @discardableResult
     func restoreFromDock() -> Bool {
-        guard let ids = dockAppIDs() else { return false }
+        guard let ids = dockAppIDs(), TaskbarConfiguration.validPins(ids) else { return false }
         bundleIDs = ids
         persist()
         return true
@@ -83,9 +89,13 @@ final class DrawerStore: ObservableObject {
 
     func contains(_ id: String) -> Bool { bundleIDs.contains(id) }
 
+    func canAdd(_ id: String) -> Bool {
+        TaskbarConfiguration.canAppendPin(id, to: bundleIDs)
+    }
+
     /// 기존 고정 순서를 유지하면서 새 앱만 끝에 추가.
     func add(_ id: String) {
-        guard !id.isEmpty, !bundleIDs.contains(id) else { return }
+        guard canAdd(id) else { return }
         bundleIDs.append(id)
         persist()
     }

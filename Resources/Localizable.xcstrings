@@ -4252,6 +4252,50 @@
         }
       }
     },
+    "You can pin up to %d apps. Unpin an app to add another.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can pin up to %d apps. Unpin an app to add another."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최대 %d개까지 고정할 수 있습니다. 다른 앱을 추가하려면 먼저 고정을 해제하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大%d個のアプリをピン留めできます。別のアプリを追加するには、先にピン留めを解除してください。"
+          }
+        }
+      }
+    },
+    "Selected %d of %d available slots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected %d of %d available slots"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가할 앱 %d개 선택 · 최대 %d개 선택 가능"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d個を選択中（最大%d個まで選択可能）"
+          }
+        }
+      }
+    },
     "Couldn’t add the selected apps. Your pins are unchanged.": {
       "localizations": {
         "en": {
@@ -7811,25 +7855,25 @@
         }
       }
     },
-    "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock can’t be read, current pins are kept. Taskbar pins, app history, language, and system settings are kept.": {
+    "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock list is unreadable, invalid, or has more than %d apps, current pins are kept. Taskbar pins, app history, language, and system settings are kept.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock can’t be read, current pins are kept. Taskbar pins, app history, language, and system settings are kept."
+            "value": "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock list is unreadable, invalid, or has more than %d apps, current pins are kept. Taskbar pins, app history, language, and system settings are kept."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクバー、スタートメニュー、画面配置、外観、ショートカットをリセットします。スタートメニューのピン留めを Dock のアプリと並び順に置き換えます。Dock を読み取れない場合は現在の一覧を残します。タスクバーのピン留め、アプリの使用履歴、言語、システム設定は変わりません。"
+            "value": "タスクバー、スタートメニュー、画面配置、外観、ショートカットをリセットします。スタートメニューのピン留めを Dock のアプリと並び順に置き換えます。Dock の一覧を読み取れない場合、一覧が無効な場合、またはアプリが%d個を超える場合は現在の一覧を残します。タスクバーのピン留め、アプリの使用履歴、言語、システム設定は変わりません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업표시줄, 시작 메뉴, 화면 배치, 화면 모드와 단축키를 초기화합니다. Dock에 고정된 앱을 같은 순서로 시작 메뉴에 다시 고정합니다. Dock을 읽지 못하면 기존 목록을 유지합니다. 작업표시줄의 고정 앱, 앱 사용 기록, 언어와 시스템 설정은 유지합니다."
+            "value": "작업표시줄, 시작 메뉴, 화면 배치, 화면 모드와 단축키를 초기화합니다. Dock에 고정된 앱을 같은 순서로 시작 메뉴에 다시 고정합니다. Dock 목록을 읽을 수 없거나 유효하지 않거나 앱이 %d개를 넘으면 기존 목록을 유지합니다. 작업표시줄의 고정 앱, 앱 사용 기록, 언어와 시스템 설정은 유지합니다."
           }
         }
       }

@@ -33,7 +33,7 @@ final class SettingsCoordinator: ObservableObject {
     @Published private(set) var launchAtLoginState: LaunchAtLoginState
     private let store: AppSettingsStore
     private let drawerStore: DrawerStore
-    private let keptAppStore: KeptAppStore?
+    let keptAppStore: KeptAppStore?
     private let recentAppStore: RecentAppStore?
     private let launchAtLoginService: LaunchAtLoginServicing
     private let nativeDockPreferencesService: NativeDockPreferencesServicing
