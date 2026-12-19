@@ -6,8 +6,7 @@ import XCTest
 final class TaskbarConfigurationTests: XCTestCase {
     private func withStore(_ body: (AppSettingsStore, UserDefaults) throws -> Void) throws {
         let suite = "TaskbarConfigurationTests." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try XCTUnwrap(ConfigurationSnapshotDefaults(suiteName: suite, values: [:]))
         try body(AppSettingsStore(defaults: defaults, persistentDomainName: suite), defaults)
     }
 
@@ -433,8 +432,7 @@ final class TaskbarConfigurationTests: XCTestCase {
 
     func testChangingStartIconKeepsImportedPNGAvailableAfterReload() throws {
         let suite = "TaskbarConfigurationTests." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try XCTUnwrap(ConfigurationSnapshotDefaults(suiteName: suite, values: [:]))
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(store.startIcon, "startMenu")
         XCTAssertNil(store.startIconPNG)

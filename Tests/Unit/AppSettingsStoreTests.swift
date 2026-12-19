@@ -1593,23 +1593,22 @@ final class AppSettingsStoreTests: XCTestCase {
             let sourceSuite = "test.settings.source.\(UUID().uuidString)"
             let snapshotSuite = "test.settings.export.\(UUID().uuidString)"
             let source = IsolatedForkDefaults(suite: sourceSuite, domainName: sourceDomain)
-            let snapshot = try XCTUnwrap(UserDefaults(suiteName: snapshotSuite))
-            defer {
-                source.removePersistentDomain(forName: sourceSuite)
-                snapshot.removePersistentDomain(forName: snapshotSuite)
-            }
+            defer { source.removePersistentDomain(forName: sourceSuite) }
             source.set(15, forKey: "com.tungsten.edge.titleFontSize")
             source.set(false, forKey: "io.github.kimchanhyung98.taskbar.showRecentApps")
             source.set(["ja"], forKey: "AppleLanguages")
             source.set(["com.example.favorite"], forKey: "launchFavoriteBundleIDs")
             let original = try XCTUnwrap(source.persistentDomain(forName: sourceDomain))
-            snapshot.setPersistentDomain(original, forName: snapshotSuite)
+            let snapshot = try XCTUnwrap(ConfigurationSnapshotDefaults(suiteName: snapshotSuite, values: original))
             let configuration = TaskbarConfiguration(
                 exporting: snapshot,
                 persistentDomainName: snapshotSuite,
                 migrationSourceDomainName: sourceDomain
             )
             let exported = try TaskbarConfiguration.decode(configuration.encoded())
+            let domain = UserDefaults.standard.persistentDomain(forName: snapshotSuite)
+            XCTAssertTrue(domain?.isEmpty ?? true)
+            XCTAssertNil(snapshot.object(forKey: "launchFavoriteBundleIDs"))
             XCTAssertEqual(exported.pinnedStartApps, ["com.example.favorite"])
             XCTAssertEqual(exported.pinnedTaskbarApps, [FinderTaskbarPolicy.bundleID])
             XCTAssertEqual(exported.preferences.titleFontSize, TaskbarIdentity.isAppBundleID(sourceDomain) ? 15 : 12)
@@ -1660,13 +1659,10 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertFalse(reloaded.showRecentApps)
     }
 
-    /// 사용자 설정과 분리한 도메인 생성, 각 테스트 종료 후 영구값 삭제.
+    /// 기본 설정 검사는 메모리에서 격리하고 실제 도메인 이전 검사는 별도 저장소를 사용한다.
     func makeDefaults() -> UserDefaults {
         let suiteName = "io.github.kimchanhyung98.taskbar.tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
-        return defaults
+        return ConfigurationSnapshotDefaults(suiteName: suiteName, values: [:])!
     }
 }
 

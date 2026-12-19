@@ -24,11 +24,11 @@ enum ConfigurationCommand {
             let path = arguments.count == 2 ? arguments[1] : "-"
             if action == "export" {
                 let id = Bundle.main.bundleIdentifier ?? TaskbarIdentity.releaseID
-                // 읽기 전용 사본에서 정규화하여 실행 중인 앱의 설정을 덮어쓰지 않음.
                 let suite = "Taskbar.Configuration.Export." + UUID().uuidString
-                guard let snapshot = UserDefaults(suiteName: suite) else { throw ConfigurationError.invalid }
-                defer { snapshot.removePersistentDomain(forName: suite) }
-                snapshot.setPersistentDomain(UserDefaults.standard.persistentDomain(forName: id) ?? [:], forName: suite)
+                let values = UserDefaults.standard.persistentDomain(forName: id) ?? [:]
+                guard let snapshot = ConfigurationSnapshotDefaults(suiteName: suite, values: values) else {
+                    throw ConfigurationError.invalid
+                }
                 let config = TaskbarConfiguration(
                     exporting: snapshot,
                     persistentDomainName: suite,
