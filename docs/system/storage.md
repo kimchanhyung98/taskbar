@@ -103,7 +103,7 @@ CLI 내보내기도 포크 원본을 확인한 뒤 임시 사본에만 같은 �
 | `startMenuFontSize` | Int | 13pt, 10–18pt | 유한 숫자를 반올림해 범위 제한, 잘못된 타입은 13, 재저장 없음 |
 | `startMenuColumns` | Int | 5열, 3–6열 | 유한 숫자를 반올림해 범위 제한, 잘못된 타입은 5, 재저장 없음 |
 | `startMenuPreferences` | Data, JSON | `StartMenuPreferences`의 기본값 | 디코딩 실패 시 전체 기본값 사용, 읽은 비율은 보정하되 재저장 없음 |
-| `startIcon` | String | `default` | 문자열이 없으면 기본값 사용, 알 수 없는 문자열도 저장값은 유지 |
+| `startIcon` | String | `startMenu` | 문자열이 없으면 기본 아이콘 사용, 기존 `default`는 Taskbar 로고로 표시, 알 수 없는 문자열도 저장값은 유지 |
 | `startIconPNG` | Data, 선택 | 없음 | 저장된 데이터를 읽으며 PNG 검증·축소는 파일 선택·구성 가져오기 단계에서 수행 |
 | `showFrequentApps` | Bool | Windows 10에서는 기존 최근 앱 표시값, 그 밖에는 `false` | 저장값을 Bool로 읽지 못하면 초기값을 한 번 기록 |
 | `recentAppLimit` | Int | `5` | 유한 숫자를 반올림해 1–10으로 제한, 잘못된 타입은 기본값 |

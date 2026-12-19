@@ -6147,6 +6147,29 @@
         }
       }
     },
+    "Taskbar Logo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Taskbar Logo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar ロゴ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taskbar 로고"
+          }
+        }
+      }
+    },
     "Default Icon": {
       "extractionState": "manual",
       "localizations": {

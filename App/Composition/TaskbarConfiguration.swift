@@ -123,7 +123,7 @@ struct TaskbarConfiguration: Codable, Equatable {
             (10...18).contains(p.menuFontSize), (1...10).contains(p.recentLimit),
             startMenu == startMenu.sanitized(),
             Self.validDelay(p.edgeDelay, allowsVisible: true), Self.validDelay(p.lastEdgeDelay, allowsVisible: false),
-            ["default", "win10", "win11", "launchpad", "grid", "apps", "apple", "menu", "png"].contains(p.startIcon)
+            p.startIcon == "png" || AppSettingsStore.builtInStartIcons.contains(p.startIcon)
         else { throw ConfigurationError.invalid }
         if let screen = p.placement.pinnedSelection {
             guard !screen.uuid.isEmpty, screen.uuid.count <= 128, !screen.name.isEmpty, screen.name.count <= 256 else {

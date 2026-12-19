@@ -90,7 +90,8 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.isFirstRunThemePending)
         XCTAssertEqual(store.theme, .recommended)
         XCTAssertEqual(store.dockPanelHeight.points, 30)
-        XCTAssertEqual(store.startIcon, "apps")
+        XCTAssertEqual(store.startIcon, "startMenu")
+        XCTAssertNil(store.startIconPNG)
         XCTAssertFalse(store.windowPreviewsEnabled)
         XCTAssertEqual(store.taskbarScreenPlacement, .mainDisplay)
 
@@ -150,7 +151,9 @@ final class AppSettingsStoreTests: XCTestCase {
         let defaults = makeDefaults()
         let store = AppSettingsStore(defaults: defaults)
         let png = Data([1, 2, 3])
-        for (theme, expected) in [(TaskbarTheme.recommended, "apps"), (.windows10, "win10"), (.windows11, "win11")] {
+        for (theme, expected) in [
+            (TaskbarTheme.recommended, "startMenu"), (.windows10, "win10"), (.windows11, "win11"),
+        ] {
             store.setStartIcon("png", png: png)
             XCTAssertEqual(AppSettingsStore(defaults: defaults).startIcon, "png")
             store.applyThemeDefaults(theme)
@@ -164,6 +167,23 @@ final class AppSettingsStoreTests: XCTestCase {
             XCTAssertTrue(store.isThemeCustomized)
             store.setStartIcon(expected)
             XCTAssertFalse(store.isThemeCustomized)
+        }
+    }
+
+    func testPreviousStartIconsSurviveUpgradeUntilRecommendedThemeIsReapplied() {
+        for key in ["apps", "default"] {
+            let defaults = makeDefaults()
+            let store = AppSettingsStore(defaults: defaults)
+            store.applyThemeDefaults(.recommended)
+            store.setStartIcon(key)
+
+            let upgraded = AppSettingsStore(defaults: defaults)
+            upgraded.prepareThemeForFreshInstall(lineage: .priorUse)
+            XCTAssertEqual(upgraded.startIcon, key)
+            XCTAssertTrue(upgraded.isThemeCustomized)
+            upgraded.applyThemeDefaults(.recommended)
+            XCTAssertEqual(upgraded.startIcon, "startMenu")
+            XCTAssertFalse(upgraded.isThemeCustomized)
         }
     }
 
