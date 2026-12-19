@@ -10,7 +10,7 @@ struct StartButtonIcon: View {
     /// 선택 목록과 구성 적용 안내에서 같은 아이콘 이름 사용.
     static func title(for key: String) -> String {
         switch key {
-        case "default": return String(localized: "Taskbar Logo")
+        case AppSettingsStore.defaultStartIcon: return String(localized: "Default Icon")
         case "win10": return "Windows 10"
         case "win11": return "Windows 11"
         case "launchpad": return "Launchpad"
@@ -19,7 +19,7 @@ struct StartButtonIcon: View {
         case "apple": return String(localized: "Apple Menu")
         case "menu": return String(localized: "Menu")
         case "png": return String(localized: "Custom PNG")
-        default: return String(localized: "Default Icon")
+        default: return String(localized: "Taskbar Logo")
         }
     }
 
