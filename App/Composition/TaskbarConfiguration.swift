@@ -1,6 +1,39 @@
 import AppKit
 import ImageIO
 
+/// 설정을 불러올 때 발생하는 이전·정규화 쓰기를 사본 안에만 보관한다.
+/// 원본 도메인과 등록 기본값을 구분해야 언어 선택과 이전 버전 키를 정확히 읽을 수 있다.
+final class ConfigurationSnapshotDefaults: UserDefaults {
+    private let domain: String
+    private var values: [String: Any]
+
+    init?(suiteName: String, values: [String: Any]) {
+        domain = suiteName
+        self.values = values
+        super.init(suiteName: suiteName)
+    }
+
+    override func object(forKey key: String) -> Any? {
+        values[key] ?? super.object(forKey: key)
+    }
+
+    override func set(_ value: Any?, forKey key: String) {
+        values[key] = value
+    }
+
+    override func removeObject(forKey key: String) {
+        values.removeValue(forKey: key)
+    }
+
+    override func persistentDomain(forName name: String) -> [String: Any]? {
+        name == domain ? values : nil
+    }
+
+    override func dictionaryRepresentation() -> [String: Any] {
+        super.dictionaryRepresentation().merging(values) { _, current in current }
+    }
+}
+
 /// 장치·권한·사용 기록을 제외한 이동 가능한 설정. 설정 창과 CLI가 같은 형식을 사용.
 struct TaskbarConfiguration: Codable, Equatable {
     var version = 1
