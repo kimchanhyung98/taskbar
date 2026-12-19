@@ -156,7 +156,7 @@ complete=false
 dmg_mounted=false
 cleanup() {
   if [[ "$dmg_mounted" == true ]]; then
-    hdiutil detach "$work/check-dmg" >/dev/null || return 1
+    detach_release_dmg "$work/check-dmg" >/dev/null || return 1
   fi
   if [[ "$complete" != true ]]; then
     for name in "${files[@]}"; do
@@ -260,7 +260,11 @@ if [[ "$notarize" == true ]]; then
   xcrun stapler validate "$work/check-dmg/Taskbar.app"
   spctl --assess --type execute --verbose=4 "$work/check-dmg/Taskbar.app"
 fi
-hdiutil detach "$work/check-dmg" >/dev/null
+if ! detach_release_dmg "$work/check-dmg" >/dev/null; then
+  # 아직 마운트된 경로를 삭제하거나 종료 시 다시 분리하지 않는다.
+  trap - EXIT
+  die "could not detach $work/check-dmg"
+fi
 dmg_mounted=false
 
 ditto -c -k --sequesterRsrc --keepParent "$DSYM" "$work/$stem.app.dSYM.zip"
