@@ -5,6 +5,12 @@ enum LaunchGateDecision {
     static let policySettleDelay: TimeInterval = 1.5
     static let timeout: TimeInterval = 20
 
+    /// 창이 생기기 전의 앱 단위 요청만 차단하고 실제 창 ID는 그대로 통과시킨다.
+    static func isPendingFallback(windowID: String, launchingBundleIDs: Set<String>) -> Bool {
+        guard !launchingBundleIDs.isEmpty, windowID.hasPrefix("app-") else { return false }
+        return launchingBundleIDs.contains(String(windowID.dropFirst("app-".count)))
+    }
+
     enum ActivationPolicy: Equatable {
         case regular
         case accessory

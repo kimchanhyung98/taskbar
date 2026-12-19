@@ -317,6 +317,18 @@ final class WindowActionTests: XCTestCase {
     }
 
     @MainActor
+    func testPendingLaunchRejectsOnlyActivationAndToggleForTheSameAppFallback() {
+        let pipeline = IntentPipeline()
+        let id = WindowID(rawValue: "app-editor")
+        XCTAssertFalse(pipeline.accept(.activate(id), launchingBundleIDs: ["editor"]))
+        XCTAssertFalse(pipeline.accept(.toggle(id), launchingBundleIDs: ["editor"]))
+        XCTAssertTrue(pipeline.accept(.activate(WindowID(rawValue: "cg-1")), launchingBundleIDs: ["editor"]))
+        XCTAssertTrue(pipeline.accept(.activate(id), launchingBundleIDs: ["editor.beta"]))
+        XCTAssertTrue(pipeline.accept(.quit(id), launchingBundleIDs: ["editor"]))
+        XCTAssertTrue(pipeline.accept(.toggle(id), launchingBundleIDs: []))
+    }
+
+    @MainActor
     func testRuntimeFeedbackResetInvalidatesExecutionAcrossRestart() {
         let pipeline = IntentPipeline()
         let id = WindowID(rawValue: "cg-restart")
