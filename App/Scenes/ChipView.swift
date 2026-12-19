@@ -53,7 +53,7 @@ struct ChipView: View {
             previewTitle: fullTitle,
             anchorVisibleRect: tooltipAnchor,
             isHovered: isHovered,
-            previewsEnabled: settings.windowPreviewsEnabled,
+            previewsEnabled: settings.windowPreviewsEnabled && !isLaunching,
             groupMembers: groupMembers,
             appName: appName
         ) {
