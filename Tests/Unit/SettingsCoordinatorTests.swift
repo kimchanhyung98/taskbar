@@ -145,6 +145,11 @@ final class SettingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.theme, .windows10)
         XCTAssertEqual(store.dockPanelHeight.points, 30)
 
+        dockIDs = (0...200).map { "example.\($0)" }
+        try coordinator.resetTaskbarSettings().get()
+        XCTAssertEqual(pins.bundleIDs, ["example.custom", "example.first", "example.second"])
+        XCTAssertEqual(defaults.stringArray(forKey: "drawerDisplayOrder"), pins.bundleIDs)
+
         // 초기화할 때마다 최신 Dock 순서로 교체하고 재실행 후에도 같은 순서 사용.
         dockIDs = ["example.second", "example.first", "example.new"]
         try coordinator.resetTaskbarSettings().get()

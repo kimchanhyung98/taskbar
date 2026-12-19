@@ -135,7 +135,13 @@ struct InformationSettingsPane: View {
             }
         } message: {
             Text(
-                "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock can’t be read, current pins are kept. Taskbar pins, app history, language, and system settings are kept."
+                String(
+                    format: String(
+                        localized:
+                            "This resets the taskbar, Start menu, display layout, appearance, and shortcuts. Dock apps replace Start menu pins in Dock order. If the Dock list is unreadable, invalid, or has more than %d apps, current pins are kept. Taskbar pins, app history, language, and system settings are kept."
+                    ),
+                    TaskbarConfiguration.maximumPins
+                )
             )
         }
         .alert(String(localized: "Couldn’t Reset Taskbar Settings"), isPresented: $resetError) {

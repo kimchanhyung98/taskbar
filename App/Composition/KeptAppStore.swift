@@ -71,8 +71,8 @@ final class KeptAppStore: ObservableObject {
     private func seedFinderOnce() {
         guard !defaults.bool(forKey: Self.finderSeedKey) else { return }
         defaults.set(true, forKey: Self.finderSeedKey)
-        guard !contains(FinderTaskbarPolicy.bundleID) else { return }
-        add(FinderTaskbarPolicy.bundleID)
+        // 목록이 가득 찼다면 나중에 사용자가 비운 자리를 자동으로 채우지 않는다.
+        guard add(FinderTaskbarPolicy.bundleID) else { return }
         logger.info("seeded Finder into keptAppBundleIDsV3 (one-shot)")
     }
 
@@ -84,7 +84,7 @@ final class KeptAppStore: ObservableObject {
     /// 업그레이드에는 적용하지 않으므로 별도 표시 키 없이 사용자의 고정 해제 선택 유지.
     func seedSystemAppLauncherForFreshInstall(lineage: InstallLineage, isInstalled: (String) -> Bool) {
         guard lineage == .pristine, isInstalled(Self.systemAppLauncherBundleID) else { return }
-        add(Self.systemAppLauncherBundleID)
+        guard add(Self.systemAppLauncherBundleID) else { return }
         logger.info(
             "seeded \(Self.systemAppLauncherBundleID, privacy: .public) into keptAppBundleIDsV3 (fresh install)"
         )
@@ -114,12 +114,14 @@ final class KeptAppStore: ObservableObject {
     }
 
     /// 앞뒤 공백을 제거한 유효한 새 앱만 현재 순서의 끝에 추가.
-    func add(_ bundleID: String) {
+    @discardableResult
+    func add(_ bundleID: String) -> Bool {
         guard let normalized = Self.normalized(bundleID),
             TaskbarConfiguration.canAppendPin(normalized, to: bundleIDs)
-        else { return }
+        else { return false }
         bundleIDs.append(normalized)
         persist()
+        return true
     }
 
     /// 정규화한 앱 ID를 제거하고 실제 목록 변경이 있을 때만 저장.

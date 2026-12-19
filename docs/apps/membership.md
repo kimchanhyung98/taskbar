@@ -268,7 +268,9 @@ Finder의 모든 창이 닫히면 작업 영역의 앱 단위 항목을 숨기�
 V3에 없는 앱은 추가하지 않으며, 순서 이전을 마쳤거나 V3를 처음 만들면 `taskbarPinOrderMigratedV1`을 참으로 저장.[^kept]
 V3 최초 이관은 결과가 비어 있어도 키를 저장하여 이관 완료 표시.[^kept]
 이관 완료 후 Finder 일회 등록을 적용하므로 이관 결과와 최종 보존 목록은 다를 수 있음.[^kept]
-Finder 등록은 `keptAppFinderSeededV1`을 먼저 저장하고, 아직 없는 Finder만 목록 끝에 추가.[^kept]
+정렬과 중복 제거 후 유효하지 않은 ID가 있거나 200개를 넘으면 전체 목록을 `keptAppBundleIDsV3.before200Limit`에 한 번만 백업하고 유효한 ID를 순서대로 최대 200개 복원.
+Finder 등록은 `keptAppFinderSeededV1`을 먼저 저장하고, 아직 없는 Finder만 자리가 있으면 목록 끝에 추가.
+목록이 가득 찬 경우 나중에 사용자가 고정을 해제해도 빈자리를 자동으로 채우지 않음.[^kept]
 보존 추가는 이미 있으면 쓰기 생략, 제거는 실제 개수가 바뀔 때만 쓰기 수행.[^kept]
 
 ## 구성 요소와 회귀 테스트
