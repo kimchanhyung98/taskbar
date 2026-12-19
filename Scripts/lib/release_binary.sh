@@ -4,6 +4,20 @@
 # 일반 build는 설치 후처리를 실행하지 않으므로 최종 실행 파일을 직접 검증.
 # 호출자가 fn || die 형태를 사용하면 set -e가 비활성화되므로 각 명령의 종료 상태 확인.
 
+# 검사 직후 볼륨이 사용 중인 경우(EBUSY)에만 재시도하고 강제 분리는 하지 않는다.
+detach_release_dmg() {
+  local mount_path="$1" attempt status
+  for attempt in 1 2 3 4 5; do
+    if hdiutil detach "$mount_path"; then
+      return 0
+    else
+      status=$?
+    fi
+    if [[ "$status" -ne 16 || "$attempt" -eq 5 ]]; then return "$status"; fi
+    sleep "$attempt" || return 1
+  done
+}
+
 # 디버그 맵·로컬·Swift 심볼 제거. LC_UUID는 보존해 dSYM 매칭 유지, 기존 서명은 무효화.
 strip_release_binary() {
   local binary="$1" log status=0
