@@ -39,6 +39,7 @@ final class KeptAppStore: ObservableObject {
                     + (defaults.stringArray(forKey: "stripKeptAppOrderV1") ?? [])
                 bundleIDs = Self.cleaned(previousOrder.filter(members.contains) + kept)
             }
+            bundleIDs = TaskbarConfiguration.restoredPins(bundleIDs, defaults: defaults, key: Self.defaultsKey)
             if bundleIDs != stored { persist() }
             defaults.set(true, forKey: Self.pinOrderMigrated)
             seedFinderOnce()
@@ -59,7 +60,7 @@ final class KeptAppStore: ObservableObject {
             let drawer = defaults.stringArray(forKey: Self.drawerKey) ?? []
             seed = v1 + legacy + drawer + messaging
         }
-        bundleIDs = Self.cleaned(seed)
+        bundleIDs = TaskbarConfiguration.restoredPins(Self.cleaned(seed), defaults: defaults, key: Self.defaultsKey)
         defaults.set(true, forKey: Self.pinOrderMigrated)
         persist()  // 빈 목록도 저장해 V3 이전 완료 표시.
         seedFinderOnce()
@@ -103,7 +104,8 @@ final class KeptAppStore: ObservableObject {
     }
 
     func canKeep(_ bundleID: String) -> Bool {
-        Self.canKeep(bundleID)
+        guard let id = Self.normalized(bundleID) else { return false }
+        return bundleIDs.contains(id) || TaskbarConfiguration.canAppendPin(id, to: bundleIDs)
     }
 
     func contains(_ bundleID: String) -> Bool {
@@ -113,9 +115,8 @@ final class KeptAppStore: ObservableObject {
 
     /// 앞뒤 공백을 제거한 유효한 새 앱만 현재 순서의 끝에 추가.
     func add(_ bundleID: String) {
-        guard Self.canKeep(bundleID),
-            let normalized = Self.normalized(bundleID),
-            !bundleIDs.contains(normalized)
+        guard let normalized = Self.normalized(bundleID),
+            TaskbarConfiguration.canAppendPin(normalized, to: bundleIDs)
         else { return }
         bundleIDs.append(normalized)
         persist()

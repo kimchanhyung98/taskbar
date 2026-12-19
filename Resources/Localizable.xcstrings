@@ -4252,6 +4252,50 @@
         }
       }
     },
+    "You can pin up to %d apps. Unpin an app to add another.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can pin up to %d apps. Unpin an app to add another."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최대 %d개까지 고정할 수 있습니다. 다른 앱을 추가하려면 먼저 고정을 해제하세요."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大%d個のアプリをピン留めできます。別のアプリを追加するには、先にピン留めを解除してください。"
+          }
+        }
+      }
+    },
+    "Selected %d of %d available slots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected %d of %d available slots"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가할 앱 %d개 선택 · 최대 %d개 선택 가능"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d個を選択中（あと最大%d個まで追加可能）"
+          }
+        }
+      }
+    },
     "Couldn’t add the selected apps. Your pins are unchanged.": {
       "localizations": {
         "en": {

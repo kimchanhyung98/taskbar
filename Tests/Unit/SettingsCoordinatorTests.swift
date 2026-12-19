@@ -102,10 +102,14 @@ final class SettingsCoordinatorTests: XCTestCase {
         let missing = StartMenuApp(bundleID: "missing", name: "Missing", url: URL(fileURLWithPath: "/\(suite).app"))
         XCTAssertFalse(coordinator.pinDockApps([finder, missing], selected: [finder.id, missing.id]))
         XCTAssertEqual(kept.bundleIDs, ["original"])
-        let full = (0..<1000).map { "app.\($0)" }
-        kept.replace(with: full)
-        XCTAssertFalse(coordinator.pinDockApps([finder], selected: [finder.id]))
-        XCTAssertEqual(KeptAppStore(defaults: defaults).bundleIDs, full)
+        let almostFull = (0..<199).map { "app.\($0)" }
+        kept.replace(with: almostFull)
+        let editor = try XCTUnwrap(StartMenuApp.installed(bundleID: "com.apple.TextEdit"))
+        XCTAssertFalse(coordinator.pinDockApps([finder, editor], selected: [finder.id, editor.id]))
+        XCTAssertEqual(kept.bundleIDs, almostFull)
+        XCTAssertTrue(coordinator.pinDockApps([finder], selected: [finder.id]))
+        XCTAssertFalse(coordinator.pinDockApps([editor], selected: [editor.id]))
+        XCTAssertEqual(KeptAppStore(defaults: defaults).bundleIDs, almostFull + [finder.id])
     }
 
     func testOnlyExplicitDockResetReplacesStartMenuPinsAndDisplayOrder() throws {
