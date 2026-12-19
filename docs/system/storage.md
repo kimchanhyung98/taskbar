@@ -229,6 +229,12 @@ setter는 현재 값과 같더라도 remembered부터 보정.
 | `messagingOptOutBundleIDsV2` | 사용하지 않는 기존 제외 목록. 변경하지 않음 |
 | `drawerBundleIDs` | 시작 메뉴에 고정한 앱 |
 | `drawerDisplayOrder` | 전체 시작 메뉴 고정 순서 |
+| `keptAppBundleIDsV3.before200Limit` | 작업표시줄 고정 목록을 제한하기 전의 표시 순서 |
+| `drawerBundleIDs.before200Limit` | 시작 메뉴 고정 목록을 제한하기 전의 표시 순서 |
+
+두 고정 목록은 각각 최대 200개까지 저장.
+기존 목록을 정렬한 뒤 개수 또는 ID 형식 때문에 그대로 내보낼 수 없으면 해당 목록을 위 백업 키에 한 번만 보존.
+유효한 ID를 표시 순서대로 최대 200개 복원하고 이후 고정을 해제해도 백업에서 자동으로 채우지 않음.
 
 고정 앱 V3가 있으면 그 목록에 있는 앱만 유지.
 `taskbarPinOrderMigratedV1`이 거짓이거나 없으면 V3에 속한 앱을 기존 메신저 순서, `stripKeptAppOrderV1` 순서, 나머지 V3 순서로 한 번 정렬.
@@ -245,7 +251,7 @@ V3·V2가 모두 없으면 `keptAppBundleIDs`, `pinnedAppBundleIDs`, `drawerBund
 이전 목록은 고정 앱 이관에만 사용하고, 기존 제외 키는 읽거나 삭제하지 않음.
 조회·표시 조건은 [앱 배지와 알림 강조](/docs/apps/membership.md#앱-배지와-알림-강조) 참조.[^memberships]
 
-Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 true로 기록한 후 Finder 추가.
+Finder seed는 `keptAppFinderSeededV1: Bool`이 false일 때 표식을 먼저 true로 기록한 후 자리가 있으면 Finder 추가.
 한 번 seed가 끝난 뒤 수동으로 제거한 Finder는 다시 추가하지 않음.
 시스템 앱 런처 `com.apple.apps.launcher`는 새 설치이고 실제 설치된 경우에만 추가.[^memberships]
 

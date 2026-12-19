@@ -118,6 +118,7 @@ spctl() { [[ "$CASE" != gatekeeper ]]; }
                 self.assertEqual(result.returncode == 0, case == "valid", result.stderr)
 
     def test_reused_app_must_match_release_and_detaches_on_failure(self):
+        shutil.copy2(SCRIPTS / "lib/release_binary.sh", self.root)
         workflow = (SCRIPTS.parent / ".github/workflows/release.yml").read_text()
         section = workflow.split("      - name: Verify update signature and prepare feed\n", 1)[1]
         verification = section.split("        run: |\n", 1)[1].split("          signature=", 1)[0]
@@ -155,6 +156,28 @@ spctl() { [[ "$CASE" != gatekeeper ]]; }
                                         text=True, capture_output=True)
                 self.assertEqual(result.returncode == 0, case == "valid", result.stderr)
                 self.assertEqual(log.read_text().splitlines(), ["attach", "detach"])
+
+    def test_dmg_detach_retries_only_when_busy_and_never_forces(self):
+        stub = r'''
+source "$1"
+calls=0
+hdiutil() {
+  [[ "$#" -eq 2 && "$1" == detach && "$2" == "/test volume" ]] || return 99
+  calls=$((calls + 1))
+  echo "$calls"
+  if [[ "$calls" -le "$BUSY" ]]; then return 16; fi
+  return "$RESULT"
+}
+sleep() { [[ "$1" == "$calls" ]]; }
+detach_release_dmg "/test volume"
+'''
+        for busy, result, attempts, code in [(0, 0, 1, 0), (2, 0, 3, 0), (0, 1, 1, 1), (5, 0, 5, 16)]:
+            with self.subTest(busy=busy, result=result):
+                run = subprocess.run(["bash", "-eu", "-c", stub, "test", str(SCRIPTS / "lib/release_binary.sh")],
+                                     env={**self.env, "BUSY": str(busy), "RESULT": str(result)},
+                                     text=True, capture_output=True)
+                self.assertEqual(run.returncode, code, run.stderr)
+                self.assertEqual(run.stdout.splitlines(), [str(i + 1) for i in range(attempts)])
 
     def test_notarization_retries_upload_only_and_preserves_submission_id(self):
         source = (SCRIPTS / "package_release.sh").read_text()

@@ -246,6 +246,7 @@ struct StartMenuView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if !searching && !historyApps.isEmpty {
                         historyList(historyApps)
+                        if preferences.showsAllApps { Divider().padding(.vertical, 4) }
                     }
                     if searching || preferences.showsAllApps {
                         sectionHeading(String(localized: "All apps"))
@@ -549,7 +550,6 @@ struct StartMenuView: View {
             } else {
                 ForEach(apps) { app in row(app, section: historySection) }
             }
-            Divider().padding(.vertical, 4)
         }
     }
 
@@ -589,6 +589,7 @@ struct StartMenuView: View {
             Button(String(localized: "Pin to Start menu")) {
                 pins.add(id)
             }
+            .disabled(!pins.canAdd(id))
         }
         Button(taskbarPins.contains(id) ? String(localized: "Unpin from Taskbar") : String(localized: "Pin to Taskbar"))
         {
@@ -598,6 +599,7 @@ struct StartMenuView: View {
                 taskbarPins.add(id)
             }
         }
+        .disabled(!taskbarPins.canKeep(id))
         if recentItem {
             Divider()
             Button(String(localized: "Remove from recents")) { recent.remove(id) }

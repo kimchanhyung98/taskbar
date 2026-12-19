@@ -6,7 +6,6 @@ struct TaskbarSettingsPane: View {
     let coordinator: SettingsCoordinator
     @State private var presentedAlert: SettingsAlert?
     @State private var heightToken: UInt64?
-    @State private var showsDockPins = false
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             SettingsSection(title: String(localized: "Appearance and Visibility")) {
@@ -63,12 +62,9 @@ struct TaskbarSettingsPane: View {
                     detail: String(localized: "Prevent dragging pinned apps. You can still pin and unpin apps."),
                     isOn: Binding(get: { store.pinnedAppOrderLocked }, set: store.setPinnedAppOrderLocked)
                 )
-                SettingsDivider()
-                SettingsRow(
-                    title: String(localized: "Pin apps from the Dock"),
-                    detail: String(localized: "Add selected apps after your pins in Dock order.")
-                ) {
-                    Button("Choose Apps…") { showsDockPins = true }.buttonStyle(SettingsButtonStyle())
+                if let pins = coordinator.keptAppStore {
+                    SettingsDivider()
+                    DockPinControl(coordinator: coordinator, pins: pins)
                 }
             }
             SettingsSection(title: String(localized: "Window Buttons")) {
@@ -194,7 +190,6 @@ struct TaskbarSettingsPane: View {
             coordinator.endTaskbarHeightEditing(token: heightToken)
             heightToken = nil
         }
-        .sheet(isPresented: $showsDockPins) { DockPinSheet(coordinator: coordinator) }
         .alert(item: $presentedAlert) {
             Alert(title: Text($0.title), message: Text($0.message), dismissButton: .default(Text("OK")))
         }
@@ -233,15 +228,43 @@ struct TaskbarSettingsPane: View {
 
 }
 
+private struct DockPinControl: View {
+    let coordinator: SettingsCoordinator
+    @ObservedObject var pins: KeptAppStore
+    @State private var isPresented = false
+
+    var body: some View {
+        let full = pins.bundleIDs.count >= TaskbarConfiguration.maximumPins
+        SettingsRow(
+            title: String(localized: "Pin apps from the Dock"),
+            detail: full
+                ? String(
+                    format: String(localized: "You can pin up to %d apps. Unpin an app to add another."),
+                    TaskbarConfiguration.maximumPins
+                )
+                : String(localized: "Add selected apps after your pins in Dock order.")
+        ) {
+            Button("Choose Apps…") { isPresented = true }
+                .buttonStyle(SettingsButtonStyle())
+                .disabled(full)
+        }
+        .sheet(isPresented: $isPresented) { DockPinSheet(coordinator: coordinator, pins: pins) }
+    }
+}
+
 /// 선택은 확인 전까지 창 안에서만 유지하고 취소 시 폐기.
 private struct DockPinSheet: View {
     let coordinator: SettingsCoordinator
+    @ObservedObject var pins: KeptAppStore
     @Environment(\.dismiss) private var dismiss
     @State private var apps: [StartMenuApp] = []
     @State private var selected: Set<String> = []
     @State private var message: String?
 
     var body: some View {
+        let remaining = max(0, TaskbarConfiguration.maximumPins - pins.bundleIDs.count)
+        let available = Set(apps.map(\.id)).subtracting(pins.bundleIDs)
+        let additions = selected.intersection(available).count
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Pin apps from the Dock").font(.system(size: 14, weight: .semibold))
@@ -250,6 +273,9 @@ private struct DockPinSheet: View {
                 )
                 .foregroundColor(SettingsPalette.ink3)
                 .fixedSize(horizontal: false, vertical: true)
+                if message == nil && available.count > remaining {
+                    Text(String(format: String(localized: "Selected %d of %d available slots"), additions, remaining))
+                }
             }
             .padding(18)
             SettingsDivider()
@@ -277,6 +303,10 @@ private struct DockPinSheet: View {
                                     }
                                 }
                                 .toggleStyle(.checkbox)
+                                .disabled(
+                                    !selected.contains(app.id)
+                                        && (additions >= remaining || !available.contains(app.id))
+                                )
                                 .help(app.url.path)
                             }
                         }.padding(16)
@@ -286,11 +316,11 @@ private struct DockPinSheet: View {
             .frame(maxWidth: .infinity).frame(height: 268)
             SettingsDivider()
             HStack(spacing: 8) {
-                if !apps.isEmpty && message == nil {
-                    if selected.count == apps.count {
+                if !available.isEmpty && message == nil {
+                    if additions > 0 && (additions == available.count || available.count > remaining) {
                         Button("Deselect All") { selected.removeAll() }
-                    } else {
-                        Button("Select All") { selected = Set(apps.map(\.id)) }
+                    } else if available.count <= remaining {
+                        Button("Select All") { selected = available }
                     }
                 }
                 Spacer()
@@ -307,7 +337,7 @@ private struct DockPinSheet: View {
                     }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(SettingsButtonStyle(kind: .primary))
-                    .disabled(selected.isEmpty)
+                    .disabled(additions == 0 || additions > remaining)
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 12)

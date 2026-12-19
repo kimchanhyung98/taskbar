@@ -69,8 +69,16 @@ final class IntentPipeline {
         pendingToggle = (target.id, task)
     }
 
-    func accept(_ intent: UserIntent) -> Bool {
-        feedbackState.accept(windowID: intent.windowID.rawValue, action: intent.action)
+    func accept(_ intent: UserIntent, launchingBundleIDs: Set<String>) -> Bool {
+        if intent.action == .activate || intent.action == .toggle,
+            LaunchGateDecision.isPendingFallback(
+                windowID: intent.windowID.rawValue,
+                launchingBundleIDs: launchingBundleIDs
+            )
+        {
+            return false
+        }
+        return feedbackState.accept(windowID: intent.windowID.rawValue, action: intent.action)
     }
 
     /// 토글 의도도 실제 계획한 동작으로 기록해 후속 스냅샷의 성공 조건과 일치시킴.

@@ -78,6 +78,17 @@ final class WindowListMenuPlanTests: XCTestCase {
         XCTAssertEqual(entries[0].title, "내 앱")
     }
 
+    func testPreferredWindowIgnoresAppFallbackButIncludesHiddenAndMinimizedWindowsOfTargetProcess() {
+        let bundle = "com.example.app"
+        let fallback = record("app-com.example.app")
+        XCTAssertNil(WindowListMenuPlan.preferredWindow(snapshot: snapshot([fallback]), bundleID: bundle, pid: 100))
+        for status in [WindowStatus.hidden, .minimized] {
+            let snap = snapshot([fallback, record("w1", status: status)])
+            XCTAssertEqual(WindowListMenuPlan.preferredWindow(snapshot: snap, bundleID: bundle, pid: 100), "w1")
+            XCTAssertNil(WindowListMenuPlan.preferredWindow(snapshot: snap, bundleID: bundle, pid: 101))
+        }
+    }
+
     func testEmptyForBundleWithNoRealWindows() {
         let snap = snapshot([record("app-com.example.app", title: "대체 항목")])
         XCTAssertTrue(

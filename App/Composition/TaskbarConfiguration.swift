@@ -85,12 +85,30 @@ struct TaskbarConfiguration: Codable, Equatable {
         return try encoder.encode(value)
     }
 
-    /// Dock에서 추가한 목록도 구성 파일로 내보내고 다시 읽을 수 있는 범위로 제한.
+    static let maximumPins = 200
+
+    /// 이전 목록을 그대로 내보낼 수 없으면 원래 순서를 백업하고 유효한 앱을 한도까지 복원.
+    static func restoredPins(_ ids: [String], defaults: UserDefaults, key: String) -> [String] {
+        let restored = Array(ids.lazy.filter(validPin).prefix(maximumPins))
+        guard restored.count != ids.count else { return ids }
+        let backupKey = key + ".before200Limit"
+        if defaults.object(forKey: backupKey) == nil {
+            defaults.set(ids, forKey: backupKey)
+        }
+        return restored
+    }
+
+    private static func validPin(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 255 && !id.contains(where: { $0.isWhitespace || $0.isNewline })
+    }
+
+    /// 개별 고정도 구성 파일로 내보내고 다시 읽을 수 있는 범위로 제한.
+    static func canAppendPin(_ id: String, to pins: [String]) -> Bool {
+        pins.count < maximumPins && validPin(id) && !pins.contains(id)
+    }
+
     static func validPins(_ ids: [String]) -> Bool {
-        ids.count <= 1000 && Set(ids).count == ids.count
-            && ids.allSatisfy {
-                !$0.isEmpty && $0.count <= 255 && !$0.contains(where: { $0.isWhitespace || $0.isNewline })
-            }
+        ids.count <= maximumPins && Set(ids).count == ids.count && ids.allSatisfy(validPin)
     }
 
     /// 부분 적용을 막도록 전체 값을 검사하고, PNG를 축소한 구성 반환.

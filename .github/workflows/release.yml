@@ -53,6 +53,7 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
           # 과거 태그 재배포에도 현재 워크플로의 피드 형식과 검증 규칙 적용.
           git show "$GITHUB_SHA:Scripts/release_feed.py" > "$RUNNER_TEMP/release_feed.py"
+          git show "$GITHUB_SHA:Scripts/lib/release_binary.sh" > "$RUNNER_TEMP/release_binary.sh"
           mkdir -p build/release-site
           # 서버 조회 실패는 최초 배포로 처리하지 않음.
           if git ls-remote --exit-code origin refs/heads/gh-pages > build/pages-ref; then
@@ -162,10 +163,11 @@ jobs:
         run: |
           stem="dist/Taskbar-$TASKBAR_RELEASE_VERSION"
           archive="$stem.$TASKBAR_RELEASE_ARCHIVE_FORMAT"
+          source "$RUNNER_TEMP/release_binary.sh"
           mount="$RUNNER_TEMP/taskbar-release-app"
           mkdir -p "$mount"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$stem.dmg"
-          trap 'hdiutil detach "$mount"' EXIT
+          trap 'detach_release_dmg "$mount"' EXIT
           app="$mount/Taskbar.app"
           [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
           requirement="anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\" and identifier \"io.github.kimchanhyung98.taskbar\""
@@ -190,8 +192,8 @@ jobs:
           python3 "$RUNNER_TEMP/release_feed.py" publish --feed build/previous-appcast.xml \
             --manifest "$stem.release.json" --archive "$archive" \
             --public-key "$TASKBAR_SPARKLE_PUBLIC_KEY" --output build/release-site/appcast.xml
-          hdiutil detach "$mount"
           trap - EXIT
+          detach_release_dmg "$mount"
           touch build/release-site/.nojekyll
           python3 - <<'PY'
           import os, sys

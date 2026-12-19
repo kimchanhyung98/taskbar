@@ -11,6 +11,126 @@ final class TaskbarConfigurationTests: XCTestCase {
         try body(AppSettingsStore(defaults: defaults, persistentDomainName: suite), defaults)
     }
 
+    func testManualPinsRemainExportableAtCapacityAndAllowRemoval() throws {
+        try withStore { store, defaults in
+            let drawer = DrawerStore(defaults: defaults, readDockTiles: { [] })
+            let kept = KeptAppStore(defaults: defaults)
+            let ids = (0..<200).map { "app.\($0)" }
+            drawer.replace(with: ids)
+            kept.replace(with: ids)
+            XCTAssertFalse(drawer.canAdd("extra"))
+            XCTAssertFalse(kept.canKeep("extra"))
+            XCTAssertTrue(kept.canKeep(ids[0]))
+            drawer.add("extra")
+            kept.add("extra")
+            XCTAssertEqual(drawer.bundleIDs, ids)
+            XCTAssertEqual(kept.bundleIDs, ids)
+            drawer.remove(ids[0])
+            kept.toggle(ids[0])
+            for id in ["bad id", String(repeating: "x", count: 256), "extra"] {
+                drawer.add(id)
+                kept.add(id)
+            }
+            let expected = Array(ids.dropFirst()) + ["extra"]
+            XCTAssertEqual(drawer.bundleIDs, expected)
+            XCTAssertEqual(kept.bundleIDs, expected)
+            let config = TaskbarConfiguration(store: store, startPins: drawer.bundleIDs, taskbarPins: kept.bundleIDs)
+            XCTAssertEqual(try TaskbarConfiguration.decode(config.encoded()), config)
+        }
+    }
+
+    func testOversizedSavedListsKeepTheFirst200InDisplayOrderAndBackUpTheOriginals() throws {
+        try withStore { store, defaults in
+            let ids = (0..<1001).map { "app.\($0)" }
+            let startOrder = Array(ids.prefix(201).reversed())
+            defaults.set(ids, forKey: KeptAppStore.defaultsKey)
+            defaults.set(Array(startOrder.reversed()), forKey: "drawerBundleIDs")
+            defaults.set(startOrder, forKey: "drawerDisplayOrder")
+            let kept = KeptAppStore(defaults: defaults)
+            let drawer = DrawerStore(defaults: defaults, readDockTiles: { nil })
+            XCTAssertEqual(kept.bundleIDs, Array(ids.prefix(200)))
+            XCTAssertEqual(drawer.bundleIDs, Array(startOrder.prefix(200)))
+            let config = TaskbarConfiguration(store: store, startPins: drawer.bundleIDs, taskbarPins: kept.bundleIDs)
+            XCTAssertEqual(try TaskbarConfiguration.decode(config.encoded()), config)
+            kept.remove(ids[0])
+            drawer.remove(startOrder[0])
+            XCTAssertEqual(KeptAppStore(defaults: defaults).bundleIDs, kept.bundleIDs)
+            XCTAssertEqual(DrawerStore(defaults: defaults).bundleIDs, drawer.bundleIDs)
+            XCTAssertEqual(defaults.stringArray(forKey: KeptAppStore.defaultsKey + ".before200Limit"), ids)
+            XCTAssertEqual(defaults.stringArray(forKey: "drawerBundleIDs.before200Limit"), startOrder)
+        }
+    }
+
+    func testInvalidLegacyPinsAreBackedUpAndDoNotPreventExport() throws {
+        try withStore { store, defaults in
+            let ids = ["first", "bad id", String(repeating: "x", count: 256), "last"]
+            defaults.set(ids, forKey: KeptAppStore.defaultsKey)
+            defaults.set(true, forKey: KeptAppStore.finderSeedKey)
+            defaults.set(ids, forKey: "drawerBundleIDs")
+            let kept = KeptAppStore(defaults: defaults)
+            let drawer = DrawerStore(defaults: defaults, readDockTiles: { nil })
+            XCTAssertEqual(kept.bundleIDs, ["first", "last"])
+            XCTAssertEqual(drawer.bundleIDs, ["first", "last"])
+            for key in [KeptAppStore.defaultsKey, "drawerBundleIDs"] {
+                XCTAssertEqual(defaults.stringArray(forKey: key), ["first", "last"])
+                XCTAssertEqual(defaults.stringArray(forKey: key + ".before200Limit"), ids)
+            }
+            let config = TaskbarConfiguration(store: store, startPins: drawer.bundleIDs, taskbarPins: kept.bundleIDs)
+            XCTAssertEqual(try TaskbarConfiguration.decode(config.encoded()), config)
+        }
+    }
+
+    func testImportRejects201PinsInEitherListWithoutApplyingTheOtherList() throws {
+        try withStore { store, defaults in
+            let ids = (0..<201).map { "app.\($0)" }
+            let valid = TaskbarConfiguration(store: store, startPins: ["start"], taskbarPins: ["task"])
+            let data = try valid.encoded()
+            for key in ["pinnedStartApps", "pinnedTaskbarApps"] {
+                var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                json[key] = ids
+                let invalid = try JSONSerialization.data(withJSONObject: json)
+                XCTAssertThrowsError(try TaskbarConfiguration.decode(invalid))
+                let raw = try JSONDecoder().decode(TaskbarConfiguration.self, from: invalid)
+                XCTAssertThrowsError(try raw.applyWhileStopped(defaults: defaults))
+            }
+            XCTAssertNil(defaults.object(forKey: KeptAppStore.defaultsKey))
+            XCTAssertNil(defaults.object(forKey: "drawerBundleIDs"))
+        }
+    }
+
+    func testDrawerDockImportChecksTheUniqueCountBeforeSaving() throws {
+        try withStore { _, defaults in
+            let ids = (0..<201).map { "app.\($0)" }
+            var dock = ids
+            let drawer = DrawerStore(defaults: defaults) {
+                dock.map { ["tile-type": "file-tile", "tile-data": ["bundle-identifier": $0]] as [String: Any] }
+            }
+            XCTAssertTrue(drawer.bundleIDs.isEmpty)
+            XCTAssertNil(defaults.object(forKey: "drawerBundleIDs"))
+            dock = Array(ids.prefix(200)) + [ids[0]]
+            XCTAssertTrue(drawer.restoreFromDock())
+            dock = ids
+            XCTAssertFalse(drawer.restoreFromDock())
+            XCTAssertEqual(drawer.bundleIDs, Array(ids.prefix(200)))
+            XCTAssertNil(defaults.object(forKey: "drawerBundleIDs.before200Limit"))
+        }
+    }
+
+    func testInvalidDockPinsDoNotSeedOrReplaceTheDrawer() throws {
+        try withStore { _, defaults in
+            let tiles = ["ok", "bad id"].map {
+                ["tile-type": "file-tile", "tile-data": ["bundle-identifier": $0]] as [String: Any]
+            }
+            let drawer = DrawerStore(defaults: defaults, readDockTiles: { tiles })
+            XCTAssertTrue(drawer.bundleIDs.isEmpty)
+            XCTAssertNil(defaults.object(forKey: "drawerBundleIDs"))
+            drawer.add("existing")
+            XCTAssertFalse(drawer.restoreFromDock())
+            XCTAssertEqual(drawer.bundleIDs, ["existing"])
+            XCTAssertEqual(defaults.stringArray(forKey: "drawerBundleIDs"), ["existing"])
+        }
+    }
+
     func testRoundTripPreservesCustomSettingsAndLeavesSystemAndHistoryUntouched() throws {
         try withStore { store, defaults in
             store.applyThemeDefaults(.windows10)
