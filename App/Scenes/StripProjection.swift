@@ -71,6 +71,12 @@ struct StripButtons {
         let candidates = membersByApp[bundleID] ?? tasks
         return !candidates.contains { ($0.bundleIdentifier ?? $0.appID) == bundleID && !$0.isAppLevelFallback }
     }
+
+    /// 결합되지 않은 작업과 더보기 메뉴에서도 창이 없는 동안만 다시 열기를 막는다.
+    func showsTaskLaunchFeedback(_ item: StripItem, launchingBundleIDs: Set<String>) -> Bool {
+        LaunchGateDecision.isPendingFallback(windowID: item.actionWindowID, launchingBundleIDs: launchingBundleIDs)
+            && members(of: item).count <= 1
+    }
 }
 
 struct StripOverflowLayout: Equatable {

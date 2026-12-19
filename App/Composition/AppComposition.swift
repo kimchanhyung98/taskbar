@@ -623,7 +623,7 @@ final class AppRuntime: ObservableObject {
             held.workItem.cancel()
             intentPipeline.registerExecutionResult(held.requestID, success: false)
         }
-        return intentPipeline.accept(intent)
+        return intentPipeline.accept(intent, launchingBundleIDs: launchingBundleIDs)
     }
 
     /// 실행할 시점에 스냅샷을 다시 읽어 대기 중 확인된 최소화 상태를 복원에 반영.
@@ -697,14 +697,11 @@ final class AppRuntime: ObservableObject {
             intentPipeline.cancelPendingPlan()
             return appLauncher.beginLaunch(bundleID, preferredURL: preferredURL)
         }
+        let id = WindowListMenuPlan.preferredWindow(snapshot: snapshot, bundleID: bundleID, pid: app.processIdentifier)
+        // 실행 중인 프로세스가 먼저 보이더라도 첫 창을 기다리는 동안에는 다시 열기를 요청하지 않는다.
+        guard id != nil || !launchingBundleIDs.contains(bundleID) else { return false }
         // 앱이 숨겨지면 스냅샷의 모든 창 상태가 hidden이므로 실제 최소화 여부는 AX에서 확인.
-        if !app.isHidden,
-            let id = WindowListMenuPlan.preferredWindow(
-                snapshot: snapshot,
-                bundleID: bundleID,
-                pid: app.processIdentifier
-            )
-        {
+        if !app.isHidden, let id {
             if toggleFrontWindow {
                 toggle(windowID: id)
             } else {

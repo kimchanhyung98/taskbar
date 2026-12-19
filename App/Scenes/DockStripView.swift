@@ -379,7 +379,8 @@ struct DockStripView: View {
                         )
                     },
                     badgeText: settingsStore.showsBadges ? badgeOwner.flatMap { badgeStore.badgesByBundleID[$0] } : nil,
-                    groupMembers: members
+                    groupMembers: members,
+                    isLaunching: buttons.showsTaskLaunchFeedback(item, launchingBundleIDs: runtime.launchingBundleIDs)
                 )
                 .background {
                     ChipAttentionBackground(phase: badgeOwner.flatMap { badgeStore.attentionByBundleID[$0] })
@@ -397,6 +398,7 @@ struct DockStripView: View {
     ) -> some View {
         StripOverflowMenuButton(scale: scale) {
             let menu = NSMenu()
+            menu.autoenablesItems = false
             for item in items {
                 let appName = item.bundleIdentifier.map(AppDisplayNameResolver.displayName(for:)) ?? item.appID
                 let title = WindowDisplayTitle.resolve(
@@ -413,6 +415,7 @@ struct DockStripView: View {
                 let entry = ClosureMenuItem(members.count > 1 ? appName : presentation.text) {
                     runtime.activate(windowID: item.actionWindowID)
                 }
+                entry.isEnabled = !buttons.showsTaskLaunchFeedback(item, launchingBundleIDs: runtime.launchingBundleIDs)
                 if members.count > 1 {
                     entry.submenu = AppMenuBuilder.groupedWindowsMenu(members: members, runtime: runtime)
                 }

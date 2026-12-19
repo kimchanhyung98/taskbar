@@ -181,6 +181,23 @@ final class StripProjectionTests: XCTestCase {
         }
     }
 
+    func testWindowlessTaskShowsLaunchFeedbackWithOrWithoutASeparatePin() {
+        let id = "editor"
+        let fallback = item("app-editor", app: id)
+        let window = item("cg-1", app: "browser")
+        for pins in [[], [id]] {
+            let projection = project([fallback, window], pins: pins)
+            for mode in TaskbarCombineMode.allCases {
+                let buttons = StripButtons(projection: projection, mode: mode, taskAreaWidth: 600, taskSlot: 40)
+                XCTAssertEqual(buttons.tasks.contains { $0.id == fallback.id }, pins.isEmpty || !buttons.combines)
+                XCTAssertTrue(buttons.showsTaskLaunchFeedback(fallback, launchingBundleIDs: [id]))
+                XCTAssertFalse(buttons.showsTaskLaunchFeedback(fallback, launchingBundleIDs: []))
+                XCTAssertFalse(buttons.showsTaskLaunchFeedback(fallback, launchingBundleIDs: ["browser"]))
+                XCTAssertFalse(buttons.showsTaskLaunchFeedback(window, launchingBundleIDs: ["browser"]))
+            }
+        }
+    }
+
     func testExistingWindowsKeepTheirButtonsWithoutPinnedLaunchFeedbackInEveryCombineMode() {
         let id = "editor"
         let first = item("one", app: id)
